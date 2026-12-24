@@ -51,12 +51,12 @@
       "window": "24h"
     },
     {
-      "attempts": 8,
-      "mean_duration_ms": 16231.125,
+      "attempts": 9,
+      "mean_duration_ms": 16435.444444444445,
       "model": "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M",
       "source": "ai-horde",
       "stage": "implement",
-      "timed_attempts": 8,
+      "timed_attempts": 9,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -64,6 +64,16 @@
       "attempts": 1,
       "mean_duration_ms": 19125.0,
       "model": "koboldcpp/L3-8B-Stheno-v3.2",
+      "source": "ai-horde",
+      "stage": "implement",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "24h"
+    },
+    {
+      "attempts": 1,
+      "mean_duration_ms": 18556.0,
+      "model": "koboldcpp/Qwen2.5-0.5B-Instruct",
       "source": "ai-horde",
       "stage": "implement",
       "timed_attempts": 1,
@@ -171,12 +181,12 @@
       "window": "24h"
     },
     {
-      "attempts": 3,
-      "mean_duration_ms": 20387.333333333332,
+      "attempts": 2,
+      "mean_duration_ms": 18811.5,
       "model": "gpt-6.2-astra",
       "source": "ai21",
       "stage": "implement",
-      "timed_attempts": 3,
+      "timed_attempts": 2,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -291,12 +301,12 @@
       "window": "24h"
     },
     {
-      "attempts": 5,
-      "mean_duration_ms": 20718.8,
+      "attempts": 4,
+      "mean_duration_ms": 19943.0,
       "model": "deepseek/deepseek-v4.1-flash-uncensored-fast",
       "source": "bf16",
       "stage": "implement",
-      "timed_attempts": 5,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -361,12 +371,12 @@
       "window": "24h"
     },
     {
-      "attempts": 2,
-      "mean_duration_ms": 419023.5,
+      "attempts": 1,
+      "mean_duration_ms": 661128.0,
       "model": "nvidia/nemotron-3-super-120b",
       "source": "blockrun",
       "stage": "implement",
-      "timed_attempts": 2,
+      "timed_attempts": 1,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -384,26 +394,6 @@
       "attempts": 1,
       "mean_duration_ms": 329879.0,
       "model": "nvidia/nemotron-3.5-bolt",
-      "source": "blockrun",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 57105.0,
-      "model": "nvidia/nemotron-3.5-lightning",
-      "source": "blockrun",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 11810.0,
-      "model": "poolside/laguna-xs-2.1",
       "source": "blockrun",
       "stage": "implement",
       "timed_attempts": 1,
@@ -452,26 +442,6 @@
     },
     {
       "attempts": 1,
-      "mean_duration_ms": 40714.0,
-      "model": "command-a-reasoning-08-2025",
-      "source": "cohere-eval",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 68385.0,
-      "model": "command-r7b-arabic-02-2025",
-      "source": "cohere-eval",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
       "mean_duration_ms": 13120.0,
       "model": "deepseek-ai/DeepSeek-V4-Flash-0731",
       "source": "dahl-inference",
@@ -481,12 +451,12 @@
       "window": "24h"
     },
     {
-      "attempts": 4,
-      "mean_duration_ms": 17881.75,
+      "attempts": 3,
+      "mean_duration_ms": 19609.666666666668,
       "model": "zai-org/GLM-5.3-Flash",
       "source": "dahl-inference",
       "stage": "implement",
-      "timed_attempts": 4,
+      "timed_attempts": 3,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -667,16 +637,6 @@
       "source": "kilo-gateway",
       "stage": "implement",
       "timed_attempts": 3,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 21204.0,
-      "model": "upstage/solar-mini-4-5-free",
-      "source": "kilo-gateway",
-      "stage": "implement",
-      "timed_attempts": 1,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -862,28 +822,8 @@
     },
     {
       "attempts": 1,
-      "mean_duration_ms": 19019.0,
-      "model": "hy3",
-      "source": "novai",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
       "mean_duration_ms": 54392.0,
       "model": "kimi-k2.7-code",
-      "source": "novai",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 20043.0,
-      "model": "kimi-k3.1-pro-highspeed",
       "source": "novai",
       "stage": "implement",
       "timed_attempts": 1,
@@ -941,9 +881,19 @@
       "window": "24h"
     },
     {
-      "attempts": 1,
-      "mean_duration_ms": 3662864.0,
+      "attempts": 2,
+      "mean_duration_ms": 1837978.5,
       "model": "beam-contributor",
+      "source": "opencode-free",
+      "stage": "implement",
+      "timed_attempts": 2,
+      "unknown_duration_attempts": 0,
+      "window": "24h"
+    },
+    {
+      "attempts": 1,
+      "mean_duration_ms": 368736.0,
+      "model": "flint-v1.1-free",
       "source": "opencode-free",
       "stage": "implement",
       "timed_attempts": 1,
@@ -1002,26 +952,6 @@
     },
     {
       "attempts": 1,
-      "mean_duration_ms": 15841.0,
-      "model": "nvr-tts-de-de",
-      "source": "ovh",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 16777.0,
-      "model": "nvr-tts-en-us",
-      "source": "ovh",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
       "mean_duration_ms": 17752.0,
       "model": "solaria-3",
       "source": "ovh",
@@ -1041,22 +971,12 @@
       "window": "24h"
     },
     {
-      "attempts": 1,
-      "mean_duration_ms": 17433.0,
-      "model": "plamo-1.0-prime",
-      "source": "plamo-api",
-      "stage": "implement",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 5,
-      "mean_duration_ms": 16972.2,
+      "attempts": 3,
+      "mean_duration_ms": 14448.0,
       "model": "plamo-2.0-prime",
       "source": "plamo-api",
       "stage": "implement",
-      "timed_attempts": 5,
+      "timed_attempts": 3,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -1071,22 +991,22 @@
       "window": "24h"
     },
     {
-      "attempts": 5,
-      "mean_duration_ms": 16299.8,
+      "attempts": 4,
+      "mean_duration_ms": 16316.25,
       "model": "plamo-3.0-fin-beta",
       "source": "plamo-api",
       "stage": "implement",
-      "timed_attempts": 5,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
     {
-      "attempts": 5,
-      "mean_duration_ms": 18810.4,
+      "attempts": 4,
+      "mean_duration_ms": 18907.0,
       "model": "plamo-3.0-translate-trial",
       "source": "plamo-api",
       "stage": "implement",
-      "timed_attempts": 5,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -1572,6 +1492,26 @@
     },
     {
       "attempts": 1,
+      "mean_duration_ms": 23212.0,
+      "model": "deepseek-flash",
+      "source": "deepseek",
+      "stage": "review",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "24h"
+    },
+    {
+      "attempts": 1,
+      "mean_duration_ms": 24762.0,
+      "model": "deepseek-v4-pro",
+      "source": "deepseek",
+      "stage": "review",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "24h"
+    },
+    {
+      "attempts": 1,
       "mean_duration_ms": 33340.0,
       "model": "clef:free",
       "source": "experiential-free",
@@ -1581,12 +1521,12 @@
       "window": "24h"
     },
     {
-      "attempts": 1,
-      "mean_duration_ms": 61446.0,
+      "attempts": 2,
+      "mean_duration_ms": 106008.5,
       "model": "gpt-6-luna:free",
       "source": "experiential-free",
       "stage": "review",
-      "timed_attempts": 1,
+      "timed_attempts": 2,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -2311,30 +2251,10 @@
       "window": "24h"
     },
     {
-      "attempts": 2,
-      "mean_duration_ms": 29575.0,
+      "attempts": 1,
+      "mean_duration_ms": 38018.0,
       "model": "google/gemma-4-26b-a4b-it:free",
       "source": "anyapi",
-      "stage": "review-findings",
-      "timed_attempts": 2,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 2,
-      "mean_duration_ms": 315329.5,
-      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
-      "source": "anyapi",
-      "stage": "review-findings",
-      "timed_attempts": 2,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 31614.0,
-      "model": "deepseek/deepseek-flash-free:free",
-      "source": "bazaarlink",
       "stage": "review-findings",
       "timed_attempts": 1,
       "unknown_duration_attempts": 0,
@@ -2342,9 +2262,9 @@
     },
     {
       "attempts": 1,
-      "mean_duration_ms": 46930.0,
-      "model": "qwen/qwen3.7-flash:free",
-      "source": "bazaarlink",
+      "mean_duration_ms": 36732.0,
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "source": "anyapi",
       "stage": "review-findings",
       "timed_attempts": 1,
       "unknown_duration_attempts": 0,
@@ -2371,32 +2291,22 @@
       "window": "24h"
     },
     {
-      "attempts": 4,
-      "mean_duration_ms": 28730.0,
+      "attempts": 5,
+      "mean_duration_ms": 27170.2,
       "model": "deepseek/deepseek-v4.1-flash-uncensored",
       "source": "bf16",
       "stage": "review-findings",
-      "timed_attempts": 4,
+      "timed_attempts": 5,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
     {
       "attempts": 6,
-      "mean_duration_ms": 28506.333333333332,
+      "mean_duration_ms": 27003.0,
       "model": "deepseek/deepseek-v4.1-flash-uncensored-fast",
       "source": "bf16",
       "stage": "review-findings",
       "timed_attempts": 6,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 23489.0,
-      "model": "qwen/qwen4-35b-a3b-uncensored",
-      "source": "bf16",
-      "stage": "review-findings",
-      "timed_attempts": 1,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -2411,12 +2321,12 @@
       "window": "24h"
     },
     {
-      "attempts": 8,
-      "mean_duration_ms": 28508.5,
+      "attempts": 6,
+      "mean_duration_ms": 28615.5,
       "model": "zai-org/glm-5.3-uncensored",
       "source": "bf16",
       "stage": "review-findings",
-      "timed_attempts": 8,
+      "timed_attempts": 6,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -2531,22 +2441,12 @@
       "window": "24h"
     },
     {
-      "attempts": 1,
-      "mean_duration_ms": 20634.0,
-      "model": "MiniMaxAI/MiniMax-M2.7",
-      "source": "dahl-inference",
-      "stage": "review-findings",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 3,
-      "mean_duration_ms": 98637.33333333333,
+      "attempts": 2,
+      "mean_duration_ms": 110307.5,
       "model": "deepseek-ai/DeepSeek-V4-Flash-0731",
       "source": "dahl-inference",
       "stage": "review-findings",
-      "timed_attempts": 3,
+      "timed_attempts": 2,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -2651,12 +2551,22 @@
       "window": "24h"
     },
     {
-      "attempts": 2,
-      "mean_duration_ms": 29209.0,
+      "attempts": 1,
+      "mean_duration_ms": 22918.0,
+      "model": "meta-llama/Llama-3.1-8B-Instruct",
+      "source": "huggingface",
+      "stage": "review-findings",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "24h"
+    },
+    {
+      "attempts": 3,
+      "mean_duration_ms": 26690.666666666668,
       "model": "microsoft/phi-4",
       "source": "huggingface",
       "stage": "review-findings",
-      "timed_attempts": 2,
+      "timed_attempts": 3,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -2731,12 +2641,12 @@
       "window": "24h"
     },
     {
-      "attempts": 2,
-      "mean_duration_ms": 342660.5,
+      "attempts": 3,
+      "mean_duration_ms": 511374.3333333333,
       "model": "nvidia/nemotron-3.5-super-vl:free",
       "source": "kilo-gateway",
       "stage": "review-findings",
-      "timed_attempts": 2,
+      "timed_attempts": 3,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -2942,8 +2852,8 @@
     },
     {
       "attempts": 1,
-      "mean_duration_ms": 32848.0,
-      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "mean_duration_ms": 35718.0,
+      "model": "gemini/gemini-2.5-flash",
       "source": "meganova-ai",
       "stage": "review-findings",
       "timed_attempts": 1,
@@ -2952,8 +2862,18 @@
     },
     {
       "attempts": 1,
-      "mean_duration_ms": 35718.0,
-      "model": "gemini/gemini-2.5-flash",
+      "mean_duration_ms": 36557.0,
+      "model": "gemini/gemini-3-flash-preview",
+      "source": "meganova-ai",
+      "stage": "review-findings",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "24h"
+    },
+    {
+      "attempts": 1,
+      "mean_duration_ms": 36378.0,
+      "model": "gemini/gemini-4-hydrogen",
       "source": "meganova-ai",
       "stage": "review-findings",
       "timed_attempts": 1,
@@ -2974,16 +2894,6 @@
       "attempts": 1,
       "mean_duration_ms": 34398.0,
       "model": "mistralai/Mistral-Nemo-Instruct-2407",
-      "source": "meganova-ai",
-      "stage": "review-findings",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 32150.0,
-      "model": "moonshotai/Kimi-K2.5",
       "source": "meganova-ai",
       "stage": "review-findings",
       "timed_attempts": 1,
@@ -3132,6 +3042,16 @@
     },
     {
       "attempts": 1,
+      "mean_duration_ms": 4698773.0,
+      "model": "recursive/flint-v1.1:free",
+      "source": "openrouter-free",
+      "stage": "review-findings",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "24h"
+    },
+    {
+      "attempts": 1,
       "mean_duration_ms": 32866.0,
       "model": "Meta-Llama-3_3-70B-Instruct",
       "source": "ovh",
@@ -3142,7 +3062,7 @@
     },
     {
       "attempts": 7,
-      "mean_duration_ms": 31818.0,
+      "mean_duration_ms": 31306.14285714286,
       "model": "Mistral-Small-3.2-24B-Instruct-2506",
       "source": "ovh",
       "stage": "review-findings",
@@ -3172,7 +3092,7 @@
     },
     {
       "attempts": 7,
-      "mean_duration_ms": 26259.14285714286,
+      "mean_duration_ms": 26104.0,
       "model": "laguna-xs-2.1",
       "source": "ovh",
       "stage": "review-findings",
@@ -3282,26 +3202,6 @@
     },
     {
       "attempts": 1,
-      "mean_duration_ms": 32830.0,
-      "model": "plugsky-longctx",
-      "source": "plugsky",
-      "stage": "review-findings",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 34612.0,
-      "model": "plugsky-max",
-      "source": "plugsky",
-      "stage": "review-findings",
-      "timed_attempts": 1,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
       "mean_duration_ms": 35592.0,
       "model": "plugsky-mistral-large-1t",
       "source": "plugsky",
@@ -3321,42 +3221,42 @@
       "window": "24h"
     },
     {
-      "attempts": 9,
-      "mean_duration_ms": 26279.666666666668,
+      "attempts": 8,
+      "mean_duration_ms": 25123.25,
       "model": "gemma-4-31B-it",
       "source": "sambanova",
       "stage": "review-findings",
-      "timed_attempts": 9,
+      "timed_attempts": 8,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
     {
-      "attempts": 5,
-      "mean_duration_ms": 22111.4,
+      "attempts": 4,
+      "mean_duration_ms": 22289.5,
       "model": "gpt-oss-120b",
       "source": "sambanova",
       "stage": "review-findings",
-      "timed_attempts": 5,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 9,
-      "mean_duration_ms": 22020.555555555555,
-      "model": "sarvam-105b",
-      "source": "sarvam",
-      "stage": "review-findings",
-      "timed_attempts": 9,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
     {
       "attempts": 8,
-      "mean_duration_ms": 23781.625,
-      "model": "sarvam-105b-conversations",
+      "mean_duration_ms": 20389.375,
+      "model": "sarvam-105b",
       "source": "sarvam",
       "stage": "review-findings",
       "timed_attempts": 8,
+      "unknown_duration_attempts": 0,
+      "window": "24h"
+    },
+    {
+      "attempts": 7,
+      "mean_duration_ms": 22105.571428571428,
+      "model": "sarvam-105b-conversations",
+      "source": "sarvam",
+      "stage": "review-findings",
+      "timed_attempts": 7,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -3591,22 +3491,22 @@
       "window": "24h"
     },
     {
-      "attempts": 3,
-      "mean_duration_ms": 19161.666666666668,
+      "attempts": 1,
+      "mean_duration_ms": 8802.0,
       "model": "deepseek-v4.1-flash",
       "source": "zro",
       "stage": "review-findings",
-      "timed_attempts": 3,
+      "timed_attempts": 1,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
     {
-      "attempts": 4,
-      "mean_duration_ms": 127982.25,
+      "attempts": 3,
+      "mean_duration_ms": 164597.66666666666,
       "model": "zro/auto",
       "source": "zro",
       "stage": "review-findings",
-      "timed_attempts": 4,
+      "timed_attempts": 3,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -3621,22 +3521,12 @@
       "window": "24h"
     },
     {
-      "attempts": 5,
-      "mean_duration_ms": 24205.4,
+      "attempts": 4,
+      "mean_duration_ms": 22500.5,
       "model": "zro/deepseek-v4.1-flash",
       "source": "zro",
       "stage": "review-findings",
-      "timed_attempts": 5,
-      "unknown_duration_attempts": 0,
-      "window": "24h"
-    },
-    {
-      "attempts": 1,
-      "mean_duration_ms": 3534420.0,
-      "model": "qwen/qwen4-35b-a3b",
-      "source": "nvidia",
-      "stage": "split",
-      "timed_attempts": 1,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "24h"
     },
@@ -3741,12 +3631,12 @@
       "window": "7d"
     },
     {
-      "attempts": 8,
-      "mean_duration_ms": 16231.125,
+      "attempts": 9,
+      "mean_duration_ms": 16435.444444444445,
       "model": "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M",
       "source": "ai-horde",
       "stage": "implement",
-      "timed_attempts": 8,
+      "timed_attempts": 9,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -3781,12 +3671,12 @@
       "window": "7d"
     },
     {
-      "attempts": 1,
-      "mean_duration_ms": 18108.0,
+      "attempts": 2,
+      "mean_duration_ms": 18332.0,
       "model": "koboldcpp/Qwen2.5-0.5B-Instruct",
       "source": "ai-horde",
       "stage": "implement",
-      "timed_attempts": 1,
+      "timed_attempts": 2,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -4531,22 +4421,22 @@
       "window": "7d"
     },
     {
-      "attempts": 12,
-      "mean_duration_ms": 13315.666666666666,
+      "attempts": 11,
+      "mean_duration_ms": 13730.636363636364,
       "model": "clef:free",
       "source": "experiential-free",
       "stage": "implement",
-      "timed_attempts": 12,
+      "timed_attempts": 11,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
     {
-      "attempts": 11,
-      "mean_duration_ms": 19662.0,
+      "attempts": 10,
+      "mean_duration_ms": 20587.6,
       "model": "deepseek-flash-latest:free",
       "source": "experiential-free",
       "stage": "implement",
-      "timed_attempts": 11,
+      "timed_attempts": 10,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -4591,12 +4481,12 @@
       "window": "7d"
     },
     {
-      "attempts": 7,
-      "mean_duration_ms": 133782.42857142858,
+      "attempts": 6,
+      "mean_duration_ms": 154561.83333333334,
       "model": "models/gemini-2.5-flash",
       "source": "gemini-free",
       "stage": "implement",
-      "timed_attempts": 7,
+      "timed_attempts": 6,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -4631,12 +4521,12 @@
       "window": "7d"
     },
     {
-      "attempts": 2,
-      "mean_duration_ms": 55488.5,
+      "attempts": 1,
+      "mean_duration_ms": 93801.0,
       "model": "models/gemini-3.1-flash-lite",
       "source": "gemini-free",
       "stage": "implement",
-      "timed_attempts": 2,
+      "timed_attempts": 1,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -5921,12 +5811,12 @@
       "window": "7d"
     },
     {
-      "attempts": 9,
-      "mean_duration_ms": 1869235.111111111,
+      "attempts": 10,
+      "mean_duration_ms": 1683620.9,
       "model": "beam-contributor",
       "source": "opencode-free",
       "stage": "implement",
-      "timed_attempts": 9,
+      "timed_attempts": 10,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -5941,12 +5831,12 @@
       "window": "7d"
     },
     {
-      "attempts": 4,
-      "mean_duration_ms": 1919760.5,
+      "attempts": 5,
+      "mean_duration_ms": 1609555.6,
       "model": "flint-v1.1-free",
       "source": "opencode-free",
       "stage": "implement",
-      "timed_attempts": 4,
+      "timed_attempts": 5,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -7731,12 +7621,12 @@
       "window": "7d"
     },
     {
-      "attempts": 8,
-      "mean_duration_ms": 22773.5,
+      "attempts": 7,
+      "mean_duration_ms": 23085.285714285714,
       "model": "command-a-reasoning-08-2025",
       "source": "cohere-eval",
       "stage": "review",
-      "timed_attempts": 8,
+      "timed_attempts": 7,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -7761,12 +7651,12 @@
       "window": "7d"
     },
     {
-      "attempts": 5,
-      "mean_duration_ms": 28856.8,
+      "attempts": 4,
+      "mean_duration_ms": 31289.5,
       "model": "command-r7b-arabic-02-2025",
       "source": "cohere-eval",
       "stage": "review",
-      "timed_attempts": 5,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -7811,22 +7701,22 @@
       "window": "7d"
     },
     {
-      "attempts": 1,
-      "mean_duration_ms": 25930.0,
+      "attempts": 2,
+      "mean_duration_ms": 24571.0,
       "model": "deepseek-flash",
       "source": "deepseek",
       "stage": "review",
-      "timed_attempts": 1,
+      "timed_attempts": 2,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
     {
-      "attempts": 1,
-      "mean_duration_ms": 25157.0,
+      "attempts": 2,
+      "mean_duration_ms": 24959.5,
       "model": "deepseek-v4-pro",
       "source": "deepseek",
       "stage": "review",
-      "timed_attempts": 1,
+      "timed_attempts": 2,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -7861,12 +7751,12 @@
       "window": "7d"
     },
     {
-      "attempts": 34,
-      "mean_duration_ms": 354173.67647058825,
+      "attempts": 31,
+      "mean_duration_ms": 373278.8064516129,
       "model": "deepseek-v4.1-flash-1214-uncensored:free",
       "source": "experiential-free",
       "stage": "review",
-      "timed_attempts": 34,
+      "timed_attempts": 31,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -7881,12 +7771,12 @@
       "window": "7d"
     },
     {
-      "attempts": 30,
-      "mean_duration_ms": 25023.933333333334,
+      "attempts": 29,
+      "mean_duration_ms": 29812.655172413793,
       "model": "gpt-6-luna:free",
       "source": "experiential-free",
       "stage": "review",
-      "timed_attempts": 30,
+      "timed_attempts": 29,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -8161,12 +8051,12 @@
       "window": "7d"
     },
     {
-      "attempts": 5,
-      "mean_duration_ms": 22831.4,
+      "attempts": 4,
+      "mean_duration_ms": 23711.75,
       "model": "models/gemini-omni-1.1-flash",
       "source": "gemini-free",
       "stage": "review",
-      "timed_attempts": 5,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -8721,12 +8611,12 @@
       "window": "7d"
     },
     {
-      "attempts": 5,
-      "mean_duration_ms": 26254.0,
+      "attempts": 4,
+      "mean_duration_ms": 25816.75,
       "model": "google/gemma-3-4b-it",
       "source": "nvidia",
       "stage": "review",
-      "timed_attempts": 5,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -8741,12 +8631,12 @@
       "window": "7d"
     },
     {
-      "attempts": 2,
-      "mean_duration_ms": 22083.5,
+      "attempts": 1,
+      "mean_duration_ms": 18227.0,
       "model": "nvidia/cosmos-reason2-8b",
       "source": "nvidia",
       "stage": "review",
-      "timed_attempts": 2,
+      "timed_attempts": 1,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -8811,12 +8701,12 @@
       "window": "7d"
     },
     {
-      "attempts": 4,
-      "mean_duration_ms": 555906.0,
+      "attempts": 3,
+      "mean_duration_ms": 591364.6666666666,
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "source": "nvidia",
       "stage": "review",
-      "timed_attempts": 4,
+      "timed_attempts": 3,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -10271,22 +10161,22 @@
       "window": "7d"
     },
     {
-      "attempts": 4,
-      "mean_duration_ms": 28730.0,
+      "attempts": 5,
+      "mean_duration_ms": 27170.2,
       "model": "deepseek/deepseek-v4.1-flash-uncensored",
       "source": "bf16",
       "stage": "review-findings",
-      "timed_attempts": 4,
+      "timed_attempts": 5,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
     {
-      "attempts": 16,
-      "mean_duration_ms": 22151.375,
+      "attempts": 17,
+      "mean_duration_ms": 22229.235294117647,
       "model": "deepseek/deepseek-v4.1-flash-uncensored-fast",
       "source": "bf16",
       "stage": "review-findings",
-      "timed_attempts": 16,
+      "timed_attempts": 17,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -10551,22 +10441,22 @@
       "window": "7d"
     },
     {
-      "attempts": 10,
-      "mean_duration_ms": 20618.5,
+      "attempts": 9,
+      "mean_duration_ms": 20612.333333333332,
       "model": "deepseek-flash-latest:free",
       "source": "experiential-free",
       "stage": "review-findings",
-      "timed_attempts": 10,
+      "timed_attempts": 9,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
     {
-      "attempts": 14,
-      "mean_duration_ms": 21014.64285714286,
+      "attempts": 13,
+      "mean_duration_ms": 20970.846153846152,
       "model": "deepseek-v4.1-flash-1017:free",
       "source": "experiential-free",
       "stage": "review-findings",
-      "timed_attempts": 14,
+      "timed_attempts": 13,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -10651,12 +10541,12 @@
       "window": "7d"
     },
     {
-      "attempts": 2,
-      "mean_duration_ms": 342440.0,
+      "attempts": 1,
+      "mean_duration_ms": 668855.0,
       "model": "models/gemini-3.6-flash",
       "source": "gemini-free",
       "stage": "review-findings",
-      "timed_attempts": 2,
+      "timed_attempts": 1,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -10711,12 +10601,12 @@
       "window": "7d"
     },
     {
-      "attempts": 6,
-      "mean_duration_ms": 51667.5,
+      "attempts": 5,
+      "mean_duration_ms": 58535.8,
       "model": "models/gemini-robotics-er-2-preview",
       "source": "gemini-free",
       "stage": "review-findings",
-      "timed_attempts": 6,
+      "timed_attempts": 5,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -10922,6 +10812,16 @@
     },
     {
       "attempts": 1,
+      "mean_duration_ms": 22918.0,
+      "model": "meta-llama/Llama-3.1-8B-Instruct",
+      "source": "huggingface",
+      "stage": "review-findings",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "7d"
+    },
+    {
+      "attempts": 1,
       "mean_duration_ms": 25452.0,
       "model": "meta-llama/Llama-3.3-70B-Instruct",
       "source": "huggingface",
@@ -10961,12 +10861,12 @@
       "window": "7d"
     },
     {
-      "attempts": 3,
-      "mean_duration_ms": 26306.0,
+      "attempts": 4,
+      "mean_duration_ms": 25143.0,
       "model": "microsoft/phi-4",
       "source": "huggingface",
       "stage": "review-findings",
-      "timed_attempts": 3,
+      "timed_attempts": 4,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -11121,12 +11021,12 @@
       "window": "7d"
     },
     {
-      "attempts": 2,
-      "mean_duration_ms": 342660.5,
+      "attempts": 3,
+      "mean_duration_ms": 511374.3333333333,
       "model": "nvidia/nemotron-3.5-super-vl:free",
       "source": "kilo-gateway",
       "stage": "review-findings",
-      "timed_attempts": 2,
+      "timed_attempts": 3,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -11442,6 +11342,26 @@
     },
     {
       "attempts": 1,
+      "mean_duration_ms": 36557.0,
+      "model": "gemini/gemini-3-flash-preview",
+      "source": "meganova-ai",
+      "stage": "review-findings",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "7d"
+    },
+    {
+      "attempts": 1,
+      "mean_duration_ms": 36378.0,
+      "model": "gemini/gemini-4-hydrogen",
+      "source": "meganova-ai",
+      "stage": "review-findings",
+      "timed_attempts": 1,
+      "unknown_duration_attempts": 0,
+      "window": "7d"
+    },
+    {
+      "attempts": 1,
       "mean_duration_ms": 34469.0,
       "model": "gemini/gemini-helium",
       "source": "meganova-ai",
@@ -11691,12 +11611,12 @@
       "window": "7d"
     },
     {
-      "attempts": 3,
-      "mean_duration_ms": 1592251.0,
+      "attempts": 2,
+      "mean_duration_ms": 1680290.0,
       "model": "flint-v1.1-free",
       "source": "opencode-free",
       "stage": "review-findings",
-      "timed_attempts": 3,
+      "timed_attempts": 2,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -11841,12 +11761,12 @@
       "window": "7d"
     },
     {
-      "attempts": 4,
-      "mean_duration_ms": 3995497.5,
+      "attempts": 5,
+      "mean_duration_ms": 4136152.6,
       "model": "recursive/flint-v1.1:free",
       "source": "openrouter-free",
       "stage": "review-findings",
-      "timed_attempts": 4,
+      "timed_attempts": 5,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -11891,12 +11811,12 @@
       "window": "7d"
     },
     {
-      "attempts": 9,
-      "mean_duration_ms": 30056.88888888889,
+      "attempts": 10,
+      "mean_duration_ms": 28912.0,
       "model": "Mistral-Small-3.2-24B-Instruct-2506",
       "source": "ovh",
       "stage": "review-findings",
-      "timed_attempts": 9,
+      "timed_attempts": 10,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -12001,12 +11921,12 @@
       "window": "7d"
     },
     {
-      "attempts": 10,
-      "mean_duration_ms": 26247.8,
+      "attempts": 11,
+      "mean_duration_ms": 25582.909090909092,
       "model": "laguna-xs-2.1",
       "source": "ovh",
       "stage": "review-findings",
-      "timed_attempts": 10,
+      "timed_attempts": 11,
       "unknown_duration_attempts": 0,
       "window": "7d"
     },
@@ -12841,7 +12761,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-24T06:49:27+00:00",
+  "generated_at": "2026-12-24T07:01:27.190851+00:00",
   "models": [
     {
       "health": {
@@ -13235,10 +13155,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "control_plane_failure": 1,
-            "unknown_failure": 1
+            "control_plane_failure": 1
           },
           "idle": 0,
           "kinds": {
@@ -13251,19 +13170,9 @@
               },
               "idle": 0,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -13537,7 +13446,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T05:34:04+00:00",
+        "cooldown_until": "2026-12-24T06:31:52+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -13547,21 +13456,21 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 8,
+          "failed": 9,
           "failures": {
-            "unknown_failure": 8
+            "unknown_failure": 9
           },
           "idle": 0,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 4,
+              "failed": 5,
               "failures": {
-                "unknown_failure": 4
+                "unknown_failure": 5
               },
               "idle": 0,
-              "runs": 4
+              "runs": 5
             },
             "pr": {
               "completed": 0,
@@ -13584,26 +13493,26 @@
               "runs": 1
             }
           },
-          "runs": 8
+          "runs": 9
         },
         "7d": {
           "completed": 1,
           "delivered": 1,
-          "failed": 9,
+          "failed": 10,
           "failures": {
-            "unknown_failure": 9
+            "unknown_failure": 10
           },
           "idle": 0,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 4,
+              "failed": 5,
               "failures": {
-                "unknown_failure": 4
+                "unknown_failure": 5
               },
               "idle": 0,
-              "runs": 4
+              "runs": 5
             },
             "pr": {
               "completed": 0,
@@ -13636,7 +13545,7 @@
               "runs": 2
             }
           },
-          "runs": 10
+          "runs": 11
         }
       }
     },
@@ -13871,7 +13780,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T05:34:04+00:00",
+        "cooldown_until": "2026-12-24T06:31:52+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -14567,9 +14476,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "unknown_failure": 2
+            "unknown_failure": 1
           },
           "idle": 0,
           "kinds": {
@@ -14582,19 +14491,9 @@
               },
               "idle": 0,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -14888,11 +14787,10 @@
         "24h": {
           "completed": 1,
           "delivered": 1,
-          "failed": 9,
+          "failed": 7,
           "failures": {
             "control_plane_failure": 2,
-            "provider_throttle": 5,
-            "unknown_failure": 2
+            "provider_throttle": 5
           },
           "idle": 0,
           "kinds": {
@@ -14907,29 +14805,18 @@
               "idle": 0,
               "runs": 5
             },
-            "pr": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            },
             "review-findings": {
               "completed": 0,
               "delivered": 0,
-              "failed": 4,
+              "failed": 3,
               "failures": {
-                "provider_throttle": 3,
-                "unknown_failure": 1
+                "provider_throttle": 3
               },
               "idle": 0,
-              "runs": 4
+              "runs": 3
             }
           },
-          "runs": 10
+          "runs": 8
         },
         "7d": {
           "completed": 22,
@@ -15350,10 +15237,9 @@
         "24h": {
           "completed": 1,
           "delivered": 1,
-          "failed": 4,
+          "failed": 3,
           "failures": {
-            "provider_throttle": 3,
-            "unknown_failure": 1
+            "provider_throttle": 3
           },
           "idle": 0,
           "kinds": {
@@ -15370,16 +15256,15 @@
             "review-findings": {
               "completed": 1,
               "delivered": 1,
-              "failed": 3,
+              "failed": 2,
               "failures": {
-                "provider_throttle": 2,
-                "unknown_failure": 1
+                "provider_throttle": 2
               },
               "idle": 0,
-              "runs": 4
+              "runs": 3
             }
           },
-          "runs": 5
+          "runs": 4
         },
         "7d": {
           "completed": 2,
@@ -15451,9 +15336,8 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 4,
+          "failed": 3,
           "failures": {
-            "control_plane_failure": 1,
             "provider_throttle": 3
           },
           "idle": 0,
@@ -15461,13 +15345,12 @@
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 3,
+              "failed": 2,
               "failures": {
-                "control_plane_failure": 1,
                 "provider_throttle": 2
               },
               "idle": 0,
-              "runs": 3
+              "runs": 2
             },
             "review-findings": {
               "completed": 0,
@@ -15480,7 +15363,7 @@
               "runs": 1
             }
           },
-          "runs": 4
+          "runs": 3
         },
         "7d": {
           "completed": 2,
@@ -15644,10 +15527,9 @@
         "24h": {
           "completed": 1,
           "delivered": 1,
-          "failed": 9,
+          "failed": 8,
           "failures": {
             "provider_throttle": 7,
-            "unknown_failure": 1,
             "work_failure": 1
           },
           "idle": 0,
@@ -15655,13 +15537,12 @@
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 5,
+              "failed": 4,
               "failures": {
-                "provider_throttle": 4,
-                "unknown_failure": 1
+                "provider_throttle": 4
               },
               "idle": 0,
-              "runs": 5
+              "runs": 4
             },
             "review-findings": {
               "completed": 1,
@@ -15675,7 +15556,7 @@
               "runs": 5
             }
           },
-          "runs": 10
+          "runs": 9
         },
         "7d": {
           "completed": 6,
@@ -15965,10 +15846,8 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "unknown_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 2,
           "kinds": {
             "implement": {
@@ -15986,19 +15865,9 @@
               "failures": {},
               "idle": 1,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 3
+          "runs": 2
         },
         "7d": {
           "completed": 3,
@@ -16067,18 +15936,18 @@
           "delivered": 1,
           "failed": 0,
           "failures": {},
-          "idle": 1,
+          "idle": 0,
           "kinds": {
             "review-findings": {
               "completed": 1,
               "delivered": 1,
               "failed": 0,
               "failures": {},
-              "idle": 1,
-              "runs": 2
+              "idle": 0,
+              "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 1,
@@ -16135,21 +16004,19 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "unknown_failure": 2
+            "unknown_failure": 1
           },
           "idle": 1,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
+              "failed": 0,
+              "failures": {},
               "idle": 1,
-              "runs": 2
+              "runs": 1
             },
             "review": {
               "completed": 0,
@@ -16162,7 +16029,7 @@
               "runs": 1
             }
           },
-          "runs": 3
+          "runs": 2
         },
         "7d": {
           "completed": 5,
@@ -16308,32 +16175,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "unknown_failure": 1
-          },
-          "idle": 1,
-          "kinds": {
-            "pr": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 2
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -17493,7 +17338,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T05:41:27+00:00",
+        "cooldown_until": "2026-12-24T06:27:34+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -17501,8 +17346,8 @@
       "source": "bf16",
       "windows": {
         "24h": {
-          "completed": 2,
-          "delivered": 2,
+          "completed": 3,
+          "delivered": 3,
           "failed": 3,
           "failures": {
             "provider_throttle": 2,
@@ -17531,21 +17376,21 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 2,
-              "delivered": 2,
+              "completed": 3,
+              "delivered": 3,
               "failed": 1,
               "failures": {
                 "provider_throttle": 1
               },
               "idle": 0,
-              "runs": 3
+              "runs": 4
             }
           },
-          "runs": 5
+          "runs": 6
         },
         "7d": {
-          "completed": 2,
-          "delivered": 2,
+          "completed": 3,
+          "delivered": 3,
           "failed": 6,
           "failures": {
             "provider_throttle": 3,
@@ -17584,24 +17429,24 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 2,
-              "delivered": 2,
+              "completed": 3,
+              "delivered": 3,
               "failed": 2,
               "failures": {
                 "provider_throttle": 1,
                 "unknown_failure": 1
               },
               "idle": 0,
-              "runs": 4
+              "runs": 5
             }
           },
-          "runs": 8
+          "runs": 9
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T03:19:43+00:00",
+        "cooldown_until": "2026-12-24T06:27:34+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -17609,11 +17454,10 @@
       "source": "bf16",
       "windows": {
         "24h": {
-          "completed": 3,
-          "delivered": 3,
-          "failed": 8,
+          "completed": 2,
+          "delivered": 2,
+          "failed": 7,
           "failures": {
-            "control_plane_failure": 1,
             "provider_throttle": 6,
             "unknown_failure": 1
           },
@@ -17622,13 +17466,12 @@
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 4,
+              "failed": 3,
               "failures": {
-                "control_plane_failure": 1,
                 "provider_throttle": 3
               },
               "idle": 0,
-              "runs": 4
+              "runs": 3
             },
             "pr": {
               "completed": 0,
@@ -17641,17 +17484,17 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 3,
-              "delivered": 3,
+              "completed": 2,
+              "delivered": 2,
               "failed": 3,
               "failures": {
                 "provider_throttle": 3
               },
               "idle": 0,
-              "runs": 6
+              "runs": 5
             }
           },
-          "runs": 11
+          "runs": 9
         },
         "7d": {
           "completed": 5,
@@ -17765,9 +17608,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "provider_throttle": 2
+            "provider_throttle": 1
           },
           "idle": 0,
           "kinds": {
@@ -17780,19 +17623,9 @@
               },
               "idle": 0,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "provider_throttle": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -18292,22 +18125,10 @@
         "24h": {
           "completed": 1,
           "delivered": 1,
-          "failed": 1,
-          "failures": {
-            "provider_throttle": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
           "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "provider_throttle": 1
-              },
-              "idle": 0,
-              "runs": 1
-            },
             "review-findings": {
               "completed": 1,
               "delivered": 1,
@@ -18317,7 +18138,7 @@
               "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 1,
@@ -18377,21 +18198,19 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 3,
+          "failed": 2,
           "failures": {
-            "unknown_failure": 3
+            "unknown_failure": 2
           },
           "idle": 1,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
+              "failed": 0,
+              "failures": {},
               "idle": 1,
-              "runs": 2
+              "runs": 1
             },
             "pr": {
               "completed": 0,
@@ -18404,7 +18223,7 @@
               "runs": 2
             }
           },
-          "runs": 4
+          "runs": 3
         },
         "7d": {
           "completed": 7,
@@ -18617,22 +18436,10 @@
         "24h": {
           "completed": 1,
           "delivered": 1,
-          "failed": 1,
-          "failures": {
-            "control_plane_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
           "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "control_plane_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            },
             "review-findings": {
               "completed": 1,
               "delivered": 1,
@@ -18642,7 +18449,7 @@
               "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 1,
@@ -19438,18 +19245,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 1,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 1,
@@ -19657,9 +19454,9 @@
         "7d": {
           "completed": 1,
           "delivered": 1,
-          "failed": 5,
+          "failed": 4,
           "failures": {
-            "provider_throttle": 5
+            "provider_throttle": 4
           },
           "idle": 0,
           "kinds": {
@@ -19676,12 +19473,12 @@
             "review": {
               "completed": 0,
               "delivered": 0,
-              "failed": 4,
+              "failed": 3,
               "failures": {
-                "provider_throttle": 4
+                "provider_throttle": 3
               },
               "idle": 0,
-              "runs": 4
+              "runs": 3
             },
             "review-findings": {
               "completed": 1,
@@ -19692,7 +19489,7 @@
               "runs": 1
             }
           },
-          "runs": 6
+          "runs": 5
         }
       }
     },
@@ -19889,23 +19686,12 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 3,
+          "failed": 1,
           "failures": {
-            "provider_throttle": 1,
-            "unknown_failure": 2
+            "unknown_failure": 1
           },
           "idle": 0,
           "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            },
             "pr": {
               "completed": 0,
               "delivered": 0,
@@ -19915,19 +19701,9 @@
               },
               "idle": 0,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "provider_throttle": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 3
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -20167,9 +19943,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 5,
+          "failed": 4,
           "failures": {
-            "control_plane_failure": 4,
+            "control_plane_failure": 3,
             "provider_throttle": 1
           },
           "idle": 0,
@@ -20177,12 +19953,12 @@
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 4,
+              "failed": 3,
               "failures": {
-                "control_plane_failure": 4
+                "control_plane_failure": 3
               },
               "idle": 0,
-              "runs": 4
+              "runs": 3
             },
             "review-findings": {
               "completed": 0,
@@ -20195,7 +19971,7 @@
               "runs": 1
             }
           },
-          "runs": 5
+          "runs": 4
         },
         "7d": {
           "completed": 1,
@@ -20256,7 +20032,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T02:19:39+00:00",
+        "cooldown_until": "2026-12-25T05:57:00+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20266,21 +20042,45 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "provider_quota": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "review": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         },
         "7d": {
           "completed": 1,
           "delivered": 1,
-          "failed": 2,
+          "failed": 3,
           "failures": {
-            "provider_quota": 2
+            "provider_quota": 3
           },
           "idle": 0,
           "kinds": {
             "implement": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "provider_quota": 1
+              },
+              "idle": 0,
+              "runs": 1
+            },
+            "review": {
               "completed": 0,
               "delivered": 0,
               "failed": 1,
@@ -20301,13 +20101,13 @@
               "runs": 2
             }
           },
-          "runs": 3
+          "runs": 4
         }
       }
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T02:18:55+00:00",
+        "cooldown_until": "2026-12-25T05:56:25+00:00",
         "last_outcome": "provider_quota",
         "status": "cooling"
       },
@@ -20411,22 +20211,22 @@
         "7d": {
           "completed": 5,
           "delivered": 5,
-          "failed": 29,
+          "failed": 28,
           "failures": {
             "control_plane_failure": 1,
-            "unknown_failure": 28
+            "unknown_failure": 27
           },
           "idle": 0,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 11,
+              "failed": 10,
               "failures": {
-                "unknown_failure": 11
+                "unknown_failure": 10
               },
               "idle": 0,
-              "runs": 11
+              "runs": 10
             },
             "review": {
               "completed": 0,
@@ -20460,7 +20260,7 @@
               "runs": 1
             }
           },
-          "runs": 34
+          "runs": 33
         }
       }
     },
@@ -20531,8 +20331,8 @@
           "runs": 0
         },
         "7d": {
-          "completed": 4,
-          "delivered": 4,
+          "completed": 3,
+          "delivered": 3,
           "failed": 0,
           "failures": {},
           "idle": 16,
@@ -20554,15 +20354,15 @@
               "runs": 8
             },
             "review-findings": {
-              "completed": 4,
-              "delivered": 4,
+              "completed": 3,
+              "delivered": 3,
               "failed": 0,
               "failures": {},
               "idle": 4,
-              "runs": 8
+              "runs": 7
             }
           },
-          "runs": 20
+          "runs": 19
         }
       }
     },
@@ -20573,8 +20373,8 @@
         "status": "healthy"
       },
       "kept_hot": {
-        "successes": 26,
-        "trials": 31
+        "successes": 25,
+        "trials": 29
       },
       "model": "deepseek-v4.1-flash-1214-uncensored:free",
       "source": "experiential-free",
@@ -20588,13 +20388,12 @@
           "runs": 0
         },
         "7d": {
-          "completed": 26,
+          "completed": 25,
           "delivered": 11,
-          "failed": 7,
+          "failed": 6,
           "failures": {
             "control_plane_failure": 2,
             "model_policy_violation": 1,
-            "provider_failure": 1,
             "provider_throttle": 1,
             "work_failure": 2
           },
@@ -20609,18 +20408,17 @@
               "runs": 4
             },
             "review": {
-              "completed": 15,
+              "completed": 14,
               "delivered": 0,
-              "failed": 6,
+              "failed": 5,
               "failures": {
                 "control_plane_failure": 2,
                 "model_policy_violation": 1,
-                "provider_failure": 1,
                 "provider_throttle": 1,
                 "work_failure": 1
               },
               "idle": 5,
-              "runs": 26
+              "runs": 24
             },
             "review-findings": {
               "completed": 8,
@@ -20633,7 +20431,7 @@
               "runs": 10
             }
           },
-          "runs": 40
+          "runs": 38
         }
       }
     },
@@ -20733,9 +20531,9 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T00:39:02+00:00",
-        "last_outcome": "provider_throttle",
-        "status": "cooling"
+        "cooldown_until": "2026-12-24T12:23:52+00:00",
+        "last_outcome": "model_policy_violation",
+        "status": "unavailable"
       },
       "model": "gpt-6-luna:free",
       "source": "experiential-free",
@@ -20743,21 +20541,36 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "model_policy_violation": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "review": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "model_policy_violation": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         },
         "7d": {
           "completed": 7,
           "delivered": 7,
-          "failed": 8,
+          "failed": 9,
           "failures": {
             "control_plane_failure": 1,
+            "model_policy_violation": 1,
             "provider_throttle": 4,
             "unknown_failure": 3
           },
-          "idle": 21,
+          "idle": 20,
           "kinds": {
             "implement": {
               "completed": 0,
@@ -20783,12 +20596,13 @@
             "review": {
               "completed": 0,
               "delivered": 0,
-              "failed": 3,
+              "failed": 4,
               "failures": {
+                "model_policy_violation": 1,
                 "provider_throttle": 1,
                 "unknown_failure": 2
               },
-              "idle": 13,
+              "idle": 12,
               "runs": 16
             },
             "review-findings": {
@@ -20867,24 +20681,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "control_plane_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
-          "kinds": {
-            "pr": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "control_plane_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -21739,9 +21539,9 @@
         "7d": {
           "completed": 2,
           "delivered": 1,
-          "failed": 4,
+          "failed": 3,
           "failures": {
-            "provider_quota": 3,
+            "provider_quota": 2,
             "unknown_failure": 1
           },
           "idle": 0,
@@ -21749,12 +21549,12 @@
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 2,
+              "failed": 1,
               "failures": {
-                "provider_quota": 2
+                "provider_quota": 1
               },
               "idle": 0,
-              "runs": 2
+              "runs": 1
             },
             "pr": {
               "completed": 0,
@@ -21785,7 +21585,7 @@
               "runs": 1
             }
           },
-          "runs": 6
+          "runs": 5
         }
       }
     },
@@ -22243,8 +22043,8 @@
           "runs": 0
         },
         "7d": {
-          "completed": 2,
-          "delivered": 2,
+          "completed": 1,
+          "delivered": 1,
           "failed": 1,
           "failures": {
             "provider_quota": 1
@@ -22262,15 +22062,15 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 2,
-              "delivered": 2,
+              "completed": 1,
+              "delivered": 1,
               "failed": 0,
               "failures": {},
               "idle": 0,
-              "runs": 2
+              "runs": 1
             }
           },
-          "runs": 3
+          "runs": 2
         }
       }
     },
@@ -23017,9 +22817,9 @@
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 5,
+          "failed": 4,
           "failures": {
-            "provider_quota": 5
+            "provider_quota": 4
           },
           "idle": 0,
           "kinds": {
@@ -23036,15 +22836,15 @@
             "review": {
               "completed": 0,
               "delivered": 0,
-              "failed": 2,
+              "failed": 1,
               "failures": {
-                "provider_quota": 2
+                "provider_quota": 1
               },
               "idle": 0,
-              "runs": 2
+              "runs": 1
             }
           },
-          "runs": 5
+          "runs": 4
         }
       }
     },
@@ -24849,6 +24649,53 @@
     },
     {
       "health": {
+        "cooldown_until": "2026-12-24T06:30:46+00:00",
+        "last_outcome": "provider_throttle",
+        "status": "cooling"
+      },
+      "model": "meta-llama/Llama-3.1-8B-Instruct",
+      "source": "huggingface",
+      "windows": {
+        "24h": {
+          "completed": 1,
+          "delivered": 1,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "kinds": {
+            "review-findings": {
+              "completed": 1,
+              "delivered": 1,
+              "failed": 0,
+              "failures": {},
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
+        },
+        "7d": {
+          "completed": 1,
+          "delivered": 1,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "kinds": {
+            "review-findings": {
+              "completed": 1,
+              "delivered": 1,
+              "failed": 0,
+              "failures": {},
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
+        }
+      }
+    },
+    {
+      "health": {
         "cooldown_until": "2026-12-23T15:21:43+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
@@ -25082,7 +24929,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T00:40:23+00:00",
+        "cooldown_until": "2026-12-24T06:30:46+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -27182,8 +27029,8 @@
       "source": "kilo-gateway",
       "windows": {
         "24h": {
-          "completed": 2,
-          "delivered": 2,
+          "completed": 3,
+          "delivered": 3,
           "failed": 3,
           "failures": {
             "unknown_failure": 1,
@@ -27212,21 +27059,21 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 1,
-              "delivered": 1,
+              "completed": 2,
+              "delivered": 2,
               "failed": 1,
               "failures": {
                 "work_failure": 1
               },
               "idle": 0,
-              "runs": 2
+              "runs": 3
             }
           },
-          "runs": 6
+          "runs": 7
         },
         "7d": {
-          "completed": 2,
-          "delivered": 2,
+          "completed": 3,
+          "delivered": 3,
           "failed": 3,
           "failures": {
             "unknown_failure": 1,
@@ -27255,17 +27102,17 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 1,
-              "delivered": 1,
+              "completed": 2,
+              "delivered": 2,
               "failed": 1,
               "failures": {
                 "work_failure": 1
               },
               "idle": 0,
-              "runs": 2
+              "runs": 3
             }
           },
-          "runs": 6
+          "runs": 7
         }
       }
     },
@@ -27577,23 +27424,12 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "agent_timeout": 1,
-            "control_plane_failure": 1
+            "agent_timeout": 1
           },
           "idle": 0,
           "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "control_plane_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            },
             "review-findings": {
               "completed": 0,
               "delivered": 0,
@@ -27605,7 +27441,7 @@
               "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -30150,24 +29986,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "provider_quota": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
-          "kinds": {
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "provider_quota": 1
-              },
-              "idle": 0,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -30289,6 +30111,33 @@
       }
     },
     {
+      "health": {
+        "cooldown_until": "2026-12-24T06:46:13+00:00",
+        "last_outcome": "provider_quota",
+        "status": "cooling"
+      },
+      "model": "gemini/gemini-3-flash-preview",
+      "source": "meganova-ai",
+      "windows": {
+        "24h": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        },
+        "7d": {
+          "completed": 0,
+          "delivered": 0,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "runs": 0
+        }
+      }
+    },
+    {
       "model": "gemini/gemini-3.1-flash-lite-preview",
       "source": "meganova-ai",
       "windows": {
@@ -30362,6 +30211,53 @@
           "failures": {},
           "idle": 0,
           "runs": 0
+        }
+      }
+    },
+    {
+      "health": {
+        "cooldown_until": "2026-12-24T06:46:13+00:00",
+        "last_outcome": "provider_quota",
+        "status": "cooling"
+      },
+      "model": "gemini/gemini-4-hydrogen",
+      "source": "meganova-ai",
+      "windows": {
+        "24h": {
+          "completed": 1,
+          "delivered": 1,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "kinds": {
+            "review-findings": {
+              "completed": 1,
+              "delivered": 1,
+              "failed": 0,
+              "failures": {},
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
+        },
+        "7d": {
+          "completed": 1,
+          "delivered": 1,
+          "failed": 0,
+          "failures": {},
+          "idle": 0,
+          "kinds": {
+            "review-findings": {
+              "completed": 1,
+              "delivered": 1,
+              "failed": 0,
+              "failures": {},
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         }
       }
     },
@@ -31382,24 +31278,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "control_plane_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
-          "kinds": {
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "control_plane_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -31705,18 +31587,8 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 1,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 1,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -32390,24 +32262,10 @@
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "control_plane_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
-          "kinds": {
-            "review": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "control_plane_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "runs": 0
         }
       }
     },
@@ -32819,10 +32677,10 @@
         "7d": {
           "completed": 0,
           "delivered": 0,
-          "failed": 4,
+          "failed": 3,
           "failures": {
             "provider_failure": 1,
-            "unknown_failure": 2,
+            "unknown_failure": 1,
             "work_failure": 1
           },
           "idle": 1,
@@ -32838,13 +32696,13 @@
             "review": {
               "completed": 0,
               "delivered": 0,
-              "failed": 3,
+              "failed": 2,
               "failures": {
                 "provider_failure": 1,
-                "unknown_failure": 2
+                "unknown_failure": 1
               },
               "idle": 0,
-              "runs": 3
+              "runs": 2
             },
             "review-findings": {
               "completed": 0,
@@ -32857,7 +32715,7 @@
               "runs": 1
             }
           },
-          "runs": 5
+          "runs": 4
         }
       }
     },
@@ -32997,7 +32855,7 @@
       "source": "nvidia",
       "windows": {
         "24h": {
-          "completed": 3,
+          "completed": 2,
           "delivered": 2,
           "failed": 2,
           "failures": {
@@ -33025,17 +32883,9 @@
               },
               "idle": 0,
               "runs": 2
-            },
-            "split": {
-              "completed": 1,
-              "delivered": 0,
-              "failed": 0,
-              "failures": {},
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 5
+          "runs": 4
         },
         "7d": {
           "completed": 27,
@@ -33407,9 +33257,9 @@
         "24h": {
           "completed": 3,
           "delivered": 1,
-          "failed": 7,
+          "failed": 8,
           "failures": {
-            "control_plane_failure": 1,
+            "control_plane_failure": 2,
             "unknown_failure": 1,
             "work_failure": 5
           },
@@ -33418,12 +33268,13 @@
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 1,
+              "failed": 2,
               "failures": {
+                "control_plane_failure": 1,
                 "work_failure": 1
               },
               "idle": 0,
-              "runs": 1
+              "runs": 2
             },
             "review": {
               "completed": 2,
@@ -33448,15 +33299,15 @@
               "runs": 4
             }
           },
-          "runs": 10
+          "runs": 11
         },
         "7d": {
           "completed": 32,
           "delivered": 11,
-          "failed": 26,
+          "failed": 27,
           "failures": {
             "agent_timeout": 1,
-            "control_plane_failure": 3,
+            "control_plane_failure": 4,
             "environment_failure": 1,
             "provider_failure": 1,
             "unknown_failure": 5,
@@ -33467,13 +33318,13 @@
             "implement": {
               "completed": 4,
               "delivered": 4,
-              "failed": 3,
+              "failed": 4,
               "failures": {
-                "control_plane_failure": 1,
+                "control_plane_failure": 2,
                 "work_failure": 2
               },
               "idle": 3,
-              "runs": 10
+              "runs": 11
             },
             "review": {
               "completed": 20,
@@ -33512,7 +33363,7 @@
               "runs": 2
             }
           },
-          "runs": 63
+          "runs": 64
         }
       }
     },
@@ -33726,7 +33577,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-23T04:42:54+00:00",
+        "cooldown_until": "2026-12-24T07:41:55+00:00",
         "last_outcome": "provider_throttle",
         "status": "cooling"
       },
@@ -33756,8 +33607,8 @@
           "runs": 1
         },
         "7d": {
-          "completed": 6,
-          "delivered": 4,
+          "completed": 5,
+          "delivered": 3,
           "failed": 9,
           "failures": {
             "agent_timeout": 1,
@@ -33800,15 +33651,15 @@
               "runs": 5
             },
             "review-findings": {
-              "completed": 2,
-              "delivered": 2,
+              "completed": 1,
+              "delivered": 1,
               "failed": 2,
               "failures": {
                 "unknown_failure": 1,
                 "work_failure": 1
               },
               "idle": 0,
-              "runs": 4
+              "runs": 3
             },
             "split": {
               "completed": 0,
@@ -33821,7 +33672,7 @@
               "runs": 1
             }
           },
-          "runs": 15
+          "runs": 14
         }
       }
     },
@@ -34600,9 +34451,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 12,
+          "failed": 8,
           "failures": {
-            "control_plane_failure": 12
+            "control_plane_failure": 8
           },
           "idle": 0,
           "kinds": {
@@ -34629,15 +34480,15 @@
             "review-findings": {
               "completed": 0,
               "delivered": 0,
-              "failed": 8,
+              "failed": 4,
               "failures": {
-                "control_plane_failure": 8
+                "control_plane_failure": 4
               },
               "idle": 0,
-              "runs": 8
+              "runs": 4
             }
           },
-          "runs": 12
+          "runs": 8
         },
         "7d": {
           "completed": 0,
@@ -35168,12 +35019,67 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
-          "failures": {},
+          "failed": 1,
+          "failures": {
+            "unknown_failure": 1
+          },
           "idle": 0,
-          "runs": 0
+          "kinds": {
+            "review": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "unknown_failure": 1
+              },
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 1
         },
         "7d": {
+          "completed": 1,
+          "delivered": 1,
+          "failed": 1,
+          "failures": {
+            "unknown_failure": 1
+          },
+          "idle": 0,
+          "kinds": {
+            "review": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "unknown_failure": 1
+              },
+              "idle": 0,
+              "runs": 1
+            },
+            "review-findings": {
+              "completed": 1,
+              "delivered": 1,
+              "failed": 0,
+              "failures": {},
+              "idle": 0,
+              "runs": 1
+            }
+          },
+          "runs": 2
+        }
+      }
+    },
+    {
+      "health": {
+        "cooldown_until": null,
+        "last_outcome": "success",
+        "status": "healthy"
+      },
+      "model": "recursive/flint-v1.1:free",
+      "source": "openrouter-free",
+      "windows": {
+        "24h": {
           "completed": 1,
           "delivered": 1,
           "failed": 0,
@@ -35190,29 +35096,10 @@
             }
           },
           "runs": 1
-        }
-      }
-    },
-    {
-      "health": {
-        "cooldown_until": "2026-12-23T00:00:00+00:00",
-        "last_outcome": "provider_quota",
-        "status": "cooling"
-      },
-      "model": "recursive/flint-v1.1:free",
-      "source": "openrouter-free",
-      "windows": {
-        "24h": {
-          "completed": 0,
-          "delivered": 0,
-          "failed": 0,
-          "failures": {},
-          "idle": 0,
-          "runs": 0
         },
         "7d": {
-          "completed": 3,
-          "delivered": 3,
+          "completed": 4,
+          "delivered": 4,
           "failed": 2,
           "failures": {
             "agent_timeout": 1,
@@ -35239,17 +35126,17 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 2,
-              "delivered": 2,
+              "completed": 3,
+              "delivered": 3,
               "failed": 1,
               "failures": {
                 "agent_timeout": 1
               },
               "idle": 0,
-              "runs": 3
+              "runs": 4
             }
           },
-          "runs": 5
+          "runs": 6
         }
       }
     },
@@ -35607,7 +35494,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T04:17:20+00:00",
+        "cooldown_until": "2026-12-24T06:59:58+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -35615,11 +35502,11 @@
       "source": "ovh",
       "windows": {
         "24h": {
-          "completed": 3,
-          "delivered": 3,
-          "failed": 8,
+          "completed": 4,
+          "delivered": 4,
+          "failed": 7,
           "failures": {
-            "unknown_failure": 8
+            "unknown_failure": 7
           },
           "idle": 0,
           "kinds": {
@@ -35654,11 +35541,11 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 3,
-              "delivered": 3,
-              "failed": 4,
+              "completed": 4,
+              "delivered": 4,
+              "failed": 3,
               "failures": {
-                "unknown_failure": 4
+                "unknown_failure": 3
               },
               "idle": 0,
               "runs": 7
@@ -35667,8 +35554,8 @@
           "runs": 11
         },
         "7d": {
-          "completed": 5,
-          "delivered": 5,
+          "completed": 6,
+          "delivered": 6,
           "failed": 10,
           "failures": {
             "unknown_failure": 10
@@ -35706,17 +35593,17 @@
               "runs": 1
             },
             "review-findings": {
-              "completed": 5,
-              "delivered": 5,
+              "completed": 6,
+              "delivered": 6,
               "failed": 4,
               "failures": {
                 "unknown_failure": 4
               },
               "idle": 0,
-              "runs": 9
+              "runs": 10
             }
           },
-          "runs": 15
+          "runs": 16
         }
       }
     },
@@ -36368,7 +36255,7 @@
     },
     {
       "health": {
-        "cooldown_until": "2026-12-24T04:17:20+00:00",
+        "cooldown_until": "2026-12-24T06:59:58+00:00",
         "last_outcome": "provider_failure",
         "status": "cooling"
       },
@@ -36496,24 +36383,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "unknown_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -36852,23 +36725,12 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "control_plane_failure": 1,
             "unknown_failure": 1
           },
           "idle": 0,
           "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "control_plane_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            },
             "review-findings": {
               "completed": 0,
               "delivered": 0,
@@ -36880,7 +36742,7 @@
               "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -36942,21 +36804,29 @@
           "delivered": 1,
           "failed": 4,
           "failures": {
-            "control_plane_failure": 1,
-            "unknown_failure": 3
+            "unknown_failure": 4
           },
           "idle": 0,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 3,
+              "failed": 2,
               "failures": {
-                "control_plane_failure": 1,
                 "unknown_failure": 2
               },
               "idle": 0,
-              "runs": 3
+              "runs": 2
+            },
+            "pr": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "unknown_failure": 1
+              },
+              "idle": 0,
+              "runs": 1
             },
             "review-findings": {
               "completed": 1,
@@ -36974,10 +36844,10 @@
         "7d": {
           "completed": 2,
           "delivered": 2,
-          "failed": 5,
+          "failed": 6,
           "failures": {
             "control_plane_failure": 1,
-            "unknown_failure": 4
+            "unknown_failure": 5
           },
           "idle": 0,
           "kinds": {
@@ -36992,6 +36862,16 @@
               "idle": 0,
               "runs": 3
             },
+            "pr": {
+              "completed": 0,
+              "delivered": 0,
+              "failed": 1,
+              "failures": {
+                "unknown_failure": 1
+              },
+              "idle": 0,
+              "runs": 1
+            },
             "review-findings": {
               "completed": 2,
               "delivered": 2,
@@ -37003,7 +36883,7 @@
               "runs": 4
             }
           },
-          "runs": 7
+          "runs": 8
         }
       }
     },
@@ -37155,24 +37035,24 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 3,
+          "failed": 2,
           "failures": {
-            "unknown_failure": 3
+            "unknown_failure": 2
           },
           "idle": 0,
           "kinds": {
             "implement": {
               "completed": 0,
               "delivered": 0,
-              "failed": 3,
+              "failed": 2,
               "failures": {
-                "unknown_failure": 3
+                "unknown_failure": 2
               },
               "idle": 0,
-              "runs": 3
+              "runs": 2
             }
           },
-          "runs": 3
+          "runs": 2
         },
         "7d": {
           "completed": 0,
@@ -37996,9 +37876,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 3,
+          "failed": 2,
           "failures": {
-            "model_unavailable": 2,
+            "model_unavailable": 1,
             "unknown_failure": 1
           },
           "idle": 0,
@@ -38022,19 +37902,9 @@
               },
               "idle": 0,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "model_unavailable": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 3
+          "runs": 2
         },
         "7d": {
           "completed": 0,
@@ -38548,24 +38418,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "control_plane_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
-          "kinds": {
-            "implement": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "control_plane_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -39308,9 +39164,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 4,
+          "failed": 3,
           "failures": {
-            "provider_throttle": 3,
+            "provider_throttle": 2,
             "unknown_failure": 1
           },
           "idle": 0,
@@ -39329,15 +39185,15 @@
             "review-findings": {
               "completed": 0,
               "delivered": 0,
-              "failed": 2,
+              "failed": 1,
               "failures": {
-                "provider_throttle": 2
+                "provider_throttle": 1
               },
               "idle": 0,
-              "runs": 2
+              "runs": 1
             }
           },
-          "runs": 4
+          "runs": 3
         },
         "7d": {
           "completed": 2,
@@ -39431,8 +39287,8 @@
       "source": "sarvam",
       "windows": {
         "24h": {
-          "completed": 2,
-          "delivered": 2,
+          "completed": 1,
+          "delivered": 1,
           "failed": 5,
           "failures": {
             "control_plane_failure": 1,
@@ -39462,17 +39318,17 @@
               "runs": 3
             },
             "review-findings": {
-              "completed": 2,
-              "delivered": 2,
+              "completed": 1,
+              "delivered": 1,
               "failed": 1,
               "failures": {
                 "provider_throttle": 1
               },
               "idle": 0,
-              "runs": 3
+              "runs": 2
             }
           },
-          "runs": 7
+          "runs": 6
         },
         "7d": {
           "completed": 3,
@@ -39978,24 +39834,10 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 1,
-          "failures": {
-            "unknown_failure": 1
-          },
+          "failed": 0,
+          "failures": {},
           "idle": 0,
-          "kinds": {
-            "pr": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
-            }
-          },
-          "runs": 1
+          "runs": 0
         },
         "7d": {
           "completed": 0,
@@ -42295,16 +42137,16 @@
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 2,
-          "runs": 2
+          "idle": 3,
+          "runs": 3
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
           "failed": 0,
           "failures": {},
-          "idle": 39,
-          "runs": 39
+          "idle": 40,
+          "runs": 40
         }
       }
     },
@@ -50151,10 +49993,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "control_plane_failure": 1,
-            "unknown_failure": 1
+            "control_plane_failure": 1
           },
           "idle": 0,
           "kinds": {
@@ -50167,19 +50008,9 @@
               },
               "idle": 0,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -50548,10 +50379,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "control_plane_failure": 1,
-            "unknown_failure": 1
+            "control_plane_failure": 1
           },
           "idle": 0,
           "kinds": {
@@ -50564,19 +50394,9 @@
               },
               "idle": 0,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "unknown_failure": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -50987,9 +50807,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 5,
+          "failed": 4,
           "failures": {
-            "provider_throttle": 5
+            "provider_throttle": 4
           },
           "idle": 0,
           "kinds": {
@@ -51012,19 +50832,9 @@
               },
               "idle": 0,
               "runs": 2
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "provider_throttle": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 5
+          "runs": 4
         },
         "7d": {
           "completed": 1,
@@ -51118,9 +50928,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
+          "failed": 1,
           "failures": {
-            "provider_throttle": 2
+            "provider_throttle": 1
           },
           "idle": 0,
           "kinds": {
@@ -51133,19 +50943,9 @@
               },
               "idle": 0,
               "runs": 1
-            },
-            "review-findings": {
-              "completed": 0,
-              "delivered": 0,
-              "failed": 1,
-              "failures": {
-                "provider_throttle": 1
-              },
-              "idle": 0,
-              "runs": 1
             }
           },
-          "runs": 2
+          "runs": 1
         },
         "7d": {
           "completed": 0,
@@ -51378,16 +51178,16 @@
         "24h": {
           "completed": 5,
           "delivered": 5,
-          "failed": 33,
+          "failed": 32,
           "idle": 0,
-          "runs": 38
+          "runs": 37
         },
         "7d": {
           "completed": 8,
           "delivered": 8,
-          "failed": 58,
+          "failed": 59,
           "idle": 0,
-          "runs": 66
+          "runs": 67
         }
       }
     },
@@ -51397,9 +51197,9 @@
         "24h": {
           "completed": 6,
           "delivered": 6,
-          "failed": 40,
+          "failed": 35,
           "idle": 1,
-          "runs": 47
+          "runs": 42
         },
         "7d": {
           "completed": 51,
@@ -51435,9 +51235,9 @@
         "24h": {
           "completed": 1,
           "delivered": 1,
-          "failed": 4,
-          "idle": 4,
-          "runs": 9
+          "failed": 2,
+          "idle": 3,
+          "runs": 6
         },
         "7d": {
           "completed": 9,
@@ -51454,9 +51254,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 2,
-          "idle": 2,
-          "runs": 4
+          "failed": 1,
+          "idle": 1,
+          "runs": 2
         },
         "7d": {
           "completed": 0,
@@ -51492,16 +51292,16 @@
         "24h": {
           "completed": 7,
           "delivered": 7,
-          "failed": 30,
+          "failed": 28,
           "idle": 0,
-          "runs": 37
+          "runs": 35
         },
         "7d": {
-          "completed": 10,
-          "delivered": 10,
+          "completed": 11,
+          "delivered": 11,
           "failed": 59,
           "idle": 0,
-          "runs": 69
+          "runs": 70
         }
       }
     },
@@ -51511,9 +51311,9 @@
         "24h": {
           "completed": 6,
           "delivered": 5,
-          "failed": 16,
+          "failed": 13,
           "idle": 1,
-          "runs": 23
+          "runs": 20
         },
         "7d": {
           "completed": 14,
@@ -51569,15 +51369,15 @@
           "completed": 0,
           "delivered": 0,
           "failed": 0,
-          "idle": 1,
-          "runs": 1
+          "idle": 0,
+          "runs": 0
         },
         "7d": {
           "completed": 3,
           "delivered": 3,
-          "failed": 16,
+          "failed": 15,
           "idle": 1,
-          "runs": 20
+          "runs": 19
         }
       }
     },
@@ -51587,9 +51387,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 14,
+          "failed": 11,
           "idle": 0,
-          "runs": 14
+          "runs": 11
         },
         "7d": {
           "completed": 3,
@@ -51606,16 +51406,16 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 0,
+          "failed": 1,
           "idle": 0,
-          "runs": 0
+          "runs": 1
         },
         "7d": {
           "completed": 1,
           "delivered": 1,
-          "failed": 4,
+          "failed": 5,
           "idle": 0,
-          "runs": 5
+          "runs": 6
         }
       }
     },
@@ -51630,11 +51430,11 @@
           "runs": 8
         },
         "7d": {
-          "completed": 42,
-          "delivered": 27,
-          "failed": 52,
-          "idle": 51,
-          "runs": 145
+          "completed": 40,
+          "delivered": 26,
+          "failed": 51,
+          "idle": 50,
+          "runs": 141
         }
       }
     },
@@ -51668,11 +51468,11 @@
           "runs": 3
         },
         "7d": {
-          "completed": 39,
-          "delivered": 16,
-          "failed": 69,
+          "completed": 38,
+          "delivered": 15,
+          "failed": 67,
           "idle": 1,
-          "runs": 109
+          "runs": 106
         }
       }
     },
@@ -51718,18 +51518,18 @@
       "source": "huggingface",
       "windows": {
         "24h": {
-          "completed": 1,
-          "delivered": 1,
-          "failed": 8,
-          "idle": 0,
-          "runs": 9
-        },
-        "7d": {
           "completed": 2,
           "delivered": 2,
+          "failed": 8,
+          "idle": 0,
+          "runs": 10
+        },
+        "7d": {
+          "completed": 3,
+          "delivered": 3,
           "failed": 26,
           "idle": 0,
-          "runs": 28
+          "runs": 29
         }
       }
     },
@@ -51813,18 +51613,18 @@
       "source": "kilo-gateway",
       "windows": {
         "24h": {
-          "completed": 3,
-          "delivered": 2,
-          "failed": 10,
+          "completed": 4,
+          "delivered": 3,
+          "failed": 9,
           "idle": 2,
           "runs": 15
         },
         "7d": {
-          "completed": 4,
-          "delivered": 3,
+          "completed": 5,
+          "delivered": 4,
           "failed": 22,
           "idle": 6,
-          "runs": 32
+          "runs": 33
         }
       }
     },
@@ -51870,18 +51670,18 @@
       "source": "meganova-ai",
       "windows": {
         "24h": {
-          "completed": 3,
-          "delivered": 3,
-          "failed": 12,
+          "completed": 4,
+          "delivered": 4,
+          "failed": 11,
           "idle": 0,
           "runs": 15
         },
         "7d": {
-          "completed": 5,
-          "delivered": 5,
+          "completed": 6,
+          "delivered": 6,
           "failed": 30,
           "idle": 0,
-          "runs": 35
+          "runs": 36
         }
       }
     },
@@ -51910,9 +51710,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 8,
+          "failed": 7,
           "idle": 0,
-          "runs": 8
+          "runs": 7
         },
         "7d": {
           "completed": 0,
@@ -51930,8 +51730,8 @@
           "completed": 0,
           "delivered": 0,
           "failed": 1,
-          "idle": 3,
-          "runs": 4
+          "idle": 2,
+          "runs": 3
         },
         "7d": {
           "completed": 0,
@@ -51946,18 +51746,18 @@
       "source": "nvidia",
       "windows": {
         "24h": {
-          "completed": 4,
+          "completed": 3,
           "delivered": 2,
           "failed": 9,
           "idle": 1,
-          "runs": 14
+          "runs": 13
         },
         "7d": {
           "completed": 35,
           "delivered": 13,
-          "failed": 44,
+          "failed": 42,
           "idle": 4,
-          "runs": 83
+          "runs": 81
         }
       }
     },
@@ -51967,14 +51767,14 @@
         "24h": {
           "completed": 16,
           "delivered": 12,
-          "failed": 34,
+          "failed": 31,
           "idle": 1,
-          "runs": 51
+          "runs": 48
         },
         "7d": {
-          "completed": 143,
-          "delivered": 47,
-          "failed": 232,
+          "completed": 142,
+          "delivered": 46,
+          "failed": 233,
           "idle": 9,
           "runs": 384
         }
@@ -51984,18 +51784,18 @@
       "source": "openrouter-free",
       "windows": {
         "24h": {
-          "completed": 0,
-          "delivered": 0,
-          "failed": 5,
+          "completed": 1,
+          "delivered": 1,
+          "failed": 6,
           "idle": 0,
-          "runs": 5
+          "runs": 7
         },
         "7d": {
-          "completed": 27,
-          "delivered": 18,
-          "failed": 33,
+          "completed": 28,
+          "delivered": 19,
+          "failed": 34,
           "idle": 3,
-          "runs": 63
+          "runs": 65
         }
       }
     },
@@ -52022,18 +51822,18 @@
       "source": "ovh",
       "windows": {
         "24h": {
-          "completed": 3,
-          "delivered": 3,
-          "failed": 19,
+          "completed": 4,
+          "delivered": 4,
+          "failed": 17,
           "idle": 0,
-          "runs": 22
+          "runs": 21
         },
         "7d": {
-          "completed": 8,
-          "delivered": 8,
+          "completed": 9,
+          "delivered": 9,
           "failed": 44,
           "idle": 0,
-          "runs": 52
+          "runs": 53
         }
       }
     },
@@ -52043,16 +51843,16 @@
         "24h": {
           "completed": 1,
           "delivered": 1,
-          "failed": 16,
+          "failed": 14,
           "idle": 0,
-          "runs": 17
+          "runs": 15
         },
         "7d": {
           "completed": 3,
           "delivered": 3,
-          "failed": 38,
+          "failed": 39,
           "idle": 0,
-          "runs": 41
+          "runs": 42
         }
       }
     },
@@ -52062,9 +51862,9 @@
         "24h": {
           "completed": 2,
           "delivered": 2,
-          "failed": 9,
+          "failed": 7,
           "idle": 2,
-          "runs": 13
+          "runs": 11
         },
         "7d": {
           "completed": 5,
@@ -52138,9 +51938,9 @@
         "24h": {
           "completed": 3,
           "delivered": 3,
-          "failed": 14,
+          "failed": 13,
           "idle": 0,
-          "runs": 17
+          "runs": 16
         },
         "7d": {
           "completed": 10,
@@ -52155,11 +51955,11 @@
       "source": "sarvam",
       "windows": {
         "24h": {
-          "completed": 5,
-          "delivered": 5,
+          "completed": 4,
+          "delivered": 4,
           "failed": 10,
           "idle": 0,
-          "runs": 15
+          "runs": 14
         },
         "7d": {
           "completed": 7,
@@ -52176,9 +51976,9 @@
         "24h": {
           "completed": 0,
           "delivered": 0,
-          "failed": 15,
+          "failed": 14,
           "idle": 0,
-          "runs": 15
+          "runs": 14
         },
         "7d": {
           "completed": 1,
@@ -52272,15 +52072,15 @@
           "completed": 0,
           "delivered": 0,
           "failed": 0,
-          "idle": 2,
-          "runs": 2
+          "idle": 3,
+          "runs": 3
         },
         "7d": {
           "completed": 0,
           "delivered": 0,
           "failed": 0,
-          "idle": 39,
-          "runs": 39
+          "idle": 40,
+          "runs": 40
         }
       }
     },
@@ -52347,9 +52147,9 @@
         "24h": {
           "completed": 1,
           "delivered": 1,
-          "failed": 25,
+          "failed": 23,
           "idle": 0,
-          "runs": 26
+          "runs": 24
         },
         "7d": {
           "completed": 6,
@@ -52366,9 +52166,9 @@
         "24h": {
           "completed": 3,
           "delivered": 3,
-          "failed": 18,
+          "failed": 16,
           "idle": 0,
-          "runs": 21
+          "runs": 19
         },
         "7d": {
           "completed": 7,
@@ -52385,9 +52185,9 @@
     "24h": "24 hours",
     "7d": "7 days"
   },
-  "counts_generated_at": "2026-12-24T06:05:40.515573+00:00",
+  "counts_generated_at": "2026-12-24T07:01:27.190851+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-24T06:49:28Z",
+    "generated_at": "2026-12-24T07:01:28Z",
     "sources": {
       "@credit_pool": [
         "deepseek"
@@ -52422,13 +52222,17 @@
         "z-ai/glm-5.3"
       ],
       "opencode-free": [
+        "flint-v1.1-free",
         "muse-ember-1.1-free",
         "opencode-go/muse-ember-1.1-free"
+      ],
+      "ovh": [
+        "laguna-xs-2.1"
       ]
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-24T06:49:29.824566+00:00",
+    "generated_at": "2026-12-24T07:01:29.385313+00:00",
     "schema_version": 1,
     "sources": {
       "anyapi": {
@@ -52502,6 +52306,12 @@
         }
       },
       "opencode-free": {
+        "flint-v1.1-free": {
+          "available_after": "2026-12-24T07:41:55+00:00",
+          "basis": "header",
+          "outcome": "provider_throttle",
+          "status": "cooling"
+        },
         "opencode-go/muse-ember-1.1-free": {
           "available_after": null,
           "basis": "http-410",
@@ -52526,7 +52336,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-24T06:49:29.995269+00:00",
+    "checked_at": "2026-12-24T07:01:29.497682+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -52535,7 +52345,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-24T06:49:31+00:00",
+    "checked_at": "2026-12-24T07:01:30+00:00",
     "code_version": 11,
     "last_upgrade": {
       "at": "2026-12-24T06:03:40+00:00",
@@ -52745,7 +52555,7 @@
     "stored_version": 11
   },
   "crashes": {
-    "generated_at": "2026-12-24T06:49:31Z",
+    "generated_at": "2026-12-24T07:01:30Z",
     "groups": [
       {
         "count": 377,
@@ -53125,320 +52935,104 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-24T06:17:16+00:00",
+    "generated_at": "2026-12-24T06:54:14+00:00",
     "items": [
       {
         "action": "implement",
-        "lane": 1,
-        "priority": 0,
+        "lane": 3,
+        "priority": 4,
         "rank": 1,
         "stage": "new",
-        "target": "issue:7944",
-        "title": "Rating save times out during Neon wake-up; transient auth failure removes sidebar"
-      },
-      {
-        "action": "inspect",
-        "lane": 3,
-        "priority": 3,
-        "rank": 2,
-        "stage": "",
-        "target": "pr:7934",
-        "title": "Roll snapshot: read store date and volume from comicvine_issues (removes ~900 ms per roll)"
-      },
-      {
-        "action": "inspect",
-        "lane": 3,
-        "priority": 3,
-        "rank": 3,
-        "stage": "",
-        "target": "pr:7983",
-        "title": "Release subscriptions: read ComicVine volume metadata from comicvine_volumes"
-      },
-      {
-        "action": "inspect",
-        "lane": 3,
-        "priority": 3,
-        "rank": 4,
-        "stage": "",
-        "target": "pr:7987",
-        "title": "perf(queue): read typed ComicVine columns on the Queue page (#7878)"
-      },
-      {
-        "action": "review",
-        "lane": 3,
-        "priority": 3,
-        "rank": 5,
-        "stage": "factory:review",
-        "target": "pr:7988",
-        "title": "perf(library): read typed ComicVine tables in library search (#7879)"
-      },
-      {
-        "action": "review",
-        "lane": 3,
-        "priority": 0,
-        "rank": 6,
-        "stage": "factory:review",
-        "target": "pr:7965",
-        "title": "Apply the approved readable type scale to Your next comic"
+        "target": "issue:7800",
+        "title": "Nightly release check loads the whole library for every followed series"
       },
       {
         "action": "review-findings",
         "lane": 3,
-        "priority": 0,
-        "rank": 7,
+        "priority": 4,
+        "rank": 2,
         "stage": "factory:changes-requested",
-        "target": "pr:7969",
-        "title": "Add validated foreign keys for local collection exclusion targets"
+        "target": "pr:8000",
+        "title": "Roll snapshot: read store date and volume from comicvine_issues (removes ~900 ms per roll)"
       },
       {
-        "action": "review",
+        "action": "implement",
         "lane": 3,
-        "priority": 0,
+        "priority": 3,
+        "rank": 3,
+        "stage": "new",
+        "target": "issue:7507",
+        "title": "Roll pre-draw 1/4: storage for pre-drawn next rolls (one row per branch)"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 4,
+        "stage": "new",
+        "target": "issue:7606",
+        "title": "Keyset pagination for creators list and creator detail (today: builds every creator, then .skip(offset))"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 5,
+        "stage": "new",
+        "target": "issue:7795",
+        "title": "Filter and show creators, characters, teams and arcs from ComicVine data instead of copied tags"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 6,
+        "stage": "new",
+        "target": "issue:7796",
+        "title": "Tag details never load for a tag on thousands of comics"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 7,
+        "stage": "new",
+        "target": "issue:7909",
+        "title": "Add CHECK constraint on events.type"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
         "rank": 8,
-        "stage": "factory:review",
-        "target": "pr:7984",
-        "title": "test(audit): wait for state instead of sleeping in screen tests"
+        "stage": "new",
+        "target": "issue:7910",
+        "title": "Make events.user_id NOT NULL after handling orphan events"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 9,
+        "stage": "new",
+        "target": "issue:7915",
+        "title": "Add CHECK constraint on external_identities.provider and replace lower() calls in roll-service"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 10,
+        "stage": "new",
+        "target": "issue:7917",
+        "title": "Issue-identity adoption guard: read volume hints from typed comicvine tables"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-24T06:49:33Z",
+    "generated_at": "2026-12-24T07:01:32Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1798094088,
-          "buckets": {
-            "reader": 703,
-            "workflow": 9
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3612,
-            "reset": 1798095641
-          },
-          "cache_hits": 0,
-          "github": 712,
-          "label": "dispatch issue:7915",
-          "paginated": 4,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              696
-            ],
-            [
-              "api GET rate_limit",
-              3
-            ],
-            [
-              "api POST graphql",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/actions/runs/N/jobs paginate",
-              2
-            ]
-          ],
-          "writes": 2
-        },
-        {
-          "at": 1798094101,
-          "buckets": {
-            "reader": 38,
-            "workflow": 23
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3607,
-            "reset": 1798095641
-          },
-          "cache_hits": 0,
-          "github": 61,
-          "label": "dispatch roster",
-          "paginated": 16,
-          "top": [
-            [
-              "api POST graphql",
-              12
-            ],
-            [
-              "api GET repos/R/actions/runs/N",
-              6
-            ],
-            [
-              "api GET rate_limit",
-              4
-            ],
-            [
-              "gh pr view",
-              4
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              4
-            ]
-          ],
-          "writes": 12
-        },
-        {
-          "at": 1798094210,
-          "buckets": {
-            "reader": 40,
-            "workflow": 23
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3527,
-            "reset": 1798095641
-          },
-          "cache_hits": 0,
-          "github": 63,
-          "label": "dispatch roster",
-          "paginated": 16,
-          "top": [
-            [
-              "api POST graphql",
-              12
-            ],
-            [
-              "api GET repos/R/actions/runs/N",
-              6
-            ],
-            [
-              "api GET rate_limit",
-              4
-            ],
-            [
-              "gh pr view",
-              4
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              4
-            ]
-          ],
-          "writes": 12
-        },
-        {
-          "at": 1798094211,
-          "buckets": {
-            "reader": 698,
-            "workflow": 8
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3526,
-            "reset": 1798095641
-          },
-          "cache_hits": 0,
-          "github": 706,
-          "label": "dispatch issue:7909",
-          "paginated": 0,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              696
-            ],
-            [
-              "api GET rate_limit",
-              3
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ],
-            [
-              "api GET repos/R/commits/main/check-runs",
-              1
-            ]
-          ],
-          "writes": 1
-        },
-        {
-          "at": 1798094259,
-          "buckets": {
-            "reader": 698,
-            "workflow": 8
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3519,
-            "reset": 1798095641
-          },
-          "cache_hits": 0,
-          "github": 706,
-          "label": "dispatch issue:7512",
-          "paginated": 0,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              696
-            ],
-            [
-              "api GET rate_limit",
-              3
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ],
-            [
-              "api GET repos/R/commits/main/check-runs",
-              1
-            ]
-          ],
-          "writes": 1
-        },
-        {
-          "at": 1798094278,
-          "buckets": {
-            "reader": 698,
-            "workflow": 8
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3476,
-            "reset": 1798095641
-          },
-          "cache_hits": 0,
-          "github": 706,
-          "label": "dispatch issue:7917",
-          "paginated": 0,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              696
-            ],
-            [
-              "api GET rate_limit",
-              3
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ],
-            [
-              "api GET repos/R/actions/runs",
-              1
-            ],
-            [
-              "api GET repos/R/commits/main/check-runs",
-              1
-            ]
-          ],
-          "writes": 1
-        },
         {
           "at": 1798094348,
           "buckets": {
@@ -53672,48 +53266,243 @@
             ]
           ],
           "writes": 0
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1798089527,
+          "at": 1798095015,
           "buckets": {
-            "reader": 184,
-            "workflow": 14
+            "reader": 309,
+            "workflow": 9
           },
           "budget": {
             "limit": 5000,
-            "remaining": 4441,
-            "reset": 1798092019
+            "remaining": 3137,
+            "reset": 1798095641
           },
           "cache_hits": 0,
-          "github": 198,
-          "label": "merge drain",
-          "paginated": 27,
+          "github": 318,
+          "label": "dispatch issue:7902",
+          "paginated": 5,
           "top": [
             [
-              "api GET repos/R/pulls/N",
-              65
+              "api GET repos/R/issues",
+              300
             ],
+            [
+              "api GET rate_limit",
+              3
+            ],
+            [
+              "gh issue list",
+              2
+            ],
+            [
+              "api POST graphql",
+              2
+            ],
+            [
+              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
+              2
+            ]
+          ],
+          "writes": 2
+        },
+        {
+          "at": 1798095258,
+          "buckets": {
+            "reader": 143,
+            "workflow": 49
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3033,
+            "reset": 1798095641
+          },
+          "cache_hits": 5,
+          "github": 192,
+          "label": "dispatch roster",
+          "paginated": 37,
+          "top": [
             [
               "api GET repos/R/issues/N",
-              27
-            ],
-            [
-              "api GET repos/R/pulls/N/reviews",
-              21
-            ],
-            [
-              "api GET repos/R/issues/N/comments",
-              21
+              45
             ],
             [
               "api GET repos/R/issues/N/comments paginate",
-              10
+              22
+            ],
+            [
+              "gh pr checks",
+              20
+            ],
+            [
+              "api GET repos/R/issues",
+              16
+            ],
+            [
+              "api POST graphql",
+              14
             ]
           ],
-          "writes": 6
+          "writes": 25
         },
+        {
+          "at": 1798095379,
+          "buckets": {
+            "reader": 46,
+            "workflow": 24
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 2987,
+            "reset": 1798095641
+          },
+          "cache_hits": 0,
+          "github": 70,
+          "label": "dispatch roster",
+          "paginated": 23,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              15
+            ],
+            [
+              "api POST graphql",
+              14
+            ],
+            [
+              "api GET repos/R/issues",
+              8
+            ],
+            [
+              "gh pr view",
+              6
+            ],
+            [
+              "api GET rate_limit",
+              3
+            ]
+          ],
+          "writes": 14
+        },
+        {
+          "at": 1798095461,
+          "buckets": {
+            "reader": 46,
+            "workflow": 24
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 2869,
+            "reset": 1798095641
+          },
+          "cache_hits": 0,
+          "github": 70,
+          "label": "dispatch roster",
+          "paginated": 23,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              15
+            ],
+            [
+              "api POST graphql",
+              14
+            ],
+            [
+              "api GET repos/R/issues",
+              8
+            ],
+            [
+              "gh pr view",
+              6
+            ],
+            [
+              "api GET rate_limit",
+              3
+            ]
+          ],
+          "writes": 14
+        },
+        {
+          "at": 1798095507,
+          "buckets": {
+            "reader": 10,
+            "workflow": 9
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 2826,
+            "reset": 1798095641
+          },
+          "cache_hits": 0,
+          "github": 19,
+          "label": "dispatch issue:7893",
+          "paginated": 5,
+          "top": [
+            [
+              "api GET rate_limit",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api POST graphql",
+              2
+            ],
+            [
+              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
+              2
+            ],
+            [
+              "api GET repos/R/actions/runs/N/jobs paginate",
+              2
+            ]
+          ],
+          "writes": 2
+        },
+        {
+          "at": 1798095510,
+          "buckets": {
+            "reader": 47,
+            "workflow": 25
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 2824,
+            "reset": 1798095641
+          },
+          "cache_hits": 0,
+          "github": 72,
+          "label": "dispatch roster",
+          "paginated": 23,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              15
+            ],
+            [
+              "api POST graphql",
+              14
+            ],
+            [
+              "api GET repos/R/issues",
+              8
+            ],
+            [
+              "gh pr view",
+              6
+            ],
+            [
+              "api GET rate_limit",
+              3
+            ]
+          ],
+          "writes": 15
+        }
+      ],
+      "merge": [
         {
           "at": 1798090109,
           "buckets": {
@@ -54142,6 +53931,45 @@
             ]
           ],
           "writes": 0
+        },
+        {
+          "at": 1798095589,
+          "buckets": {
+            "reader": 175,
+            "workflow": 13
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 2774,
+            "reset": 1798095641
+          },
+          "cache_hits": 0,
+          "github": 188,
+          "label": "merge drain",
+          "paginated": 27,
+          "top": [
+            [
+              "api GET repos/R/pulls/N",
+              59
+            ],
+            [
+              "api GET repos/R/issues/N",
+              24
+            ],
+            [
+              "api GET repos/R/pulls/N/reviews",
+              18
+            ],
+            [
+              "api GET repos/R/issues/N/comments",
+              18
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ]
+          ],
+          "writes": 5
         }
       ]
     }
