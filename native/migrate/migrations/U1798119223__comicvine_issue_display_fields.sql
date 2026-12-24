@@ -50,7 +50,7 @@ ALTER TABLE public.comicvine_issue_entities
 COMMENT ON COLUMN public.comicvine_issue_entities.ordinal IS
     'First-seen position of this entity in the provider credit stream; shared by every role row of the entity';
 
-CREATE FUNCTION public.comicvine_normalize(identity_id bigint)
+CREATE OR REPLACE FUNCTION public.comicvine_normalize(identity_id bigint)
 RETURNS boolean
 LANGUAGE plpgsql
 AS $$
