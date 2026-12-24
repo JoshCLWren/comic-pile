@@ -45,7 +45,10 @@ fn default_metadata_query_has_no_related_issue_scans() {
     assert!(CORE_READ_SQL.contains("LEFT JOIN comicvine_volumes cvv"));
     assert!(!CORE_READ_SQL.contains("LATERAL"));
     assert!(!CORE_READ_SQL.contains("count(DISTINCT"));
-    assert!(READ_SQL.contains("JOIN LATERAL"));
+    // Related discovery is set-based on the typed comicvine_issue_entities
+    // index (no per-issue LATERAL scans over the archive).
+    assert!(READ_SQL.contains("JOIN comicvine_issue_entities ie"));
+    assert!(!READ_SQL.contains("JOIN LATERAL"));
     assert!(READ_SQL.contains("'publisher',publisher"));
     assert!(!IntelligenceQuery::default().include_related);
 }
