@@ -537,6 +537,8 @@ async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
         let volume_id = (40 + index) as i64;
         let external_id = format!("9{index:04}");
 
+        let conn = db::checkout(&state).await.expect("test connection");
+
         conn.execute(
             "INSERT INTO threads (id, user_id, title, status, issues_remaining, \
              total_issues, queue_position) VALUES ($1, 1, $2, 'active', 1, 1, 1)",
