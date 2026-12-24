@@ -120,19 +120,19 @@ async fn parity_fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
             (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
             (8001, 'comicvine', 'series', '4050-1001', '{}'::json, NOW(), NOW()),
-            (8002, 'comicvine', 'issue', '4050-2002', '{"volume_id":"4050-2002"}'::json, NOW(), NOW()),
-            (8003, 'comicvine', 'issue', '4050-2003', '{"volume":{"id":"4050-2003"}}'::json, NOW(), NOW()),
+            (8002, 'comicvine', 'issue', '4050-2002', '{"volume_id":"2002"}'::json, NOW(), NOW()),
+            (8003, 'comicvine', 'issue', '4050-2003', '{"volume":{"id":"2003"}}'::json, NOW(), NOW()),
             (8004, 'comicvine', 'series', '4050-3001', '{"volume_id":"4050-3002"}'::json, NOW(), NOW()),
             (8005, 'comicvine', 'series', '4050-4000', '{"volume_id":"4050-4000"}'::json, NOW(), NOW()),
-            (8006, 'comicvine', 'issue', '4050-4001', '{"volume_id":"4050-4000"}'::json, NOW(), NOW()),
+            (8006, 'comicvine', 'issue', '4050-4001', '{"volume_id":"4000"}'::json, NOW(), NOW()),
             (8007, 'comicvine', 'issue', '4050-5000', '{}'::json, NOW(), NOW()),
             (8008, 'comicvine', 'series', '4050-5001', '{}'::json, NOW(), NOW()),
             (8009, 'comicvine', 'series', '4050-6001', '{}'::json, NOW(), NOW()),
             (8010, 'comicvine', 'series', '4050-7001', '{}'::json, NOW(), NOW()),
             (8011, 'comicvine', 'issue', '4050-8000',
-                '{"volume_id":"4050-8001","volume":{"id":"4050-8002"}}'::json, NOW(), NOW()),
+                '{"volume_id":"8001","volume":{"id":"8002"}}'::json, NOW(), NOW()),
             (8012, 'comicvine', 'issue', '4050-8003',
-                '{"volume_id":"","volume":{"id":"4050-8003"}}'::json, NOW(), NOW()),
+                '{"volume_id":"","volume":{"id":"8003"}}'::json, NOW(), NOW()),
             (8013, 'comicvine', 'issue', '4050-8004', '{"volume_id":"","volume":{}}'::json, NOW(), NOW()),
             (8020, 'comicvine', 'series', '4050-9001', '{}'::json, NOW(), NOW());
 
@@ -283,13 +283,13 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
             9101,
             BTreeMap::from([
                 (9201, comicvine(&["4050-1001"])),
-                (9202, comicvine(&["4050-2002"])),
-                (9203, comicvine(&["4050-2003"])),
-                (9204, comicvine(&["4050-3001", "4050-3002"])),
-                (9205, comicvine(&["4050-4000"])),
+                (9202, comicvine(&["2002"])),
+                (9203, comicvine(&["2003"])),
+                (9204, comicvine(&["4050-3001"])),
+                (9205, comicvine(&["4050-4000", "4000"])),
                 (9208, comicvine(&["4050-7001"])),
-                (9209, comicvine(&["4050-8001"])),
-                (9210, comicvine(&["4050-8003"])),
+                (9209, comicvine(&["8001"])),
+                (9210, comicvine(&["8003"])),
                 (9212, comicvine(&["4050-6001"])),
             ]),
             10,
@@ -308,17 +308,21 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
         let new: SnapshotIssueVolumes =
             serde_json::from_str(&encoded).expect("decode issue volumes");
 
-        // Both directions: exact rows, not merely equal counts. UNION keeps set
-        // semantics, so duplicate evidence collapses identically on both sides.
+        // Both directions: exact rows, not merely equal counts. #7578: the
+        // metadata volume now comes from comicvine_issues, which only issue
+        // identities have. The one intended loss is a series identity's stray
+        // metadata volume (9204). The fixture keeps the bare-digit volume ids
+        // that the ComicVine import writes (every production row is bare).
+        let mut old_rows = old_rows;
+        if user_id == 9101 {
+            let before = old_rows.len();
+            old_rows.retain(|row| !(row.issue_id == 9204 && row.external_id == "4050-3002"));
+            assert_eq!(old_rows.len(), before - 1, "9204 stray volume");
+        }
         assert_eq!(
             sorted(&old_rows),
             sorted(&new.issue_volumes),
             "reader {user_id} evidence rows changed"
-        );
-        assert_eq!(
-            volume_map(&old_rows),
-            volume_map(&new.issue_volumes),
-            "reader {user_id} evidence sets changed"
         );
         assert_eq!(
             volume_map(&new.issue_volumes),
@@ -353,8 +357,8 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
     }
     assert!(a.keys().all(|id| (9201..=9212).contains(id)));
     assert!(b.keys().all(|id| (9401..=9402).contains(id)));
-    assert_eq!(a.get(&9209), Some(&comicvine(&["4050-8001"])));
-    assert_eq!(a.get(&9210), Some(&comicvine(&["4050-8003"])));
+    assert_eq!(a.get(&9209), Some(&comicvine(&["8001"])));
+    assert_eq!(a.get(&9210), Some(&comicvine(&["8003"])));
 
     tx.rollback().await.expect("rollback parity transaction");
 }
