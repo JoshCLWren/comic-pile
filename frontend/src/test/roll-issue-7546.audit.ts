@@ -8,7 +8,12 @@ test('#7546 next comic has readable title, body and credits at this viewport', a
   await openRollPage(page, viewport, { value: 6 }, {
     coverUrl: FIXTURE_COVER_URL,
     offers: [{ threadId: 1, issueId: 10, title: 'Stage Comic 1', issueNumber: '1',
-      result: 1, explanation: 'Next unread issue in your queue.' }],
+      result: 1, explanation: 'Next unread issue in your queue.',
+      resultView: {
+        series_title: 'Stage Comic 1', issue_number: '1', story_title: 'The Glass City',
+        cover_url: FIXTURE_COVER_URL, cover_date: '2020-04-01', credits: [],
+        tags: { characters: [], teams: [], other: [] }, reason: 'Next unread issue in your queue.',
+      } }],
   })
   // Hold the credits read so the reserved slot can be measured before it lands.
   let releaseMetadata!: () => void
@@ -19,7 +24,11 @@ test('#7546 next comic has readable title, body and credits at this viewport', a
       comicvine_issue_id: '34567', comicvine_url: null, series_name: 'Stage Comic 1',
       series_id: 8, issue_number: '1', name: 'The Glass City', description: null,
       image_url: null, cover_date: '2020-04-01', store_date: null,
-      creators: [{ name: 'Robin Vale', roles: ['writer'] }], story_arcs: [],
+      // Same writer + artist + year that exposed the 24px phone shift in #7545.
+      creators: [
+        { name: 'Robin Vale', roles: ['writer'] },
+        { name: 'Alex Moss', roles: ['penciller'] },
+      ], story_arcs: [],
     } })
   })
   let releaseOffer!: () => void
@@ -55,10 +64,25 @@ test('#7546 next comic has readable title, body and credits at this viewport', a
   const title = result.getByTestId('comic-header-title')
   await expect(title).toContainText('Stage Comic 1')
   await expect(result.getByTestId('roll-result-credits-skeleton')).toBeVisible()
-  const creditsHeld = await result.getByTestId('roll-result-credits').boundingBox()
+  const credits = result.getByTestId('roll-result-credits')
+  // The offer supplied the date already, but the creators have not arrived.
+  await expect(credits.locator('time')).toHaveText('2020')
+  const creditsHeld = await credits.boundingBox()
   const readItHeld = await result.getByRole('button', { name: 'Read it' }).boundingBox()
   releaseMetadata()
-  await expect(result.getByTestId('roll-result-credits')).toContainText('Writer: Robin Vale')
+  await expect(credits).toContainText('Writer: Robin Vale')
+  await expect(credits).toContainText('Artist: Alex Moss')
+  await expect(credits.locator('time')).toHaveText('2020')
+  await expect(result.getByTestId('roll-result-credits-skeleton')).toHaveCount(0)
+  const layout = await credits.evaluate(el => ({
+    rows: new Set([...el.querySelectorAll('p, time')].map(child => child.getBoundingClientRect().top)).size,
+    visibleHeight: el.clientHeight,
+    contentHeight: el.scrollHeight,
+  }))
+  if (viewport.width === 390) {
+    expect(layout.rows, 'phone credits wrap to another row').toBeGreaterThan(1)
+  }
+  expect(layout.contentHeight, 'fixture credits fit without clipping').toBeLessThanOrEqual(layout.visibleHeight)
   for (const testId of ['roll-result-credits', 'roll-result-reason', 'comic-roll-result']) {
     const text = result.getByTestId(testId)
     await expect(text).toBeVisible()
@@ -71,7 +95,7 @@ test('#7546 next comic has readable title, body and credits at this viewport', a
   const smallestType = await result.evaluate(el => Math.min(...[...el.querySelectorAll('p, time, span')]
     .flatMap(node => node.textContent?.trim() ? [parseFloat(getComputedStyle(node).fontSize)] : [])))
   expect(smallestType, 'no type below 13px').toBeGreaterThanOrEqual(13)
-  // #7546 must not re-open the #7545 jump: the credits line keeps its 20px slot.
+  // #7546 must not re-open the #7545 jump, including wrapped credits.
   const creditsBox = await result.getByTestId('roll-result-credits').boundingBox()
   const readItBox = await result.getByRole('button', { name: 'Read it' }).boundingBox()
   expect(Math.abs((creditsBox?.height ?? 0) - (creditsHeld?.height ?? 0)), 'credits slot').toBeLessThanOrEqual(4)

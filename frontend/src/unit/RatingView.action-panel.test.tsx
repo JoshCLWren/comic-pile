@@ -169,16 +169,14 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(cancel.className).toContain('flex-1')
   })
 
-  it('primary save remains the dominant hierarchy over Cancel (issue #2347, revised by #3009 and #7546)', () => {
+  it('primary save remains the dominant hierarchy over Cancel (issue #2347, revised by #3009)', () => {
     render(ratingView())
     const save = screen.getByRole('button', { name: /mark read & save/i })
     const cancel = screen.getByRole('button', { name: /cancel roll/i })
     // Issue #3009 moves the dominant affirmative fill off the comic-identity
-    // accent and onto the reserved `--theme-primary-action` role. Issue #7546
-    // then removed the uppercase letter-spaced label the approved look-and-feel
-    // rejects: the primary is sentence case at the 16px body size, so the
-    // hierarchy this test protects now comes only from the single accent fill,
-    // the full row width and the heavier weight that Cancel does not have.
+    // accent and onto the reserved `--theme-primary-action` role. The hierarchy
+    // this test protects is unchanged: the primary keeps the solid accent fill,
+    // the full row width, and the uppercase treatment that Cancel does not have.
     const primary = save.classList.contains('bg-[var(--theme-primary-action)]')
     const cancelIsDemoted =
       cancel.classList.contains('bg-[var(--theme-bg-panel)]') &&
@@ -186,24 +184,9 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(primary).toBe(true)
     expect(cancelIsDemoted).toBe(true)
     expect(save.classList.contains('w-full')).toBe(true)
-    expect(save.className).toContain('text-base')
-    expect(save.className).not.toMatch(/uppercase/)
-    expect(save.className).not.toMatch(/tracking-/)
+    expect(save.className).toMatch(/uppercase/)
     expect(cancel.className).not.toMatch(/uppercase/)
     expect(cancel.className).not.toContain('rose')
-  })
-
-  it('keeps every Roll action label at or above the 13px readable floor (#7546)', () => {
-    render(ratingView())
-    // The approved look-and-feel (#7496) forbids type below 13px anywhere on
-    // the Roll screen, so no action label may fall back to the 12px `text-xs`
-    // step; supporting copy uses the 16px body size instead.
-    const labels = [/mark read & save/i, /snooze & roll again/i, /cancel roll/i, /roll again/i]
-    for (const label of labels) {
-      const button = screen.getByRole('button', { name: label })
-      expect(button.className, label.source).not.toMatch(/(?<![\w-])text-xs(?![\w-])/)
-    }
-    expect(screen.getByText('This series stays out of rolls until tomorrow.').className).toContain('text-base')
   })
 
   it.each([

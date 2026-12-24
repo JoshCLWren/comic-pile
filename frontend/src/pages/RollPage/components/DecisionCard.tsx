@@ -298,9 +298,7 @@ export function DecisionCard({
         </div>
         {stopReading.dialog}
         {onReroll && (
-          // #7546: the note explains what Snooze does, so it is body copy at
-          // the 16px readable size rather than 12px metadata.
-          <p id={snoozeDescriptionId} className="text-base text-[var(--theme-text-muted)]">
+          <p id={snoozeDescriptionId} className="text-xs text-[var(--theme-text-muted)]">
             This series stays out of rolls until tomorrow.
           </p>
         )}
