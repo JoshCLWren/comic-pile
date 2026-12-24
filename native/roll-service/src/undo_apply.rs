@@ -42,9 +42,8 @@ const CREATED_ISSUES_KEY: &str = "created_issues";
 const DELETED_ISSUES_KEY: &str = "deleted_issues";
 // The writer (`issue_service::insert_rating_snapshot`) and the original delta
 // format (#712) use underscore-prefixed meta keys, like `_version`. The port
-// read unprefixed names, so undo never restored queue order or blocked flags.
+// read unprefixed names, so undo never restored queue order.
 const QUEUE_CHANGES_KEY: &str = "_queue_changes";
-const BLOCKED_CHANGES_KEY: &str = "_blocked_changes";
 
 /// Delete one owner's expired undo evidence.
 ///
