@@ -248,16 +248,16 @@ export default function CreatorComparisonPage() {
       {data.coverage && (!data.coverage.ratings_complete || !data.coverage.read_unrated_complete || !data.coverage.upcoming_complete) && (
         <div className="mt-2" role="note">
           <p className="text-xs" style={{ color: 'var(--theme-text-muted)' }}>
-            Creator info is incomplete: {data.coverage.rated_issues_with_creator_metadata} of{' '}
+            Partial creator metadata: {data.coverage.rated_issues_with_creator_metadata} of{' '}
             {data.coverage.rated_issues_total} rated issues,{' '}
             {data.coverage.read_unrated_issues_with_creator_metadata} of{' '}
             {data.coverage.read_unrated_issues_total} read issues with no stored rating, and{' '}
             {data.coverage.unread_issues_with_creator_metadata} of{' '}
-            {data.coverage.unread_issues_total} unread issues have creator info.
-            The real counts may be higher.
+            {data.coverage.unread_issues_total} unread issues have creator metadata.
+            Counts shown are lower bounds.
           </p>
           <p className="mt-1 text-xs" style={{ color: 'var(--theme-text-muted)' }}>
-            Issues without creator info cannot be counted toward any creator, so a
+            Issues without creator metadata cannot be attributed to any creator, so a
             creator&apos;s totals may be incomplete rather than proof of less work.
           </p>
         </div>

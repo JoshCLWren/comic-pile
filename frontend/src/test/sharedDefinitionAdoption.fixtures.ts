@@ -11,7 +11,6 @@ import { authHeaders } from './helpers'
 export async function adoptDefinition(page: Page, name: string): Promise<number> {
   await page.goto('/reading-lists')
   await page.getByRole('link', { name: 'Discover', exact: true }).click()
-  await page.getByRole('button', { name: 'Browse shared orders' }).click()
   const card = page.getByRole('article', { name })
   await card.getByRole('button', { name: 'Preview' }).click()
   const preview = page.getByRole('dialog', { name })
@@ -33,8 +32,6 @@ export async function adoptDefinition(page: Page, name: string): Promise<number>
 export async function openAuthorDefinition(page: Page, definitionId: number, name: string): Promise<number> {
   await page.goto('/reading-lists')
   await page.getByRole('link', { name: 'Discover', exact: true }).click()
-  await page.getByRole('button', { name: 'Browse shared orders' }).click()
-  await page.getByRole('checkbox', { name: 'Include my lists' }).click()
   const card = page.getByRole('article', { name })
   await expect(card).toContainText('Created by you')
   await expect(card.getByRole('button', { name: /Adopt|Remove/ })).toHaveCount(0)
@@ -50,8 +47,6 @@ export async function openAuthorDefinition(page: Page, definitionId: number, nam
   expect(Number.isSafeInteger(listId) && listId > 0).toBe(true)
   await page.reload()
   await page.getByRole('link', { name: 'Discover', exact: true }).click()
-  await page.getByRole('button', { name: 'Browse shared orders' }).click()
-  await page.getByRole('checkbox', { name: 'Include my lists' }).click()
   const followed = page.getByRole('article', { name })
   await expect(followed).toContainText('Following')
   await followed.getByRole('link', { name: 'Open my list' }).click()
