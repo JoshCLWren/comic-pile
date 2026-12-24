@@ -567,7 +567,11 @@ async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
         let thread_id = (100 + index) as i32;
         let identity_id = (2000 + index) as i32;
         let series_identity_id = (3000 + index) as i32;
-        let volume_id = (40 + index) as i64;
+        // The issue's provider volume id, as stored on the typed volume row.
+        let volume_id: i64 = raw["volume"]
+            .as_i64()
+            .or_else(|| raw["volume_id"].as_i64())
+            .expect("variant volume id");
         let external_id = format!("9{index:04}");
 
         client
