@@ -9,7 +9,6 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::Arc,
@@ -236,70 +235,33 @@ fn extract_manual_creator_credits(rows: &[(String, Option<String>)]) -> Vec<Crea
     credits
 }
 
-fn coerce_creator_id(v: &Value) -> Option<i64> {
-    if let Some(i) = v.as_i64() {
-        return Some(i);
-    }
-    if let Some(u) = v.as_u64() {
-        return Some(u as i64);
-    }
-    if let Some(s) = v.as_str() {
-        if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) {
-            return s.parse().ok();
+/// Group typed credit rows into one credit per creator per issue. Rows come
+/// ordered by issue and creator, with one row for each role. A `NULL` role is
+/// a credit with no role. Aggregates use only the role set of each creator on
+/// each issue, so one merged credit gives the same answers as one credit per
+/// provider entry.
+fn group_typed_credits(rows: Vec<(i32, i64, String, Option<String>)>) -> Vec<(i32, CreatorCredit)> {
+    let mut grouped: Vec<(i32, CreatorCredit)> = Vec::new();
+    for (issue_id, creator_id, name, role) in rows {
+        let same = matches!(grouped.last(), Some((i, c)) if *i == issue_id && c.external_id == creator_id);
+        if !same {
+            grouped.push((
+                issue_id,
+                CreatorCredit {
+                    external_id: creator_id,
+                    roles: Vec::new(),
+                    display_name: name.trim().to_string(),
+                },
+            ));
         }
-    }
-    None
-}
-
-fn extract_creator_credit_list(raw: &Value) -> Vec<CreatorCredit> {
-    let arr = match raw.as_array() {
-        Some(a) => a,
-        None => return vec![],
-    };
-    let mut credits = Vec::new();
-    let mut seen: HashSet<(i64, Vec<String>)> = HashSet::new();
-    for item in arr {
-        let obj = match item.as_object() {
-            Some(o) => o,
-            None => continue,
-        };
-        let creator_id = match obj.get("id").and_then(coerce_creator_id) {
-            Some(id) => id,
-            None => continue,
-        };
-        let name = match obj.get("name").and_then(|v| v.as_str()) {
-            Some(n) if !n.trim().is_empty() => n.trim().to_string(),
-            _ => continue,
-        };
-        let roles: Vec<String> = match obj.get("role") {
-            Some(Value::Null) | None => vec![],
-            Some(v) => {
-                let s = match v {
-                    Value::String(s) => s.clone(),
-                    other => other.to_string().trim_matches('"').to_string(),
-                };
-                let mut set: BTreeSet<String> = BTreeSet::new();
-                for part in s.split(',') {
-                    let p = part.trim();
-                    if !p.is_empty() {
-                        set.insert(p.to_string());
-                    }
-                }
-                set.into_iter().collect()
+        if let (Some(role), Some((_, credit))) = (role, grouped.last_mut()) {
+            if !credit.roles.contains(&role) {
+                credit.roles.push(role);
+                credit.roles.sort();
             }
-        };
-        let key = (creator_id, roles.clone());
-        if seen.contains(&key) {
-            continue;
         }
-        seen.insert(key);
-        credits.push(CreatorCredit {
-            external_id: creator_id,
-            roles,
-            display_name: name,
-        });
     }
-    credits
+    grouped
 }
 
 async fn resolve_user_id(state: &AppState, claims: &VerifiedAccessClaims) -> Result<i32, ApiError> {
@@ -392,37 +354,37 @@ async fn load_full_inputs(state: &AppState, user_id: i32) -> Result<SummaryInput
                 .push((row.get(1), row.get(2)));
         }
     }
-    // 3. confirmed ComicVine creator credits (projected)
+    // 3. confirmed ComicVine creator credits from the typed rows that the
+    //    import fills (#7883). The import reads every credit key, keeps
+    //    numeric ids with a name, and stores one lower-case row per role.
     let rows = conn
         .query(
-            "SELECT i.id, e.metadata_json->>'creator_credits'
+            "SELECT i.id, ie.comicvine_id, ce.name, ie.role
          FROM issues i
          JOIN threads t ON t.id = i.thread_id
          JOIN issue_external_identity_mappings m ON m.issue_id = i.id
-         JOIN external_identities e ON e.id = m.external_identity_id
-         WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'",
+         JOIN comicvine_issue_entities ie
+           ON ie.issue_external_identity_id = m.external_identity_id AND ie.kind = 'person'
+         JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+         WHERE t.user_id = $1 AND m.status = 'confirmed'
+         ORDER BY i.id, ie.comicvine_id, ie.role",
             &[&user_id],
         )
         .await
         .map_err(query_error)?;
+    let typed_rows = rows
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
+        .collect();
     let mut per_issue: HashMap<i32, BTreeMap<(i64, Vec<String>), CreatorCredit>> = HashMap::new();
     let mut issues_with_creator_metadata: HashSet<i32> = HashSet::new();
-    for row in &rows {
-        let iid: i32 = row.get(0);
-        let raw_text: Option<String> = row.try_get(1).map_err(query_error)?;
-        let credits = raw_text
-            .as_deref()
-            .and_then(|t| serde_json::from_str::<Value>(t).ok())
-            .as_ref()
-            .map(extract_creator_credit_list)
-            .unwrap_or_default();
-        if !credits.is_empty() {
-            issues_with_creator_metadata.insert(iid);
-        }
-        let by_key = per_issue.entry(iid).or_default();
-        for c in credits {
-            by_key.entry((c.external_id, c.roles.clone())).or_insert(c);
-        }
+    for (iid, c) in group_typed_credits(typed_rows) {
+        issues_with_creator_metadata.insert(iid);
+        per_issue
+            .entry(iid)
+            .or_default()
+            .entry((c.external_id, c.roles.clone()))
+            .or_insert(c);
     }
     // 4. manual credits for issues without ComicVine metadata
     for (iid, tid) in &issue_thread_ids {
@@ -806,35 +768,31 @@ fn creator_list_from_inputs(
 }
 
 #[cfg(test)]
+mod typed_credits_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    fn credit(id: i64, name: &str, role: &str) -> CreatorCredit {
+        CreatorCredit {
+            external_id: id,
+            roles: vec![role.to_string()],
+            display_name: name.to_string(),
+        }
+    }
+
     fn scoped_creator_fixture() -> SummaryInputs {
-        // The JSON text is the representation supplied by Postgres ->>, not a
-        // JSON/JSONB column that tokio-postgres cannot decode into String.
-        let projected = serde_json::json!([
-            {"id": 7, "name": "Brian K. Vaughan", "role": "writer"},
-            {"id": 12, "name": "Steve McNiven", "role": "penciler"}
-        ])
-        .to_string();
-        let credits = extract_creator_credit_list(
-            &serde_json::from_str::<Value>(&projected).expect("valid projected metadata"),
-        );
-        assert_eq!(credits.len(), 2);
         let mut issue_creator_credits = HashMap::new();
-        issue_creator_credits.insert(101, credits);
         issue_creator_credits.insert(
-            102,
-            extract_creator_credit_list(&serde_json::json!([
-                {"id": 7, "name": "Brian K. Vaughan", "role": "writer"}
-            ])),
+            101,
+            vec![
+                credit(7, "Brian K. Vaughan", "writer"),
+                credit(12, "Steve McNiven", "penciler"),
+            ],
         );
-        issue_creator_credits.insert(
-            103,
-            extract_creator_credit_list(&serde_json::json!([
-                {"id": 13, "name": "Fiona Staples", "role": "artist"}
-            ])),
-        );
+        issue_creator_credits.insert(102, vec![credit(7, "Brian K. Vaughan", "writer")]);
+        issue_creator_credits.insert(103, vec![credit(13, "Fiona Staples", "artist")]);
         // Only the authenticated owner's three issues enter the aggregation.
         SummaryInputs {
             owned_issues: HashMap::from([
@@ -897,9 +855,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn creator_search_decodes_confirmed_json_credits_from_the_real_database() {
-        // Use the canonical Alembic schema and DML-only test role. A fake
-        // in-memory credit fixture would miss the JSON-column decoding bug.
+    async fn creator_search_reads_confirmed_typed_credits_from_the_real_database() {
+        // Use the canonical schema and DML-only test role. The import trigger
+        // fills the typed credit rows from the archive metadata.
         let state = crate::test_support::test_state(4)
             .await
             .expect("disposable creator test database");
@@ -952,7 +910,9 @@ mod tests {
                     }]
                 })
                 .to_string();
-                let external_id = format!("4000-{person_id}");
+                // A numeric id, as in production, so the import fills the
+                // typed rows that the creator read uses (#7883).
+                let external_id = (4_000_000 + person_id).to_string();
                 let identity_id: i32 = connection
                     .query_one(
                         "INSERT INTO external_identities
@@ -988,7 +948,7 @@ mod tests {
         let owner = user_ids[0];
         let inputs = load_full_inputs(&state, owner)
             .await
-            .expect("decode confirmed JSON credits from PostgreSQL");
+            .expect("read confirmed typed credits from PostgreSQL");
         assert_eq!(inputs.issue_creator_credits.len(), 1);
         assert_eq!(inputs.effective_ratings.len(), 1);
         let browse = creator_list_from_inputs(&inputs, None, "name", 20, 0, 0);
