@@ -291,7 +291,7 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
         .expect("read identity")
         .get(0);
     assert!(
-        updated_at > chrono::Utc::now() + chrono::Duration::days(29),
+        updated_at > chrono::Utc::now() + ChronoDuration::days(29),
         "refused identity must be deprioritized: {updated_at}"
     );
 }
