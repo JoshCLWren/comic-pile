@@ -248,8 +248,8 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
     assert_eq!(rejected.outcome, MetadataHydrationOutcome::PersistFailed);
     assert!(rejected.refused, "graph-guard refusal must be marked refused");
 
-    // Push a provider response so the catch-up path reaches `persist` (which
-    // the graph guard refuses) instead of failing on the provider call.
+    // Push a provider response for each candidate so the catch-up path reaches
+    // `persist` (which the graph guard refuses) instead of failing on the provider call.
     let payload = serde_json::json!({
         "status_code": 1,
         "results": {
@@ -267,11 +267,13 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
             "date_last_updated": "2026-11-01 17:33:53"
         }
     });
-    fake(&state).push_ok(
-        StatusCode::OK,
-        HeaderMap::new(),
-        Bytes::from(payload.to_string()),
-    );
+    for _ in 0..3 {
+        fake(&state).push_ok(
+            StatusCode::OK,
+            HeaderMap::new(),
+            Bytes::from(payload.to_string()),
+        );
+    }
 
     // Now go through the full catch-up path: run() must not count the
     // guard-refused save as a failure and must deprioritize the identity.
