@@ -43,6 +43,20 @@ pub(crate) struct SequenceJson {
     pub direct_face: i32,
 }
 
+/// Everything a caller needs to pre-draw one branch row, grouped so
+/// `upsert` keeps its argument count bounded.
+#[derive(Debug, Clone)]
+pub(crate) struct PredrawInput {
+    /// The offer/event this branch follows; `None` for `fresh`.
+    pub source_offer: Option<i64>,
+    /// From `roll_pool_version()` at draw time.
+    pub pool_version: i64,
+    pub die: i32,
+    pub thread_id: i32,
+    pub issue_id: Option<i32>,
+    pub sequence: SequenceJson,
+}
+
 const PREDRAW_COLUMNS: &str =
     "user_id, branch, source_offer, pool_version, die, thread_id, issue_id, sequence, armed, created_at";
 
@@ -69,20 +83,16 @@ fn row_to_predraw(row: &tokio_postgres::Row) -> Result<PredrawRow, ApiError> {
 ///
 /// The `(user_id, branch)` primary key is the conflict target, so a newer
 /// pre-draw for the same branch replaces an older one atomically. New rows
-/// start un-armed; use `arm` to select the branch the reader's next click
+/// start un-armed; use [`arm`] to select the branch the reader's next click
 /// will take.
+#[allow(dead_code)]
 pub(crate) async fn upsert<C: GenericClient>(
     client: &C,
     user_id: i64,
     branch: &str,
-    source_offer: Option<i64>,
-    pool_version: i64,
-    die: i32,
-    thread_id: i32,
-    issue_id: Option<i32>,
-    sequence: &SequenceJson,
+    input: PredrawInput,
 ) -> Result<PredrawRow, ApiError> {
-    let sequence_json = serde_json::to_value(sequence)
+    let sequence_json = serde_json::to_value(&input.sequence)
         .map_err(|error| ApiError::Internal(format!("roll predraw sequence serialize failed: {error}")))?;
     let row = client
         .query_one(
@@ -103,11 +113,11 @@ pub(crate) async fn upsert<C: GenericClient>(
             &[
                 &user_id,
                 &branch,
-                &source_offer,
-                &pool_version,
-                &die,
-                &thread_id,
-                &issue_id,
+                &input.source_offer,
+                &input.pool_version,
+                &input.die,
+                &input.thread_id,
+                &input.issue_id,
                 &sequence_json,
                 &false,
             ],
@@ -118,6 +128,7 @@ pub(crate) async fn upsert<C: GenericClient>(
 }
 
 /// Get one pre-drawn branch row for one reader, when it exists.
+#[allow(dead_code)]
 pub(crate) async fn get<C: GenericClient>(
     client: &C,
     user_id: i64,
@@ -143,6 +154,7 @@ pub(crate) async fn get<C: GenericClient>(
 /// Sibling branches are deleted because their `source_offer` is no longer
 /// reachable once one branch is taken. The data-modifying CTE makes this
 /// atomic: both the update and the delete commit together, or neither does.
+#[allow(dead_code)]
 pub(crate) async fn arm<C: GenericClient>(
     client: &C,
     user_id: i64,
@@ -169,29 +181,25 @@ pub(crate) async fn arm<C: GenericClient>(
 /// Single-use: two concurrent callers cannot both take the row. PostgreSQL
 /// row locks serialize the `DELETE ... RETURNING`, so exactly one caller sees
 /// the row and the other sees `None`.
+#[allow(dead_code)]
 pub(crate) async fn take_armed<C: GenericClient>(
     client: &C,
     user_id: i64,
 ) -> Result<Option<PredrawRow>, ApiError> {
-    let rows = client
-        .query(
-            &format!(
-                "DELETE FROM roll_predraws \
-                 WHERE user_id = $1::bigint AND armed \
-                 RETURNING {PREDRAW_COLUMNS}"
-            ),
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    debug_assert!(
-        rows.len() <= 1,
-        "at most one armed row can exist per reader (arm deletes siblings)"
-    );
-    Ok(rows.into_iter().next().map(|row| row_to_predraw(&row)).transpose()?)
+    rows_into_first(
+        client,
+        &format!(
+            "DELETE FROM roll_predraws \
+             WHERE user_id = $1::bigint AND armed \
+             RETURNING {PREDRAW_COLUMNS}"
+        ),
+        &[&user_id],
+    )
+    .await
 }
 
 /// Clear (delete) every pre-drawn branch for one reader.
+#[allow(dead_code)]
 pub(crate) async fn clear<C: GenericClient>(
     client: &C,
     user_id: i64,
@@ -204,6 +212,20 @@ pub(crate) async fn clear<C: GenericClient>(
         .await
         .map_err(db::query_error)?;
     Ok(())
+}
+
+/// Take the first row from a `DELETE ... RETURNING` result. Returns `None`
+/// when no row was taken; PostgreSQL row locking makes this single-use.
+async fn rows_into_first<C: GenericClient>(
+    client: &C,
+    sql: &str,
+    params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+) -> Result<Option<PredrawRow>, ApiError> {
+    let rows = client.query(sql, params).await.map_err(db::query_error)?;
+    rows.into_iter()
+        .next()
+        .map(|row| row_to_predraw(&row))
+        .transpose()
 }
 
 #[cfg(test)]
