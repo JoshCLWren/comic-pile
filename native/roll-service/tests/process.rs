@@ -28,6 +28,26 @@ fn is_transient_connection_error(error: &std::io::Error) -> bool {
     )
 }
 
+/// Path to the service binary the process tests spawn.
+///
+/// `CARGO_BIN_EXE_*` is a build-time path. A `cargo nextest archive` consumer
+/// (the CI shards) never builds the workspace, so that path does not exist
+/// there; nextest exposes the extracted binaries as `NEXTEST_BIN_EXE_*` at run
+/// time. Prefer the runtime variables and fall back to cargo's build-time one.
+#[cfg(unix)]
+fn service_binary() -> std::path::PathBuf {
+    for key in [
+        "NEXTEST_BIN_EXE_comicpile_roll_service",
+        "NEXTEST_BIN_EXE_comicpile-roll-service",
+        "CARGO_BIN_EXE_comicpile-roll-service",
+    ] {
+        if let Some(path) = std::env::var_os(key) {
+            return path.into();
+        }
+    }
+    std::path::PathBuf::from(env!("CARGO_BIN_EXE_comicpile-roll-service"))
+}
+
 #[cfg(unix)]
 fn check_shutdown(incomplete_headers: bool) {
     use std::{
@@ -39,7 +59,7 @@ fn check_shutdown(incomplete_headers: bool) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     drop(listener);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_comicpile-roll-service"))
+    let mut child = Command::new(service_binary())
         .env_clear()
         .env("RUST_ROLL_BIND", address.to_string())
         .env(
