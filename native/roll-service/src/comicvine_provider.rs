@@ -230,6 +230,7 @@ impl From<&ProviderFailure> for MetadataHydration {
             } => Self {
                 outcome: MetadataHydrationOutcome::RateLimited,
                 retry_after_seconds: Some(*retry_after_seconds),
+                refused: false,
             },
             ProviderFailure::Timeout => Self::of(MetadataHydrationOutcome::Timeout),
             ProviderFailure::InvalidResponse => Self::of(MetadataHydrationOutcome::InvalidResponse),

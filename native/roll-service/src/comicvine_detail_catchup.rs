@@ -105,11 +105,13 @@ pub(crate) async fn run(
                     // the guarding condition holds. Deprioritize the identity in
                     // the candidate rotation instead of touching it back for a
                     // nightly retry, and do not count it as a failure.
-                    let _ = db::checkout(state).await.and_then(|conn| conn.execute(
-                        "UPDATE external_identities SET updated_at = now() + interval '30 days'
-                         WHERE id = $1",
-                        &[&identity_id],
-                    )).await;
+                    if let Ok(mut conn) = db::checkout(state).await {
+                        let _ = conn.execute(
+                            "UPDATE external_identities SET updated_at = now() + interval '30 days'
+                             WHERE id = $1",
+                            &[&identity_id],
+                        ).await;
+                    }
                 } else {
                     report.failed += 1;
                     touch_considered(state, identity_id).await;

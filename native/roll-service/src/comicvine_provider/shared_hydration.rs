@@ -47,7 +47,7 @@ pub(super) async fn persist(
             return MetadataHydration::of(Outcome::PersistFailed);
         }
     };
-    let external_ids = [external_id];
+    let external_ids = [external_id.clone()];
     let shared = match SharedIssueReaders::lock(
         &tx,
         AuthenticatedUser::from_id(user_id),
