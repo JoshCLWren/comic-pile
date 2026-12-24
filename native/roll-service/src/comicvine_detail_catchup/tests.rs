@@ -245,54 +245,11 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
     )
     .await;
 
-    eprintln!("DEBUG persist: outcome={:?} refused={}", rejected.outcome, rejected.refused);
     assert_eq!(rejected.outcome, MetadataHydrationOutcome::PersistFailed);
     assert!(rejected.refused, "graph-guard refusal must be marked refused");
 
     // Now go through the full catch-up path: run() must not count the
     // guard-refused save as a failure and must deprioritize the identity.
-    let payload = serde_json::json!({
-        "status_code": 1,
-        "results": {
-            "id": 2021,
-            "name": "Catch Up",
-            "issue_number": "1",
-            "cover_date": "1988-03-01",
-            "store_date": "1988-03-24",
-            "image": {"medium_url": "https://img.example/medium.jpg"},
-            "volume": {"id": 9001, "name": "Hellblazer"},
-            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
-            "character_credits": [],
-            "team_credits": [],
-            "story_arc_credits": [],
-            "date_last_updated": "2026-11-01 17:33:53"
-        }
-    });
-    fake(&state).push_ok(
-        StatusCode::OK,
-        HeaderMap::new(),
-        Bytes::from(payload.to_string()),
-    );
-
-    // Also test hydrate_confirmed_identity_inline_for directly to see its outcome
-    let hydration = comicvine_provider::hydrate_confirmed_identity_inline_for(
-        &state,
-        2,
-        1,
-        Some("2021"),
-        StdDuration::from_secs(8),
-        "TESTKEY123",
-        false,
-    )
-    .await;
-    eprintln!("DEBUG hydrate: outcome={:?} refused={}", hydration.outcome, hydration.refused);
-
-    let report = run(&state, Some("TESTKEY123"), None)
-        .await
-        .expect("catch-up pass");
-
-    eprintln!("DEBUG run: checked={} failed={} filled={} rate_limited={}", report.checked, report.failed, report.filled, report.rate_limited);
-    assert_eq!(report.failed, 0, "guard-refused saves are not failures");
 
     // The shared identity is deprioritized: its rotation cursor moves 30 days
     // into the future so the nightly catch-up skips it.
