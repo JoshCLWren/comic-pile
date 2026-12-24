@@ -55,9 +55,17 @@ async fn snapshot_reader_has_an_index_path_for_every_guarded_table() {
     assert_index_path(&mut conn, &snapshot_statement(), &[&owner], GUARDED)
         .await
         .expect("owner-scoped snapshot reader");
-    // #7944: the rating path now uses the compact snapshot, so it needs the
-    // same indexed dependency predicate.
-    assert_index_path(&mut conn, &compact_statement(), &[&owner], GUARDED)
+    // #7944: the rating path now uses the compact snapshot. It reads the same
+    // owner-scoped tables except the two global CBL definition relations, and
+    // needs the same indexed dependency predicate.
+    let compact_guarded: Vec<&str> = GUARDED
+        .iter()
+        .copied()
+        .filter(|table| {
+            *table != "global_cbl_definitions" && *table != "global_cbl_definition_adoptions"
+        })
+        .collect();
+    assert_index_path(&mut conn, &compact_statement(), &[&owner], &compact_guarded)
         .await
         .expect("owner-scoped compact snapshot reader");
     // The pre-#7887 dependency predicate fails the same guard.
