@@ -210,11 +210,12 @@ mod tests {
     }
 
     async fn seed_user(state: &AppState, user_id: i32) {
+        let username = format!("reader-{user_id}");
         let connection = crate::db::checkout(state).await.expect("seed connection");
         connection
             .execute(
                 "INSERT INTO users (id, username) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
-                &[&user_id, &"reader"],
+                &[&user_id, &username],
             )
             .await
             .expect("seed user");
@@ -331,8 +332,8 @@ mod tests {
             Some("offer-2"),
             9,
             20,
-            Some(12),
-            Some(22),
+            Some(11),
+            Some(21),
             &serde_json::json!({"landings": [2]}),
             true,
             Utc::now(),
@@ -349,8 +350,8 @@ mod tests {
         assert_eq!(got.source_offer, Some("offer-2".to_string()));
         assert_eq!(got.pool_version, 9);
         assert_eq!(got.die, 20);
-        assert_eq!(got.thread_id, Some(12));
-        assert_eq!(got.issue_id, Some(22));
+        assert_eq!(got.thread_id, Some(11));
+        assert_eq!(got.issue_id, Some(21));
         assert!(got.armed);
     }
 
