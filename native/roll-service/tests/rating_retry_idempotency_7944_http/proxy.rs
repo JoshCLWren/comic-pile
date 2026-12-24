@@ -107,7 +107,7 @@ async fn forward(
     holds_started: Arc<Notify>,
 ) {
     match peek_fault(&fault) {
-        Fault::HoldConnections { delay, count } => {
+        Fault::HoldConnections { delay, .. } => {
             {
                 let mut guard = fault.lock().expect("fault lock");
                 if let Fault::HoldConnections { count: left, .. } = *guard {

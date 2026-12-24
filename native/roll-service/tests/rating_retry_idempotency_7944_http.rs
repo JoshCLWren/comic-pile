@@ -14,7 +14,8 @@ mod proxy;
 
 use axum::{
     body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
+    extract::Request,
+    http::{header, StatusCode},
 };
 use comicpile_roll_service::{
     config::Config,
@@ -282,7 +283,7 @@ impl Fixture {
     async fn columns(
         &self,
         sql: &str,
-        params: &[&(dyn tokio_postgres::ToSql + Sync)],
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Vec<Value> {
         let conn = self.direct.pool.get().await.expect("inspection connection");
         let rows = conn.query(sql, params).await.expect("inspect database");
