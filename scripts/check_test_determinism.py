@@ -78,7 +78,9 @@ FE_PERFORMANCE_NOW = "fe-performance-now"
 
 RUST_SLEEP_RE = re.compile(r"\bsleep\s*\(")
 RUST_ELAPSED_RE = re.compile(r"\.elapsed\s*\(\s*\)")
-FE_SETTIMEOUT_RE = re.compile(r"\bsetTimeout\s*\(")
+# Member calls such as ``test.setTimeout(`` are test API, not a real
+# timer, so they are excluded from the ban.
+FE_SETTIMEOUT_RE = re.compile(r"(?<![\w.])setTimeout\s*\(")
 FE_DATE_NOW_RE = re.compile(r"\bDate\.now\s*\(")
 FE_PERFORMANCE_NOW_RE = re.compile(r"\bperformance\.now\s*\(")
 
@@ -92,6 +94,8 @@ FRONTEND_PATTERNS = (
 FE_PAUSEAT_RUNNING_CLOCK = "fe-pauseat-running-clock"
 FE_WAITFORTIMEOUT = "fe-waitfortimeout"
 FE_WAITFORTIMEOUT_RE = re.compile(r"\bwaitForTimeout\s*\(")
+FE_SETTIMEOUT_IMPORT = "fe-settimeout-import"
+FE_SETTIMEOUT_IMPORT_RE = re.compile(r"\bsetTimeout\s+as\b")
 PAUSE_AT_CALL_RE = re.compile(r"\bpauseAt\s*\(")
 RUNNING_CLOCK_RE = re.compile(
     r"(?:\bDate|\bperformance)\.now\s*\(|\bnew\s+Date\s*\(\s*\)"
@@ -291,7 +295,15 @@ def collect_hits(root: Path) -> list[Hit]:
                 rel = path.relative_to(root).as_posix()
                 hits.extend(scan_pause_at_calls(rel, lines))
                 hits.extend(
-                    scan_lines(rel, lines, ((FE_WAITFORTIMEOUT, FE_WAITFORTIMEOUT_RE),))
+                    scan_lines(
+                        rel,
+                        lines,
+                        (
+                            (FE_WAITFORTIMEOUT, FE_WAITFORTIMEOUT_RE),
+                            (FE_SETTIMEOUT, FE_SETTIMEOUT_RE),
+                            (FE_SETTIMEOUT_IMPORT, FE_SETTIMEOUT_IMPORT_RE),
+                        ),
+                    )
                 )
     return hits
 
