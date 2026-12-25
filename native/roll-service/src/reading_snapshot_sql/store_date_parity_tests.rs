@@ -94,9 +94,12 @@ async fn typed_store_date_matches_the_json_read_for_every_key_variant() {
     let mut old = dates(&conn, PRE_CHANGE_STORE_DATE_SQL).await;
     let new = dates(&conn, super::CONFIRMED_PROVIDER_STORE_DATE_SQL).await;
 
-    // An identity whose external_id is not a ComicVine number has no typed row.
-    // The import never writes one, so the JSON date it carried drops out.
-    assert_eq!(old.insert(9258, None), Some(Some("2013-02-03".to_string())));
+    // An identity whose external_id is not a ComicVine number has no typed
+    // row: the import never writes one, so the JSON date it carried drops
+    // out of the typed read.
+    assert_eq!(old.get(&9258), Some(&Some("2013-02-03".to_string())));
+    assert_eq!(new.get(&9258), Some(&None::<String>));
+    old.insert(9258, None);
     assert_eq!(old, new, "typed store dates changed");
 
     let day = |s: &str| Some(s.to_string());
