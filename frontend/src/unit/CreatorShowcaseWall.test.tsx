@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
+import { AmbientWallProvider } from '../contexts/AmbientWallContext'
 import api from '../services/api'
 import type {
   CreatorShowcaseIssue,
@@ -15,6 +16,14 @@ import { installNetworkLedger, type NetworkLedger } from '../test/network-budget
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
 let queryClient: QueryClient
+
+/** The shell reads the reader's own covers once; none of them is a creator's. */
+const SHELL_POOL = {
+  'GET /api/v2/ambientCovers': () => ({ data: { items: [], next_page_token: null } }),
+}
+
+/** Every read except the shell's own cover pool. */
+const creatorReads = () => ledger.requests().filter(({ path }) => path !== '/api/v2/ambientCovers')
 
 const COVERAGE = {
   rated_issues_total: 12,
@@ -98,8 +107,13 @@ function makeShowcase(
   return { scenes, fallback: { issues: fallback }, seed: 1, next_page_token: null }
 }
 
-function QueryWrapper({ children }: { children: ReactNode }) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+/** The signed-in shell, which owns the wall the showcase supplies with art. */
+function QueryWrapper({ children, ownerId = 7 }: { children: ReactNode; ownerId?: number }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AmbientWallProvider ownerId={ownerId}>{children}</AmbientWallProvider>
+    </QueryClientProvider>
+  )
 }
 
 function renderWall(
@@ -151,7 +165,7 @@ function expectBalancedNoNeighbours(srcs: string[], distinct: number) {
 describe('CreatorShowcaseWall (#7225)', () => {
   beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    ledger = installNetworkLedger(api)
+    ledger = installNetworkLedger(api, { handlers: SHELL_POOL })
     mockMatchMedia((query) => query === '(min-width: 768px)')
     class DeliveringResizeObserver implements ResizeObserver {
       constructor(private callback: ResizeObserverCallback) {}
@@ -198,8 +212,8 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(document.body.textContent).not.toContain('X-Men')
     expect(document.body.textContent).not.toContain('BPRD')
     expect(document.body.textContent).not.toContain('Thanos')
-    expect(screen.queryByTestId('ambient-cover-canvas')).toBeNull()
-    expect(ledger.requests()).toEqual([])
+    expect(screen.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
+    expect(creatorReads()).toEqual([])
   })
 
   it('paints only the active creator for 6, 15 and 64-cover scenes and swaps wall and caption together', async () => {
@@ -239,7 +253,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(cSources.every((src) => src.includes('/scale_small/1/3'))).toBe(true)
     expect(cSources.length).toBeLessThanOrEqual(64)
     expect(new Set(cSources).size).toBe(cSources.length)
-    expect(ledger.requests()).toEqual([])
+    expect(creatorReads()).toEqual([])
   })
 
   it('shows full-population roles, average and rated count regardless of visible covers', async () => {
@@ -275,6 +289,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     })
     ledger = installNetworkLedger(api, {
       handlers: {
+        ...SHELL_POOL,
         'GET /api/v2/creators/showcase': async (request) => ({
           data: request.query.page_token?.[0]
             ? await delayed
