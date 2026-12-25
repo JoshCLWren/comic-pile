@@ -15929,7 +15929,7 @@
             "type": "array"
           },
           "timezone": {
-            "description": "Browser timezone retained for wire compatibility; offers no longer\ninitialize or persist a session (#4350), so it is not stored.",
+            "description": "Browser timezone; a named snooze expires at its next local midnight\nin this zone (#7903). Offers persist no session (#4350).",
             "type": [
               "string",
               "null"
