@@ -26,6 +26,7 @@ import {
   scrollAppUntil,
   waitForQueueReady,
 } from './helpers'
+import { waitForQuietState } from './waitForState'
 
 const VIEWPORTS = [
   { name: 'phone-390x844', width: 390, height: 844 },
@@ -71,8 +72,13 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
     await expect.poll(() => recorder.forPath('/api/v2/threads').length).toBe(1)
-    // A settle window proves no second round follows the first page.
-    await page.waitForTimeout(500)
+    // A quiet window proves no second round follows the first page; a
+    // second read fails the moment it is recorded, not after a sleep.
+    await waitForQuietState(
+      'one active Queue page read',
+      () => recorder.forPath('/api/v2/threads').length,
+      500,
+    )
     const libraryThreadCalls = recorder.forPath('/api/v2/threads')
     expect(
       libraryThreadCalls.map((call) => call.search),
@@ -100,7 +106,11 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/creators', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { name: 'Creators you rated' })).toBeVisible()
     await expect.poll(() => recorder.forPath('/api/v2/creators').length).toBe(1)
-    await page.waitForTimeout(500)
+    await waitForQuietState(
+      'one Creators directory read',
+      () => recorder.forPath('/api/v2/creators').length,
+      500,
+    )
     expect(recorder.forPath('/api/v2/creators')).toHaveLength(1)
 
     // Search: opening the page must send no list read until a term is typed.
@@ -110,8 +120,12 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/search', { waitUntil: 'domcontentloaded' })
     const input = page.getByLabel('Search your collection')
     await expect(input).toBeVisible()
-    // A settle window covers an open-time read fired after first paint.
-    await page.waitForTimeout(500)
+    // A quiet window covers an open-time read fired after first paint.
+    await waitForQuietState(
+      'no Search list read before the first term',
+      () => recorder.calls.length,
+      500,
+    )
     expect(
       recorder.calls.slice(beforeSearch),
       'no list read before the first search term',
