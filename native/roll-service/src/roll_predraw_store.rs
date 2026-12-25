@@ -32,6 +32,7 @@ pub(crate) struct Predraw {
 ///
 /// Re-arms nothing: a freshly upserted row starts disarmed, so only an
 /// explicit `arm` makes it eligible for `take_armed`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn upsert(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -62,8 +63,8 @@ pub(crate) async fn upsert(
             &branch,
             &source_offer,
             &pool_version,
-            &(die as i32),
-            &(thread_id as i32),
+            &die,
+            &thread_id,
             &issue_id,
             &sequence.to_string(),
         ],
