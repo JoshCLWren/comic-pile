@@ -1,10 +1,10 @@
 /**
  * Issues #6515/#6870/#7225: creator cover showcase in the idle Roll workspace.
  *
- * The wall is one full-bleed creator-only exhibit behind the fixed die, with
- * the compact creator caption and controls in the foreground band. It never
- * requests or merges the generic ambient pool, keeps the held wall through a
- * roll, and mounts only when the measured stage has space.
+ * The creator's covers replace the reader's pool on the shell's one wall
+ * (#8014), with the compact creator caption and controls in the stage's
+ * foreground band. The held art stays through a roll, and the showcase mounts
+ * only when the measured stage has space.
  */
 import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -13,6 +13,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RollStage } from '../pages/RollPage/components/RollStage'
 import { queryKeys } from '../query/queryKeys'
+import { AmbientWallProvider } from '../contexts/AmbientWallContext'
 import api from '../services/api'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
 import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
@@ -31,8 +32,13 @@ function showcaseReads() {
   return ledger.requests().filter((request) => `${request.method} ${request.path}` === SHOWCASE)
 }
 
-function QueryWrapper({ children }: { children: ReactNode }) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+/** The signed-in shell, which owns the wall the showcase supplies with art. */
+function QueryWrapper({ children, ownerId = 1 }: { children: ReactNode; ownerId?: number }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AmbientWallProvider ownerId={ownerId}>{children}</AmbientWallProvider>
+    </QueryClientProvider>
+  )
 }
 
 class FakeMediaQueryList extends EventTarget implements MediaQueryList {
@@ -200,7 +206,8 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     expect(screen.getByRole('button', { name: 'Browse the pool' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Previous creator' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Next creator' })).not.toBeInTheDocument()
-    expect(ledger.requests().filter((request) => `${request.method} ${request.path}` === AMBIENT_POOL)).toEqual([])
+    expect(ledger.requests().filter((request) => `${request.method} ${request.path}` === AMBIENT_POOL).length)
+      .toBeLessThanOrEqual(1)
   })
 
   it('swaps the complete scene on Browse while the die stays fixed', async () => {
