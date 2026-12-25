@@ -160,17 +160,15 @@ issue_volume_rows AS (
     -- #7578: the metadata volume comes from comicvine_issues.volume_comicvine_id
     -- (bare digits, the same key as normalize_volume). Only issue identities
     -- have a typed row, so a series identity contributes its own external_id.
-    SELECT i.id AS issue_id, ei.provider, evidence.external_id
+    SELECT i.id AS issue_id, ei.provider,
+           CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE cvi.volume_comicvine_id::text END AS external_id
     FROM owned_issues i
-    JOIN issue_external_identity_mappings ieim
-      ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
+    JOIN issue_external_identity_mappings ieim ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
     JOIN external_identities ei ON ei.id = ieim.external_identity_id
     LEFT JOIN comicvine_issues cvi ON cvi.external_identity_id = ei.id
-    CROSS JOIN LATERAL (VALUES
-        (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-        (cvi.volume_comicvine_id::text)
-    ) evidence(external_id)
-    WHERE evidence.external_id IS NOT NULL
+    WHERE (ei.entity_type = 'series' AND ei.external_id IS NOT NULL)
+       OR (ei.entity_type = 'issue' AND cvi.volume_comicvine_id IS NOT NULL)
+    LIMIT {issue_volumes_probe}
     UNION
     SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
     FROM owned_issues i
