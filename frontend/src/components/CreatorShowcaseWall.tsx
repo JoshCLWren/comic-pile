@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
-import CreatorExhibitCanvas from './CreatorExhibitCanvas'
+import { useAmbientWall, useCreatorWall, type CreatorWallScene } from '../contexts/AmbientWallContext'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
@@ -68,6 +68,11 @@ function CreatorSceneMeta({ exhibit }: { exhibit: CreatorExhibit }) {
   )
 }
 
+/** One scene's identity on the wall: its creator and exact usable covers. */
+function exhibitKey(exhibit: CreatorExhibit): string {
+  return `${exhibit.key}:${exhibit.signature}`
+}
+
 function useDocumentHidden(): boolean {
   const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden')
   useEffect(() => {
@@ -82,11 +87,12 @@ function useDocumentHidden(): boolean {
 /**
  * Roll's synchronized one-creator retrospective (#7225).
  *
- * One slideshow state drives both the full-bleed creator-only wall and its
- * caption. The next scene is staged off-opacity until every planned tile has
- * decoded, then the wall and caption commit together. Failed covers backfill
- * from unused same-creator art; a scene below six usable covers is skipped.
- * The generic ambient pool is never requested or merged here.
+ * One slideshow state drives the creator's covers on the shell wall and the
+ * caption rendered here. This component paints no artwork of its own (#8014):
+ * the shell shows the committed scene in place of the reader's cover pool, and
+ * decodes the next one out of sight until wall and caption commit together.
+ * Failed covers backfill from unused same-creator art; a scene below six usable
+ * covers is skipped.
  */
 export function CreatorShowcaseWall(props: CreatorShowcaseWallProps) {
   return <CreatorShowcaseWallInner key={props.ownerId ?? 0} {...props} />
@@ -159,10 +165,10 @@ function CreatorShowcaseWallInner({
     if (committed && !committedExhibit) setCommitted(null)
   }, [committed, committedExhibit])
 
-  const committedKey = committedExhibit
-    ? `${committedExhibit.key}:${committedExhibit.signature}`
-    : undefined
-  // A staged scene pauses only the automatic timer; controls keep their state.
+  const committedKey = committedExhibit ? exhibitKey(committedExhibit) : undefined
+  const { paused } = useAmbientWall()
+  // A staged scene or a paused wall stops only the automatic timer; controls
+  // keep their state.
   const [holdAutoAdvance, setHoldAutoAdvance] = useState(false)
   const activeSlideshow = useShowcaseSlideshow({
     count: eligible.length,
@@ -172,7 +178,7 @@ function CreatorShowcaseWallInner({
     keys: sceneKeys,
     paging,
     commitKey: committedKey,
-    holdAutoAdvance,
+    holdAutoAdvance: holdAutoAdvance || paused,
   })
 
   const target = eligible[activeSlideshow.index] ?? eligible[0]
@@ -193,7 +199,7 @@ function CreatorShowcaseWallInner({
     [staging],
   )
   const stagingToken = staging
-    ? `${staging.key}:${staging.signature}:${stagingCovers.map((cover) => cover.coverUrl).join('|')}`
+    ? `${exhibitKey(staging)}:${stagingCovers.map((cover) => cover.coverUrl).join('|')}`
     : null
   const stagingTokenRef = useRef<string | null>(null)
   stagingTokenRef.current = stagingToken
@@ -211,7 +217,27 @@ function CreatorShowcaseWallInner({
     () => (committedExhibit ? exhibitCovers(committedExhibit.issues) : []),
     [committedExhibit],
   )
-  const animate = activeSlideshow.isPlaying
+  const wallScene = useMemo<CreatorWallScene>(
+    () => ({
+      art: committedExhibit
+        ? {
+            key: exhibitKey(committedExhibit),
+            covers: committedCovers,
+            onCoverError: (src) => markBroken(committedExhibit.key, src),
+          }
+        : null,
+      next: staging
+        ? {
+            key: exhibitKey(staging),
+            covers: stagingCovers,
+            onCoverError: (src) => markBroken(staging.key, src),
+            onReady: () => commitStaging(stagingToken),
+          }
+        : null,
+    }),
+    [committedExhibit, committedCovers, staging, stagingCovers, stagingToken, markBroken, commitStaging],
+  )
+  useCreatorWall(wallScene)
   const canNavigate = eligible.length > 1 || (paging !== undefined && !paging.isSinglePage)
   // #7536: the approved Ready wireframe keeps prev/pause/next off screen. The
   // issue allows one clearly labelled browse control instead of that trio, so
@@ -222,7 +248,7 @@ function CreatorShowcaseWallInner({
         type="button"
         onClick={activeSlideshow.next}
         data-testid="showcase-browse"
-        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-3"
+        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-3"
       >
         Browse the pool
       </button>
@@ -259,29 +285,6 @@ function CreatorShowcaseWallInner({
       onFocus={onFocus}
       onBlur={onBlur}
     >
-      {committedExhibit ? (
-        <CreatorExhibitCanvas
-          key={`committed:${committedExhibit.key}:${committedExhibit.signature}`}
-          covers={committedCovers}
-          className={animate ? 'creator-exhibit-enter' : undefined}
-          onCoverError={(src) => {
-            if (committedExhibit) markBroken(committedExhibit.key, src)
-          }}
-        />
-      ) : null}
-      {staging && stagingCovers.length >= 6 ? (
-        <CreatorExhibitCanvas
-          key={`staging:${staging.key}:${staging.signature}`}
-          covers={stagingCovers}
-          testId="creator-exhibit-staging"
-          tileTestId="creator-exhibit-staging-tile"
-          className="creator-exhibit-staging"
-          onCoverError={(src) => {
-            if (staging) markBroken(staging.key, src)
-          }}
-          onReady={() => commitStaging(stagingToken)}
-        />
-      ) : null}
       {committedExhibit ? (
         <>
           <div className="roll-showcase-foreground">
