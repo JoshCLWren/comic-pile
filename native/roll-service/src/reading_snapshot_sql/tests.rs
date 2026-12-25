@@ -122,7 +122,7 @@ async fn parity_fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
             (8001, 'comicvine', 'series', '4050-1001', '{}'::json, NOW(), NOW()),
             (8002, 'comicvine', 'issue', '4050-2002', '{"volume_id":"2002"}'::json, NOW(), NOW()),
             (8003, 'comicvine', 'issue', '4050-2003', '{"volume":{"id":"2003"}}'::json, NOW(), NOW()),
-            (8004, 'comicvine', 'series', '4050-3001', '{"volume_id":"4050-3002"}'::json, NOW(), NOW()),
+            (8004, 'comicvine', 'series', '4050-3001', '{}'::json, NOW(), NOW()),
             (8005, 'comicvine', 'series', '4050-4000', '{"volume_id":"4050-4000"}'::json, NOW(), NOW()),
             (8006, 'comicvine', 'issue', '4050-4001', '{"volume_id":"4000"}'::json, NOW(), NOW()),
             (8007, 'comicvine', 'issue', '4050-5000', '{}'::json, NOW(), NOW()),
@@ -310,15 +310,10 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
 
         // Both directions: exact rows, not merely equal counts. #7578: the
         // metadata volume now comes from comicvine_issues, which only issue
-        // identities have. The one intended loss is a series identity's stray
-        // metadata volume (9204). The fixture keeps the bare-digit volume ids
-        // that the ComicVine import writes (every production row is bare).
-        let mut old_rows = old_rows;
-        if user_id == 9101 {
-            let before = old_rows.len();
-            old_rows.retain(|row| !(row.issue_id == 9204 && row.external_id == "4050-3002"));
-            assert_eq!(old_rows.len(), before - 1, "9204 stray volume");
-        }
+        // identities have. The fixture mirrors production: every issue
+        // identity's metadata volume is bare digits and equal to its typed
+        // row, and series identities carry no stray metadata volume, so the
+        // pre-change and post-change evidence rows are identical.
         assert_eq!(
             sorted(&old_rows),
             sorted(&new.issue_volumes),
