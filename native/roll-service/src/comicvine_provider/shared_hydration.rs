@@ -141,8 +141,14 @@ pub(crate) async fn persist(
             "inline_identity_graph_guard",
             ProviderFailure::PersistFailed,
         );
+        // The refusal is a domain refusal, not a database error, so no
+        // SQLSTATE exists here; any database failure inside the validate step
+        // has already logged its sqlstate at error level where it was raised.
+        // Log the stable code of the refusal (the ApiError HTTP status, 409
+        // for a guard conflict) so the line is actionable without a payload.
         tracing::warn!(
             comicvine_id = %external_id,
+            error_code = error.status().as_u16(),
             error_kind = crate::error_kind(&error),
             error_detail = %error.detail(),
             "inline identity graph guard refused the persist"
