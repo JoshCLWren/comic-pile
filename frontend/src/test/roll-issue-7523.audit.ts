@@ -42,7 +42,7 @@ async function watchThrow(page: Page, trigger: Locator, measurement: string) {
           firstVisibleAt ??= now
           lastVisibleAt = now
           frames += 1
-          const canvas = document.querySelector('[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]')
+          const canvas = document.querySelector('[data-testid="app-cover-wall"] [data-testid="ambient-cover-canvas"]')
           const image = canvas?.querySelector('img')
           if (firstCanvas === null && canvas) firstCanvas = canvas
           if (!canvas || canvas !== firstCanvas || !canvas.getBoundingClientRect().height
@@ -103,7 +103,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         20: { threadId: 2, title: 'Second Wall Pick', comicVineIssueId: '752302' },
       },
     })
-    await expect(page.getByTestId('creator-showcase-wall').getByTestId('ambient-cover-canvas'))
+    await expect(page.getByTestId('ambient-cover-canvas'))
       .toHaveAttribute('data-art-ready', 'true')
     await watchThrow(page, page.getByTestId('main-die-3d'), 'first-throw')
     const header = page.getByTestId('comic-header-title')
