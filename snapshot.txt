@@ -1,40 +1,39 @@
-utc: 2026-12-25T05:18:54Z
-uptime: 319.79s load: 1.19 0.69 0.29
-processes: 184
+utc: 2026-12-25T05:19:10Z
+uptime: 336.62s load: 0.98 0.67 0.29
+processes: 171
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1513       10538          50        4323       14469
+Mem:           15983        1309       10742          51        4323       14673
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  42% /
 /dev/root       145G   61G   84G  42% /
 --- top rss (KiB, name only)
-421712 hosted-compute-
-153800 Runner.Worker
-139372 provjobd2132628
-105544 Runner.Listener
+390624 hosted-compute-
+153840 Runner.Worker
+117584 provjobd2132628
+105732 Runner.Listener
 80100 dockerd
 56096 php-fpm8.5
 46460 containerd
-43808 ExtHandler
+43984 ExtHandler
 37020 Daemon
-35828 python3
 29760 networkd-dispat
 21432 php-fpm8.5
 21432 php-fpm8.5
-18692 git-remote-http
-17724 systemd-journal
+17768 systemd-journal
+16920 systemd
+14888 udisksd
 --- top cpu (name only)
- 4.4 Runner.Worker
- 4.1 python3
- 2.0 git-remote-http
+ 3.8 Runner.Worker
  1.7 provjobd2132628
- 1.2 hosted-compute-
- 1.0 git
- 1.0 systemd
- 0.8 Runner.Listener
+ 1.1 hosted-compute-
+ 0.9 systemd
+ 0.7 Runner.Listener
+ 0.2 hv_kvp_daemon
+ 0.2 ExtHandler
+ 0.2 kworker/0:1-events
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-25T05:13:46+00:00 runnervmee2he systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
 2026-12-25T05:13:47+00:00 runnervmee2he hosted-compute-agent[2364]: {"level":"INFO","ts":1798175627.0841088,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
