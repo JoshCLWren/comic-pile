@@ -2,6 +2,7 @@ import { EligibilityExplanation } from '../../components/EligibilityExplanation'
 import { Bars3Icon, LockClosedIcon } from '@heroicons/react/24/outline'
 import { ReadingBoundaryExplanation } from '../../components/ReadingBoundaryExplanation'
 import { RecoveryActionLinks } from '../../components/RecoveryActionLinks'
+import type { IssueCard } from '../../services/issueCardsApi'
 import type { RecoveryLink } from '../../utils/recoveryActions'
 import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../services/api-reading-boundaries'
 import { Link } from 'react-router-dom'
@@ -34,6 +35,7 @@ interface QueueThreadCardProps {
   blockingDependencies: BlockingDependency[]
   readingBoundary?: BoundaryExplanation
   boundaryPending?: boolean
+  boundaryCardsByIssue?: ReadonlyMap<number, IssueCard>
   isDragOver: boolean
   snoozeLabel: string
   snoozeDisabled: boolean
@@ -78,6 +80,7 @@ export default function QueueThreadCard({
   blockingDependencies,
   readingBoundary,
   boundaryPending,
+  boundaryCardsByIssue,
   isDragOver,
   snoozeLabel,
   snoozeDisabled,
@@ -398,6 +401,8 @@ export default function QueueThreadCard({
                 showNext={false}
                 explanation={readingBoundary}
                 isPending={boundaryPending}
+                cardsByIssue={boundaryCardsByIssue}
+                coversFromBatch={boundaryCardsByIssue !== undefined}
                 fallback={
                   <>
                     {blockingDependencies[0] ? (
