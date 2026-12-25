@@ -11,7 +11,7 @@
 use crate::{db, ApiError};
 use chrono::Utc;
 use serde_json::Value;
-use tokio_postgres::{Transaction, type::Type};
+use tokio_postgres::Transaction;
 
 /// One pre-drawn roll, as stored.
 #[derive(Debug, Clone)]
@@ -79,7 +79,7 @@ pub(crate) async fn get(
     user_id: i32,
     branch: &str,
 ) -> Result<Option<Predraw>, ApiError> {
-    let row = conn
+    let row = match conn
         .query_opt(
             "SELECT user_id, branch, source_offer, pool_version, die,
                     thread_id, issue_id, sequence::text, armed, created_at
@@ -88,20 +88,27 @@ pub(crate) async fn get(
             &[&(user_id as i64), &branch],
         )
         .await
-        .map_err(db::query_error)?;
-    Ok(row.map(|r| Predraw {
-        user_id: r.try_get::<_, i64>(0).map_err(db::query_error)? as i32,
-        branch: r.get(1),
-        source_offer: r.try_get(2).map_err(db::query_error)?,
-        pool_version: r.get(3),
-        die: r.get(4),
-        thread_id: r.get(5),
-        issue_id: r.try_get(6).map_err(db::query_error)?,
-        sequence: serde_json::from_str(&r.get::<_, String>(7)).map_err(|error| {
-            ApiError::Internal(format!("invalid stored pre-draw sequence: {error}"))
-        })?,
-        armed: r.get(8),
-        created_at: r.get(9),
+        .map_err(db::query_error)?
+    {
+        Some(row) => row,
+        None => return Ok(None),
+    };
+    let user_id_val: i64 = row.try_get(0).map_err(db::query_error)?;
+    let sequence_text: String = row.get(7);
+    let sequence: Value = serde_json::from_str(&sequence_text).map_err(|error| {
+        ApiError::Internal(format!("invalid stored pre-draw sequence: {error}"))
+    })?;
+    Ok(Some(Predraw {
+        user_id: user_id_val as i32,
+        branch: row.get(1),
+        source_offer: row.try_get(2).map_err(db::query_error)?,
+        pool_version: row.get(3),
+        die: row.get(4),
+        thread_id: row.get(5),
+        issue_id: row.try_get(6).map_err(db::query_error)?,
+        sequence,
+        armed: row.get(8),
+        created_at: row.get(9),
     }))
 }
 
@@ -139,7 +146,7 @@ pub(crate) async fn take_armed(
     tx: &Transaction<'_>,
     user_id: i32,
 ) -> Result<Option<Predraw>, ApiError> {
-    let row = tx
+    let row = match tx
         .query_opt(
             "DELETE FROM roll_predraws
              WHERE user_id = $1 AND armed = true
@@ -148,20 +155,27 @@ pub(crate) async fn take_armed(
             &[&(user_id as i64)],
         )
         .await
-        .map_err(db::query_error)?;
-    Ok(row.map(|r| Predraw {
-        user_id: r.try_get::<_, i64>(0).map_err(db::query_error)? as i32,
-        branch: r.get(1),
-        source_offer: r.try_get(2).map_err(db::query_error)?,
-        pool_version: r.get(3),
-        die: r.get(4),
-        thread_id: r.get(5),
-        issue_id: r.try_get(6).map_err(db::query_error)?,
-        sequence: serde_json::from_str(&r.get::<_, String>(7)).map_err(|error| {
-            ApiError::Internal(format!("invalid stored pre-draw sequence: {error}"))
-        })?,
-        armed: r.get(8),
-        created_at: r.get(9),
+        .map_err(db::query_error)?
+    {
+        Some(row) => row,
+        None => return Ok(None),
+    };
+    let user_id_val: i64 = row.try_get(0).map_err(db::query_error)?;
+    let sequence_text: String = row.get(7);
+    let sequence: Value = serde_json::from_str(&sequence_text).map_err(|error| {
+        ApiError::Internal(format!("invalid stored pre-draw sequence: {error}"))
+    })?;
+    Ok(Some(Predraw {
+        user_id: user_id_val as i32,
+        branch: row.get(1),
+        source_offer: row.try_get(2).map_err(db::query_error)?,
+        pool_version: row.get(3),
+        die: row.get(4),
+        thread_id: row.get(5),
+        issue_id: row.try_get(6).map_err(db::query_error)?,
+        sequence,
+        armed: row.get(8),
+        created_at: row.get(9),
     }))
 }
 
@@ -184,14 +198,10 @@ pub(crate) async fn clear(
 mod tests {
     use super::*;
     use crate::test_support::{database_url, test_state, reset_for_test};
-    use crate::auth::AuthenticatedUser;
     use deadpool_postgres::Object;
     use tokio_postgres::NoTls;
 
-    async fn tx_fixture() -> (
-        tokio_postgres::Transaction<'static>,
-        std::sync::Arc<crate::AppState>,
-    ) {
+    async fn tx_fixture() -> tokio_postgres::Transaction<'static> {
         let _admin = crate::test_support::required_test_admin_url();
         let url = database_url().await;
         let state = test_state(2).await.expect("disposable PostgreSQL required");
@@ -206,8 +216,11 @@ mod tests {
             .batch_execute("INSERT INTO users (id, username) VALUES (1, 'reader-1')")
             .await
             .expect("seed reader");
-        let tx = client.transaction().await.expect("start transaction");
-        (tx, state)
+        client
+            .batch_execute("INSERT INTO users (id, username) VALUES (2, 'reader-2')")
+            .await
+            .expect("seed reader 2");
+        client.transaction().await.expect("start transaction")
     }
 
     fn sequence() -> Value {
@@ -220,7 +233,7 @@ mod tests {
 
     #[tokio::test]
     async fn upsert_then_get_round_trips() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         let seq = sequence();
         upsert(
             &mut tx,
@@ -253,7 +266,7 @@ mod tests {
 
     #[tokio::test]
     async fn upsert_replaces_existing_row() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         upsert(&mut tx, 1, "liked", None, 1, 4, 20, None, &sequence())
             .await
             .expect("first upsert");
@@ -275,7 +288,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_missing_branch_returns_none() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         let got = get(&mut tx, 1, "snooze").await.expect("get");
         assert!(got.is_none());
         drop(Object::take(tx));
@@ -283,7 +296,7 @@ mod tests {
 
     #[tokio::test]
     async fn arm_sets_named_branch_and_deletes_siblings() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -319,7 +332,7 @@ mod tests {
 
     #[tokio::test]
     async fn arm_deletes_all_other_branches() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -339,7 +352,7 @@ mod tests {
 
     #[tokio::test]
     async fn take_armed_is_single_use_under_concurrent_callers() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -355,7 +368,7 @@ mod tests {
 
     #[tokio::test]
     async fn take_armed_without_armed_row_returns_none() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -367,7 +380,7 @@ mod tests {
 
     #[tokio::test]
     async fn clear_removes_all_rows_for_user() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -387,7 +400,7 @@ mod tests {
 
     #[tokio::test]
     async fn clear_is_a_noop_for_unknown_user() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         let count = clear(&mut tx, 999).await.expect("clear unknown");
         assert_eq!(count, 0);
         drop(Object::take(tx));
@@ -395,7 +408,7 @@ mod tests {
 
     #[tokio::test]
     async fn predraw_rows_are_owner_scoped() {
-        let (mut tx, _state) = tx_fixture().await;
+        let mut tx = tx_fixture().await;
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert reader 1");
