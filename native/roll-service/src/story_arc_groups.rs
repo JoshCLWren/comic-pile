@@ -34,49 +34,45 @@ const DEFAULT_PAGE_SIZE: i32 = 20;
 /// Maximum owned/provider members projected per arc.
 const MAX_MEMBERS_PER_ARC: i32 = 60;
 
+// metadata-json-archive-read: the issue payload's volume name and story_arc_number have no typed column.
 const GROUPS_SQL: &str = r#"
 WITH owned_mappings AS MATERIALIZED (
-  SELECT ei.id AS identity_id, ei.external_id, ei.external_url,
-         ei.metadata_json::jsonb AS metadata
+  SELECT iem.external_identity_id AS identity_id
   FROM issue_external_identity_mappings iem
-  JOIN external_identities ei ON ei.id=iem.external_identity_id
   JOIN issues i ON i.id=iem.issue_id
   JOIN threads t ON t.id=i.thread_id AND t.user_id=$1
-  WHERE iem.status='confirmed' AND ei.provider='comicvine' AND ei.entity_type='issue'
-), arc_refs AS (
-  SELECT DISTINCT ON (arc_id) arc_id, reference FROM (
-    SELECT (arc.value->>'id')::int AS arc_id, arc.value AS reference, arc.ordinality
-    FROM owned_mappings m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'story_arc_credits', m.metadata->'story_arcs'))='array'
-      THEN COALESCE(m.metadata->'story_arc_credits', m.metadata->'story_arcs')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS arc(value, ordinality)
-    WHERE (arc.value->>'id') ~ '^[0-9]{1,9}$'
-      AND ($2::int IS NULL OR (arc.value->>'id')::int = $2)
-    ORDER BY (arc.value->>'id')::int, arc.ordinality
-  ) expanded
+  WHERE iem.status='confirmed'
 ), page_arcs AS (
-  SELECT arc_id, reference FROM arc_refs
-  WHERE ($3::int IS NULL OR arc_id > $3::int)
-  ORDER BY arc_id LIMIT $4::int
+  -- Start from the reader's own arc links, not the whole arc catalog.
+  SELECT owned.comicvine_id::int AS arc_id, a.name, a.site_url
+  FROM (
+    SELECT DISTINCT ie.comicvine_id
+    FROM owned_mappings m
+    JOIN comicvine_issue_entities ie
+      ON ie.issue_external_identity_id=m.identity_id AND ie.kind='story_arc'
+    WHERE ie.comicvine_id <= 999999999
+      AND ($2::int IS NULL OR ie.comicvine_id = $2::int)
+      AND ($3::int IS NULL OR ie.comicvine_id > $3::int)
+    ORDER BY ie.comicvine_id LIMIT $4::int
+  ) owned
+  JOIN comicvine_entities a ON a.kind='story_arc' AND a.comicvine_id=owned.comicvine_id
 ), provider_members AS MATERIALIZED (
   SELECT p.arc_id, ei.id AS identity_id, ei.external_id, ei.external_url,
-         ei.metadata_json::jsonb AS metadata
+         ci.site_url, ci.issue_number, ci.name, ci.cover_date,
+         ei.metadata_json::jsonb->'volume'->>'name' AS volume_name,
+         ei.metadata_json::jsonb->>'story_arc_number' AS story_arc_number
   FROM page_arcs p
   CROSS JOIN LATERAL (
     SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND (ei.metadata_json::jsonb @> jsonb_build_object('story_arc_credits',
-             jsonb_build_array(jsonb_build_object('id', p.arc_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('story_arcs',
-             jsonb_build_array(jsonb_build_object('id', p.arc_id))))
+    FROM comicvine_issue_entities ie
+    JOIN external_identities ei ON ei.id=ie.issue_external_identity_id
+    WHERE ie.kind='story_arc' AND ie.comicvine_id=p.arc_id
+      AND ei.provider='comicvine' AND ei.entity_type='issue'
     ORDER BY ei.external_id, ei.id LIMIT $5::int
   ) ei
+  LEFT JOIN comicvine_issues ci ON ci.external_identity_id=ei.id
 ), member_candidates AS (
-  SELECT pm.arc_id, pm.identity_id, pm.external_id, pm.external_url, pm.metadata,
-         i.id AS issue_id, i.issue_number, i.status,
+  SELECT pm.*, i.id AS issue_id, i.issue_number AS local_issue_number, i.status,
          t.id AS thread_id, t.title AS thread_title
   FROM provider_members pm
   LEFT JOIN issue_external_identity_mappings iem
@@ -93,31 +89,29 @@ WITH owned_mappings AS MATERIALIZED (
 ), arc_totals AS (
   SELECT p.arc_id,
     (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND (ei.metadata_json::jsonb @> jsonb_build_object('story_arc_credits',
-              jsonb_build_array(jsonb_build_object('id', p.arc_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('story_arcs',
-              jsonb_build_array(jsonb_build_object('id', p.arc_id))))) AS total
+     FROM comicvine_issue_entities ie
+     JOIN external_identities ei ON ei.id=ie.issue_external_identity_id
+     WHERE ie.kind='story_arc' AND ie.comicvine_id=p.arc_id
+       AND ei.provider='comicvine' AND ei.entity_type='issue') AS total
   FROM page_arcs p
 ), grouped AS (
-  SELECT p.arc_id, p.reference, at.total,
+  SELECT p.arc_id, p.name, p.site_url, at.total,
     COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
         'comicvine_issue_id', m.external_id,
-        'comicvine_url', COALESCE(m.external_url, m.metadata->>'site_detail_url'),
+        'comicvine_url', COALESCE(m.external_url, m.site_url),
         'issue_id', m.issue_id,
         'thread_id', m.thread_id,
         'thread_title', m.thread_title,
-        'series_name', COALESCE(m.metadata->'volume'->>'name', m.thread_title),
-        'issue_number', COALESCE(m.metadata->>'issue_number', m.issue_number),
-        'story_arc_number', m.metadata->>'story_arc_number',
-        'name', m.metadata->>'name',
-        'cover_date', m.metadata->>'cover_date',
+        'series_name', COALESCE(m.volume_name, m.thread_title),
+        'issue_number', COALESCE(m.issue_number, m.local_issue_number),
+        'story_arc_number', m.story_arc_number,
+        'name', m.name,
+        'cover_date', m.cover_date,
         'status', m.status
-      ) ORDER BY COALESCE(m.metadata->>'story_arc_number', '999999999'),
-               COALESCE(m.metadata->>'cover_date', '9999-99-99'),
-               COALESCE(m.metadata->>'issue_number', '999999999'),
+      ) ORDER BY COALESCE(m.story_arc_number, '999999999'),
+               m.cover_date NULLS LAST,
+               COALESCE(m.issue_number, '999999999'),
                m.external_id)
       FROM members m WHERE m.arc_id=p.arc_id
     ), '[]'::jsonb) AS members
@@ -125,8 +119,8 @@ WITH owned_mappings AS MATERIALIZED (
 )
 SELECT COALESCE(jsonb_agg(jsonb_build_object(
   'comicvine_arc_id', g.arc_id,
-  'name', g.reference->>'name',
-  'comicvine_url', g.reference->>'site_detail_url',
+  'name', g.name,
+  'comicvine_url', g.site_url,
   'total_reference_count', g.total,
   'members', g.members
 ) ORDER BY g.arc_id), '[]'::jsonb)::text FROM grouped g
