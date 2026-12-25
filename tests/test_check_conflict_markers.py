@@ -322,6 +322,9 @@ class ConflictMarkerGuardTests(unittest.TestCase):
         guards = (
             ROOT / ".github" / "actions" / "workflow-guards" / "action.yml"
         ).read_text(encoding="utf-8")
+        summary_action = (
+            ROOT / ".github" / "actions" / "ci-summary" / "action.yml"
+        ).read_text(encoding="utf-8")
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)
 
@@ -330,8 +333,11 @@ class ConflictMarkerGuardTests(unittest.TestCase):
         self.assertIn(
             "workflow_guards_result: ${{ needs.workflow-guards.result }}", summary
         )
-        # scripts/test_factory_ci_scope.py runs the real summary shell and proves
-        # it rejects every non-success result of this job.
+        self.assertIn('"${{ inputs.workflow_guards_result }}"', summary_action)
+        self.assertIn(
+            '[ "${{ inputs.workflow_guards_result }}" != "success" ]',
+            summary_action,
+        )
         self.assertIn("python3 scripts/check_conflict_markers.py\n", guards)
         self.assertIn('git archive "$HEAD_SHA"', guards)
         self.assertIn(

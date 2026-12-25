@@ -11,7 +11,7 @@ test.describe('Ready stage creator attribution (#7537)', () => {
       const [offer] = await gateRollOffers(page)
       await openRollPage(page, viewport, { value: 20 }, { showcase: makeRollShowcaseResponse() })
       const wall = page.getByTestId('creator-showcase-wall')
-      const artwork = page.getByTestId('ambient-cover-canvas')
+      const artwork = wall.getByTestId('ambient-cover-canvas')
       const meta = wall.getByTestId('creator-showcase-meta')
       const credit = meta.getByTestId('creator-showcase-credit')
       await expect(artwork).toBeVisible()

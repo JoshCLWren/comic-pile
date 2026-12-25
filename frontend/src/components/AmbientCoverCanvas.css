@@ -32,14 +32,44 @@
   object-fit: cover;
 }
 
-/* #7799, #8014: one even page wash for the one wall, whatever artwork it
-   shows: covers read at about 25% strength across the whole page. Text on it
-   stays readable through the shared `.cover-wall-backing` class, never by
-   hiding the art. */
+/* Theme-aware scrim: heavier behind the central foreground so controls stay
+   readable, thinner at the edges so the wall still reads as artwork. */
 .ambient-cover-canvas__scrim {
   position: absolute;
   inset: 0;
+  background:
+    radial-gradient(
+      130% 100% at 50% 42%,
+      color-mix(in srgb, var(--theme-bg-page) 88%, transparent) 0%,
+      color-mix(in srgb, var(--theme-bg-page) 58%, transparent) 55%,
+      color-mix(in srgb, var(--theme-bg-page) 24%, transparent) 100%
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--theme-bg-page) 30%, transparent),
+      color-mix(in srgb, var(--theme-bg-page) 30%, transparent)
+    );
+}
+
+/* #7799: the one shared wall behind every signed-in page. It gets its own
+   single, even page wash instead of stacking on the Roll-style radial: covers
+   read at about 25% strength across the whole page with no faded centre.
+   Ordinary text stays readable through the shared `.cover-wall-backing`
+   class, never by hiding the art. */
+.app-cover-wall .ambient-cover-canvas__scrim {
   background: color-mix(in srgb, var(--theme-bg-page) 75%, transparent);
+}
+
+/* On Roll, the wall recedes immediately behind the die. Fade the blur and
+   wash together so the surrounding covers stay crisp. The scrim is inside
+   the artwork canvas, never above the die, captions, or controls. */
+.roll-stage .ambient-cover-canvas__scrim {
+  background: color-mix(in srgb, var(--theme-bg-page) 78%, transparent);
+  backdrop-filter: blur(2px);
+  mask-image: radial-gradient(
+    ellipse calc(var(--roll-hero-size) * 0.72) calc(var(--roll-hero-size) * 0.66) at 50% 42%,
+    black 34%,
+    transparent 100%
+  );
 }
 
 @keyframes ambient-tile-enter {
