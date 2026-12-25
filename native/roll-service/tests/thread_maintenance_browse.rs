@@ -36,9 +36,6 @@ struct Ctx {
 mod support;
 
 use support::setup;
-#[path = "support/comicvine_fixture_id.rs"]
-mod comicvine_fixture_id;
-use comicvine_fixture_id::comicvine_fixture_id;
 
 async fn call(ctx: &Ctx, path: &str) -> (StatusCode, Value) {
     let request = Request::builder()
@@ -123,7 +120,7 @@ async fn confirm_identity(ctx: &Ctx, issue_id: i32, external_id: &str, cover_url
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json,
                                               created_at, updated_at)
              VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&comicvine_fixture_id(external_id), &metadata],
+            &[&external_id, &metadata],
         )
         .await
         .unwrap()

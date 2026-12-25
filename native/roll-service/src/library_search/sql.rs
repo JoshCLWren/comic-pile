@@ -1,9 +1,8 @@
 //! Single-statement SQL for the read-only library search resource.
 //!
 //! Both statements read at most one confirmed ComicVine identity per issue,
-//! its typed `comicvine_issues` row and credit rows, and the effective tag
-//! inheritance set in one statement. The archive `metadata_json` is not read
-//! on this path (#7879). Facets expand the whole owned library.
+//! the credit arrays inside that identity's metadata, and the effective tag
+//! inheritance set in one statement. Facets expand the whole owned library.
 //! Search expands only the rows it can return: the requested page, or every
 //! candidate when a tag or facet filter needs them (#7729). There is no
 //! per-issue round trip and no provider call.
@@ -18,11 +17,10 @@ use std::sync::LazyLock;
 // confidence first, then the lowest identity id. The lookup is a per-issue
 // LATERAL probe of the mapping index, so it reads only the viewer's rows. A
 // window over every confirmed mapping read every reader's metadata on each
-// request and spilled its sort to disk (#7729). The typed `comicvine_issues`
-// row of that identity supplies the cover, cover date and volume (#7879).
+// request and spilled its sort to disk (#7729).
 const CONFIRMED_METADATA_JOIN: &str = r#"
   LEFT JOIN LATERAL (
-    SELECT ei.id AS identity_id
+    SELECT ei.metadata_json::jsonb AS metadata
     FROM issue_external_identity_mappings iem
     JOIN external_identities ei ON ei.id = iem.external_identity_id
       AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
@@ -30,7 +28,6 @@ const CONFIRMED_METADATA_JOIN: &str = r#"
     ORDER BY iem.confidence DESC NULLS LAST, ei.id
     LIMIT 1
   ) confirmed ON true
-  LEFT JOIN comicvine_issues cv ON cv.external_identity_id = confirmed.identity_id
 "#;
 
 // Facets read the whole owned library.
@@ -38,8 +35,7 @@ static OWNED_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
         r#"
 WITH owned AS (
-  SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
-         cv.volume_comicvine_id
+  SELECT base.*, COALESCE(confirmed.metadata, '{{}}'::jsonb) AS metadata
   FROM (
     SELECT i.id, i.thread_id FROM issues i
     JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
@@ -80,8 +76,7 @@ filtering AS (
       OR EXISTS (SELECT 1 FROM requested_tags) AS active
 ),
 owned AS (
-  SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
-         cv.volume_comicvine_id
+  SELECT base.*, COALESCE(confirmed.metadata, '{{}}'::jsonb) AS metadata
   FROM (
     (SELECT s.* FROM scoped s WHERE NOT (SELECT active FROM filtering)
      ORDER BY s.id LIMIT $8::bigint)
@@ -93,50 +88,27 @@ owned AS (
     )
 });
 
-// Facet references are the typed credit rows of the confirmed identity. The
-// import reads every current and legacy credit key, keeps only numeric ids
-// with a name, and stores one row per creator role, so `DISTINCT` counts a
-// creator once per issue. Locations are not a library facet.
-//
-// Facets read the whole library, so a hash join over the credit rows is
-// cheapest there. A search page holds few rows, but the planner cannot see
-// that, so search probes each row's credits by index instead.
-const FACET_REF_COLUMNS: &str = r#"
-         CASE ie.kind WHEN 'person' THEN 'creator' ELSE ie.kind::text END AS kind,
-         ie.comicvine_id::text AS value,
-         ce.name"#;
-const FACET_REF_KINDS: &str = "ie.kind IN ('person', 'character', 'team', 'story_arc')";
-
-static FACETS_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        r#"
+// Facet references are read from both current and legacy credit keys. Only
+// numeric provider ids become identities, so a malformed metadata row is
+// ignored rather than producing a duplicate or panicking.
+const FACET_REFS_CTE: &str = r#"
 facet_refs AS (
-  SELECT DISTINCT o.id AS issue_id,{FACET_REF_COLUMNS}
+  SELECT DISTINCT o.id AS issue_id, spec.kind,
+         ref.value->>'id' AS value,
+         COALESCE(NULLIF(ref.value->>'name', ''), NULLIF(ref.value->>'title', ''), '') AS name
   FROM owned o
-  JOIN comicvine_issue_entities ie
-    ON ie.issue_external_identity_id = o.identity_id AND {FACET_REF_KINDS}
-  JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+  CROSS JOIN LATERAL (VALUES
+      ('character'::text, COALESCE(o.metadata->'character_credits', o.metadata->'characters')),
+      ('team'::text, COALESCE(o.metadata->'team_credits', o.metadata->'teams')),
+      ('creator'::text, COALESCE(o.metadata->'person_credits', o.metadata->'creator_credits')),
+      ('story_arc'::text, COALESCE(o.metadata->'story_arc_credits', o.metadata->'story_arcs'))
+  ) AS spec(kind, arr)
+  CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(spec.arr) = 'array' THEN spec.arr ELSE '[]'::jsonb END
+  ) AS ref(value)
+  WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
 ),
-"#
-    )
-});
-
-static SEARCH_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        r#"
-facet_refs AS (
-  SELECT o.id AS issue_id, ref.kind, ref.value, ref.name
-  FROM owned o
-  CROSS JOIN LATERAL (
-    SELECT DISTINCT{FACET_REF_COLUMNS}
-    FROM comicvine_issue_entities ie
-    JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
-    WHERE ie.issue_external_identity_id = o.identity_id AND {FACET_REF_KINDS}
-  ) ref
-),
-"#
-    )
-});
+"#;
 
 // Search and facets count each issue/tag pair once, independent of how
 // many canonical inheritance paths give the viewer the tag.
@@ -148,9 +120,8 @@ tag_source AS (
 
 pub(super) static FACETS_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{}{}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
+        "{}{FACET_REFS_CTE}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
         *OWNED_CTE,
-        *FACETS_REFS_CTE,
         r#"
 all_refs AS (
   SELECT issue_id, kind, value, name FROM facet_refs
@@ -179,9 +150,8 @@ ORDER BY kind, count DESC, name
 
 pub(super) static SEARCH_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{}{}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
+        "{}{FACET_REFS_CTE}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
         *SEARCH_OWNED_CTE,
-        *SEARCH_REFS_CTE,
         r#"
 needed_kinds AS (SELECT COUNT(DISTINCT kind)::int AS n FROM requested_facets),
 facet_match AS (
@@ -208,13 +178,39 @@ page AS (
   LIMIT $8::bigint
 ),
 -- Publishing display is a projection of already-persisted provider evidence:
--- the typed volume id of the confirmed issue identity, then the typed
--- ComicVine volume with that exact provider id (#7879). No thread label,
--- volume start year, or provider call can supply either value.
-volume_publisher AS (
-  SELECT o.id AS issue_id, cvv.publisher_name AS publisher
+-- one normalized volume id from the confirmed issue identity (both persisted
+-- keys are read; disagreement is contradictory and yields no volume), then the
+-- ComicVine series identity carrying that exact provider volume id. No thread
+-- label, volume start year, or provider call can supply either value.
+volume_candidates AS (
+  SELECT o.id AS issue_id, candidate.value
   FROM page o
-  JOIN comicvine_volumes cvv ON cvv.comicvine_id = o.volume_comicvine_id
+  CROSS JOIN LATERAL (VALUES
+      (o.metadata->>'volume_id'),
+      (o.metadata->'volume'->>'id')
+  ) AS candidate(value)
+  WHERE btrim(candidate.value) ~ '^[0-9]{1,19}$'
+),
+owned_volume AS (
+  SELECT issue_id,
+         CASE WHEN COUNT(DISTINCT COALESCE(NULLIF(ltrim(btrim(value), '0'), ''), '0')) = 1
+              THEN MIN(COALESCE(NULLIF(ltrim(btrim(value), '0'), ''), '0'))
+         END AS volume_id
+  FROM volume_candidates
+  GROUP BY issue_id
+),
+volume_publisher AS (
+  SELECT ov.issue_id,
+         CASE
+           WHEN json_typeof(e.metadata_json->'publisher') = 'object'
+             THEN NULLIF(btrim(e.metadata_json->'publisher'->>'name'), '')
+           WHEN json_typeof(e.metadata_json->'publisher') = 'string'
+             THEN NULLIF(btrim(e.metadata_json->>'publisher'), '')
+         END AS publisher
+  FROM owned_volume ov
+  JOIN external_identities e
+    ON e.provider = 'comicvine' AND e.entity_type = 'series'
+   AND e.external_id = ov.volume_id
 ),
 page_tags AS (
   SELECT ts.issue_id,
@@ -234,10 +230,46 @@ page_facets AS (
   GROUP BY fr.issue_id
 )
 SELECT o.id, o.thread_id, o.thread_title, o.issue_number, o.status, o.position,
-         {cover_url} AS image_url,
-         -- The typed cover date is already a valid calendar date.
-         CASE WHEN o.cover_date >= DATE '1000-01-01'
-              THEN EXTRACT(YEAR FROM o.cover_date)::int
+         COALESCE(
+           o.metadata->>'image_url',
+           o.metadata->>'primary_image',
+           o.metadata->'image'->>'original_url',
+           o.metadata->'image'->>'super_url',
+           o.metadata->'image'->>'screen_large_url',
+           o.metadata->'image'->>'medium_url',
+           o.metadata->'image'->>'screen_url',
+           o.metadata->'image'->>'small_url',
+           o.metadata->'image'->>'thumb_url',
+           o.metadata->'image'->>'tiny_url',
+           o.metadata->'image'->>'icon_url',
+           o.metadata->'raw_provider_payload'->>'image_url',
+           o.metadata->'raw_provider_payload'->'image'->>'original_url',
+           o.metadata->'raw_provider_payload'->'image'->>'super_url',
+           o.metadata->'raw_provider_payload'->'image'->>'medium_url'
+         ) AS image_url,
+         CASE
+           WHEN btrim(o.metadata->>'cover_date')
+                ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+            AND NOT (
+              -- April/June/September/November have 30 days.
+              (substring(btrim(o.metadata->>'cover_date') from 6 for 2) IN ('04','06','09','11')
+               AND substring(btrim(o.metadata->>'cover_date') from 9 for 2) = '31')
+              OR
+              -- February: 30/31 never valid; 29 only on leap years.
+              (substring(btrim(o.metadata->>'cover_date') from 6 for 2) = '02'
+               AND (
+                 substring(btrim(o.metadata->>'cover_date') from 9 for 2) IN ('30','31')
+                 OR (
+                   substring(btrim(o.metadata->>'cover_date') from 9 for 2) = '29'
+                   AND NOT (
+                     (substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 4 = 0
+                      AND substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 100 <> 0)
+                     OR (substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int % 400 = 0)
+                   )
+                 )
+               ))
+            )
+           THEN substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int
          END AS cover_year,
        vp.publisher,
        COALESCE(pt.tags_json, '[]'::jsonb) AS tags_json,
@@ -248,10 +280,6 @@ LEFT JOIN page_tags pt ON pt.issue_id = o.id
 LEFT JOIN page_facets pf ON pf.issue_id = o.id
 ORDER BY o.id
 "#
-    )
-    .replace(
-        "{cover_url}",
-        &crate::issue_cover::typed_cover_sql("o.cover_image_url"),
     )
 });
 
@@ -291,27 +319,17 @@ mod tests {
             "queue scope must require an unread issue"
         );
         assert!(
-            SEARCH_SQL.contains("JOIN comicvine_volumes cvv"),
-            "publisher must come from the typed ComicVine volume"
+            SEARCH_SQL.contains("e.entity_type = 'series'"),
+            "publisher must come from persisted series evidence"
         );
         assert!(
-            SEARCH_SQL.contains("EXTRACT(YEAR FROM o.cover_date)"),
+            SEARCH_SQL.contains("o.metadata->>'cover_date'"),
             "cover year must come from the issue cover date"
         );
         assert!(
             !SEARCH_SQL.contains("start_year"),
             "a volume start year must never supply the cover year"
         );
-        for sql in [&*FACETS_SQL, &*SEARCH_SQL] {
-            assert!(
-                !sql.contains("metadata_json"),
-                "library search must not read the archive JSON (#7879)"
-            );
-            assert!(
-                sql.contains("comicvine_issue_entities"),
-                "facets must come from typed credit rows"
-            );
-        }
         assert!(
             !SEARCH_SQL.contains("thread_external_series_mappings"),
             "a thread series mapping must never supply the publisher"

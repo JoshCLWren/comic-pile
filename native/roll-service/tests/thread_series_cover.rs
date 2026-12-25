@@ -34,7 +34,7 @@ struct Ctx {
 #[path = "thread_series_cover/support.rs"]
 mod support;
 
-use support::{comicvine_fixture_id, register_user, setup};
+use support::{register_user, setup};
 
 fn authed(method: &str, path: &str, token: &str, csrf: &str) -> Request<Body> {
     Request::builder()
@@ -133,7 +133,7 @@ async fn seed_confirmed_cover(
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&comicvine_fixture_id(external_id), &metadata],
+            &[&external_id, &metadata],
         )
         .await
         .unwrap()
@@ -241,8 +241,8 @@ async fn series_cover_uses_the_issue_card_mapping_preference() {
     // Two identities and two mappings land in one set-based statement each, so
     // the fixture does not issue SQL per row.
     let external_ids = vec![
-        comicvine_fixture_id("low-confidence-id"),
-        comicvine_fixture_id("high-confidence-id"),
+        "low-confidence-id".to_owned(),
+        "high-confidence-id".to_owned(),
     ];
     let metadata: Vec<String> = ["https://cv.example/low.jpg", "https://cv.example/high.jpg"]
         .iter()
@@ -528,7 +528,7 @@ async fn seed_confirmed_cover_raw(
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&comicvine_fixture_id(external_id), &metadata],
+            &[&external_id, &metadata],
         )
         .await
         .unwrap()
@@ -564,7 +564,7 @@ async fn series_cover_finds_raw_provider_payload_image() {
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
             &[
-                &comicvine_fixture_id("raw-cover-5677"),
+                &"raw-cover-5677",
                 &json!({
                     "raw_provider_payload": {
                         "image": {

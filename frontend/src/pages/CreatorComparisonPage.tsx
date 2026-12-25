@@ -68,7 +68,7 @@ export default function CreatorComparisonPage() {
       ? 'Invalid creator key format: expected creator:<external-person-id> (stable ComicVine person id, no display names).'
       : null
     return (
-      <div className="cover-wall-backing mx-auto w-full max-w-5xl px-4 py-4 md:px-6">
+      <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
         <Breadcrumbs items={[{ label: 'Creators', to: creatorsReturnUrl }, { label: 'Compare' }]} />
         <h1 className="mt-1 text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
           Creator Comparison
@@ -110,7 +110,7 @@ export default function CreatorComparisonPage() {
 
   if (isPending) {
     return (
-      <div className="cover-wall-backing mx-auto w-full max-w-5xl px-4 py-4 md:px-6" aria-label="Loading creator comparison">
+      <div className="mx-auto w-full max-w-5xl px-4 md:px-6" aria-label="Loading creator comparison">
         <Breadcrumbs items={[{ label: 'Creators', to: creatorsReturnUrl }, { label: 'Compare' }]} />
         <h1 className="mt-1 text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
           Creator Comparison
@@ -127,7 +127,7 @@ export default function CreatorComparisonPage() {
   if (isError || !data) {
     const notFound = getApiErrorStatus(error) === 404
     return (
-      <div className="cover-wall-backing mx-auto w-full max-w-5xl px-4 py-4 md:px-6">
+      <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
         <Breadcrumbs items={[{ label: 'Creators', to: creatorsReturnUrl }, { label: 'Compare' }]} />
         <h1 className="mt-1 text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
           {notFound ? 'Creators not found' : 'Could not load comparison'}
@@ -182,7 +182,7 @@ export default function CreatorComparisonPage() {
       : creatorsReturnUrl
 
   return (
-    <div className="cover-wall-backing mx-auto w-full max-w-5xl px-4 py-4 md:px-6">
+    <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
       <Breadcrumbs items={[{ label: 'Creators', to: resolvedReturnUrl }, { label: 'Compare' }]} />
       <header className="mt-4 flex flex-wrap items-center justify-between gap-4">
         <div>
