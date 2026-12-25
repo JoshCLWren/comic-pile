@@ -34,10 +34,8 @@ struct ResolvedEntry {
     position: i32,
     issue_id: Option<i32>,
     external_issue_identity_id: Option<i32>,
-    is_checkpoint: bool,
     gate: String,
     mapped_issue_id: Option<i32>,
-    mapped_targets: Vec<i32>,
     authority_issue_number: Option<String>,
     authority_series_name: Option<String>,
 }
@@ -55,9 +53,8 @@ async fn resolve_entries(
         .query(
             r#"
             SELECT e.id, e."position", e.issue_id, e.external_issue_identity_id,
-                   e.is_checkpoint, e.gate, resolved.issue_id,
-                   authority_issue.issue_number, authority_thread.title,
-                   COALESCE(targets.mapped_targets, '[]'::jsonb)::text
+                   e.gate, resolved.issue_id,
+                   authority_issue.issue_number, authority_thread.title
             FROM global_cbl_definition_entries e
             LEFT JOIN LATERAL (
                 SELECT i.id AS issue_id
@@ -75,37 +72,6 @@ async fn resolve_entries(
             LEFT JOIN issues authority_issue ON authority_issue.id = e.issue_id
             LEFT JOIN threads authority_thread
                    ON authority_thread.id = authority_issue.thread_id
-            LEFT JOIN LATERAL (
-                SELECT jsonb_agg(mapped ORDER BY ord) AS mapped_targets
-                FROM (
-                    SELECT rt.issue_id AS mapped, t.ord
-                    FROM jsonb_array_elements_text(e.checkpoint_target_issue_ids::jsonb)
-                      WITH ORDINALITY AS t(raw, ord)
-                    JOIN issues target_issue
-                      ON target_issue.id =
-                         CASE WHEN t.raw ~ '^[0-9]+$' THEN t.raw::integer END
-                    LEFT JOIN LATERAL (
-                        SELECT m.external_identity_id
-                        FROM issue_external_identity_mappings m
-                        WHERE m.issue_id = target_issue.id AND m.status = 'confirmed'
-                        ORDER BY m.id LIMIT 1
-                    ) ti ON TRUE
-                    LEFT JOIN LATERAL (
-                        SELECT i.id AS issue_id
-                        FROM issues i
-                        JOIN threads tt ON tt.id = i.thread_id AND tt.user_id = $2
-                        LEFT JOIN issue_external_identity_mappings mm
-                          ON mm.issue_id = i.id AND mm.status = 'confirmed'
-                         AND ti.external_identity_id IS NOT NULL
-                         AND mm.external_identity_id = ti.external_identity_id
-                        WHERE (ti.external_identity_id IS NOT NULL AND mm.issue_id IS NOT NULL)
-                           OR i.id = target_issue.id
-                        ORDER BY (CASE WHEN mm.issue_id IS NOT NULL THEN 0 ELSE 1 END), i.id
-                        LIMIT 1
-                    ) rt ON TRUE
-                    WHERE rt.issue_id IS NOT NULL
-                ) mapped_targets
-            ) targets ON TRUE
             WHERE e.definition_id = $1
             ORDER BY e."position", e.id
             "#,
@@ -120,13 +86,10 @@ async fn resolve_entries(
             position: row.get(1),
             issue_id: row.get(2),
             external_issue_identity_id: row.get(3),
-            is_checkpoint: row.get(4),
-            gate: row.get(5),
-            mapped_issue_id: row.get(6),
-            authority_issue_number: row.get(7),
-            authority_series_name: row.get(8),
-            mapped_targets: serde_json::from_str::<Vec<i32>>(&row.get::<_, String>(9))
-                .unwrap_or_default(),
+            gate: row.get(4),
+            mapped_issue_id: row.get(5),
+            authority_issue_number: row.get(6),
+            authority_series_name: row.get(7),
         })
         .collect())
 }
@@ -141,18 +104,12 @@ pub(crate) async fn seed_participation(
 ) -> Result<i32, ApiError> {
     // Resolution reads the live definition rows; the snapshot supplies the
     // authored header and the canonical entry order. In-memory assembly
-    // here performs dedupe and checkpoint filtering only — no SQL per row.
+    // here performs dedupe only — no SQL per row.
     let resolved = resolve_entries(tx, adopter_user_id, definition.id).await?;
-    let mapped_issues: BTreeSet<i32> = resolved
-        .iter()
-        .filter_map(|entry| entry.mapped_issue_id)
-        .collect();
 
     let mut used_issues: BTreeSet<i32> = BTreeSet::new();
     let mut issue_ids: Vec<i32> = Vec::new();
     let mut positions: Vec<i32> = Vec::new();
-    let mut checkpoints: Vec<bool> = Vec::new();
-    let mut targets: Vec<String> = Vec::new();
     let mut gates: Vec<String> = Vec::new();
     let mut pending_positions: Vec<i32> = Vec::new();
     let mut pending_externals: Vec<i32> = Vec::new();
@@ -189,36 +146,19 @@ pub(crate) async fn seed_participation(
         let Some(issue_id) = fresh_issue_id else {
             continue;
         };
-        let mut entry_targets: Vec<i32> = Vec::new();
-        for target in entry.mapped_targets {
-            if mapped_issues.contains(&target) && !entry_targets.contains(&target) {
-                entry_targets.push(target);
-            }
-        }
         issue_ids.push(issue_id);
         positions.push(entry.position);
-        checkpoints.push(entry.is_checkpoint);
-        targets.push(serde_json::to_string(&entry_targets).unwrap_or_else(|_| "[]".to_string()));
         gates.push(entry.gate);
     }
 
     if !issue_ids.is_empty() {
         tx.execute(
             r#"INSERT INTO custom_cbl_entries
-                 (list_id, issue_id, "position", created_at, is_checkpoint,
-                  checkpoint_target_issue_ids, gate, skipped)
-               SELECT $1, issue_id, pos, NOW(), is_cp, targets::json,
-                      gate::varchar(14), false
-               FROM unnest($2::int[], $3::int[], $4::bool[], $5::text[], $6::text[])
-                 AS e(issue_id, pos, is_cp, targets, gate)"#,
-            &[
-                &list_id,
-                &issue_ids,
-                &positions,
-                &checkpoints,
-                &targets,
-                &gates,
-            ],
+                 (list_id, issue_id, "position", created_at, gate, skipped)
+               SELECT $1, issue_id, pos, NOW(), gate::varchar(14), false
+               FROM unnest($2::int[], $3::int[], $4::text[])
+                 AS e(issue_id, pos, gate)"#,
+            &[&list_id, &issue_ids, &positions, &gates],
         )
         .await
         .map_err(db::query_error)?;
