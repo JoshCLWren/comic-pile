@@ -7,7 +7,6 @@ import { type Page } from '@playwright/test';
  */
 export type ScrollPage = Pick<Page, 'evaluate'> & {
   getByTestId(testId: string): { count(): Promise<number> }
-  waitForTimeout(timeout: number): Promise<void>
   waitForFunction<A>(
     pageFunction: (arg: A) => boolean,
     arg: A,
@@ -108,8 +107,22 @@ export async function scrollAppUntil(
     if (next <= state.rootScrollTop + 1) {
       const sentinelCount = await page.getByTestId('queue-infinite-scroll-sentinel').count()
       if (sentinelCount === 0) {
-        let grew = false
-        for (let i = 0; i < 10 && !grew; i += 1) { await page.waitForTimeout(200); grew = (await readAppScrollState(page)).rootScrollHeight > state.rootScrollHeight }
+        // Wait for the height itself to grow (#7759), not a guessed
+        // sleep: growth returns at once, and no growth within the bound
+        // falls through to the re-scroll poll below.
+        const grew = await page
+          .waitForFunction(
+            (prev) => (document.getElementById('root')?.scrollHeight ?? 0) > prev,
+            state.rootScrollHeight,
+            { timeout: 2000 },
+          )
+          .then(
+            async (handle) => {
+              await handle.dispose()
+              return true
+            },
+            () => false,
+          )
         if (grew) continue
         // Height can also shrink or stay flat while the virtualizer's mounted
         // window still lags the clamped scroll offset (rows measuring on
@@ -121,8 +134,9 @@ export async function scrollAppUntil(
             return
           }
           const fresh = await readAppScrollState(page)
+          // scrollAppTo already waits two animation frames, which is
+          // the state the lagging window needs to paint; no extra sleep.
           await scrollAppTo(page, Math.max(0, fresh.rootScrollHeight - fresh.rootClientHeight))
-          await page.waitForTimeout(100)
         }
         break
       }
