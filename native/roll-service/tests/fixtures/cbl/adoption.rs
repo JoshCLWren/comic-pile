@@ -295,7 +295,7 @@ async fn repeated_identity_adoption_does_not_create_an_empty_series() {
 
 /// Counts database commands sent by the real handler on this test's
 /// current-thread Tokio runtime, not Parse/Bind messages or provider work.
-mod transaction_budget {
+pub(super) mod transaction_budget {
     use std::{cell::Cell, future::Future, sync::Once};
 
     #[derive(Clone, Copy, Debug)]
@@ -329,6 +329,14 @@ mod transaction_budget {
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
     struct Recorder;
 
+    pub(crate) fn install() {
+        static INIT: Once = Once::new();
+        INIT.call_once(|| {
+            log::set_logger(&Recorder).expect("install test command recorder");
+            log::set_max_level(log::LevelFilter::Debug);
+        });
+    }
+
     impl log::Log for Recorder {
         fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
             meta.level() == log::Level::Debug
@@ -336,7 +344,6 @@ mod transaction_budget {
                     meta.target(),
                     "tokio_postgres::query" | "tokio_postgres::simple_query"
                 )
-                && PHASE.get().is_some()
         }
 
         fn log(&self, record: &log::Record<'_>) {
@@ -345,7 +352,6 @@ mod transaction_budget {
             }
             let Some(phase) = PHASE.get() else { return };
             if record.target() == "tokio_postgres::query" {
-                // Never format the event: it includes bound values.
                 if let Phase::Counting(n) = phase {
                     PHASE.set(Some(Phase::Counting(n + 1)));
                 }
@@ -373,11 +379,7 @@ mod transaction_budget {
     }
 
     pub async fn check<F: Future>(max_commands: usize, request: F) -> F::Output {
-        static INIT: Once = Once::new();
-        INIT.call_once(|| {
-            log::set_logger(&Recorder).expect("install test command recorder");
-            log::set_max_level(log::LevelFilter::Debug);
-        });
+        install();
         assert!(PHASE.replace(Some(Phase::AwaitingStart)).is_none());
         let response = request.await;
         let phase = PHASE.replace(None);

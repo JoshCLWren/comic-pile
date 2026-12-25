@@ -6,7 +6,21 @@ name: Native Rust Roll
 # part of the single `native-rust-roll` result CI Summary requires.
 on:
   workflow_call:
+    inputs:
+      base_sha:
+        type: string
+        default: ''
+      head_sha:
+        type: string
+        default: ''
   workflow_dispatch:
+    inputs:
+      base_sha:
+        type: string
+        default: ''
+      head_sha:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -50,8 +64,179 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --locked --all-targets -- -D warnings
 
+  rust-build-test-archive:
+    name: Build Rust test archive
+    runs-on: ubuntu-latest
+    # One cold compile plus the archive write. The shards themselves never
+    # compile, so this bound is the only place a slow build can land.
+    timeout-minutes: 35
+    env:
+      ENVIRONMENT: test
+      SECRET_KEY: native-roll-test-secret
+      # This archive is downloaded and extracted by all six shards. Debug
+      # info dominates its payload (13.4 GB with the default dev/test
+      # profile) and costs more to ship six times than the single compile it
+      # saves. Drop debug info in the archive build only; symbols stay, so
+      # backtraces still resolve function names.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: native/roll-service -> target
+          shared-key: rust-roll-test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Set up sccache for the test archive build
+        id: sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        # A cache/tooling failure must degrade to a plain compile, never
+        # fail the required Rust gate: the wrapper env below is only set
+        # when this step succeeded, and sccache itself falls through to
+        # rustc when its cache backend cannot be reached.
+        continue-on-error: true
+      - name: Route archive compilation through sccache
+        if: steps.sccache.outcome == 'success'
+        run: |
+          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      # #6751: the Rust tests run without Node. The full lockfile guard (which
+      # needs node) runs in rust-lint and rust-vercel-release; here the digest
+      # build.rs asserts is the plain sha256 of the root Cargo.lock.
+      - name: Export the Cargo.lock digest without Node
+        run: |
+          set -euo pipefail
+          lock_sha256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
+          printf 'COMICPILE_EXPECTED_LOCK_SHA256=%s\n' "$lock_sha256" >> "$GITHUB_ENV"
+      - name: Hide Node, npm and pnpm from the Rust test steps
+        run: |
+          set -euo pipefail
+          shim="$RUNNER_TEMP/no-node"
+          mkdir -p "$shim"
+          for tool in node npm npx pnpm corepack; do
+            printf '#!/bin/sh\necho "%s is not available in the Rust-only test job (#6751)" >&2\nexit 127\n' "$tool" > "$shim/$tool"
+            chmod +x "$shim/$tool"
+          done
+          echo "$shim" >> "$GITHUB_PATH"
+      - name: Assert the Rust-only toolchain (no working node or pnpm)
+        run: |
+          for tool in node npm npx pnpm corepack; do
+            if "$tool" --version >/dev/null 2>&1; then
+              echo "::error::$tool works in the Rust-only test job"
+              exit 1
+            fi
+          done
+      - name: Test the Rust shard assignment
+        run: |
+          python3 scripts/test_rust_test_shards.py
+          python3 -m unittest discover -s scripts -p test_rust_test_picker.py
+      - name: Build the nextest test archive
+        run: |
+          set -euo pipefail
+          # Repeated linked code across the test binaries exceeds zstd's normal window.
+          # Long-distance matching shrinks the archive that all six runners download.
+          cargo nextest archive --workspace --locked --all-targets --zstd-long --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
+      - name: Report the archive payload
+        # The payload is the shard-side cost: record it in the job log so a
+        # before/after machine-time comparison can attribute the change.
+        run: |
+          set -euo pipefail
+          du -h "$RUNNER_TEMP/nextest-archive.tar.zst"
+      - name: List tests for shard assignment
+        # The archive is already built; this list uses the same selectors so the
+        # discovered set is identical to the tests the archive contains. Count
+        # through the same parser the shard script uses, so the completeness
+        # check below compares like with like (ignored and filtered-out cases
+        # are never assigned).
+        run: |
+          set -euo pipefail
+          cargo nextest list --workspace --locked --all-targets --message-format json > "$RUNNER_TEMP/nextest-list.json"
+          python3 - "$RUNNER_TEMP/nextest-list.json" "$RUNNER_TEMP/discovered-tests.sorted.txt" <<'PY'
+          import sys
+
+          sys.path.insert(0, "scripts")
+          from rust_test_shards import parse_list_output
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              names = sorted({name for _, name in parse_list_output(source.read())})
+          with open(sys.argv[2], "w", encoding="utf-8") as out:
+              out.writelines(f"{name}\n" for name in names)
+          print(f"Discovered {len(names)} unique test names for sharding.")
+          PY
+          echo "DISCOVERED_TEST_NAMES=$(wc -l < "$RUNNER_TEMP/discovered-tests.sorted.txt")" >> "$GITHUB_ENV"
+      - name: Pick the server tests this change must run
+        # Picker policy comes from the trusted base, never the PR, so a
+        # change cannot weaken its own gate. No picker on the base, no
+        # base, or any picker failure means the full suite (#8022).
+        env:
+          BASE_SHA: ${{ inputs.base_sha }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          selected="$RUNNER_TEMP/selected-tests.sorted.txt"
+          cp "$RUNNER_TEMP/discovered-tests.sorted.txt" "$selected"
+          if [[ -n "$BASE_SHA" && -n "$HEAD_SHA" ]] &&
+             git show "$BASE_SHA:scripts/rust_test_picker.py" > "$RUNNER_TEMP/trusted-picker.py" 2>/dev/null &&
+             git show "$BASE_SHA:scripts/rust_test_shards.py" > "$RUNNER_TEMP/rust_test_shards.py" 2>/dev/null; then
+            diff_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || echo "$BASE_SHA")"
+            git diff --no-renames --name-only -z "$diff_base" "$HEAD_SHA" > "$RUNNER_TEMP/changed-paths"
+            if python3 "$RUNNER_TEMP/trusted-picker.py" --changed "$RUNNER_TEMP/changed-paths" --list-json "$RUNNER_TEMP/nextest-list.json" --root "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/picked.txt"; then
+              sort -u "$RUNNER_TEMP/picked.txt" > "$selected"
+            else
+              echo 'Picker failed; running the full server suite'
+            fi
+          else
+            echo 'No trusted picker on the base; running the full server suite'
+          fi
+          echo "Selected $(wc -l < "$selected") of $(wc -l < "$RUNNER_TEMP/discovered-tests.sorted.txt") server tests"
+      - name: Show shard assignment (evidence for identical test set)
+        run: |
+          set -euo pipefail
+          : > "$RUNNER_TEMP/all-shard-tests.txt"
+          for shard in 1 2 3 4 5 6; do
+            python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --only-file "$RUNNER_TEMP/selected-tests.sorted.txt" --shard "$shard" --shard-count 6 > "$RUNNER_TEMP/shard-${shard}.txt"
+            echo "=== shard ${shard} ==="
+            wc -l < "$RUNNER_TEMP/shard-${shard}.txt"
+            cat "$RUNNER_TEMP/shard-${shard}.txt" >> "$RUNNER_TEMP/all-shard-tests.txt"
+          done
+          sort "$RUNNER_TEMP/all-shard-tests.txt" > "$RUNNER_TEMP/all-shard-tests.sorted.txt"
+          assigned_count="$(wc -l < "$RUNNER_TEMP/all-shard-tests.sorted.txt")"
+          echo "=== total assigned tests ==="
+          echo "$assigned_count"
+          # The shards must cover the picked list exactly once: no picked
+          # test can be dropped or duplicated by an assignment bug.
+          if ! diff -u "$RUNNER_TEMP/selected-tests.sorted.txt" "$RUNNER_TEMP/all-shard-tests.sorted.txt"; then
+            echo "::error::Shard assignment differs from the picked test list."
+            exit 1
+          fi
+          echo "Assigned list is identical to the picked list."
+      - name: Upload test archive and list
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-nextest-archive
+          # The archive is already zstd-compressed; re-deflating 13 GB on upload
+          # costs time without shrinking the payload.
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/nextest-archive.tar.zst
+            ${{ runner.temp }}/nextest-list.json
+            ${{ runner.temp }}/discovered-tests.sorted.txt
+            ${{ runner.temp }}/all-shard-tests.sorted.txt
+            ${{ runner.temp }}/selected-tests.sorted.txt
+          retention-days: 1
+
   rust-test:
     name: Rust tests (shard ${{ matrix.shard }}/6)
+    needs: [rust-build-test-archive]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -95,36 +280,9 @@ jobs:
           fi
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          workspaces: native/roll-service -> target
-          shared-key: rust-roll-test
-          # Shards build identical artifacts; one saver is enough.
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
-      - name: Set up sccache for the test shards
-        id: sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
-        # A cache/tooling failure must degrade to a plain compile, never
-        # fail the required Rust gate: the wrapper env below is only set
-        # when this step succeeded, and sccache itself falls through to
-        # rustc when its cache backend cannot be reached.
-        continue-on-error: true
-      - name: Route shard compilation through sccache
-        if: steps.sccache.outcome == 'success'
-        run: |
-          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
-          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      # #6751: the Rust tests run without Node. The full lockfile guard (which
-      # needs node) runs in rust-lint and rust-vercel-release; here the digest
-      # build.rs asserts is the plain sha256 of the root Cargo.lock.
-      - name: Export the Cargo.lock digest without Node
-        run: |
-          set -euo pipefail
-          lock_sha256="$(sha256sum Cargo.lock | cut -d' ' -f1)"
-          printf 'COMICPILE_EXPECTED_LOCK_SHA256=%s\n' "$lock_sha256" >> "$GITHUB_ENV"
       - name: Hide Node, npm and pnpm from the Rust test steps
         run: |
           set -euo pipefail
@@ -143,31 +301,34 @@ jobs:
               exit 1
             fi
           done
-      - name: Test the Rust shard assignment
-        run: python3 scripts/test_rust_test_shards.py
-
+      - name: Download test archive and list
+        uses: actions/download-artifact@v8
+        with:
+          name: rust-nextest-archive
+          path: ${{ runner.temp }}/rust-nextest-archive
       - name: Unit and integration tests
         # Duration-aware sharding: hash partitioning unbalanced shard walls
-        # (baseline sums 2151s/3219s/2536s in CI run 49507344285). Discover
-        # tests at runtime via nextest list, assign this shard's names by
-        # recorded durations (scripts/rust_test_shards.py), and select them
-        # exactly. The assignment test above proves the baseline guards.
+        # (baseline sums 2151s/3219s/2536s in CI run 49507344285). The build
+        # job compiled and archived the workspace once; shards only run their
+        # assigned tests from that archive (no Rust compile).
         # Each test is its own process with its own cloned database, so tests
         # spend most of their time waiting on Postgres: run more than one per core.
         run: |
           set -euo pipefail
-          cargo nextest list --workspace --locked --all-targets --message-format json > "$RUNNER_TEMP/nextest-list.json"
-          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --shard ${{ matrix.shard }} --shard-count 6 > "$RUNNER_TEMP/shard-tests.txt"
+          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/rust-nextest-archive/nextest-list.json" --only-file "$RUNNER_TEMP/rust-nextest-archive/selected-tests.sorted.txt" --shard ${{ matrix.shard }} --shard-count 6 > "$RUNNER_TEMP/shard-tests.txt"
           mapfile -t shard_tests < "$RUNNER_TEMP/shard-tests.txt"
-          test "${#shard_tests[@]}" -gt 0
-          cargo nextest run --workspace --locked --all-targets --test-threads 8 --no-fail-fast -- "${shard_tests[@]}" --exact
+          if [ "${#shard_tests[@]}" -eq 0 ]; then
+            echo 'No picked tests on this shard'
+            exit 0
+          fi
+          cargo nextest run --archive-file "$RUNNER_TEMP/rust-nextest-archive/nextest-archive.tar.zst" --test-threads 8 --no-fail-fast -- "${shard_tests[@]}" --exact
       - name: Assert missing database URL fails, not skips
         if: matrix.shard == 1
         run: |
           set -euo pipefail
           output="$(mktemp)"
           trap 'rm -f "$output"' EXIT
-          if env -u RUST_ROLL_TEST_DATABASE_URL cargo nextest run --locked -p comicpile-roll-service --lib \
+          if env -u RUST_ROLL_TEST_DATABASE_URL cargo nextest run --archive-file "$RUNNER_TEMP/rust-nextest-archive/nextest-archive.tar.zst" \
               -E 'test(=test_support::tests::the_test_role_cannot_create_persistent_schema)' >"$output" 2>&1; then
             echo "::error::Database-backed Rust test passed without its required database URL."
             cat "$output"
