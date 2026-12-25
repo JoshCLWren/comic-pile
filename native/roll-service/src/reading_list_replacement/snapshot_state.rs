@@ -43,15 +43,14 @@ pub(super) async fn write_state(
     let issue_ids: Vec<i32> = entries.iter().map(|entry| entry.issue_id).collect();
     let positions: Vec<i32> = entries.iter().map(|entry| entry.position).collect();
     let gates: Vec<String> = entries.iter().map(|entry| entry.gate.clone()).collect();
-    let checkpoints: Vec<bool> = entries.iter().map(|entry| entry.is_checkpoint).collect();
     let skipped: Vec<bool> = entries.iter().map(|entry| entry.skipped).collect();
     tx.execute(
         "INSERT INTO cbl_replacement_state_entries
-             (snapshot_id, side, position, issue_id, gate, is_checkpoint, skipped)
+             (snapshot_id, side, position, issue_id, gate, skipped)
          SELECT $1, $2, entry.position, entry.issue_id, entry.gate,
-                entry.is_checkpoint, entry.skipped
-         FROM unnest($3::int[], $4::int[], $5::text[], $6::bool[], $7::bool[])
-              AS entry(issue_id, position, gate, is_checkpoint, skipped)
+                entry.skipped
+         FROM unnest($3::int[], $4::int[], $5::text[], $6::bool[])
+              AS entry(issue_id, position, gate, skipped)
          ON CONFLICT DO NOTHING",
         &[
             &snapshot_id,
@@ -59,33 +58,11 @@ pub(super) async fn write_state(
             &issue_ids,
             &positions,
             &gates,
-            &checkpoints,
             &skipped,
         ],
     )
     .await
     .map_err(db::query_error)?;
-
-    let mut target_positions: Vec<i32> = Vec::new();
-    let mut target_issue_ids: Vec<i32> = Vec::new();
-    for entry in entries {
-        for target in &entry.checkpoint_target_issue_ids {
-            target_positions.push(entry.position);
-            target_issue_ids.push(*target);
-        }
-    }
-    if !target_issue_ids.is_empty() {
-        tx.execute(
-            "INSERT INTO cbl_replacement_state_checkpoint_targets
-                 (snapshot_id, side, entry_position, issue_id)
-             SELECT $1, $2, target.entry_position, target.issue_id
-             FROM unnest($3::int[], $4::int[]) AS target(entry_position, issue_id)
-             ON CONFLICT DO NOTHING",
-            &[&snapshot_id, &side, &target_positions, &target_issue_ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
 
     let overlaps = JsonValue::Array(overlaps.as_array().cloned().unwrap_or_default());
     tx.execute(
@@ -137,14 +114,6 @@ pub(super) async fn load_state_entries(
     let rows = tx
         .query(
             "SELECT e.issue_id, e.position, t.title, i.issue_number,
-                    e.is_checkpoint,
-                    COALESCE(
-                        (SELECT array_agg(target.issue_id ORDER BY target.issue_id)
-                         FROM cbl_replacement_state_checkpoint_targets AS target
-                         WHERE target.snapshot_id = e.snapshot_id
-                           AND target.side = e.side
-                           AND target.entry_position = e.position),
-                        '{}'::int[]),
                     e.gate, e.skipped
              FROM cbl_replacement_state_entries AS e
              JOIN issues AS i ON i.id = e.issue_id
@@ -162,10 +131,8 @@ pub(super) async fn load_state_entries(
             position: row.get(1),
             series_name: row.get(2),
             issue_number: row.get(3),
-            is_checkpoint: row.get(4),
-            checkpoint_target_issue_ids: row.get(5),
-            gate: row.get(6),
-            skipped: row.get(7),
+            gate: row.get(4),
+            skipped: row.get(5),
         })
         .collect())
 }

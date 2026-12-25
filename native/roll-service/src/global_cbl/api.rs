@@ -57,8 +57,6 @@ pub struct GlobalCblDefinitionEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub my_issue_id: Option<i32>,
     pub external_issue_identity_id: Option<i32>,
-    pub is_checkpoint: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
     pub gate: String,
 }
 
@@ -171,6 +169,8 @@ pub struct GlobalCblEntryWrite {
     pub external_issue_identity_id: Option<i32>,
     #[serde(default)]
     pub issue_id: Option<i32>,
+    /// One-release compatibility (#7596): accepted from an open old browser
+    /// tab and ignored; never persisted. Remove next release.
     #[serde(default)]
     pub is_checkpoint: bool,
     #[serde(default)]
@@ -366,8 +366,6 @@ pub async fn edit_global_cbl_definition(
             .map(|write| AuthoredEntryWrite {
                 external_issue_identity_id: write.external_issue_identity_id,
                 issue_id: write.issue_id,
-                is_checkpoint: write.is_checkpoint,
-                checkpoint_target_issue_ids: write.checkpoint_target_issue_ids,
                 gate: write.gate.unwrap_or_else(|| "none".to_string()),
             })
             .collect()
