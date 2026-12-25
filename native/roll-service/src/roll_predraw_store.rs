@@ -175,14 +175,15 @@ pub(crate) async fn arm(
 ) -> Result<bool, ApiError> {
     let row = conn
         .query_one(
-            "WITH deleted AS (
-                DELETE FROM roll_predraws
-                 WHERE user_id = $1 AND branch <> $2
-             ), armed AS (
+            "WITH armed AS (
                 UPDATE roll_predraws
                    SET armed = true
                  WHERE user_id = $1 AND branch = $2
              RETURNING 1
+             ), deleted AS (
+                DELETE FROM roll_predraws
+                 WHERE user_id = $1 AND branch <> $2
+                   AND EXISTS (SELECT 1 FROM armed)
              )
              SELECT EXISTS(SELECT 1 FROM armed) AS armed",
             &[&user.id(), &branch.as_str()],
