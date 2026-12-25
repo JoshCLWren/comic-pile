@@ -101,14 +101,6 @@ behaviors:
     specs: ["issue-6031-rate-transition.spec.ts", "issue-6638-rate-cover-handoff.spec.ts"]
     mobile: "The shared artwork rectangle and 50% 38% crop hold at phone widths, and Rate controls stay reachable while art decodes."
 
-  - id: ROLL-014
-    area: roll
-    behavior: "The Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it stays through a roll instead of blanking the stage, leaves with the stage when the result view takes over, and the die remains the only roll trigger"
-    priority: P1
-    status: covered
-    specs: ["issue-6662-roll-stage-backdrop.spec.ts"]
-    mobile: "The phone treatment is a quieter pool of light and print dots; it stays decorative and inert at narrow widths."
-
   - id: ROLL-016
     area: roll
     behavior: "The Roll page heading is visually clipped on phones but rendered at desktop dimensions while remaining an accessible page heading"
@@ -254,3 +246,11 @@ behaviors:
     status: covered
     specs: ["issue-7493-snooze-copy.spec.ts"]
     mobile: "At 390x844 the action and its explanation fit in the viewport together. Desktop evidence uses 1440x900."
+
+  - id: ROLL-036
+    area: roll
+    behavior: "Roll paints one comic wall, the shell's, filling the screen behind the die; an active creator replaces its artwork, it stays through a roll instead of blanking the stage, and the die remains the only roll trigger"
+    priority: P1
+    status: covered
+    specs: ["issue-6267-cover-showcase.spec.ts", "issue-7225-creator-showcase-wall.spec.ts"]
+    mobile: "The same single wall fills a phone screen; it stays decorative and inert at narrow widths."
