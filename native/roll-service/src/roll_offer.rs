@@ -28,7 +28,8 @@ mod timing;
 mod write;
 use names::{graph_problem_summary, issue_number};
 use timing::{timed, Phase};
-use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
+pub(crate) use write::OfferSequence;
+use write::{existing_offer, persist_offer, OfferWrite};
 
 /// Leave room for the derived snooze key inside the writer's 128-byte limit.
 const MAX_OFFER_KEY: usize = 100;
