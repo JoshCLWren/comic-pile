@@ -136,22 +136,22 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
           (301, 1, 500, 201, 'rev-a', 'hash-x', NOW(), NOW(), 1);
         -- list 200 entries (user2, same source) - includes personal skipped state which must NOT leak.
         INSERT INTO public.custom_cbl_entries
-          (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+          (id, list_id, issue_id, "position", created_at, gate, skipped)
         VALUES
-          (4000, 200, 1000, 1, NOW(), false, '[]'::json, 'none', true),
-          (4001, 200, 1001, 2, NOW(), true, '[1000]'::json, 'after_previous', false);
-        -- list 201 entries (user1 authority) - exact authored sequence/gates/checkpoints.
+          (4000, 200, 1000, 1, NOW(), 'none', true),
+          (4001, 200, 1001, 2, NOW(), 'after_previous', false);
+        -- list 201 entries (user1 authority) - exact authored sequence/gates.
         INSERT INTO public.custom_cbl_entries
-          (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+          (id, list_id, issue_id, "position", created_at, gate, skipped)
         VALUES
-          (4010, 201, 1000, 1, NOW(), false, '[]'::json, 'none', false),
-          (4011, 201, 1001, 2, NOW(), true, '[1000]'::json, 'after_previous', false);
+          (4010, 201, 1000, 1, NOW(), 'none', false),
+          (4011, 201, 1001, 2, NOW(), 'after_previous', false);
         -- list 202/203 same name but different adaptations.
         INSERT INTO public.custom_cbl_entries
-          (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+          (id, list_id, issue_id, "position", created_at, gate, skipped)
         VALUES
-          (4020, 202, 1000, 1, NOW(), false, '[]'::json, 'none', false),
-          (4030, 203, 1002, 1, NOW(), false, '[]'::json, 'hold', false);
+          (4020, 202, 1000, 1, NOW(), 'none', false),
+          (4030, 203, 1002, 1, NOW(), 'hold', false);
         "#,
     )
     .await
@@ -187,11 +187,11 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
     assert_eq!(authority_user_id, 1, "user 1 must be authority");
     assert_eq!(authority_list_id, 201, "user 1 list must be authority");
 
-    // Exact authored sequence/mode/checkpoints/gates preserved from authority list,
+    // Exact authored sequence/mode/gates preserved from authority list,
     // and the confirmed external identity mapping is reused for the shared entry.
-    let entries: Vec<(i32, i32, Option<i32>, bool, String, String)> = conn
+    let entries: Vec<(i32, i32, Option<i32>, String)> = conn
         .query(
-            "SELECT e.\"position\", e.issue_id, e.external_issue_identity_id, e.is_checkpoint, e.checkpoint_target_issue_ids::text, e.gate::text \
+            "SELECT e.\"position\", e.issue_id, e.external_issue_identity_id, e.gate::text \
              FROM public.global_cbl_definition_entries e \
              JOIN public.global_cbl_definitions d ON d.id = e.definition_id \
              WHERE d.definition_key LIKE 'source_list:500:%' ORDER BY e.\"position\"",
@@ -200,37 +200,17 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
         .await
         .unwrap()
         .into_iter()
-        .map(|r| {
-            (
-                r.get(0),
-                r.get(1),
-                r.get(2),
-                r.get(3),
-                r.get(4),
-                r.get(5),
-            )
-        })
+        .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3)))
         .collect();
     assert_eq!(entries.len(), 2);
-    assert_eq!(
-        entries[0],
-        (
-            1,
-            1000,
-            Some(9001),
-            false,
-            "[]".to_string(),
-            "none".to_string()
-        )
-    );
+    assert_eq!(entries[0], (1, 1000, Some(9001), "none".to_string()));
     assert_eq!(entries[1].0, 2);
     assert_eq!(entries[1].1, 1001);
     assert_eq!(
         entries[1].2, None,
         "unmapped issue keeps no fabricated canonical identity"
     );
-    assert!(entries[1].3);
-    assert_eq!(entries[1].5, "after_previous");
+    assert_eq!(entries[1].3, "after_previous");
 
     // No personal state copied into shared definition entries (no skipped column exists).
     let has_skipped: bool = conn
@@ -427,10 +407,10 @@ async fn backfill_authority_falls_back_deterministically_without_user_1() {
           (9200, 9102, 'F', 'same', NOW(), NOW(), 'loose'),
           (9201, 9101, 'F', 'same', NOW(), NOW(), 'loose');
         INSERT INTO public.custom_cbl_entries
-          (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+          (id, list_id, issue_id, "position", created_at, gate, skipped)
         VALUES
-          (9400, 9200, 9100, 1, NOW(), false, '[]'::json, 'none', true),
-          (9401, 9201, 9100, 1, NOW(), false, '[]'::json, 'none', false);
+          (9400, 9200, 9100, 1, NOW(), 'none', true),
+          (9401, 9201, 9100, 1, NOW(), 'none', false);
         "#,
     )
     .await
