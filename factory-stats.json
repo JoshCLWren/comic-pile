@@ -12181,7 +12181,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-25T20:30:25.318859+00:00",
+  "generated_at": "2026-12-25T20:33:02+00:00",
   "models": [
     {
       "health": {
@@ -51660,7 +51660,7 @@
   },
   "counts_generated_at": "2026-12-25T20:30:25.318859+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-25T20:30:26Z",
+    "generated_at": "2026-12-25T20:33:03Z",
     "sources": {
       "@credit_pool": [
         "bf16",
@@ -51686,9 +51686,6 @@
         "bf16/auto:reasoning",
         "qwen/qwen4-35b-a3b-uncensored"
       ],
-      "cerebras": [
-        "qwen-3.8-27b"
-      ],
       "deepseek": [
         "deepseek-flash",
         "deepseek-v4-pro"
@@ -51700,9 +51697,6 @@
       ],
       "kado": [
         "kado"
-      ],
-      "meganova-ai": [
-        "gemini/gemini-2.5-pro"
       ],
       "novai": [
         "minimax-m4"
@@ -51732,17 +51726,9 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-25T20:30:27.513378+00:00",
+    "generated_at": "2026-12-25T20:33:05.327645+00:00",
     "schema_version": 1,
     "sources": {
-      "ai-horde": {
-        "Qwen/Qwen3.8-Flash-Next": {
-          "available_after": "2026-12-25T20:30:50+00:00",
-          "basis": "",
-          "outcome": "provider_failure",
-          "status": "cooling"
-        }
-      },
       "anyapi": {
         "google/gemma-4-26b-a4b-it:free": {
           "available_after": "2026-12-26T00:00:00+00:00",
@@ -51809,14 +51795,6 @@
           "status": "cooling"
         }
       },
-      "cerebras": {
-        "qwen-3.8-27b": {
-          "available_after": "2026-12-25T20:32:46+00:00",
-          "basis": "header",
-          "outcome": "provider_quota",
-          "status": "cooling"
-        }
-      },
       "deepseek": {
         "deepseek-flash": {
           "available_after": "2026-12-26T07:13:42+00:00",
@@ -51850,14 +51828,6 @@
           "available_after": "2026-12-26T00:00:01+00:00",
           "basis": "header",
           "outcome": "provider_throttle",
-          "status": "cooling"
-        }
-      },
-      "meganova-ai": {
-        "gemini/gemini-2.5-pro": {
-          "available_after": "2026-12-25T20:30:50+00:00",
-          "basis": "header",
-          "outcome": "provider_quota",
           "status": "cooling"
         }
       },
@@ -51916,7 +51886,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-25T20:30:27.691385+00:00",
+    "checked_at": "2026-12-25T20:33:05.469258+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -51925,7 +51895,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-25T20:30:28+00:00",
+    "checked_at": "2026-12-25T20:33:06+00:00",
     "code_version": 12,
     "last_upgrade": {
       "at": "2026-12-25T19:09:16+00:00",
@@ -52148,7 +52118,7 @@
     "stored_version": 12
   },
   "crashes": {
-    "generated_at": "2026-12-25T20:30:29Z",
+    "generated_at": "2026-12-25T20:33:06Z",
     "groups": [
       {
         "count": 488,
@@ -52489,7 +52459,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-25T20:29:08+00:00",
+    "generated_at": "2026-12-25T20:31:08+00:00",
     "items": [
       {
         "action": "review",
@@ -52551,6 +52521,15 @@
         "priority": 3,
         "rank": 7,
         "stage": "new",
+        "target": "issue:7606",
+        "title": "Keyset pagination for creators list and creator detail (today: builds every creator, then .skip(offset))"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 8,
+        "stage": "new",
         "target": "issue:7796",
         "title": "Tag details never load for a tag on thousands of comics"
       },
@@ -52558,7 +52537,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 8,
+        "rank": 9,
         "stage": "new",
         "target": "issue:7896",
         "title": "Move shared Roll SQL reads to the new tag storage"
@@ -52567,65 +52546,17 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 9,
+        "rank": 10,
         "stage": "new",
         "target": "issue:7897",
         "title": "Move tag-domain reads to the exclusive-arc table"
-      },
-      {
-        "action": "implement",
-        "lane": 3,
-        "priority": 3,
-        "rank": 10,
-        "stage": "new",
-        "target": "issue:7898",
-        "title": "Move result-view and thread-maintenance tag reads to the arc"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-25T20:30:31Z",
+    "generated_at": "2026-12-25T20:33:09Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1798230027,
-          "buckets": {
-            "reader": 21,
-            "workflow": 11
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3478,
-            "reset": 1798232963
-          },
-          "cache_hits": 0,
-          "github": 32,
-          "label": "dispatch roster",
-          "paginated": 11,
-          "top": [
-            [
-              "api GET rate_limit",
-              4
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              4
-            ],
-            [
-              "api GET repos/R/actions/workflows/factory-fork-execution.yml/runs paginate",
-              4
-            ],
-            [
-              "gh pr list",
-              2
-            ],
-            [
-              "gh issue list",
-              2
-            ]
-          ],
-          "writes": 1
-        },
         {
           "at": 1798230036,
           "buckets": {
@@ -53054,6 +52985,45 @@
             ]
           ],
           "writes": 15
+        },
+        {
+          "at": 1798230673,
+          "buckets": {
+            "reader": 0,
+            "workflow": 308
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 1640,
+            "reset": 1798232963
+          },
+          "cache_hits": 10,
+          "github": 308,
+          "label": "dispatch roster",
+          "paginated": 68,
+          "top": [
+            [
+              "api GET repos/R/issues/N",
+              71
+            ],
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              62
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              57
+            ],
+            [
+              "api GET repos/R/issues",
+              37
+            ],
+            [
+              "gh pr checks",
+              26
+            ]
+          ],
+          "writes": 8
         }
       ],
       "merge": [
