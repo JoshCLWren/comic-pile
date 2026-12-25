@@ -4,6 +4,7 @@ import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
+import { useHeldWall } from '../../../contexts/AmbientWallContext'
 import { computeHeroDieSize, hasAmbientWallSpace } from '../rollStageLayout'
 
 interface RollStageProps {
@@ -17,11 +18,11 @@ interface RollStageProps {
   onThreadClick: (thread: RollPoolThread) => void
   /** Stable control the page restores focus to after a direct read closes. */
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
-  /** Rating composition owns the workspace; the idle wall stays suspended. */
+  /** Rating composition owns the workspace; the creator showcase stays suspended. */
   isRatingView?: boolean
   /**
-   * Authenticated reader whose ambient pool fills the wall (#6870). The page
-   * supplies it from the session user; zero keeps the canvas unpainted.
+   * Authenticated reader whose creators the showcase walks (#6870). The page
+   * supplies it from the session user.
    */
   ownerId?: number
   /**
@@ -108,14 +109,12 @@ export function RollStage({
     measure()
   }, [pool.length, measure])
 
-  // The wall is a full-bleed canvas, so it mounts at any width once the
-  // measured stage is large enough to tile without crowding the die (#6870);
-  // the retired banks needed spare width beside the die and never mounted on
-  // phones. A roll or the rating workspace suspends its rotation but a
-  // roll never hides it: the stage must not blank out around the die while the
-  // die is rolling (#6936). It stays mounted so an explicit pause survives the
-  // round trip, and only the rating composition (which owns the workspace)
-  // takes it out of sight.
+  // The creator showcase supplies the shell wall's artwork and the credit and
+  // control shown here (#8014). It mounts once the measured stage has room for
+  // them beside the die (#6870). A roll or the rating workspace suspends its
+  // rotation without taking its art off the wall (#6936); only the credit and
+  // control leave with the rating workspace.
+  useHeldWall(isRolling)
   const showcaseEligible = hasAmbientWallSpace(stageBox.width, stageBox.height)
   const showcaseSuspended = isRolling || isRatingView
   const showcaseShown = showcaseEligible && !isRatingView
@@ -130,10 +129,6 @@ export function RollStage({
 
   return (
     <div className="roll-stage" data-testid="roll-stage" ref={stageRef} style={stageStyle}>
-      {/* #6662: decorative print backdrop for the stage. It is static and
-          pointer-inert, so a roll keeps it in place instead of blanking the
-          stage around the die (#6936). CSS owns its responsive treatment. */}
-      <div className="roll-stage-backdrop" data-testid="roll-stage-backdrop" aria-hidden="true" />
       {showcaseEligible && (
         <AmbientCoverGallery
           variant="wall"
@@ -155,7 +150,7 @@ export function RollStage({
             onOpenCandidates?.()
           }}
           disabled={isRolling || pool.length === 0}
-          className="min-h-11 rounded px-3 text-sm font-medium text-[var(--theme-text-muted)] underline underline-offset-4 transition-colors hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
+          className="cover-wall-backing min-h-11 px-3 text-sm font-medium text-[var(--theme-text-muted)] underline underline-offset-4 transition-colors hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
         >
           Candidates<span aria-hidden="true" className="sr-only">{` (${pool.length})`}</span>
         </button>
