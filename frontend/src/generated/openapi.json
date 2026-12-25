@@ -9494,7 +9494,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RollLastRead",
-                "description": "The issue this write read, in Roll last-read shape. Present when the issue is read (#7512)."
+                "description": "The issue this write read, in Roll last-read shape. Present only when this\nsave created a read event, so a rating correction cannot replace a newer record (#7512)."
               },
               {
                 "type": "null"
