@@ -98,6 +98,7 @@ async fn one_pass_fills_a_missing_detail_row_and_never_reselects_it() {
             checked: 1,
             filled: 1,
             failed: 0,
+            skipped: 0,
             rate_limited: false
         }
     );
@@ -139,6 +140,7 @@ async fn an_append_hydrates_each_new_issue_once() {
             checked: 1,
             filled: 1,
             failed: 0,
+            skipped: 0,
             rate_limited: false
         }
     );
