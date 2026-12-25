@@ -29,6 +29,10 @@ struct BlockerGate {
 /// Evaluated reading order for the reader's series.
 pub(crate) struct ReadingProjection {
     pub(crate) candidates: HashSet<i32>,
+    /// Sorted queued series that have a next issue but are not candidates.
+    /// The Blocked filter selects on this set, never on "not a candidate"
+    /// alone, so a series with no next issue belongs to neither filter.
+    pub(crate) blocked_thread_ids: Vec<i32>,
     pub(super) frontiers: HashMap<i32, Option<i32>>,
     gates: HashMap<i32, Vec<BlockerGate>>,
     excluded_issue_ids: BTreeSet<i32>,
@@ -164,8 +168,18 @@ impl ReadingProjection {
                     .collect(),
             );
         }
+        let mut blocked_thread_ids: Vec<i32> = queued
+            .iter()
+            .copied()
+            .filter(|thread_id| {
+                !candidates.contains(thread_id)
+                    && frontiers.get(thread_id).is_some_and(Option::is_some)
+            })
+            .collect();
+        blocked_thread_ids.sort_unstable();
         Ok(Self {
             candidates,
+            blocked_thread_ids,
             frontiers,
             gates,
             excluded_issue_ids: inputs.excluded_issue_ids.clone(),
@@ -294,10 +308,16 @@ impl ReadingProjection {
                 continue;
             }
             // The compact load has no titles, so name the series here.
-            let series = gate.issue_ids.iter().find_map(|id| facts.issue_labels.get(id));
+            let series = gate
+                .issue_ids
+                .iter()
+                .find_map(|id| facts.issue_labels.get(id));
             let origin = match series {
                 Some((title, _)) if gate.kind.ends_with(SERIES_ORDER) => {
-                    format!("Thread {title}{SERIES_ORDER} in {}", list_name(gate, list_names))
+                    format!(
+                        "Thread {title}{SERIES_ORDER} in {}",
+                        list_name(gate, list_names)
+                    )
                 }
                 _ => blocker_origin(gate, list_names),
             };
@@ -331,8 +351,7 @@ fn blocker_origin(gate: &BlockerGate, list_names: &[ListName]) -> String {
 }
 
 fn list_name<'a>(gate: &BlockerGate, list_names: &'a [ListName]) -> &'a str {
-    gate
-        .list_id
+    gate.list_id
         .and_then(|list_id| list_names.iter().find(|list| list.id == list_id))
         .map(|list| list.name.as_str())
         .unwrap_or("Reading List")
