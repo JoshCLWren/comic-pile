@@ -6,7 +6,6 @@ use crate::outbound::RecordingFakeOutbound;
 use bytes::Bytes;
 use http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
-use chrono::Duration as ChronoDuration;
 
 fn fake(state: &AppState) -> &RecordingFakeOutbound {
     state.recording_fake().expect("recording provider")
