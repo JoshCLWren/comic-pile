@@ -1,11 +1,12 @@
 //! Owner-scoped ComicVine metadata facets and bounded owned-library search
 //! (#5959).
 //!
-//! The facet vocabulary is derived from the *shared* typed ComicVine credit
-//! rows (`comicvine_issue_entities` and `comicvine_entities`) reachable only
-//! through the viewer's confirmed issue mappings (#7879). Facets are therefore
-//! a read-only projection of durable provider metadata, kept deliberately
-//! separate from the editable tag vocabulary.
+//! The facet vocabulary is derived from the *shared* `external_identities`
+//! rows reachable only through the viewer's confirmed issue mappings. There
+//! are no character/team/creator/story-arc identity rows: those values live as
+//! credit references inside a confirmed issue identity's `metadata_json`.
+//! Facets are therefore a read-only projection of durable provider metadata,
+//! kept deliberately separate from the editable tag vocabulary.
 //!
 //! Both endpoints are read-only. Browsing filters never write an eligibility
 //! row, so filtering the library or the Queue can never change Roll output.
@@ -20,8 +21,8 @@
 //! `GET /api/v2/library/issueMatches` keyset-paginates owned issues (or only the
 //! active Queue) by title/issue number, effective tags and any combination of
 //! facet kinds. Several values in one facet group are OR-ed; different groups
-//! are AND-ed. The returned cover URL is the typed issue cover, copied
-//! verbatim — this module never rewrites or proxies a CDN URL.
+//! are AND-ed. The returned cover URL is copied verbatim from provider
+//! metadata — this module never rewrites or proxies a CDN URL.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -138,11 +139,11 @@ pub struct LibrarySearchItem {
     pub issue_number: String,
     pub status: String,
     pub position: i32,
-    /// Provider CDN URL copied verbatim; `null` when the issue has no safe cover.
+    /// Provider CDN URL copied verbatim; `null` when metadata has no cover.
     pub image_url: Option<String>,
     /// Publisher persisted on the ComicVine volume matching this issue's
-    /// confirmed typed volume id; `null` when that evidence is unconfirmed,
-    /// missing or blank.
+    /// confirmed provider volume id; `null` when that evidence is unconfirmed,
+    /// missing, malformed or contradictory.
     pub publisher: Option<String>,
     /// Four-digit year of the confirmed ComicVine issue cover date; `null`
     /// when that date is missing or malformed. Never the store date, thread

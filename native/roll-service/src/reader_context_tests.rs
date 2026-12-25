@@ -1,6 +1,7 @@
 //! Unit tests for `reader_context` (moved out to keep the module under its size cap).
 
 use super::*;
+use serde_json::json;
 
 #[test]
 fn rounding_matches_python_round_half_even_on_exact_binary_value() {
@@ -18,6 +19,21 @@ fn sum_is_compensated_like_cpython() {
     assert_eq!(py_sum(&[0.1; 10]), 1.0);
     assert_eq!(average(&[]), None);
     assert_eq!(average(&[4.0, 3.5]), Some(3.75));
+}
+
+#[test]
+fn series_identity_follows_volume_object_then_flat_keys() {
+    let nested = json!({"volume": {"id": "42", "name": "  Saga "}});
+    assert_eq!(series_identity(&nested), (Some(42), Some("Saga".into())));
+    let flat = json!({"volume_id": 7, "volume_name": "Flat"});
+    assert_eq!(series_identity(&flat), (Some(7), Some("Flat".into())));
+    // A volume object without usable keys does not fall back to flat keys.
+    let empty_volume = json!({"volume": {}, "volume_id": 7});
+    assert_eq!(series_identity(&empty_volume), (None, None));
+    assert_eq!(
+        series_identity(&json!({"volume": {"id": "4x"}})),
+        (None, None)
+    );
 }
 
 #[test]

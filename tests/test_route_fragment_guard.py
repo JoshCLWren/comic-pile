@@ -180,15 +180,17 @@ def test_guard_is_a_job_in_ci_for_every_pull_request() -> None:
 
 
 def test_guard_is_required_by_ci_summary() -> None:
-    """CI Summary must wait for the job that runs this guard."""
+    """Removing the guard from CI Summary must fail this test."""
     summary = _ci_workflow()["jobs"]["check-all-jobs"]
     assert summary["name"] == "CI Summary"
     assert "workflow-guards" in summary["needs"]
     assert "./.github/actions/ci-summary" in [
         step.get("uses") for step in summary["steps"]
     ]
-    # scripts/test_factory_ci_scope.py runs the real summary shell and proves it
-    # rejects every non-success result of this job.
+    script = (
+        ROOT / ".github" / "actions" / "ci-summary" / "action.yml"
+    ).read_text(encoding="utf-8")
+    assert 'inputs.workflow_guards_result }}" != "success"' in script
 
 
 def test_standalone_route_debt_baselines_are_eliminated() -> None:

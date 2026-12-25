@@ -16,7 +16,6 @@
  */
 import { expect, test } from '@playwright/test'
 import {
-  FRAME_MS,
   type PoseSample,
   clickByTestId,
   expectWithinStage,
@@ -217,8 +216,6 @@ test.describe('residual-offset recovery', () => {
     await clickByTestId(page, 'die-button-20')
     await expect(root).toHaveAttribute('data-art-ready', 'true')
     await clickByTestId(page, 'value-button-20')
-    // The clock is frozen: the die shows its new place on the next frame.
-    await page.clock.runFor(FRAME_MS)
     const rebuilt = await samplePose(page, 0)
     expect(rebuilt.position).toEqual([0, 0, 0])
     const third = await runThrow(page, 20)

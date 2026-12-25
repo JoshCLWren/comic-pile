@@ -2,26 +2,6 @@
 
 use super::*;
 
-/// The reader's live issues, optionally limited to candidate threads.
-pub(super) const LIBRARY_ISSUES: &str = "SELECT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title,
-                    t.queue_position::bigint, i.position::bigint
-             FROM issues i JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
-                   AND ($2::bigint[] IS NULL OR i.thread_id = ANY($2::bigint[]))";
-
-/// Latest effective issue rating per owned issue.
-pub(super) const LIBRARY_RATINGS: &str = "SELECT DISTINCT ON (ev.issue_id) ev.issue_id::bigint, ev.rating, ev.timestamp
-             FROM events ev
-             JOIN issues i ON i.id = ev.issue_id
-             JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1 AND ev.user_id = $1
-                   AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
-                   AND i.merged_into_issue_id IS NULL
-                   AND ev.rating IS NOT NULL
-                   AND ev.context->>'undone_by_snapshot_id' IS NULL
-                   AND ($2::bigint[] IS NULL OR ev.issue_id = ANY($2::bigint[]))
-             ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC";
-
 /// Loads the live reader library for creator analytics. Reconciliation
 /// duplicates are suppressed: their rating and mapping evidence has moved to
 /// the canonical issue, so projecting them would duplicate creator rows.
@@ -57,7 +37,11 @@ pub(super) async fn load_library(
     }
     let mut issues: Vec<OwnedIssue> = connection
         .query(
-            LIBRARY_ISSUES,
+            "SELECT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title,
+                    t.queue_position::bigint, i.position::bigint
+             FROM issues i JOIN threads t ON t.id = i.thread_id
+             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+                   AND ($2::bigint[] IS NULL OR i.thread_id = ANY($2::bigint[]))",
             &[&user_id, &thread_filter],
         )
         .await
@@ -125,7 +109,17 @@ pub(super) async fn load_library(
     let mut rating_timestamps: HashMap<i64, DateTime<Utc>> = HashMap::new();
     for row in connection
         .query(
-            LIBRARY_RATINGS,
+            "SELECT DISTINCT ON (ev.issue_id) ev.issue_id::bigint, ev.rating, ev.timestamp
+             FROM events ev
+             JOIN issues i ON i.id = ev.issue_id
+             JOIN threads t ON t.id = i.thread_id
+             WHERE t.user_id = $1 AND ev.user_id = $1
+                   AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
+                   AND i.merged_into_issue_id IS NULL
+                   AND ev.rating IS NOT NULL
+                   AND ev.context->>'undone_by_snapshot_id' IS NULL
+                   AND ($2::bigint[] IS NULL OR ev.issue_id = ANY($2::bigint[]))
+             ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC",
             &[&user_id, &issue_filter],
         )
         .await

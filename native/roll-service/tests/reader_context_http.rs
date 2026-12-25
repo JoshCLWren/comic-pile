@@ -58,7 +58,7 @@ async fn reader_context_reports_series_crossovers_local_chain_and_edges() {
         (m[1], "candidate", json!({"volume": {"id": 4050}})),
         (fo[0], "confirmed", json!({"volume": {"id": 4050}})),
     ] {
-        let ext_id = (9000 + issue_id).to_string();
+        let ext_id = format!("cv-{issue_id}");
         let identity: i32 = conn
             .query_one(
                 "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
@@ -243,7 +243,7 @@ async fn confirm_volume(conn: &Conn, issue_id: i32, volume: i64) {
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES ('comicvine', 'issue', $1, $2::text::json, NOW(), NOW()) RETURNING id",
-            &[&(9000 + issue_id).to_string(), &json!({"volume": {"id": volume}}).to_string()],
+            &[&format!("cv-{issue_id}"), &json!({"volume": {"id": volume}}).to_string()],
         )
         .await
         .unwrap()

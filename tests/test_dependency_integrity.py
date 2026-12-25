@@ -325,6 +325,9 @@ class DependencyIntegrityGuardTests(unittest.TestCase):
         job_block = (
             ROOT / ".github" / "actions" / "workflow-guards" / "action.yml"
         ).read_text(encoding="utf-8")
+        summary_action = (
+            ROOT / ".github" / "actions" / "ci-summary" / "action.yml"
+        ).read_text(encoding="utf-8")
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)
         job_commands = "\n".join(
@@ -349,8 +352,13 @@ class DependencyIntegrityGuardTests(unittest.TestCase):
         self.assertIn(
             "workflow_guards_result: ${{ needs.workflow-guards.result }}", summary
         )
-        # scripts/test_factory_ci_scope.py runs the real summary shell and proves
-        # it rejects every non-success result, on the factory fast path too.
+        self.assertGreaterEqual(
+            summary_action.count('"${{ inputs.workflow_guards_result }}"'), 2
+        )
+        self.assertIn(
+            '[ "${{ inputs.workflow_guards_result }}" != "success" ]',
+            summary_action,
+        )
 
 
 if __name__ == "__main__":

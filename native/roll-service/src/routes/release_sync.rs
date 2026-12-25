@@ -17,6 +17,13 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
         .merge_from(release_sync::contract_routes().into_openapi())
 }
 
+/// Same-path registration for the retained release-sync status surface.
+/// Published from its documented handlers so the served route and contract stay
+/// in one declaration (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    crate::release_sync::ReleaseSyncApi::openapi()
+}
+
 #[cfg(test)]
 mod tests {
     use crate::release_sync::contract_routes;

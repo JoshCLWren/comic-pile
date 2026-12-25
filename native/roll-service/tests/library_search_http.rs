@@ -13,9 +13,6 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio_postgres::Client;
 use tower::ServiceExt;
-#[path = "support/comicvine_fixture_id.rs"]
-mod comicvine_fixture_id;
-use comicvine_fixture_id::comicvine_fixture_id;
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -113,9 +110,7 @@ async fn issue(conn: &Client, thread_id: i32, number: &str, status: &str, positi
     .get(0)
 }
 
-async fn identity(conn: &Client, label: &str, metadata: Value) -> i32 {
-    // Numeric ids, as in production, so the import fills the typed row (#7879).
-    let external_id = comicvine_fixture_id(label);
+async fn identity(conn: &Client, external_id: &str, metadata: Value) -> i32 {
     conn.query_one(
         "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
          VALUES ('comicvine', 'issue', $1, $2, now(), now()) RETURNING id",
