@@ -309,10 +309,10 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
             serde_json::from_str(&encoded).expect("decode issue volumes");
 
         // Both directions: exact rows, not merely equal counts. #7578: the
-        // metadata volume now comes from comicvine_issues, which only issue
-        // identities have. The fixture mirrors production: every issue
+        // volume now comes from comicvine_issues, which only issue
+        // identities have. The fixture mirrors production (every issue
         // identity's metadata volume is bare digits and equal to its typed
-        // row, and series identities carry no stray metadata volume, so the
+        // row; series identities carry no stray metadata volume), so the
         // pre-change and post-change evidence rows are identical.
         assert_eq!(
             sorted(&old_rows),
