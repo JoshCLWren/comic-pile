@@ -164,7 +164,14 @@ pub(crate) async fn hydrate_adopted(
                 break;
             }
             MetadataHydrationOutcome::ProviderNotConfigured => break,
-            _ => report.failed += 1,
+            _ => {
+                if hydration.refused {
+                    report.skipped += 1;
+                    defer_refused(state, identity_id_for(state, *issue_id).await, ).await;
+                } else {
+                    report.failed += 1;
+                }
+            }
         }
     }
     report
