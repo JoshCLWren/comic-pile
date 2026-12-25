@@ -4,61 +4,9 @@
 use super::*;
 use std::collections::BTreeMap;
 
-/// One metadata variant and the URL that the JSON projection gave for it.
-fn variants() -> Vec<(Value, &'static str)> {
-    let u = |name: &str| format!("https://cdn.test/{name}.jpg");
-    vec![
-        (json!({"image_url": u("top")}), "https://cdn.test/top.jpg"),
-        (
-            json!({"primary_image": u("primary")}),
-            "https://cdn.test/primary.jpg",
-        ),
-        (
-            json!({"image": {"original_url": u("original")}}),
-            "https://cdn.test/original.jpg",
-        ),
-        (
-            json!({"image": {"super_url": u("super")}}),
-            "https://cdn.test/super.jpg",
-        ),
-        (
-            json!({"raw_provider_payload": {"image": {"medium_url": u("raw-medium")}}}),
-            "https://cdn.test/raw-medium.jpg",
-        ),
-        (
-            json!({"raw_provider_payload": {"image_url": u("raw-top")}}),
-            "https://cdn.test/raw-top.jpg",
-        ),
-        (
-            json!({"raw_provider_payload": {"primary_image": u("raw-primary")}}),
-            "https://cdn.test/raw-primary.jpg",
-        ),
-        (
-            json!({"cover_image_url": u("cover")}),
-            "https://cdn.test/cover.jpg",
-        ),
-        // An unsafe first candidate falls through to the next safe one.
-        (
-            json!({"image_url": "javascript:alert(1)", "image": {"original_url": u("safe")}}),
-            "https://cdn.test/safe.jpg",
-        ),
-        // Padding is trimmed, as the JSON projection trimmed it.
-        (
-            json!({"image_url": format!("  {}  ", u("padded"))}),
-            "https://cdn.test/padded.jpg",
-        ),
-        // The earlier key wins over `cover_image_url`.
-        (
-            json!({"image_url": u("first"), "cover_image_url": u("last")}),
-            "https://cdn.test/first.jpg",
-        ),
-        // An empty first size falls through to the next size.
-        (
-            json!({"image": {"original_url": " ", "super_url": u("next-size")}}),
-            "https://cdn.test/next-size.jpg",
-        ),
-    ]
-}
+#[path = "../support/comicvine_cover_variants.rs"]
+mod cover_variants;
+use cover_variants::variants;
 
 /// Seed one owned thread and one issue per variant, each with a confirmed
 /// ComicVine mapping. Returns the expected cover URL per issue id.
