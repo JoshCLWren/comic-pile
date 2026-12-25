@@ -1,6 +1,6 @@
 //! Terminal hydration outcome vocabulary shared by the inline hydration paths.
 
-use super::ProviderFailure;
+use super::{ProviderFailure, ProviderUnavailableCategory};
 use serde::Serialize;
 
 /// Terminal, user-visible result of one synchronous ComicVine metadata
@@ -36,17 +36,14 @@ pub enum MetadataHydrationOutcome {
 }
 
 /// Outcome plus the provider-requested delay before another explicit Retry.
-///
-/// `refused` marks a persist that a guard refused (for example another
-/// reader's graph cycle). The refusal is correct and final for as long as the
-/// guarding condition holds, so the daily catch-up must not rotate a refused
-/// identity back into the candidate set every night. It is internal plumbing
-/// and never reaches the wire contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct MetadataHydration {
     pub outcome: MetadataHydrationOutcome,
     pub retry_after_seconds: Option<u32>,
-    /// Internal-only marker; excluded from the wire format and the schema.
+    /// HTTP status ComicVine refused with (for example 420 or 429), when
+    /// this attempt reached the provider and it answered with an error.
+    pub provider_status: Option<u16>,
+    /// Internal-only guard refusal marker, omitted from wire and schema.
     #[serde(skip)]
     pub(crate) refused: bool,
 }
@@ -56,6 +53,7 @@ impl MetadataHydration {
         Self {
             outcome,
             retry_after_seconds: None,
+            provider_status: None,
             refused: false,
         }
     }
@@ -75,23 +73,27 @@ impl From<&ProviderFailure> for MetadataHydration {
             ProviderFailure::ProviderNotConfigured => {
                 Self::of(MetadataHydrationOutcome::ProviderNotConfigured)
             }
-            ProviderFailure::ProviderUnavailable(_) => {
-                Self::of(MetadataHydrationOutcome::ProviderUnavailable)
-            }
+            ProviderFailure::ProviderUnavailable(category) => Self {
+                outcome: MetadataHydrationOutcome::ProviderUnavailable,
+                retry_after_seconds: None,
+                provider_status: match category {
+                    ProviderUnavailableCategory::HttpStatus { status } => Some(*status),
+                    _ => None,
+                },
+                refused: false,
+            },
             ProviderFailure::RateLimited {
                 retry_after_seconds,
+                status,
             } => Self {
                 outcome: MetadataHydrationOutcome::RateLimited,
                 retry_after_seconds: Some(*retry_after_seconds),
+                provider_status: *status,
                 refused: false,
             },
             ProviderFailure::Timeout => Self::of(MetadataHydrationOutcome::Timeout),
             ProviderFailure::InvalidResponse => Self::of(MetadataHydrationOutcome::InvalidResponse),
-            ProviderFailure::PersistFailed => Self {
-                outcome: MetadataHydrationOutcome::PersistFailed,
-                retry_after_seconds: None,
-                refused: false,
-            },
+            ProviderFailure::PersistFailed => Self::of(MetadataHydrationOutcome::PersistFailed),
         }
     }
 }

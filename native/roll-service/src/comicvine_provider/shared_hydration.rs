@@ -156,6 +156,7 @@ pub(crate) async fn persist(
         return MetadataHydration {
             outcome: Outcome::PersistFailed,
             retry_after_seconds: None,
+            provider_status: None,
             refused: true,
         };
     }
