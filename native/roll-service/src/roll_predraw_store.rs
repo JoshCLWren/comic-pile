@@ -94,7 +94,11 @@ fn sequence_from_json(value: Value) -> Result<OfferSequence, ApiError> {
 
 fn row_to_predraw(row: &tokio_postgres::Row) -> Result<RollPredraw, ApiError> {
     let branch_raw: String = row.try_get("branch").map_err(db::query_error)?;
-    let sequence_value: Value = row.try_get("sequence").map_err(db::query_error)?;
+    let sequence_text: String = row.try_get("sequence").map_err(db::query_error)?;
+    let sequence_value: Value = serde_json::from_str(&sequence_text).map_err(|error| {
+        tracing::error!(%error, "Invalid roll predraw sequence json");
+        ApiError::Internal("Invalid roll predraw sequence".to_string())
+    })?;
     Ok(RollPredraw {
         user_id: row.try_get("user_id").map_err(db::query_error)?,
         branch: PredrawBranch::parse(&branch_raw)?,
@@ -108,7 +112,7 @@ fn row_to_predraw(row: &tokio_postgres::Row) -> Result<RollPredraw, ApiError> {
     })
 }
 
-const SELECT_COLUMNS: &str = "user_id, branch, source_offer, pool_version, die, thread_id, issue_id, sequence, armed";
+const SELECT_COLUMNS: &str = "user_id, branch, source_offer, pool_version, die, thread_id, issue_id, sequence::text AS sequence, armed";
 
 /// Insert or replace the pre-drawn offer for one user/branch.
 pub(crate) async fn upsert(
@@ -116,11 +120,11 @@ pub(crate) async fn upsert(
     user: AuthenticatedUser,
     predraw: &RollPredraw,
 ) -> Result<(), ApiError> {
-    let sequence = sequence_to_json(&predraw.sequence);
+    let sequence = sequence_to_json(&predraw.sequence).to_string();
     conn.execute(
         "INSERT INTO roll_predraws
             (user_id, branch, source_offer, pool_version, die, thread_id, issue_id, sequence, armed)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::jsonb, $9)
          ON CONFLICT (user_id, branch) DO UPDATE SET
             source_offer = EXCLUDED.source_offer,
             pool_version = EXCLUDED.pool_version,
