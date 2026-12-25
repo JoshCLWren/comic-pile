@@ -2,7 +2,7 @@
 //! #6292: Roll/Queue eligibility reads align with shared Reading List
 //! definitions.
 //!
-//! The authored sequence (mode, order, checkpoints, gates) comes from the one
+//! The authored sequence (mode, order, gates) comes from the one
 //! shared definition and is projected onto each adopter's own issues. Reader
 //! state — read markers, ratings, queue position, skips, overlap decisions,
 //! exclusions — stays local, and an entry one adopter cannot resolve is a
@@ -171,7 +171,7 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
         .get(0);
     assert_eq!(adoptions, 3);
 
-    // Authored mode/order/gates/checkpoints are identical for every adopter
+    // Authored mode/order/gates are identical for every adopter
     // up to the entries each reader can resolve onto its own issues.
     let definition_mode: String = conn
         .query_one(
