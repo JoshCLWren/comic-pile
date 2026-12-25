@@ -1000,7 +1000,7 @@ pub async fn search_custom_cbl_issues(
                  LEFT JOIN comicvine_issues cv ON cv.external_identity_id=x.id
                  WHERE m.issue_id=i.id AND x.entity_type='issue'
                    AND m.status<>'rejected'
-                   AND lower(x.provider) IN ('comicvine', 'comic_vine')
+                   AND x.provider = 'comicvine'
                  ORDER BY (m.status='confirmed') DESC, m.confidence DESC NULLS LAST,
                           m.updated_at DESC, m.id DESC
                  LIMIT 1
