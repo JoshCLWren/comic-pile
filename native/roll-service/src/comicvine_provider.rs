@@ -13,7 +13,6 @@ use crate::{
 use axum::http::StatusCode;
 use bytes::Bytes;
 use http_body_util::BodyExt;
-use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::{sync::Arc, time::Duration};
 
