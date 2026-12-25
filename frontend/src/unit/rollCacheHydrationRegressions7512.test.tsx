@@ -177,11 +177,18 @@ describe('Roll cache hydration review regressions (#7512)', () => {
     expect(client.getQueryData<EligibleIssueIdsResponse>(eligibleKey)?.pool_version).toBe(POOL_VERSION)
     eligibleFn.mockClear()
 
-    // The retry commits after the pool refresh, so the cached read is older
-    // than the new committed-write stamp even though its version matches.
-    await act(async () => {
-      await expect(result.current.mutate(payload)).resolves.toMatchObject({ refreshed: true })
-    })
+    // The retry commits after the pool refresh: pin the clock so the
+    // committed-write stamp lands strictly after the refetched data stamp.
+    const poolDataUpdatedAt = client.getQueryState(eligibleKey)?.dataUpdatedAt ?? 0
+    vi.useFakeTimers()
+    vi.setSystemTime(poolDataUpdatedAt + 10)
+    try {
+      await act(async () => {
+        await expect(result.current.mutate(payload)).resolves.toMatchObject({ refreshed: true })
+      })
+    } finally {
+      vi.useRealTimers()
+    }
 
     expect(eligibleFn).toHaveBeenCalledTimes(1)
     const committedWriteAt = client.getQueryData<number>(queryKeys.roll.committedWriteAt()) ?? 0
@@ -195,10 +202,9 @@ describe('Roll cache hydration review regressions (#7512)', () => {
   it('restarts a card list that was still loading when the save landed', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const listKey = queryKeys.issueCards.list([ISSUE_ID])
-    let resolveFirstLoad!: (cards: IssueCard[]) => void
-    const firstLoad = new Promise<IssueCard[]>((resolve) => {
-      resolveFirstLoad = resolve
-    })
+    // The first load never settles: the save lands while it is still in
+    // flight, so the restarted list is the only one that can supply data.
+    const firstLoad = new Promise<IssueCard[]>(() => undefined)
     const listFn = vi.fn<() => Promise<IssueCard[]>>()
       .mockReturnValueOnce(firstLoad)
       .mockResolvedValue([issueCard])
