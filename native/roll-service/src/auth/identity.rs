@@ -251,6 +251,23 @@ pub async fn authenticate_claims(
     Ok(AuthenticatedUser { id: row.get(0) })
 }
 
+/// How long the authenticated-session check took for one request (#7944).
+///
+/// Every authenticated handler resolves [`AuthenticatedUser`] from this same
+/// extractor, so the one insert below is the single place a request's session
+/// wait is recorded. The ingress reads it back to name a slow session on the
+/// request's own log line. Only a duration is kept, never the token or the
+/// identity, and nothing is serialized.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionWait(std::time::Duration);
+
+impl SessionWait {
+    /// The measured session wait, for ingress logging.
+    pub fn elapsed(&self) -> std::time::Duration {
+        self.0
+    }
+}
+
 impl FromRequestParts<Arc<AppState>> for VerifiedAccessClaims {
     type Rejection = ApiError;
     async fn from_request_parts(
@@ -267,7 +284,10 @@ impl FromRequestParts<Arc<AppState>> for AuthenticatedUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        authenticate(state, bearer(parts)?).await
+        let started = std::time::Instant::now();
+        let user = authenticate(state, bearer(parts)?).await?;
+        parts.extensions.insert(SessionWait(started.elapsed()));
+        Ok(user)
     }
 }
 

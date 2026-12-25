@@ -50,6 +50,15 @@ async fn mark_ingress_probe(request: Request, next: Next) -> Response {
     response
 }
 
+/// The agreed per-request reading-snapshot byte budget (ADR R8, #7614).
+const SNAPSHOT_BYTE_BUDGET: u64 = 100_000;
+
+/// Session validation slower than this is a latency warning on any route.
+///
+/// Degraded auth is not only an auth problem (#7944): a wake-up that slows the
+/// session read also slows whatever the reader actually asked for.
+const SESSION_WAIT_MS: u64 = 1_000;
+
 /// Capture identity before dispatch; never log the query, body or credentials.
 /// Install this once on the outer transport, not on the nested app router.
 pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
@@ -63,6 +72,11 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         .filter(|value| !value.is_empty())
         .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
     let (response, snapshot) = crate::db::snapshot_cost::measure(next.run(request)).await;
+    // Only a duration leaves the session guard: never a token, cookie or user.
+    let session_ms = response
+        .extensions()
+        .get::<crate::auth::SessionWait>()
+        .map(|wait| wait.elapsed().as_millis() as u64);
     tracing::info!(
         %request_id,
         %method,
@@ -71,14 +85,31 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         elapsed_ms = started.elapsed().as_millis() as u64,
         db_snapshot_result_bytes = snapshot.result_bytes,
         db_snapshot_queries = snapshot.queries,
+        session_ms,
         "request completed"
     );
-    if snapshot.result_bytes > 100_000 {
+    if snapshot.result_bytes > SNAPSHOT_BYTE_BUDGET {
+        // Name the route too: a budget breach has to be attributable to the
+        // caller that paid it, not only to one deployment-wide log line.
         tracing::warn!(
             %request_id,
+            %method,
+            %route,
             db_snapshot_result_bytes = snapshot.result_bytes,
             db_snapshot_queries = snapshot.queries,
-            "reading snapshot results exceeded 100 KB"
+            budget_bytes = SNAPSHOT_BYTE_BUDGET,
+            "reading snapshot results exceeded the per-action byte budget"
+        );
+    }
+    if session_ms.is_some_and(|wait| wait >= SESSION_WAIT_MS) {
+        tracing::warn!(
+            %request_id,
+            %method,
+            %route,
+            status = response.status().as_u16(),
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            session_ms,
+            "request waited on the reader's session"
         );
     }
     response
