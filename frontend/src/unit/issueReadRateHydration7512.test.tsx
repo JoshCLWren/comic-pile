@@ -38,7 +38,7 @@ import {
   unreadCard,
   unsubscribeAll,
   wrapperFor,
-} from '../test/rollHydration7512Fixtures'
+} from './rollHydration7512Fixtures'
 
 beforeEach(() => {
   clearSnoozeCookie()

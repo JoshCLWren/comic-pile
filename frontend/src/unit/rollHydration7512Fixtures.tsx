@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, QueryObserver, skipToken } from '@tanstack/react-query'
-import { renderHook } from './renderWithQueryClient'
+import { renderHook } from '../test/renderWithQueryClient'
 import { vi } from 'vitest'
 import { applyRatedThreadCache } from '../query/cacheEffects'
 import { applyCommittedRollDie, invalidateRollResourcesAfterSnooze } from '../query/rollCacheEffects'
