@@ -254,17 +254,23 @@ pub async fn authenticate_claims(
 /// How long the authenticated-session check took for one request (#7944).
 ///
 /// Every authenticated handler resolves [`AuthenticatedUser`] from this same
-/// extractor, so the one insert below is the single place a request's session
-/// wait is recorded. The ingress reads it back to name a slow session on the
+/// extractor, so the one record below is the single place a request's session
+/// wait is measured. The ingress installs a shared slot before dispatch and
+/// reads it back after the response, so the duration lands on the completed
 /// request's own log line. Only a duration is kept, never the token or the
-/// identity, and nothing is serialized.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SessionWait(std::time::Duration);
+/// identity.
+#[derive(Clone, Debug, Default)]
+pub struct SessionWait(std::sync::Arc<std::sync::OnceLock<std::time::Duration>>);
 
 impl SessionWait {
+    /// Record the measured session wait.
+    pub fn record(&self, elapsed: std::time::Duration) {
+        let _ = self.0.set(elapsed);
+    }
+
     /// The measured session wait, for ingress logging.
-    pub fn elapsed(&self) -> std::time::Duration {
-        self.0
+    pub fn elapsed(&self) -> Option<std::time::Duration> {
+        self.0.get().copied()
     }
 }
 
@@ -286,7 +292,14 @@ impl FromRequestParts<Arc<AppState>> for AuthenticatedUser {
     ) -> Result<Self, Self::Rejection> {
         let started = std::time::Instant::now();
         let user = authenticate(state, bearer(parts)?).await?;
-        parts.extensions.insert(SessionWait(started.elapsed()));
+        let elapsed = started.elapsed();
+        if let Some(slot) = parts.extensions.get::<SessionWait>() {
+            slot.record(elapsed);
+        } else {
+            let slot = SessionWait::default();
+            slot.record(elapsed);
+            parts.extensions.insert(slot);
+        }
         Ok(user)
     }
 }

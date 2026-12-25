@@ -61,7 +61,7 @@ const SESSION_WAIT_MS: u64 = 1_000;
 
 /// Capture identity before dispatch; never log the query, body or credentials.
 /// Install this once on the outer transport, not on the nested app router.
-pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
+pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response {
     let started = std::time::Instant::now();
     let method = request.method().clone();
     let route = request.uri().path().to_owned();
@@ -71,12 +71,13 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         .and_then(|value| value.to_str().ok())
         .filter(|value| !value.is_empty())
         .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
+    // The auth extractor records into this shared slot during dispatch; request
+    // extensions are not copied onto the response, so the slot is the handoff.
+    let session_wait = crate::auth::SessionWait::default();
+    request.extensions_mut().insert(session_wait.clone());
     let (response, snapshot) = crate::db::snapshot_cost::measure(next.run(request)).await;
     // Only a duration leaves the session guard: never a token, cookie or user.
-    let session_ms = response
-        .extensions()
-        .get::<crate::auth::SessionWait>()
-        .map(|wait| wait.elapsed().as_millis() as u64);
+    let session_ms = session_wait.elapsed().map(|wait| wait.as_millis() as u64);
     tracing::info!(
         %request_id,
         %method,
