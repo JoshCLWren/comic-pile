@@ -3,7 +3,7 @@ import type { components } from '../generated/openapi'
 /** Bulk exclusion provenance attached to an excluded queue thread (issue #5435). */
 export type ThreadQueueExclusionGroup = components['schemas']['QueueExclusionGroupRef']
 
-/** Queue browse filter: maintenance views plus upcoming releases (#6204, #6659). */
+/** Queue browse filter: maintenance, upcoming, blocked and ready views (#6204, #6659, #7828). */
 export type QueueBrowseFilter = components['schemas']['ThreadBrowseParam']
 
 /** One future unread issue carried by a Queue series row (#6659). */
