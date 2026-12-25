@@ -20,7 +20,8 @@ Patterns (matched on comment-stripped lines):
   / ``let elapsed = started.elapsed();`` forms catalogued in #7150.
 * ``fe-settimeout``: ``setTimeout(`` calls in frontend tests. Fake-timer
   APIs (``vi.useFakeTimers``, ``advanceTimersByTime``, ``runAllTimers``)
-  are deterministic and are not matched.
+  are deterministic and are not matched. Member calls such as
+  ``test.setTimeout(`` are the Playwright test API and are not matched.
 * ``fe-date-now`` / ``fe-performance-now``: ``Date.now(`` /
   ``performance.now(`` wall-clock reads in frontend tests.
 * ``fe-pauseat-running-clock``: a ``pauseAt(`` call in ``*.audit.ts`` whose
@@ -30,22 +31,25 @@ Patterns (matched on comment-stripped lines):
 * ``fe-waitfortimeout``: a ``waitForTimeout(`` call in ``*.audit.ts``
   (#7759). Screen tests wait for the state itself (``waitForState`` /
   ``waitForQuietState``) or release a gated mocked response; a fixed
-  sleep fails on slow runners when the app is correct. Audit files are
-  scanned for these two patterns; their remaining real sleeps (mocked
-  route delays) stay tracked by the #7759 burn-down.
+  sleep fails on slow runners when the app is correct.
+* ``fe-settimeout-import``: ``setTimeout as <alias>`` imports in
+  ``*.audit.ts`` (#7759). ``import { setTimeout as delay } from
+  'node:timers/promises'`` is a real sleep source; audit files must
+  release mocked responses from the test instead.
 
 Scopes: ``native/roll-service/tests/**`` plus the ``#[cfg(test)]`` test
 modules in ``native/roll-service/src/db.rs`` (both test modules run to
 end-of-file there today, so the region starts at the first ``mod tests``
 boundary; production sleeps at ``db.rs`` backoff sites stay unscanned),
 and ``frontend/src/**/*.test.{ts,tsx}``, plus ``frontend/src/**/*.audit.ts``
-for ``fe-pauseat-running-clock`` and ``fe-waitfortimeout``. Production ``src/**`` is out of
+for ``fe-pauseat-running-clock``, ``fe-waitfortimeout``,
+``fe-settimeout`` and ``fe-settimeout-import``. Production ``src/**`` is out of
 scope: backoff, deadline and logging code legitimately sleeps and reads
 elapsed time. Other inline ``#[cfg(test)]`` modules under ``src/`` are a
 documented v1 limitation, not scanned. String literals are not parsed,
-so a pattern spelled inside a string would need an allowlist entry; block
-and line comments are stripped because prose legitimately mentions these
-calls. Numeric-literal culls (#7153, #7154) are not regex-enforceable
+so a pattern spelled inside a string would need an allowlist entry.
+Block and line comments are stripped (with string literals tracked) because
+prose legitimately mentions these calls. Numeric-literal culls (#7153, #7154) are not regex-enforceable
 without flooding false positives; this guard covers the timing calls
 that overlap them.
 
