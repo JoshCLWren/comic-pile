@@ -265,6 +265,7 @@ mod tests {
         assert_eq!(got.issue_id, Some(100));
         assert_eq!(got.sequence, seq);
         assert!(!got.armed);
+        assert!(got.created_at.timestamp() > 0, "created_at must be populated");
         drop(tx);
         drop(client);
     }
