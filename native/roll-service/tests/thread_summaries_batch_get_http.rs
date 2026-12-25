@@ -18,6 +18,9 @@ use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
+#[path = "support/comicvine_fixture_id.rs"]
+mod comicvine_fixture_id;
+use comicvine_fixture_id::comicvine_fixture_id;
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -181,7 +184,7 @@ async fn seed_confirmed_cover(
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &metadata],
+            &[&comicvine_fixture_id(external_id), &metadata],
         )
         .await
         .unwrap()
