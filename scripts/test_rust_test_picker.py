@@ -54,6 +54,45 @@ class PickerTests(unittest.TestCase):
         self.assertLess(len(selected), len({n for _, n in PAIRS}) / 3)
         self.assertTrue(any("selected" in line for line in report))
 
+    def test_grouped_crate_import_picks_dependent_module(self) -> None:
+        """Grouped and nested crate imports select the dependent's tests."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _root(tmp, {
+                "native/roll-service/src/activity.rs": "pub fn x() {}",
+                "native/roll-service/src/dice.rs": (
+                    "use crate :: {config::Setting, /* note; */ "
+                    "activity::{x, nested::y}};"
+                ),
+                "native/roll-service/src/other0.rs": (
+                    "use crate::{activity_feed::latest};"
+                ),
+            })
+            selected, report = pick(
+                ["native/roll-service/src/activity.rs"], PAIRS, root,
+            )
+        self.assertIn("dice::tests::ladder", selected)
+        self.assertNotIn("other0::tests::case", selected)
+        self.assertIn("dependent modules: dice", report)
+
+    def test_compound_binary_matches_the_complete_module_name(self) -> None:
+        """An integration-only compound module is covered without a full run."""
+        pairs = PAIRS + [
+            ("comicpile-roll-service::queue_exclusions_http", "snoozed_is_hidden"),
+            ("comicpile-roll-service::dequeue_exclusions_http", "unrelated_first"),
+            ("comicpile-roll-service::queue_exclusions2_http", "unrelated_second"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _root(tmp, {
+                "native/roll-service/src/queue_exclusions.rs": "pub fn x() {}",
+            })
+            selected, report = pick(
+                ["native/roll-service/src/queue_exclusions.rs"], pairs, root,
+            )
+        self.assertIn("snoozed_is_hidden", selected)
+        self.assertNotIn("unrelated_first", selected)
+        self.assertNotIn("unrelated_second", selected)
+        self.assertIn("  snoozed_is_hidden (integration binary for queue_exclusions)", report)
+
     def test_broad_and_unknown_run_full(self) -> None:
         """Broad, shared and unknown paths run everything."""
         all_names = sorted({n for _, n in PAIRS})
