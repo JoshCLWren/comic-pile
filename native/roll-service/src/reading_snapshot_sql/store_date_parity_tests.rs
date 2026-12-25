@@ -41,7 +41,7 @@ VALUES
 
 INSERT INTO threads
     (id, user_id, title, issues_remaining, queue_position, status, created_at)
-VALUES (9251, 9151, 'Store dates', 7, 1, 'active', NOW());
+VALUES (9251, 9151, 'Store dates', 9, 1, 'active', NOW());
 
 INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
     (9251, 9251, '1', 'unread', NOW(), 1),
@@ -51,7 +51,8 @@ INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) V
     (9255, 9251, '5', 'unread', NOW(), 5),
     (9256, 9251, '6', 'unread', NOW(), 6),
     (9257, 9251, '7', 'unread', NOW(), 7),
-    (9258, 9251, '8', 'unread', NOW(), 8);
+    (9258, 9251, '8', 'unread', NOW(), 8),
+    (9259, 9251, '9', 'unread', NOW(), 9);
 
 INSERT INTO issue_external_identity_mappings
     (id, issue_id, external_identity_id, status, confidence, evidence_source, evidence_json,
@@ -112,6 +113,7 @@ async fn typed_store_date_matches_the_json_read_for_every_key_variant() {
         (9256, None),
         (9257, day("2015-11-12")),
         (9258, None),
+        (9259, None),
     ]);
     assert_eq!(new, expected);
 
@@ -127,10 +129,9 @@ async fn typed_store_date_matches_the_json_read_for_every_key_variant() {
         .expect("snapshot row")
         .get(0);
     let value: serde_json::Value = serde_json::from_str(&encoded).expect("decode snapshot");
-    let inline: Dates = value["issues"]
-        .as_array()
-        .expect("snapshot issues")
-        .iter()
+    let issues = value["issues"].as_array().expect("snapshot issues");
+    assert_eq!(issues.len(), expected.len(), "snapshot must retain one row per owned issue, including unmapped issues");
+    let inline: Dates = issues.iter()
         .map(|issue| {
             (
                 issue["id"].as_i64().expect("issue id") as i32,

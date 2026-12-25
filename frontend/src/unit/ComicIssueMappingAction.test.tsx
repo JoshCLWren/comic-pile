@@ -65,6 +65,7 @@ const REFRESHED: MetadataRefreshResponse = {
   comicvine_issue_id: '36956',
   outcome: 'complete',
   retry_after_seconds: null,
+  provider_status: null,
 }
 
 function identityCalls() { return transport.calls('GET /api/v2/comicvine/issues/77/identity') }

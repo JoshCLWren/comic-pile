@@ -31,10 +31,9 @@ pub(crate) fn inert_legacy_note(note: Option<&str>) -> bool {
 /// effective date with `issue_on_sale_date::effective_on_sale_date`, so only
 /// a valid provider `store_date` day ever gates and missing/malformed values
 /// stay legacy-unknown. `cover_date` is deliberately never read. The snapshot
-/// CTEs below inline this exact expression (a `concat!` cannot splice a const
-/// into the statement literal), and the core transaction loader formats this
-/// const in, so both eligibility loaders resolve the same provider date; the
-/// persisted tests assert the two loaders agree.
+/// CTEs below and the core transaction loader interpolate this same
+/// expression, so both eligibility loaders resolve the same provider date;
+/// the persisted tests assert the two loaders agree.
 pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT ci.store_date::text
          FROM issue_external_identity_mappings iem
          JOIN external_identities ei ON ei.id = iem.external_identity_id
@@ -72,22 +71,8 @@ owned_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
            i.catalog_issue_id,
            to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date,
-           ci.store_date::text AS provider_on_sale_date
-    FROM issues i
-    JOIN owned_threads t ON t.id = i.thread_id
-    JOIN issue_external_identity_mappings iem ON iem.issue_id = i.id
-    JOIN external_identities ei ON ei.id = iem.external_identity_id
-    LEFT JOIN (
-        SELECT DISTINCT ON (iem.issue_id) ci.store_date::text AS provider_on_sale_date,
-               iem.issue_id
-        FROM issue_external_identity_mappings iem
-        JOIN external_identities ei ON ei.id = iem.external_identity_id
-        LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
-        WHERE iem.status = 'confirmed'
-          AND ei.provider = 'comicvine'
-          AND ei.entity_type = 'issue'
-        ORDER BY iem.confidence DESC NULLS LAST, ei.id
-    ) ci ON ci.issue_id = i.id
+           {provider_store_date} AS provider_on_sale_date
+    FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
 ),
@@ -117,8 +102,16 @@ enforced_prerequisites AS (
                AND (d.note IS NULL
                     OR (d.note NOT LIKE '{LEGACY_CBL_NOTE_PREFIX}%'
                         AND d.note NOT LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%'))))
-      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
-        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
+      -- #7887: one indexed lookup per edge end. The former
+      -- `EXISTS (source) OR EXISTS (target)` form had no index path and
+      -- scanned every dependency row.
+      AND d.id IN (
+          SELECT ds.id FROM owned_issues i
+          JOIN dependencies ds ON ds.source_issue_id = i.id
+          UNION
+          SELECT dt.id FROM owned_issues i
+          JOIN dependencies dt ON dt.target_issue_id = i.id
+      )
     LIMIT {prerequisites_probe}
 ),
 volume_evidence AS (
@@ -160,15 +153,17 @@ issue_volume_rows AS (
     -- #7578: the metadata volume comes from comicvine_issues.volume_comicvine_id
     -- (bare digits, the same key as normalize_volume). Only issue identities
     -- have a typed row, so a series identity contributes its own external_id.
-    SELECT i.id AS issue_id, ei.provider,
-           CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE cvi.volume_comicvine_id::text END AS external_id
+    SELECT i.id AS issue_id, ei.provider, evidence.external_id
     FROM owned_issues i
-    JOIN issue_external_identity_mappings ieim ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
+    JOIN issue_external_identity_mappings ieim
+      ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
     JOIN external_identities ei ON ei.id = ieim.external_identity_id
     LEFT JOIN comicvine_issues cvi ON cvi.external_identity_id = ei.id
-    WHERE (ei.entity_type = 'series' AND ei.external_id IS NOT NULL)
-       OR (ei.entity_type = 'issue' AND cvi.volume_comicvine_id IS NOT NULL)
-    LIMIT {issue_volumes_probe}
+    CROSS JOIN LATERAL (VALUES
+        (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
+        (cvi.volume_comicvine_id::text)
+    ) evidence(external_id)
+    WHERE evidence.external_id IS NOT NULL
     UNION
     SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
     FROM owned_issues i
@@ -239,6 +234,7 @@ release_context AS (
         // materialized owner graph and the counts over it are bounded by the
         // probe, never by the reader's full library. A count of cap + 1 is
         // enough for the loader to reject as over budget.
+        provider_store_date = CONFIRMED_PROVIDER_STORE_DATE_SQL,
         threads_probe = MAX_SNAPSHOT_THREADS.saturating_add(1),
         issues_probe = MAX_SNAPSHOT_ISSUES.saturating_add(1),
         lists_probe = MAX_SNAPSHOT_LISTS.saturating_add(1),
@@ -424,3 +420,5 @@ mod provider_release_gate_tests;
 mod release_gate_tests;
 #[cfg(test)]
 mod store_date_parity_tests;
+#[cfg(test)]
+mod index_path_tests;
