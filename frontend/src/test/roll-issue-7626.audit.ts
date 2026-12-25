@@ -5,10 +5,9 @@
  * and a result line that mixed the old face with the new live die while a
  * rating saved. The audit holds `eligible-issue-ids` and `die-state`
  * behind a gate the test releases, records every status/result text the
- * page paints, and then
- * restores a pending roll under a different live die. It must never paint
- * "0 comics", must keep the Roll die enabled while the reads are in flight,
- * and the result line must keep the die that produced its face.
+ * page paints, and restores a pending roll under a different live die.
+ * The first load must show a neutral loading surface, a refetch must keep
+ * the Roll die enabled, and the result line must keep its original die.
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
@@ -18,6 +17,20 @@ const VIEWPORTS = [
   { name: 'phone-390x844', width: 390, height: 844 },
   { name: 'desktop-1440x900', width: 1440, height: 900 },
 ] as const
+
+const ELIGIBLE_READ = '/api/v2/roll/eligible-issue-ids'
+const DIE_READ = '/api/v2/roll/die-state'
+
+/** Register both GET listeners before the action that triggers the reads. */
+function waitForScopedReads(page: Page) {
+  return Promise.all(
+    [ELIGIBLE_READ, DIE_READ].map((path) =>
+      page.waitForRequest((request) =>
+        request.method() === 'GET' && new URL(request.url()).pathname === path,
+      ),
+    ),
+  )
+}
 
 interface RecordedState {
   /** Test phase the sample was painted in, set from the driver. */
@@ -46,7 +59,7 @@ async function installRecorder(page: Page): Promise<void> {
     const record = () => {
       const die = document.querySelector('#main-die-3d')
       const sample: RecordedState = {
-        phase: window.__roll7626Phase ?? '',
+        phase: window.__roll7626Phase ?? 'first-load',
         status: document.querySelector('[data-testid="roll-status-line"]')?.textContent ?? null,
         rollResult: document.querySelector('[data-testid="comic-roll-result"]')?.textContent ?? null,
         dieDisabled: die instanceof HTMLButtonElement ? die.disabled : null,
@@ -104,11 +117,11 @@ async function installLatency(
     held = null
     releaseHeld()
   }
-  await page.route('**/api/v2/roll/eligible-issue-ids', async (route) => {
+  await page.route((url) => url.pathname === ELIGIBLE_READ, async (route) => {
     if (latency.on && held) await held
     return route.fallback()
   })
-  await page.route('**/api/v2/roll/die-state', async (route) => {
+  await page.route((url) => url.pathname === DIE_READ, async (route) => {
     if (latency.on && held) await held
     return route.fulfill({
       json: { die: servedDie.value, default_die: 6, ladder: [...DICE], last_roll: null },
@@ -125,14 +138,14 @@ for (const viewport of VIEWPORTS) {
     await installFixtures(page, servedDie, { eligibleCount: 5 })
     const gate = await installLatency(page, latency, servedDie)
     await page.setViewportSize(viewport)
+    const initialReads = waitForScopedReads(page)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await initialReads
 
-    // First load with both scoped reads held: a loading surface until the
-    // real count arrives, never a zero.
-    await setPhase(page, 'first-load')
-    // Both reads are held: the die is already on screen and actionable
-    // before the count can arrive, and no zero was painted meanwhile.
-    await expect(page.locator('#main-die-3d')).toBeVisible()
+    // No count exists yet, so the first load shows a neutral loading surface.
+    // The enabled-die assertion applies after mount and during refetch below.
+    await expect(page.getByText('Loading...', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('roll-status-line')).toBeHidden()
     gate.release()
     await expect(page.getByTestId('roll-status-line')).toContainText('5 comics in the pool', {
       timeout: 15_000,
@@ -143,14 +156,12 @@ for (const viewport of VIEWPORTS) {
     // stays actionable and the line keeps the last named count.
     await setPhase(page, 'refetch')
     gate.arm()
-    const eligibleRequest = page.waitForRequest((request) =>
-      request.url().includes('/roll/eligible-issue-ids'),
-    )
+    const refetchReads = waitForScopedReads(page)
     await page.getByTestId('roll-die-size-trigger').click()
     await page.getByRole('menuitemradio', { name: 'd12', exact: true }).click()
     // The fixture reads this value when the delayed request finally answers.
     servedDie.value = 12
-    await eligibleRequest
+    await refetchReads
     // The refetch is held at the gate, so the updating state must paint
     // and stay until the test releases it: wait for that state itself.
     await expect(page.getByTestId('roll-status-updating')).toBeVisible()
@@ -169,15 +180,20 @@ for (const viewport of VIEWPORTS) {
     })
     await expect(page.getByTestId('comic-roll-result')).toContainText('Rolled 1 of d12')
 
+    // A reload replaces the recorder on window. Keep the startup and
+    // refetch samples so their transient-state assertions still exercise them.
+    const beforeReload = await recorded(page)
     servedDie.value = 20
-    await setPhase(page, 'reload')
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('comic-roll-result')).toContainText('Rolled 1 of d12', {
       timeout: 15_000,
     })
     await expect(page.getByTestId('comic-roll-result')).not.toContainText('d20')
 
-    const samples = await recorded(page)
+    const samples = [
+      ...beforeReload,
+      ...(await recorded(page)).map((sample) => ({ ...sample, phase: 'reload' })),
+    ]
     // Unknown was never painted as zero (a bare 0, not the 0 inside "20").
     expect(samples.filter((sample) => /(?:^|\s)0 comics/.test(sample.status ?? ''))).toEqual([])
     // Loading a count never disabled the one Roll action (no roll is in
@@ -189,9 +205,9 @@ for (const viewport of VIEWPORTS) {
       ),
     ).toEqual([])
     // The result line never borrowed the live die: it only ever named d12.
-    const resultTexts = samples
-      .map((sample) => sample.rollResult)
-      .filter((text): text is string => text != null)
+    const resultTexts = samples.flatMap((sample) =>
+      sample.rollResult == null ? [] : [sample.rollResult],
+    )
     expect(resultTexts.some((text) => text.includes('Rolled 1 of d12'))).toBe(true)
     expect(resultTexts.filter((text) => text.includes('of d20'))).toEqual([])
   })

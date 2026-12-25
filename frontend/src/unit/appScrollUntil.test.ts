@@ -31,6 +31,10 @@ function fakePage(readState: () => AppScrollState, onScroll: () => void): Scroll
     // Models the real wait: resolves only when the height has actually
     // grown past the argument, rejects (timeout) otherwise.
     waitForFunction: async (_pageFunction, previousHeight) => {
+      if (!Number.isFinite(previousHeight)) {
+        throw new TypeError('Expected a numeric previous scroll height')
+      }
+      // SAFETY: Number.isFinite above rejects non-numbers without coercion.
       if (readState().rootScrollHeight > (previousHeight as number)) {
         return { dispose: async () => undefined }
       }
