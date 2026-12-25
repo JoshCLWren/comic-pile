@@ -4,7 +4,7 @@
 //! most one pre-drawn offer per branch; arming a branch discards the siblings so
 //! only the chosen path can be consumed.
 
-use crate::{auth::AuthenticatedUser, db, roll_offer::write::OfferSequence, ApiError};
+use crate::{auth::AuthenticatedUser, db, roll_offer::OfferSequence, ApiError};
 use serde_json::{json, Value};
 
 /// The four possible branches a next roll can follow.
