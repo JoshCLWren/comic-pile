@@ -79,11 +79,14 @@ impl ListSort {
         }
     }
 
-    /// The sort-key values a cursor for this order must carry.
+    /// The sort-key values a cursor for this order must carry: `average`,
+    /// `ratings_count` and `lower(display_name)` before the `creator:{id}`
+    /// tie-break, present only where the order sorts on them.
     fn value_count(self) -> usize {
         match self {
             Self::Name => 2,
-            Self::RatingsCount | Self::AverageRating => 3,
+            Self::RatingsCount => 3,
+            Self::AverageRating => 4,
         }
     }
 }
@@ -142,7 +145,8 @@ impl ListCursor {
             None | Some(Value::None) => None,
             Some(value) => Some(value.as_f64().ok_or_else(|| invalid(INVALID_LIST))?),
         };
-        let values = usize::from(average.is_some()) + usize::from(count.is_some()) + 1;
+        let values =
+            usize::from(average.is_some()) + usize::from(count.is_some()) + 2;
         if values != sort.value_count() {
             return Err(invalid(INVALID_LIST));
         }
