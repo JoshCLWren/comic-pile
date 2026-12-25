@@ -77,7 +77,7 @@ pub async fn rename_metadata_then_edit_entries(
         "shared metadata cannot rewrite personal rows"
     );
 
-    // The edited mode, order, and checkpoint now affect only future adopts.
+    // The edited mode, order, and gate now affect only future adopts.
     let (status, edited) = authed(
         state,
         "PATCH",
@@ -88,8 +88,7 @@ pub async fn rename_metadata_then_edit_entries(
             "name": "Shared Source Event II",
             "mode": "strict",
             "entries": [
-                { "external_issue_identity_id": 8103, "issue_id": 7103,
-                  "is_checkpoint": true, "checkpoint_target_issue_ids": [7101], "gate": "none" },
+                { "external_issue_identity_id": 8103, "issue_id": 7103, "gate": "none" },
                 { "external_issue_identity_id": 8101, "issue_id": 7101, "gate": "none" },
                 { "external_issue_identity_id": 8102, "issue_id": 7102, "gate": "none" }
             ]
