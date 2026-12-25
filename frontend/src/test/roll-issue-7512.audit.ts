@@ -11,6 +11,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test } from './fixtures'
 import { installFixtures } from './rollStageFixtures'
+import { waitForQuietState } from './waitForState'
 
 const OFFER_DELAY_MS = 2000
 const DIE = 6
