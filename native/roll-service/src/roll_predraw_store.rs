@@ -237,10 +237,10 @@ mod tests {
     #[tokio::test]
     async fn upsert_then_get_round_trips() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
+        let tx = client.transaction().await.expect("start transaction");
         let seq = sequence();
         upsert(
-            &mut tx,
+            &tx,
             1,
             "fresh",
             None,
@@ -272,11 +272,11 @@ mod tests {
     #[tokio::test]
     async fn upsert_replaces_existing_row() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
-        upsert(&mut tx, 1, "liked", None, 1, 4, 20, None, &sequence())
+        let tx = client.transaction().await.expect("start transaction");
+        upsert(&tx, 1, "liked", None, 1, 4, 20, None, &sequence())
             .await
             .expect("first upsert");
-        upsert(&mut tx, 1, "liked", Some(42), 9, 20, 30, Some(300), &sequence())
+        upsert(&tx, 1, "liked", Some(42), 9, 20, 30, Some(300), &sequence())
             .await
             .expect("second upsert");
         let got = get(&tx, 1, "liked")
@@ -296,7 +296,7 @@ mod tests {
     #[tokio::test]
     async fn get_missing_branch_returns_none() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
+        let tx = client.transaction().await.expect("start transaction");
         let got = get(&tx, 1, "snooze").await.expect("get");
         assert!(got.is_none());
         drop(tx);
@@ -306,24 +306,24 @@ mod tests {
     #[tokio::test]
     async fn arm_sets_named_branch_and_deletes_siblings() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
-        upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
+        let tx = client.transaction().await.expect("start transaction");
+        upsert(&tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
-        upsert(&mut tx, 1, "liked", None, 1, 4, 20, None, &sequence())
+        upsert(&tx, 1, "liked", None, 1, 4, 20, None, &sequence())
             .await
             .expect("upsert liked");
-        upsert(&mut tx, 1, "not_liked", None, 1, 4, 30, None, &sequence())
+        upsert(&tx, 1, "not_liked", None, 1, 4, 30, None, &sequence())
             .await
             .expect("upsert not_liked");
-        upsert(&mut tx, 1, "snooze", None, 1, 4, 40, None, &sequence())
+        upsert(&tx, 1, "snooze", None, 1, 4, 40, None, &sequence())
             .await
             .expect("upsert snooze");
 
-        let count = arm(&mut tx, 1, "liked").await.expect("arm");
+        let count = arm(&tx, 1, "liked").await.expect("arm");
         assert_eq!(count, 1, "exactly one row armed");
 
-        let armed = take_armed(&mut tx, 1)
+        let armed = take_armed(&tx, 1)
             .await
             .expect("take_armed")
             .expect("armed row exists");
@@ -331,7 +331,7 @@ mod tests {
         assert!(armed.armed);
 
         // Siblings are gone: nothing left to take.
-        let again = take_armed(&mut tx, 1).await.expect("second take");
+        let again = take_armed(&tx, 1).await.expect("second take");
         assert!(again.is_none(), "single-use take consumed the row");
 
         // The armed row itself is gone too.
@@ -344,15 +344,15 @@ mod tests {
     #[tokio::test]
     async fn arm_deletes_all_other_branches() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
-        upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
+        let tx = client.transaction().await.expect("start transaction");
+        upsert(&tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
-        upsert(&mut tx, 1, "snooze", None, 1, 4, 40, None, &sequence())
+        upsert(&tx, 1, "snooze", None, 1, 4, 40, None, &sequence())
             .await
             .expect("upsert snooze");
 
-        let count = arm(&mut tx, 1, "snooze").await.expect("arm");
+        let count = arm(&tx, 1, "snooze").await.expect("arm");
         assert_eq!(count, 1);
 
         let fresh = get(&tx, 1, "fresh").await.expect("get fresh");
@@ -366,16 +366,16 @@ mod tests {
     #[tokio::test]
     async fn take_armed_is_single_use_under_concurrent_callers() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
-        upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
+        let tx = client.transaction().await.expect("start transaction");
+        upsert(&tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
-        arm(&mut tx, 1, "fresh").await.expect("arm fresh");
+        arm(&tx, 1, "fresh").await.expect("arm fresh");
 
-        let first = take_armed(&mut tx, 1).await.expect("first take");
+        let first = take_armed(&tx, 1).await.expect("first take");
         assert!(first.is_some(), "first caller gets the armed row");
 
-        let second = take_armed(&mut tx, 1).await.expect("second take");
+        let second = take_armed(&tx, 1).await.expect("second take");
         assert!(second.is_none(), "second caller finds nothing: single-use");
         drop(tx);
         drop(client);
@@ -384,12 +384,12 @@ mod tests {
     #[tokio::test]
     async fn take_armed_without_armed_row_returns_none() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
-        upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
+        let tx = client.transaction().await.expect("start transaction");
+        upsert(&tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
         // Never armed.
-        let taken = take_armed(&mut tx, 1).await.expect("take_armed");
+        let taken = take_armed(&tx, 1).await.expect("take_armed");
         assert!(taken.is_none(), "nothing armed to take");
         drop(tx);
         drop(client);
@@ -398,15 +398,15 @@ mod tests {
     #[tokio::test]
     async fn clear_removes_all_rows_for_user() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
-        upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
+        let tx = client.transaction().await.expect("start transaction");
+        upsert(&tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
-        upsert(&mut tx, 1, "liked", None, 1, 4, 20, None, &sequence())
+        upsert(&tx, 1, "liked", None, 1, 4, 20, None, &sequence())
             .await
             .expect("upsert liked");
 
-        let count = clear(&mut tx, 1).await.expect("clear");
+        let count = clear(&tx, 1).await.expect("clear");
         assert_eq!(count, 2);
 
         let fresh = get(&tx, 1, "fresh").await.expect("get fresh");
@@ -420,8 +420,8 @@ mod tests {
     #[tokio::test]
     async fn clear_is_a_noop_for_unknown_user() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
-        let count = clear(&mut tx, 999).await.expect("clear unknown");
+        let tx = client.transaction().await.expect("start transaction");
+        let count = clear(&tx, 999).await.expect("clear unknown");
         assert_eq!(count, 0);
         drop(tx);
         drop(client);
@@ -430,11 +430,11 @@ mod tests {
     #[tokio::test]
     async fn predraw_rows_are_owner_scoped() {
         let mut client = client_fixture().await;
-        let mut tx = client.transaction().await.expect("start transaction");
-        upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
+        let tx = client.transaction().await.expect("start transaction");
+        upsert(&tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert reader 1");
-        upsert(&mut tx, 2, "fresh", None, 1, 4, 20, None, &sequence())
+        upsert(&tx, 2, "fresh", None, 1, 4, 20, None, &sequence())
             .await
             .expect("upsert reader 2");
 
