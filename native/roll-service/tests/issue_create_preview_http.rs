@@ -104,8 +104,8 @@ async fn seed_strict_list(
         ).await.unwrap().get(0);
     for (idx, issue_id) in issue_ids.iter().enumerate() {
         state.pool.get().await.unwrap().execute(
-            "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
-             VALUES ($1,$2,$3,NOW(),false,'[]'::json,'none',false)",
+            "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at, gate, skipped)
+             VALUES ($1,$2,$3,NOW(),'none',false)",
             &[&list_id, &issue_id, &(idx as i32 + 1)],
         ).await.unwrap();
     }
