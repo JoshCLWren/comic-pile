@@ -3,7 +3,7 @@ use super::*;
 use crate::affinity::{AffinityStatus, DEFAULT_ESTIMATE};
 use chrono::{TimeZone, Utc};
 use std::collections::{HashMap, HashSet};
-
+ 
 fn credit(external_id: i64, roles: &[&str], name: &str) -> CreatorCredit {
     CreatorCredit {
         external_id,
@@ -11,7 +11,7 @@ fn credit(external_id: i64, roles: &[&str], name: &str) -> CreatorCredit {
         display_name: name.to_string(),
     }
 }
-
+ 
 fn owned(id: i64, thread_id: i64) -> OwnedIssue {
     OwnedIssue {
         id,
@@ -23,7 +23,7 @@ fn owned(id: i64, thread_id: i64) -> OwnedIssue {
         position: 1,
     }
 }
-
+ 
 fn library(
     issues: Vec<OwnedIssue>,
     credits: HashMap<i64, Vec<CreatorCredit>>,
@@ -49,7 +49,7 @@ fn library(
         coverage_override: None,
     }
 }
-
+ 
 #[test]
 fn creator_features_map_roles_to_namespaces() {
     let features = creator_features(&credit(
@@ -63,7 +63,7 @@ fn creator_features_map_roles_to_namespaces() {
     assert!(features.iter().all(|f| f.display_label == "Writer One"));
     assert!(features.iter().all(|f| f.source == "creator-credits"));
 }
-
+ 
 #[test]
 fn rated_history_keeps_rated_only_and_marks_missing_metadata() {
     let lib = library(
@@ -100,7 +100,7 @@ fn rated_history_keeps_rated_only_and_marks_missing_metadata() {
     assert_eq!(history[1].issue_id, "2");
     assert!(history[1].features.is_empty());
 }
-
+ 
 #[test]
 fn resolve_target_maps_suppressed_duplicate_to_canonical() {
     let lib = library(
@@ -134,7 +134,7 @@ fn resolve_target_maps_suppressed_duplicate_to_canonical() {
     assert!(!owned);
     assert!(features.is_empty());
 }
-
+ 
 #[tokio::test]
 async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
     let state = crate::test_support::test_state(2)
@@ -146,17 +146,17 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
         .batch_execute(
             "INSERT INTO users (id, username) VALUES (9101, 'affinity-a'), (9102, 'affinity-b');
              INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues)
-             VALUES (9305, 9101, 'Series A', 0, 1, 'active', 6),
-                    (9306, 9101, 'Series A Dup', 0, 2, 'active', 1),
-                    (9401, 9102, 'Series B', 0, 1, 'active', 1);
+              VALUES (9305, 9101, 'Series A', 0, 1, 'active', 6),
+                     (9306, 9101, 'Series A Dup', 0, 2, 'active', 1),
+                     (9401, 9102, 'Series B', 0, 1, 'active', 1);
              INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
-                 (9028, 9305, '1', 'read', NOW(), 1),
-                 (9029, 9305, '2', 'read', NOW(), 2),
-                 (9030, 9305, '3', 'read', NOW(), 3),
-                 (9031, 9305, '4', 'read', NOW(), 4),
-                 (9032, 9305, '5', 'unread', NOW(), 5),
-                 (9033, 9306, '5', 'unread', NOW(), 1),
-                 (9402, 9401, '1', 'read', NOW(), 1);
+                  (9028, 9305, '1', 'read', NOW(), 1),
+                  (9029, 9305, '2', 'read', NOW(), 2),
+                  (9030, 9305, '3', 'read', NOW(), 3),
+                  (9031, 9305, '4', 'read', NOW(), 4),
+                  (9032, 9305, '5', 'unread', NOW(), 5),
+                  (9033, 9306, '5', 'unread', NOW(), 1),
+                  (9402, 9401, '1', 'read', NOW(), 1);
              INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
                   (9501, 'comicvine', 'issue', '9028001', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
                   (9502, 'comicvine', 'issue', '9029001', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
@@ -164,24 +164,24 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
                   (9504, 'comicvine', 'issue', '9032001', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"},{\"id\":300,\"name\":\"Cover Artist\",\"role\":\"cover\"}]}'::jsonb, NOW(), NOW()),
                   (9505, 'comicvine', 'issue', '9402001', '{\"creator_credits\":[{\"id\":999,\"name\":\"Other Writer\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
              INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json) VALUES
-                 (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9029, 9502, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9030, 9503, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9032, 9504, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9033, 9504, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9402, 9505, 'confirmed', NOW(), NOW(), '{}'::json);
+                  (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json),
+                  (9029, 9502, 'confirmed', NOW(), NOW(), '{}'::json),
+                  (9030, 9503, 'confirmed', NOW(), NOW(), '{}'::json),
+                  (9032, 9504, 'confirmed', NOW(), NOW(), '{}'::json),
+                  (9033, 9504, 'confirmed', NOW(), NOW(), '{}'::json),
+                  (9402, 9505, 'confirmed', NOW(), NOW(), '{}'::json);
              INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) VALUES
-                 ('rate', '2023-12-01T00:00:00Z', 9305, 9028, 1, 9101),
-                 ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101),
-                 ('rate', '2024-01-02T00:00:00Z', 9305, 9029, 5, 9101),
-                 ('rate', '2024-01-03T00:00:00Z', 9305, 9030, 4, 9101),
-                 ('rate', '2024-01-04T00:00:00Z', 9305, 9031, 3, 9101),
-                 ('rate', '2024-01-05T00:00:00Z', 9401, 9402, 2, 9102);",
+                  ('rate', '2023-12-01T00:00:00Z', 9305, 9028, 1, 9101),
+                  ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101),
+                  ('rate', '2024-01-02T00:00:00Z', 9305, 9029, 5, 9101),
+                  ('rate', '2024-01-03T00:00:00Z', 9305, 9030, 4, 9101),
+                  ('rate', '2024-01-04T00:00:00Z', 9305, 9031, 3, 9101),
+                  ('rate', '2024-01-05T00:00:00Z', 9401, 9402, 2, 9102);",
         )
         .await
         .expect("seed affinity fixture");
     drop(connection);
-
+ 
     // Target passed as the suppressed duplicate copy (9033) resolves
     // to the canonical issue (9032) and its credits.
     let input = load_creator_affinity_input(&state, 9101, 9033)
@@ -211,7 +211,7 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
         .find(|r| r.issue_id == "9031")
         .expect("bare rated row");
     assert!(bare.features.is_empty());
-
+ 
     // End to end through the core: mean 4.25 over (5,5,4,3), writer
     // effect (0.75+0.75-0.25)/(3+2)=0.25, cover unknown in history.
     let config = AffinityConfig {
@@ -223,7 +223,7 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
     assert!((prediction.estimate.unwrap() - 4.5).abs() < 1e-9);
     assert_eq!(prediction.matching_evidence_issues, 3);
     approx_coverage(&prediction);
-
+ 
     // Reader B's history is B-only (their own writer 999), and A's
     // target issue contributes no features: no cross-reader leak,
     // and the core reports insufficient evidence for B's target.
@@ -240,7 +240,7 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
     assert_eq!(foreign_pred.status, AffinityStatus::InsufficientEvidence);
     assert_eq!(foreign_pred.estimate, Some(DEFAULT_ESTIMATE));
 }
-
+ 
 #[tokio::test]
 async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
     // The loader disables JIT with `SET LOCAL` inside its read
@@ -259,16 +259,16 @@ async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
         .batch_execute(
             "INSERT INTO users (id, username) VALUES (9101, 'affinity-jit');
              INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues)
-             VALUES (9305, 9101, 'Series A', 0, 1, 'active', 2);
+              VALUES (9305, 9101, 'Series A', 0, 1, 'active', 2);
              INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
-                 (9028, 9305, '1', 'read', NOW(), 1),
-                 (9032, 9305, '2', 'unread', NOW(), 2);
+                  (9028, 9305, '1', 'read', NOW(), 1),
+                  (9032, 9305, '2', 'unread', NOW(), 2);
              INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
-                 (9501, 'comicvine', 'issue', 'cv-9028', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
+                  (9501, 'comicvine', 'issue', 'cv-9028', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
              INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json)
-             VALUES (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json);
+              VALUES (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json);
              INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) VALUES
-                 ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101);",
+                  ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101);",
         )
         .await
         .expect("seed affinity jit fixture");
@@ -278,13 +278,13 @@ async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
         .expect("jit setting before load")
         .get(0);
     drop(connection);
-
+ 
     let input = load_creator_affinity_input(&state, 9101, 9032)
         .await
         .expect("load affinity input");
     assert!(input.target_owned);
     assert_eq!(input.history.len(), 1);
-
+ 
     let connection = checkout(&state).await.expect("post-load connection");
     let jit_after: String = connection
         .query_one("SELECT current_setting('jit')", &[])
@@ -293,15 +293,15 @@ async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
         .get(0);
     assert_eq!(jit_before, jit_after);
 }
-
+ 
 fn approx_coverage(prediction: &AffinityPrediction) {
     // One of two target features (writer) is known from history.
     assert_eq!(prediction.known_feature_count, 1);
     assert!((prediction.coverage - 0.5).abs() < 1e-9);
 }
-
+ 
 #[test]
-fn read_status_maps_only_known_states() {
+fn read_status_maps_only_known_states {
     use crate::affinity::IssueReadStatus;
     assert_eq!(read_status("read"), IssueReadStatus::Read);
     assert_eq!(read_status(" READ "), IssueReadStatus::Read);
