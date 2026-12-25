@@ -11881,7 +11881,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-25T07:08:22+00:00",
+  "generated_at": "2026-12-25T07:24:40+00:00",
   "models": [
     {
       "health": {
@@ -51035,7 +51035,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-25T07:08:25.361613+00:00",
+    "checked_at": "2026-12-25T07:27:34.372590+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -51044,214 +51044,10 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-25T07:08:26+00:00",
-    "code_version": 11,
-    "last_upgrade": {
-      "at": "2026-12-24T09:32:55+00:00",
-      "created": [],
-      "error": null,
-      "result": "ok",
-      "run_id": "51550265302",
-      "source": "runtime",
-      "version": 11,
-      "workflow": "Fixed Model Factory Dispatcher"
-    },
-    "missing": [],
-    "objects": [
-      {
-        "kind": "table",
-        "name": "_schema_version",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "_schema_upgrade",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_lease",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_lease_claim",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_lease_repo_kind",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_provider_reservation",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_provider_reservation_active",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_model_reservation",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_model_reservation_claim",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_model_reservation_active",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_provider_budget",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_backoff",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_backoff_repo_kind",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_repo_state",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_model_health",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_model_health_blocking",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_pr_stage_retry",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_worker_metrics",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_runtime_event_keys",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_state_events",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_type_time",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_run",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_model",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_worker",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_worker_terminal",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_worker_heartbeat",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_assigned",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_events_loop_parks",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_model_attempt_daily",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_cursor",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_crash",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_crash_recent",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_crash_group",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_dep",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_dep_dst",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_memory",
-        "present": true
-      },
-      {
-        "kind": "index",
-        "name": "idx_factory_memory_closed",
-        "present": true
-      },
-      {
-        "kind": "table",
-        "name": "factory_item_stage",
-        "present": true
-      }
-    ],
-    "reasons": [],
-    "status": "ok",
-    "stored_version": 11
+    "status": "unavailable",
+    "reasons": [
+      "libSQL request lost (TimeoutError)"
+    ]
   },
   "crashes": {
     "generated_at": "2026-12-25T07:08:27Z",
