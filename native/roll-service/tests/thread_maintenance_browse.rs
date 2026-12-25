@@ -381,7 +381,7 @@ async fn unknown_browse_filter_is_rejected_with_the_bounded_vocabulary() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
     assert_eq!(
         body["detail"].as_str(),
-        Some("browse must be one of: all, unmapped, missing_cover, upcoming")
+        Some("browse must be one of: all, unmapped, missing_cover, upcoming, blocked, ready")
     );
 }
 
