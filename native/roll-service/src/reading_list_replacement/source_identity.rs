@@ -3,8 +3,8 @@
 use super::{db, AdoptionProjection, ApiError, AppState, Arc, HashMap};
 use serde::{Deserialize, Serialize};
 
-/// One projected list entry. `gate`/`skipped`/checkpoint intents are carried so
-/// an Undo restores the exact stored list rather than just issue membership.
+/// One projected list entry. `gate`/`skipped` intents are carried so an Undo
+/// restores the exact stored list rather than just issue membership.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReplacementEntryView {
     pub issue_id: i32,
@@ -14,9 +14,6 @@ pub struct ReplacementEntryView {
     pub position: i32,
     pub series_name: String,
     pub issue_number: String,
-    pub is_checkpoint: bool,
-    #[serde(default)]
-    pub checkpoint_target_issue_ids: Vec<i32>,
     pub gate: String,
     pub skipped: bool,
     /// True when the entry was on the list before the reviewed replacement.
