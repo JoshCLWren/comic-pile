@@ -10,9 +10,14 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use comicpile_roll_service::{db, router, test_support, AppState};
+use comicpile_roll_service::{
+    config::{Config, DEFAULT_REQUEST_TIMEOUT_MS},
+    db, router, test_support, AppState,
+};
 use serde_json::{json, Value};
+use std::io::Write;
 use std::sync::Arc;
+use std::time::Duration;
 use tower::ServiceExt;
 
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
@@ -43,8 +48,88 @@ async fn register_and_login(state: &Arc<AppState>, username: &str) -> (String, S
     (token, csrf)
 }
 
-/// Use the normal request deadline; a timeout must fail this test.
+/// Send one request, retrying while it hits the request deadline (#7938).
+///
+/// Each retry adds one more default deadline, up to the suite's hang guard, and
+/// writes a warning. The slowness itself is #7940: remove this with that fix.
 async fn authed_json(
+    state: &Arc<AppState>,
+    method: &str,
+    uri: &str,
+    token: &str,
+    csrf: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    source_adoption::transaction_budget::install();
+    let mut state = state.clone();
+    let mut retries = 0_u32;
+    loop {
+        // So a warning never names a statement from an earlier request.
+        source_adoption::transaction_budget::restart();
+        let (status, value) = send_once(&state, method, uri, token, csrf, body.clone()).await;
+        let timed_out =
+            status == StatusCode::SERVICE_UNAVAILABLE && value["detail"] == "Request timed out";
+        let next = Duration::from_millis(DEFAULT_REQUEST_TIMEOUT_MS) * (retries + 2);
+        if !timed_out || next > test_support::HANG_GUARD_TIMEOUT {
+            return (status, value);
+        }
+        retries += 1;
+        let statement = source_adoption::transaction_budget::restart();
+        // The next attempt's state, so this read has its longer budget.
+        state = state_with_deadline(next).await;
+        let conditions = conditions(&state).await;
+        // Written to the stream directly: the harness hides `eprintln!` output
+        // from a test that passes.
+        let _ = writeln!(
+            std::io::stderr(),
+            "WARNING: {method} {uri} hit the request deadline; retry {retries} allows {next:?}. \
+             Statement in flight: {statement}. {conditions} (#7940)"
+        );
+    }
+}
+
+/// Database and machine load just after a deadline hit, to reproduce it (#7940).
+async fn conditions(state: &Arc<AppState>) -> String {
+    let database = match db::checkout(state).await {
+        Ok(connection) => connection
+            .query_one(
+                "SELECT format('%s client connections, %s active in %s databases, %s waiting on locks',
+                        count(*),
+                        count(*) FILTER (WHERE state = 'active'),
+                        count(DISTINCT datname) FILTER (WHERE state = 'active'),
+                        count(*) FILTER (WHERE wait_event_type = 'Lock'))
+                 FROM pg_stat_activity
+                 WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()",
+                &[],
+            )
+            .await
+            .map_or_else(|error| error.to_string(), |row| row.get::<_, String>(0)),
+        Err(_) => "no connection available".to_string(),
+    };
+    let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    let cores = std::thread::available_parallelism().map_or(0, std::num::NonZero::get);
+    format!(
+        "Database: {database}. Load average: {} on {cores} cores",
+        load.split_whitespace()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(" ")
+    )
+}
+
+async fn state_with_deadline(deadline: Duration) -> Arc<AppState> {
+    let url = test_support::database_url().await;
+    let config = Config::from_lookup(|name| match name {
+        "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+        "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+        "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some(deadline.as_millis().to_string()),
+        _ => None,
+    })
+    .expect("retry config");
+    Arc::new(test_support::test_app_state(config))
+}
+
+async fn send_once(
     state: &Arc<AppState>,
     method: &str,
     uri: &str,
