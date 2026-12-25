@@ -4,7 +4,7 @@ import { useConnectedThreads, useReaderContext, useReadingOrdersForThread } from
 import { useReadingBoundaries } from '../../../hooks/useReadingBoundaries'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { Issue } from '../../../types'
-import { getApiErrorDetail } from '../../../utils/apiError'
+import { ratingSaveError } from '../ratingSaveError'
 import type { RatingThread } from '../types'
 import { RatingView } from './RatingView'
 import ImageWithLoading from '../../../components/ImageWithLoading'
@@ -102,7 +102,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
         predictedDie: currentDie,
         predictionIsPending: false,
         predictionIsError: false,
-        errorMessage: actions.isError ? getApiErrorDetail(actions.error) : '',
+        errorMessage: actions.isError ? ratingSaveError(actions.error) : '',
         rateIsPending: actions.isPending,
         onUpdateRating: (value) => setRating(Number(value)),
         onSubmitRating: () => { void save() },
