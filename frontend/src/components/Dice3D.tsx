@@ -51,9 +51,6 @@ interface LandingState {
   aimed: boolean
 }
 
-/** Where the die waits: never where the last throw left it (#7364). */
-const HOME: RotationVector = { x: 0, y: 0, z: 0 }
-
 function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
   if (!mesh) return { x: 0, y: 0, z: 0 }
   return { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z }
@@ -124,6 +121,7 @@ export default function Dice3D({
   const throwRef = useRef<ThrowState | null>(null)
   const landingRef = useRef<LandingState | null>(null)
   const launchRef = useRef<DiceLaunchContext | null>(null)
+  const restPositionRef = useRef<RotationVector>({ x: 0, y: 0, z: 0 })
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
   const idleHoverRef = useRef({ progress: 0, x: 0, y: 0 })
@@ -184,11 +182,7 @@ export default function Dice3D({
     // has the stage to cross (#7522).
     const canvas = renderer.domElement;
     const applySize = () => {
-      if (!container.clientWidth || !container.clientHeight) {
-        // The stage left the screen with the die on it; the shell's wall did not (#8014).
-        wallRef.current.reset();
-        return;
-      }
+      if (!container.clientWidth || !container.clientHeight) return;
       const view = readDiceStage(container, throwRef.current !== null || dieViewRef.current !== null || stageWideRef.current);
       // Re-resolve the pixel ratio on resize (zoom / display moves change it
       // alongside the CSS size) so the buffer and viewport stay pinned together.
@@ -361,6 +355,9 @@ export default function Dice3D({
     if (carriedPosition && !lockMotion) {
       mesh.position.set(carriedPosition.x, carriedPosition.y, carriedPosition.z)
     }
+    if (!throwRef.current && !landingRef.current) {
+      restPositionRef.current = restPositionOf(mesh)
+    }
     sceneRef.current.add(mesh);
     meshRef.current = mesh;
 
@@ -430,11 +427,10 @@ export default function Dice3D({
       wallRef.current.show(containerRef.current, camera, viewRef.current, zRef.current)
     }
 
-    /** Back to the camera straight above and the die at home, when nothing is thrown. */
+    /** Back to the camera straight above, when nothing is thrown. */
     const resetView = () => {
       if (dieViewRef.current === null) return
       dieViewRef.current = null
-      meshRef.current?.position.set(HOME.x, HOME.y, HOME.z)
       containerRef.current?.removeAttribute('data-die-view')
       if (cameraRef.current) placeCamera(cameraRef.current, ABOVE, zRef.current)
       wallRef.current.reset()
@@ -471,7 +467,9 @@ export default function Dice3D({
         throwRef.current = null
         landingRef.current = null
         if (mesh) {
-          mesh.position.set(HOME.x, HOME.y, HOME.z)
+          mesh.position.set(
+            restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
+          )
         }
       }
       setPhase(targetRotationRef.current ? 'target' : 'idle')
@@ -518,7 +516,9 @@ export default function Dice3D({
           currentMesh.rotation.set(x, y, z);
           targetRotationRef.current = null;
         }
-        currentMesh.position.set(HOME.x, HOME.y, HOME.z)
+        currentMesh.position.set(
+          restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
+        )
         setPhase('settled')
         isStable = true;
       } else if (phaseRef.current === 'spin' && landingRef.current) {
@@ -536,7 +536,8 @@ export default function Dice3D({
             crossfadeReducedFace(renderer.domElement, artLayerRef.current?.root)
           }
           currentMesh.rotation.set(target.x, target.y, target.z)
-          currentMesh.position.set(HOME.x, HOME.y, HOME.z)
+          const home = restPositionRef.current
+          currentMesh.position.set(home.x, home.y, home.z)
           settledTokenRef.current = landing.token
           landingRef.current = null
           setSettledFace(landing.face)
@@ -614,7 +615,9 @@ export default function Dice3D({
         }
       } else if (freeze || lockMotion || reduced || hiddenRef.current || idlePausedRef.current) {
         idleMotionRef.current = null
-        currentMesh.position.set(HOME.x, HOME.y, HOME.z)
+        currentMesh.position.set(
+          restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
+        )
         isStable = true;
       } else {
         setPhase('idle')
@@ -630,7 +633,7 @@ export default function Dice3D({
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
         // Frame the physical pivot, not the rotating silhouette. A right-handed
         // perspective camera looking down -Z shares the pivot's world Y.
-        if (camera) camera.position.y = HOME.y
+        if (camera) camera.position.y = restPositionRef.current.y
       }
       if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
 
@@ -730,7 +733,9 @@ export default function Dice3D({
     throwRef.current = null
     targetRotationRef.current = null
     if (meshRef.current) {
-      meshRef.current.position.set(HOME.x, HOME.y, HOME.z)
+      meshRef.current.position.set(
+        restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
+      )
     }
     setSettledFace(null)
     setSettledIdentity(null)
