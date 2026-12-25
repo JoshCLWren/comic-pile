@@ -141,7 +141,7 @@ async fn seed_series(state: &Arc<AppState>, user_id: i32, title: &str, position:
         if read {
             conn.execute(
                 "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number) \
-                 VALUES ('read', NOW(), $1, $2, $3, $4)",
+                 VALUES ('issue_read', NOW(), $1, $2, $3, $4)",
                 &[&user_id, &thread_id, &issue_id, &number.to_string()],
             )
             .await

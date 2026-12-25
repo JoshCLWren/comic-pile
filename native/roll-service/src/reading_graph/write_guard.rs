@@ -13,10 +13,18 @@ pub(crate) fn reject_new_cycles(
     before: &ValidatedReadingInputs,
     after: &ValidatedReadingInputs,
 ) -> Result<(), ApiError> {
+    reject_cycles_new_since(before.graph_problem(), after)
+}
+
+/// Reject an ordering problem in `after` that `before_problem` does not have.
+/// `None` means the library had no problem before the change.
+fn reject_cycles_new_since(
+    before_problem: Option<&crate::reading_constraints::GraphProblem>,
+    after: &ValidatedReadingInputs,
+) -> Result<(), ApiError> {
     let Some(after_problem) = after.graph_problem() else {
         return Ok(());
     };
-    let before_problem = before.graph_problem();
     if after_problem.analysis_truncated || before_problem.is_some_and(|p| p.analysis_truncated) {
         return Err(ApiError::Conflict(
             "Could not verify that removing this order would leave the reading graph safe. Nothing was changed.".into(),
@@ -158,4 +166,25 @@ pub(crate) async fn validate_transition(
         reject_new_cycles(&option_inputs::validated_contained(before)?, &after)?;
     }
     crate::issue_service::refresh_blocked_from(tx, user.id(), &after).await
+}
+
+/// Check a change for a caller that may skip the before load (#7800).
+///
+/// The caller passes no `before` only when it saw this library without an
+/// ordering problem, so any problem after the change counts as new and is
+/// rejected. Returns whether the library after the change has no problem.
+pub(crate) async fn validate_transition_from(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    before: Option<OptionInputs>,
+) -> Result<bool, ApiError> {
+    let after = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
+    if after.graph_problem().is_some() {
+        match before {
+            Some(before) => reject_new_cycles(&option_inputs::validated_contained(before)?, &after)?,
+            None => reject_cycles_new_since(None, &after)?,
+        }
+    }
+    crate::issue_service::refresh_blocked_from(tx, user.id(), &after).await?;
+    Ok(after.graph_problem().is_none())
 }
