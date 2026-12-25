@@ -91,7 +91,7 @@ pub struct ThreadIssueCreateListResponse {
 }
 
 /// One credited creator (Python `ComicVineCreator`).
-#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CreatorCredit {
     pub creator_id: Option<i64>,
     pub name: String,
@@ -956,95 +956,40 @@ pub async fn reorder_thread_issues(
 // GET /api/v1/threads/{thread_id}/issues/creators
 // ---------------------------------------------------------------------------
 
-/// Python `_string`: a non-blank string or integer rendered as text.
-fn credit_string(value: &Value) -> Option<String> {
-    let text = match value {
-        Value::String(text) => text.clone(),
-        Value::Number(number) if number.is_i64() || number.is_u64() => number.to_string(),
-        Value::Bool(flag) => if *flag { "True" } else { "False" }.to_string(),
-        _ => return None,
+/// One issue identity's person credits from the typed ComicVine rows, as a JSON
+/// array of [`CreatorCredit`] ordered by name.
+macro_rules! person_credits_sql {
+    ($identity:literal) => {
+        concat!(
+            "(SELECT COALESCE(jsonb_agg(jsonb_build_object( \
+                 'creator_id', c.comicvine_id, 'name', c.name, 'roles', c.roles) \
+                 ORDER BY c.name, c.comicvine_id), '[]'::jsonb) \
+              FROM (SELECT ie.comicvine_id, ce.name, \
+                           array_remove(array_agg(ie.role ORDER BY ie.role), NULL) AS roles \
+                    FROM comicvine_issue_entities ie \
+                    JOIN comicvine_entities ce USING (kind, comicvine_id) \
+                    WHERE ie.issue_external_identity_id = ",
+            $identity,
+            " AND ie.kind = 'person' \
+                    GROUP BY ie.comicvine_id, ce.name) c)"
+        )
     };
-    if text.trim().is_empty() {
-        None
-    } else {
-        Some(text)
-    }
 }
 
-/// Python `_integer`: an integer or an all-digit string.
-fn credit_integer(value: &Value) -> Option<i64> {
-    match value {
-        Value::Number(number) => number.as_i64(),
-        Value::Bool(flag) => Some(i64::from(*flag)),
-        Value::String(text) if !text.is_empty() && text.chars().all(|c| c.is_ascii_digit()) => {
-            text.parse().ok()
-        }
-        _ => None,
-    }
-}
-
-/// Port of `comicvine_intelligence._creators` over the stored credit arrays.
-pub(crate) fn merge_creators(
-    person_credits: Option<&Value>,
-    creator_credits: Option<&Value>,
-) -> Vec<CreatorCredit> {
-    let list = [person_credits, creator_credits]
-        .into_iter()
-        .flatten()
-        .find_map(Value::as_array);
-    let mut by_id: Vec<CreatorCredit> = Vec::new();
-    let mut anonymous: Vec<CreatorCredit> = Vec::new();
-    for credit in list.into_iter().flatten().filter(|item| item.is_object()) {
-        let Some(name) = credit.get("name").and_then(credit_string) else {
-            continue;
-        };
-        let creator_id = credit.get("id").and_then(credit_integer);
-        let role_text = credit
-            .get("role")
-            .and_then(credit_string)
-            .unwrap_or_default();
-        let roles: Vec<String> = role_text
-            .split(',')
-            .map(str::trim)
-            .filter(|role| !role.is_empty())
-            .map(str::to_owned)
-            .collect();
-        match creator_id {
-            None => anonymous.push(CreatorCredit {
-                creator_id: None,
-                name,
-                roles,
-            }),
-            Some(id) => {
-                if let Some(existing) = by_id.iter_mut().find(|entry| entry.creator_id == Some(id))
-                {
-                    for role in roles {
-                        if !existing.roles.contains(&role) {
-                            existing.roles.push(role);
-                        }
-                    }
-                } else {
-                    by_id.push(CreatorCredit {
-                        creator_id: Some(id),
-                        name,
-                        roles,
-                    });
-                }
-            }
-        }
-    }
-    by_id.extend(anonymous);
-    by_id
-}
-
-fn parse_credit_array(raw: Option<String>) -> Option<Value> {
-    let value: Value = serde_json::from_str(&raw?).ok()?;
-    if value.is_null() {
-        None
-    } else {
-        Some(value)
-    }
-}
+/// The winning confirmed identity per issue, then its typed credits.
+const THREAD_ISSUE_CREATORS_SQL: &str = concat!(
+    "SELECT w.issue_id, ",
+    person_credits_sql!("w.identity_id"),
+    "::text FROM ( \
+         SELECT DISTINCT ON (i.id) i.id AS issue_id, ei.id AS identity_id \
+         FROM issues i \
+         JOIN issue_external_identity_mappings iem ON iem.issue_id = i.id \
+         JOIN external_identities ei ON ei.id = iem.external_identity_id \
+         WHERE i.thread_id = $1 AND iem.status = 'confirmed' \
+           AND ei.provider = 'comicvine' AND ei.entity_type = 'issue' \
+         ORDER BY i.id, iem.confidence DESC NULLS LAST, ei.id \
+     ) w ORDER BY w.issue_id"
+);
 
 /// `GET /api/v1/threads/{thread_id}/issues/creators`
 pub async fn list_thread_issue_creators(
@@ -1065,25 +1010,14 @@ pub async fn list_thread_issue_creators(
         return Err(thread_not_found(thread_id));
     }
     let rows = connection
-        .query(
-            "SELECT DISTINCT ON (i.id) i.id, \
-                    (ei.metadata_json::jsonb -> 'person_credits')::text, \
-                    (ei.metadata_json::jsonb -> 'creator_credits')::text \
-             FROM issues i \
-             JOIN issue_external_identity_mappings iem ON iem.issue_id = i.id \
-             JOIN external_identities ei ON ei.id = iem.external_identity_id \
-             WHERE i.thread_id = $1 AND iem.status = 'confirmed' \
-               AND ei.provider = 'comicvine' AND ei.entity_type = 'issue' \
-             ORDER BY i.id, iem.confidence DESC NULLS LAST, ei.id",
-            &[&thread_id],
-        )
+        .query(THREAD_ISSUE_CREATORS_SQL, &[&thread_id])
         .await
         .map_err(db::query_error)?;
     let mut issues = Vec::new();
     for row in rows {
-        let person = parse_credit_array(row.get(1));
-        let creator = parse_credit_array(row.get(2));
-        let mut creators = merge_creators(person.as_ref(), creator.as_ref());
+        let payload: String = row.get(1);
+        let mut creators: Vec<CreatorCredit> = serde_json::from_str(&payload)
+            .map_err(|_| ApiError::Internal("Internal Server Error".into()))?;
         creators.truncate(MAX_BULK_CREDITS_PER_ISSUE);
         if creators.is_empty() {
             continue;
@@ -1103,22 +1037,20 @@ pub async fn list_thread_issue_creators(
 const DEFAULT_CREDIT_PAGE_SIZE: i64 = 100;
 const MAX_CREDIT_PAGE_SIZE: i64 = 100;
 
-/// One raw credit row from the set-based projection query.
+/// One credit row from the set-based projection query.
 #[derive(Debug, Deserialize)]
 struct CreditRow {
     issue_id: i32,
-    person_credits: Option<String>,
-    creator_credits: Option<String>,
+    creators: Vec<CreatorCredit>,
 }
 
 /// One bounded CTE over confirmed ComicVine issue identities: a total count and
 /// the requested page of issue ids. No per-issue SQL or provider fan-out; the
 /// owner check below is the only other statement.
-const THREAD_CREATOR_CREDITS_SQL: &str = "
+const THREAD_CREATOR_CREDITS_SQL: &str = concat!(
+    "
 WITH matched AS (
-    SELECT DISTINCT ON (i.id) i.id AS issue_id,
-           (ei.metadata_json::jsonb -> 'person_credits')::text AS person_credits,
-           (ei.metadata_json::jsonb -> 'creator_credits')::text AS creator_credits
+    SELECT DISTINCT ON (i.id) i.id AS issue_id, ei.id AS identity_id
     FROM issues i
     JOIN issue_external_identity_mappings iem ON iem.issue_id = i.id
     JOIN external_identities ei ON ei.id = iem.external_identity_id
@@ -1128,16 +1060,19 @@ WITH matched AS (
 ), totals AS (
     SELECT count(*)::bigint AS total_count FROM matched
 ), paged AS (
-    SELECT m.issue_id, m.person_credits, m.creator_credits
+    SELECT m.issue_id, m.identity_id
     FROM matched m
     WHERE ($2::integer IS NULL OR m.issue_id > $2)
     ORDER BY m.issue_id
     LIMIT $3
 )
 SELECT totals.total_count,
-       COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.issue_id)::text FROM paged p), '[]')
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('issue_id', p.issue_id, 'creators', ",
+    person_credits_sql!("p.identity_id"),
+    ") ORDER BY p.issue_id)::text FROM paged p), '[]')
 FROM totals
-";
+"
+);
 
 fn credit_validation_failed() -> ApiError {
     ApiError::Unprocessable("Validation failed".into())
@@ -1272,9 +1207,7 @@ pub async fn list_thread_creator_credits(
 
     let mut issues = Vec::new();
     for row in rows {
-        let person = parse_credit_array(row.person_credits);
-        let creator = parse_credit_array(row.creator_credits);
-        let mut creators = merge_creators(person.as_ref(), creator.as_ref());
+        let mut creators = row.creators;
         creators.truncate(MAX_BULK_CREDITS_PER_ISSUE);
         if creators.is_empty() {
             continue;
@@ -2012,44 +1945,6 @@ mod tests {
             natural_issue_order(&existing, &strings(&["11"])),
             Some(expected)
         );
-    }
-
-    #[test]
-    fn creator_merge_matches_python() {
-        let person: Value = serde_json::json!([
-            {"id": 7, "name": "A", "role": "writer, penciler"},
-            {"name": "NoId", "role": "cover"},
-            {"id": "7", "name": "A2", "role": "writer,inker"},
-            {"id": 9, "name": "  ", "role": "x"},
-            "skipped",
-            {"id": 3, "name": 42, "role": null}
-        ]);
-        let creators = merge_creators(Some(&person), None);
-        assert_eq!(
-            creators,
-            vec![
-                CreatorCredit {
-                    creator_id: Some(7),
-                    name: "A".into(),
-                    roles: strings(&["writer", "penciler", "inker"]),
-                },
-                CreatorCredit {
-                    creator_id: Some(3),
-                    name: "42".into(),
-                    roles: vec![],
-                },
-                CreatorCredit {
-                    creator_id: None,
-                    name: "NoId".into(),
-                    roles: strings(&["cover"]),
-                },
-            ]
-        );
-        // A non-list `person_credits` falls through to `creator_credits`.
-        let fallback: Value = serde_json::json!([{"id": 1, "name": "B", "role": ""}]);
-        let text: Value = serde_json::json!("nope");
-        assert_eq!(merge_creators(Some(&text), Some(&fallback)).len(), 1);
-        assert!(merge_creators(None, None).is_empty());
     }
 
     #[test]
