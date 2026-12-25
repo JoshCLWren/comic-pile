@@ -5,8 +5,17 @@ outputs:
     description: Whether the change set is factory-only
     value: ${{ steps.paths.outputs.fast_only }}
   scope:
-    description: Classified CI path scope
+    description: Areas the change touches, space separated, or "full"
     value: ${{ steps.paths.outputs.scope }}
+  factory:
+    description: "'false' when the change provably leaves factory code alone"
+    value: ${{ steps.paths.outputs.factory }}
+  frontend:
+    description: "'false' when the change provably leaves the website alone"
+    value: ${{ steps.paths.outputs.frontend }}
+  rust:
+    description: "'false' when the change provably leaves the server alone"
+    value: ${{ steps.paths.outputs.rust }}
 runs:
   using: composite
   steps:
@@ -24,19 +33,27 @@ runs:
       run: |
         set -Eeuo pipefail
         changed="$RUNNER_TEMP/factory-ci-changed-paths"
+        # An area's jobs run unless its output is exactly 'false', so a lost
+        # output means more CI, never less.
         emit_scope() {
+          local area touched
           echo "scope=$1" >> "$GITHUB_OUTPUT"
-          if [[ "$1" == "factory_only" ]]; then
+          for area in factory frontend rust; do
+            touched=false
+            [[ " $1 " != *" $area "* && "$1" != full ]] || touched=true
+            echo "$area=$touched" >> "$GITHUB_OUTPUT"
+          done
+          if [[ "$1" == factory ]]; then
             echo 'fast_only=true' >> "$GITHUB_OUTPUT"
           else
             echo 'fast_only=false' >> "$GITHUB_OUTPUT"
           fi
-          echo "CI path scope: $1"
+          echo "CI areas: $1"
         }
         # A pull request already tested what a push to main merges. The push
         # keeps only the quick checks; the scheduled run does the full suite.
         if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-          emit_scope docs_only
+          emit_scope guards
           echo 'Quick checks only: the scheduled run on main is the full suite'
           exit 0
         fi
@@ -70,12 +87,19 @@ runs:
           exit 0
         fi
         selected="$(python3 "$trusted" "$changed")"
+        # A trusted base predating area sets prints one "<area>_only" word, or
+        # a bare boolean on a still older base. Anything unrecognised is full.
         case "$selected" in
-          factory_only|frontend_only|rust_only|docs_only|full) scope="$selected" ;;
-          # A trusted base predating scope tokens prints a bare boolean:
-          # true is the factory fast path, anything else is full CI. This
-          # keeps the first PR carrying this wiring safe on an old base.
-          true) scope=factory_only ;;
-          *) scope=full ;;
+          true) selected=factory ;;
+          docs_only) selected=guards ;;
+          *_only) selected="${selected%_only}" ;;
         esac
-        emit_scope "$scope"
+        [[ -n "$selected" ]] || selected=full
+        read -ra areas <<< "$selected"
+        for area in "${areas[@]}"; do
+          case "$area" in
+            factory|frontend|guards|rust) ;;
+            *) selected=full; break ;;
+          esac
+        done
+        emit_scope "$selected"

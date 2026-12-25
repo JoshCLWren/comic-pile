@@ -59,6 +59,8 @@ pub(super) async fn delete_stop_reading_exclusions_for_restored_threads(
     if thread_ids.is_empty() {
         return Ok(());
     }
+    // #7915: ck_external_identity_provider keeps e.provider lower case.
+    // collection_exclusions.provider has no such rule, so it keeps lower().
     transaction
         .execute(
             "DELETE FROM collection_exclusions ce \
@@ -76,14 +78,14 @@ pub(super) async fn delete_stop_reading_exclusions_for_restored_threads(
                            SELECT 1 FROM thread_external_series_mappings m \
                            JOIN external_identities e ON e.id = m.external_identity_id AND e.entity_type = 'series' \
                            WHERE m.thread_id = t.id AND m.status = 'confirmed' \
-                             AND lower(e.provider) = lower(ce.provider) \
+                             AND e.provider = lower(ce.provider) \
                              AND lower(e.external_id) = lower(ce.external_volume_id) \
                          ) \
                          OR EXISTS ( \
                            SELECT 1 FROM catalog_series cs \
                            JOIN external_identities e ON e.id = cs.canonical_external_identity_id \
                            WHERE cs.id = t.catalog_series_id \
-                             AND lower(e.provider) = lower(ce.provider) \
+                             AND e.provider = lower(ce.provider) \
                              AND lower(e.external_id) = lower(ce.external_volume_id) \
                          ) \
                        ) \
