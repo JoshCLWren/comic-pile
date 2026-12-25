@@ -199,13 +199,13 @@ it('handles a route without a thread id without making requests', async () => {
     </MemoryRouter>,
   )
 
-  await waitFor(() => expect(screen.getByText('Thread not found')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText('Series not found')).toBeInTheDocument())
   expect(transport.ledger.requests().filter((request) => request.path.startsWith('/api/v2/threads'))).toEqual([])
 })
 
 it('handles a non-numeric thread id without making requests', async () => {
   renderView('/thread/abc')
 
-  await waitFor(() => expect(screen.getByText('Thread not found')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText('Series not found')).toBeInTheDocument())
   expect(transport.ledger.requests().filter((request) => request.path.startsWith('/api/v2/threads'))).toEqual([])
 })
