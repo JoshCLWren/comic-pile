@@ -420,11 +420,12 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
     archive_command = str(archive_step["run"])
     assert re.search(r"^\s*cargo nextest archive [^\n]* --zstd-long(?:\s|$)", archive_command, re.M)
     assert "DISCOVERED_TEST_NAMES" in build_commands
-    assert '"$assigned_count" != "$DISCOVERED_TEST_NAMES"' in build_commands
-    # A literal diff, not only count equality: the assigned list must equal
-    # the discovered list the old per-shard workflow ran.
+    # Picker (#8022): policy from the trusted base, full suite on any doubt,
+    # and a literal diff proving shards cover the picked list exactly once.
+    assert "trusted-picker.py" in build_commands
+    assert "running the full server suite" in build_commands
     assert (
-        'diff -u "$RUNNER_TEMP/discovered-tests.sorted.txt" '
+        'diff -u "$RUNNER_TEMP/selected-tests.sorted.txt" '
         '"$RUNNER_TEMP/all-shard-tests.sorted.txt"' in build_commands
     )
     # The archive is shipped to every shard: keep its payload to the test
