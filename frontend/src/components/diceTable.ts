@@ -60,20 +60,25 @@ export function placeCamera(camera: THREE.PerspectiveCamera, view: DieView, reac
   camera.rotation.set(view.tilt, 0, 0)
 }
 
+/** The covers a reader sees on the shell's one wall, never a scene still decoding (#8014). */
+const PAINTED_GRID = '.app-cover-wall .ambient-cover-canvas:not(.creator-exhibit-staging) .ambient-cover-canvas__grid'
+
 /** Shows the wall of covers through the die's camera, so table and die move as one scene. */
 export class ComicWallView {
   private wall: HTMLElement | null = null
   private flat = ''
+  private shown = ''
 
   show(box: HTMLElement, camera: THREE.PerspectiveCamera, stage: DiceStageView, reach: number): void {
-    if (this.wall === null) {
-      this.wall = box.closest('.roll-stage')?.querySelector<HTMLElement>('.ambient-cover-canvas__grid') ?? null
+    if (!this.wall?.isConnected) {
+      this.wall = document.querySelector<HTMLElement>(PAINTED_GRID)
       if (this.wall === null) return
-      this.flat = this.wall.style.transform
       this.wall.style.transformOrigin = '0 0'
       // Move the painted wall; do not paint every cover again each frame.
       this.wall.style.willChange = 'transform'
     }
+    // A resize lays the grid out again under the camera's transform.
+    if (this.wall.style.transform !== this.shown) this.flat = this.wall.style.transform
     // One pixel of the wall seen from straight above, on the table.
     const pixel = (Math.tan((camera.fov * Math.PI) / 360) / (stage.boxHeight / 2)) * (reach + TABLE_DEPTH)
     camera.updateMatrixWorld(true)
@@ -88,14 +93,21 @@ export class ComicWallView {
       0, 0, corner[3], 0,
       ...column(corner),
     ].map((value) => Number((value / corner[3]).toPrecision(10)))
-    this.wall.style.transform = `matrix3d(${values.join(',')}) ${this.flat}`
+    // The camera sees the wall from the stage's corner; the wall starts at the screen's.
+    const origin = (this.wall.offsetParent ?? this.wall).getBoundingClientRect()
+    const die = box.getBoundingClientRect()
+    const [x, y] = [die.left + stage.x - origin.left, die.top + stage.y - origin.top]
+    this.wall.style.transform =
+      `translate(${x}px, ${y}px) matrix3d(${values.join(',')}) translate(${-x}px, ${-y}px) ${this.flat}`
+    this.shown = this.wall.style.transform
   }
 
   reset(): void {
     if (this.wall) {
-      this.wall.style.transform = this.flat
+      if (this.wall.style.transform === this.shown) this.wall.style.transform = this.flat
       this.wall.style.willChange = ''
     }
     this.wall = null
+    this.shown = ''
   }
 }
