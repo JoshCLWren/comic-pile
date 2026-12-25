@@ -326,7 +326,7 @@ export async function probeSilhouetteBounds(page: Page, root: Locator) {
   }, { sources: [geometry, background].map((buffer) => buffer.toString('base64')) })
 }
 
-const FRAME_MS = 16
+export const FRAME_MS = 16
 
 /** Open the playground and wait until the die rests on a stable pose. */
 export async function openPlayground(
