@@ -123,7 +123,7 @@ async fn parity_fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
             (8002, 'comicvine', 'issue', '4050-2002', '{"volume_id":"2002"}'::json, NOW(), NOW()),
             (8003, 'comicvine', 'issue', '4050-2003', '{"volume":{"id":"2003"}}'::json, NOW(), NOW()),
             (8004, 'comicvine', 'series', '4050-3001', '{}'::json, NOW(), NOW()),
-            (8005, 'comicvine', 'series', '4050-4000', '{"volume_id":"4050-4000"}'::json, NOW(), NOW()),
+            (8005, 'comicvine', 'series', '4050-4000', '{}'::json, NOW(), NOW()),
             (8006, 'comicvine', 'issue', '4050-4001', '{"volume_id":"4000"}'::json, NOW(), NOW()),
             (8007, 'comicvine', 'issue', '4050-5000', '{}'::json, NOW(), NOW()),
             (8008, 'comicvine', 'series', '4050-5001', '{}'::json, NOW(), NOW()),
