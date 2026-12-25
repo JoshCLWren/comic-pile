@@ -843,7 +843,7 @@ pub(crate) async fn persist(
     if let Some(validated) = placement_blockers {
         refresh_blocked_from(tx, user.id(), &validated).await?;
     } else {
-        // PROBE-7944: measure whether the save needs this load at all.
+        refresh_blocked_threads(tx, user.id()).await?;
     }
 
     // An already-read issue with a new rating must create correction history.

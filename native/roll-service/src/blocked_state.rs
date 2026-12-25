@@ -182,8 +182,8 @@ enforced_prerequisites AS (
            OR (d.origin IS NULL
                AND (d.note IS NULL
                     OR (d.note NOT LIKE 'cbl-order:%' AND d.note NOT LIKE 'canonical:rule:%'))))
-      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
-        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
+      AND (d.source_issue_id IN (SELECT id FROM owned_issues)
+        OR d.target_issue_id IN (SELECT id FROM owned_issues))
     LIMIT {prerequisites_probe}
 ),
 volume_evidence AS (
@@ -200,7 +200,7 @@ volume_evidence AS (
     LIMIT {evidence_probe}
 ),
 overlap_rows AS (
-    SELECT d.id, d.list_id, c.provider AS continuing_provider,
+    SELECT d.list_id, c.provider AS continuing_provider,
            c.external_id AS continuing_external_id,
            w.provider AS waiting_provider, w.external_id AS waiting_external_id
     FROM custom_cbl_overlap_decisions d
@@ -216,19 +216,16 @@ exclusion_rows AS (
     LIMIT {exclusions_probe}
 ),
 issue_volume_rows AS (
-    SELECT i.id AS issue_id, ei.provider, evidence.external_id
+    SELECT i.id AS issue_id, ei.provider,
+           COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
+                    NULLIF(ei.metadata_json->'volume'->>'id', '')) AS external_id
     FROM owned_issues i
     JOIN issue_external_identity_mappings ieim
       ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
     JOIN external_identities ei ON ei.id = ieim.external_identity_id
-    CROSS JOIN LATERAL (VALUES
-        (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-        (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
-                  NULLIF(ei.metadata_json->'volume'->>'id', '')))
-    ) evidence(external_id)
-    WHERE evidence.external_id IS NOT NULL
+    WHERE ei.entity_type = 'series'
     UNION
-    SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
+    SELECT i.id AS issue_id, ei.provider, ei.external_id
     FROM owned_issues i
     JOIN thread_external_series_mappings tesm ON tesm.thread_id = i.thread_id AND tesm.status = 'confirmed'
     JOIN external_identities ei ON ei.id = tesm.external_identity_id
@@ -243,29 +240,38 @@ issue_volume_rows AS (
 ),
 blocking AS (
     SELECT jsonb_build_object(
-        'threads', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)
-                             FROM (SELECT * FROM owned_threads ORDER BY id) t), '[]'::jsonb),
-        'issues', COALESCE((SELECT jsonb_agg(to_jsonb(i) ORDER BY i.thread_id, i.position, i.id)
-                            FROM (SELECT * FROM owned_issues ORDER BY thread_id, position, id) i), '[]'::jsonb),
-        'lists', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id)
-                           FROM (SELECT * FROM owned_lists ORDER BY id) l), '[]'::jsonb),
-        'entries', COALESCE((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.list_id, e.position, e.id)
-                             FROM (SELECT * FROM owned_entries ORDER BY list_id, position, id) e), '[]'::jsonb),
-        'prerequisites', COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id)
-                                  FROM (SELECT * FROM enforced_prerequisites ORDER BY id) p), '[]'::jsonb),
-        'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
-                             FROM (SELECT * FROM volume_evidence ORDER BY thread_id, provider, external_id, entity_type) v), '[]'::jsonb),
-        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
-                             FROM (SELECT * FROM overlap_rows ORDER BY id) o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
-                               FROM (SELECT * FROM exclusion_rows ORDER BY issue_id, thread_id, provider, external_volume_id) x), '[]'::jsonb),
-        'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.issue_id, v.provider, v.external_id)
-                                  FROM (SELECT * FROM issue_volume_rows ORDER BY issue_id, provider, external_id) v), '[]'::jsonb)
+        'threads', COALESCE((SELECT jsonb_agg(jsonb_build_array(t.id, t.status, t.title, t.next_unread_issue_id, t.is_blocked, t.queue_position) ORDER BY t.id)
+                             FROM owned_threads t), '[]'::jsonb),
+        'issues', COALESCE((SELECT jsonb_agg(jsonb_build_array(i.id, i.thread_id, i.position, i.status, i.issue_number, i.on_sale_date, i.provider_on_sale_date) ORDER BY i.thread_id, i.position, i.id)
+                            FROM owned_issues i), '[]'::jsonb),
+        'lists', COALESCE((SELECT jsonb_agg(jsonb_build_array(l.id, l.mode, l.name) ORDER BY l.id)
+                           FROM owned_lists l), '[]'::jsonb),
+        'entries', COALESCE((SELECT jsonb_agg(jsonb_build_array(e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position) ORDER BY e.list_id, e.position, e.id)
+                             FROM owned_entries e), '[]'::jsonb),
+        'prerequisites', COALESCE((SELECT jsonb_agg(jsonb_build_array(p.id, p.source_issue_id, p.target_issue_id, p.origin, p.classification, p.provenance) ORDER BY p.id)
+                                  FROM enforced_prerequisites p), '[]'::jsonb),
+        'evidence', COALESCE((SELECT jsonb_agg(jsonb_build_array(v.thread_id, v.provider, v.external_id, v.entity_type) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
+                             FROM volume_evidence v), '[]'::jsonb),
+        'overlaps', COALESCE((SELECT jsonb_agg(jsonb_build_array(o.list_id, o.continuing_provider, o.continuing_external_id, o.waiting_provider, o.waiting_external_id) ORDER BY o.list_id, o.continuing_provider, o.continuing_external_id, o.waiting_provider, o.waiting_external_id)
+                             FROM overlap_rows o), '[]'::jsonb),
+        'exclusions', COALESCE((SELECT jsonb_agg(jsonb_build_array(x.issue_id, x.thread_id, x.provider, x.external_volume_id) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
+                               FROM exclusion_rows x), '[]'::jsonb),
+        'issue_volumes', COALESCE((SELECT jsonb_agg(jsonb_build_array(v.issue_id, v.provider, v.external_id) ORDER BY v.issue_id, v.provider, v.external_id)
+                                  FROM issue_volume_rows v), '[]'::jsonb)
     ) AS value
 )
 SELECT value::text FROM blocking"#
         )
     })
+}
+
+/// Blocking rows use fixed-order value arrays (#7944).
+///
+/// The shared `SnapshotRows` decoder understands both shapes; this projection
+/// drops arrays a blocking answer never reads and keeps the rows ordered, so one
+/// read-state write ships far less than the whole-library snapshot.
+fn blocking_snapshot_rows(encoded: &str) -> Result<option_inputs::SnapshotRows, serde_json::Error> {
+    serde_json::from_str(encoded)
 }
 
 /// Load only the blocking inputs inside an existing write transaction.
@@ -279,7 +285,7 @@ pub(crate) async fn load_blocking_inputs_in_transaction(
         .map_err(db::query_error)?;
     let encoded = db::snapshot_cost::read_projection(&row)?;
     let snapshot: option_inputs::SnapshotRows =
-        serde_json::from_str(&encoded).map_err(|error| {
+        blocking_snapshot_rows(&encoded).map_err(|error| {
             tracing::error!(%error, "Invalid blocking snapshot response");
             ApiError::Internal("Invalid reading snapshot".to_string())
         })?;

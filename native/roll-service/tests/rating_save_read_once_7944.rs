@@ -68,7 +68,8 @@ async fn a_replayed_rating_loads_no_snapshot() {
             .get(0)
     };
     let path = format!("/api/v2/issues/{issue_id}");
-    let body = json!({ "status": "read", "rating": 4.5, "idempotency_key": "direct-rating-replay-7944" });
+    let body =
+        json!({ "status": "read", "rating": 4.5, "idempotency_key": "direct-rating-replay-7944" });
     let first = library
         .send(library.request("PATCH", &path, Some(&body)))
         .await;
