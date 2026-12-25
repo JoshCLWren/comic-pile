@@ -202,13 +202,13 @@ function reader(listId: number, mode: 'strict' | 'loose') {
   const entries = [
     {
       id: 1, position: 1, issue_id: 10, thread_id: 101, series_name: 'Justice League International',
-      issue_number: '1', status: 'read', gate: 'none', skipped: false, is_checkpoint: false,
-      availability: 'read', checkpoint_target_issue_ids: [],
+      issue_number: '1', status: 'read', gate: 'none', skipped: false,
+      availability: 'read',
     },
     {
       id: 2, position: 2, issue_id: 20, thread_id: 102, series_name: 'Justice League Europe',
-      issue_number: '1', status: 'unread', gate: 'none', skipped: false, is_checkpoint: false,
-      availability: mode === 'strict' ? 'blocked' : 'available', checkpoint_target_issue_ids: [],
+      issue_number: '1', status: 'unread', gate: 'none', skipped: false,
+      availability: mode === 'strict' ? 'blocked' : 'available',
       explanation: {
         is_blocked: mode === 'strict',
         blocking_reasons: mode === 'strict' ? ['Strict order in this list: waiting on issue #1'] : [],
@@ -217,8 +217,8 @@ function reader(listId: number, mode: 'strict' | 'loose') {
     },
     {
       id: 3, position: 3, issue_id: 30, thread_id: 103, series_name: 'Fantastic Four',
-      issue_number: '1', status: 'unread', gate: 'none', skipped: false, is_checkpoint: false,
-      availability: 'available', checkpoint_target_issue_ids: [],
+      issue_number: '1', status: 'unread', gate: 'none', skipped: false,
+      availability: 'available',
     },
   ]
   return { list_id: listId, name: mode === 'strict' ? 'Justice League International / Europe' : 'Fantastic Four · Early Years', mode, entries }
