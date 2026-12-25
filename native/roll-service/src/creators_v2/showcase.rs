@@ -175,7 +175,7 @@ async fn load_covers(
              WHERE m.issue_id = i.id
                AND x.entity_type = 'issue'
                AND m.status = 'confirmed'
-               AND x.provider = 'comicvine'
+               AND lower(x.provider) IN ('comicvine', 'comic_vine')
              ORDER BY (m.status = 'confirmed') DESC, m.confidence DESC NULLS LAST,
                       m.updated_at DESC, m.id DESC
              LIMIT 1
