@@ -198,10 +198,12 @@ pub(crate) async fn clear(
 mod tests {
     use super::*;
     use crate::test_support::{database_url, test_state, reset_for_test};
-    use deadpool_postgres::Object;
     use tokio_postgres::NoTls;
 
-    async fn tx_fixture() -> tokio_postgres::Transaction<'static> {
+    /// Connect to the test database, seed two readers, and return the client.
+    /// Each test runs in its own process under cargo-nextest with a private
+    /// schema clone; within a process tests serialize on DB_LOCK.
+    async fn client_fixture() -> tokio_postgres::Client {
         let _admin = crate::test_support::required_test_admin_url();
         let url = database_url().await;
         let state = test_state(2).await.expect("disposable PostgreSQL required");
@@ -215,12 +217,12 @@ mod tests {
         client
             .batch_execute("INSERT INTO users (id, username) VALUES (1, 'reader-1')")
             .await
-            .expect("seed reader");
+            .expect("seed reader 1");
         client
             .batch_execute("INSERT INTO users (id, username) VALUES (2, 'reader-2')")
             .await
             .expect("seed reader 2");
-        client.transaction().await.expect("start transaction")
+        client
     }
 
     fn sequence() -> Value {
@@ -233,7 +235,8 @@ mod tests {
 
     #[tokio::test]
     async fn upsert_then_get_round_trips() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         let seq = sequence();
         upsert(
             &mut tx,
@@ -261,12 +264,14 @@ mod tests {
         assert_eq!(got.issue_id, Some(100));
         assert_eq!(got.sequence, seq);
         assert!(!got.armed);
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn upsert_replaces_existing_row() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         upsert(&mut tx, 1, "liked", None, 1, 4, 20, None, &sequence())
             .await
             .expect("first upsert");
@@ -283,20 +288,24 @@ mod tests {
         assert_eq!(got.thread_id, 30);
         assert_eq!(got.issue_id, Some(300));
         assert!(!got.armed);
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn get_missing_branch_returns_none() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         let got = get(&mut tx, 1, "snooze").await.expect("get");
         assert!(got.is_none());
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn arm_sets_named_branch_and_deletes_siblings() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -327,12 +336,14 @@ mod tests {
         // The armed row itself is gone too.
         let gone = get(&mut tx, 1, "liked").await.expect("get after take");
         assert!(gone.is_none());
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn arm_deletes_all_other_branches() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -347,12 +358,14 @@ mod tests {
         assert!(fresh.is_none(), "sibling deleted by arm");
         let snooze = get(&mut tx, 1, "snooze").await.expect("get snooze");
         assert!(snooze.is_some_and(|r| r.armed), "named branch armed");
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn take_armed_is_single_use_under_concurrent_callers() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -363,24 +376,28 @@ mod tests {
 
         let second = take_armed(&mut tx, 1).await.expect("second take");
         assert!(second.is_none(), "second caller finds nothing: single-use");
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn take_armed_without_armed_row_returns_none() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
         // Never armed.
         let taken = take_armed(&mut tx, 1).await.expect("take_armed");
         assert!(taken.is_none(), "nothing armed to take");
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn clear_removes_all_rows_for_user() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert fresh");
@@ -395,20 +412,24 @@ mod tests {
         assert!(fresh.is_none());
         let liked = get(&mut tx, 1, "liked").await.expect("get liked");
         assert!(liked.is_none());
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn clear_is_a_noop_for_unknown_user() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         let count = clear(&mut tx, 999).await.expect("clear unknown");
         assert_eq!(count, 0);
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 
     #[tokio::test]
     async fn predraw_rows_are_owner_scoped() {
-        let mut tx = tx_fixture().await;
+        let mut client = client_fixture().await;
+        let mut tx = client.transaction().await.expect("start transaction");
         upsert(&mut tx, 1, "fresh", None, 1, 4, 10, None, &sequence())
             .await
             .expect("upsert reader 1");
@@ -420,6 +441,7 @@ mod tests {
         assert!(got.is_some_and(|r| r.user_id == 1));
         let got2 = get(&mut tx, 2, "fresh").await.expect("get reader 2");
         assert!(got2.is_some_and(|r| r.user_id == 2));
-        drop(Object::take(tx));
+        drop(tx);
+        drop(client);
     }
 }
