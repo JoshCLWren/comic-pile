@@ -849,13 +849,15 @@ it('edits migrated threads and displays the all-read boundary', async () => {
   await waitFor(() => expect(screen.getByText('Updated Saga')).toBeInTheDocument())
 })
 
+const prequelConnections = (): ServedConnected => ({
+  thread_id: 1,
+  connected_threads: [
+    { thread_id: 9, title: 'Prequel', connection_type: 'blocked_by', dependency_id: 11, is_circular: false },
+  ],
+})
+
 it('renders named blocked-by dependencies and an empty blocking list as links', async () => {
-  servedConnected = ({
-    thread_id: 1,
-    connected_threads: [
-      { thread_id: 9, title: 'Prequel', connection_type: 'blocked_by', dependency_id: 11, is_circular: false },
-    ],
-  })
+  servedConnected = prequelConnections()
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   expect(screen.getByText('Reading order links')).toBeInTheDocument()
@@ -881,12 +883,7 @@ it('renders blocker issue number on thread detail when known', async () => {
 })
 
 it('omits issue number suffix when issue_number is absent', async () => {
-  servedConnected = ({
-    thread_id: 1,
-    connected_threads: [
-      { thread_id: 9, title: 'Prequel', connection_type: 'blocked_by', dependency_id: 11, is_circular: false },
-    ],
-  })
+  servedConnected = prequelConnections()
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await waitFor(() => expect(screen.getByText('Prequel')).toBeInTheDocument())
