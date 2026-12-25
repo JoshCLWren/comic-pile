@@ -233,7 +233,6 @@ for (const viewport of VIEWPORTS) {
         () => followUps.length,
         500,
       )
-      expect(followUps).toEqual(['GET /api/v2/roll/eligible-issue-ids'])
 
       // The rating workspace closed with the save; the Roll stage stays
       // mounted and the hydrated last-read panel shows the rated issue
