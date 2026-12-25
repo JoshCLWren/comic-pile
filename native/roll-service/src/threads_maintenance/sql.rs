@@ -120,7 +120,7 @@ issue_cover AS (
     JOIN external_identities ei
         ON ei.id = m.external_identity_id
        AND ei.entity_type = 'issue'
-       AND ei.provider = 'comicvine'
+       AND lower(ei.provider) IN ('comicvine', 'comic_vine')
     {typed_cover_join}
     ORDER BY i.id, m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC
 ),
