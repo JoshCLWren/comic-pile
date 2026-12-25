@@ -167,7 +167,7 @@ def strip_comments(lines: list[str]) -> list[str]:
             index += 1
             continue
         if quote is not None:
-            if char == "\\":
+            if char == "\\" and nxt != "\n":
                 pieces.append("  ")
                 index += 2
                 continue
