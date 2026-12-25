@@ -101,6 +101,16 @@ def _grouped_imports(text: str) -> Iterator[str]:
         yield tail if "/*" in tree or "//" in tree else tree
 
 
+def _commented_crate_path(text: str) -> bool:
+    """A comment at a path token boundary can hide either import shape.
+
+    Rust permits nested block comments. Instead of guessing where an
+    ambiguous prefix ends, let the caller check the whole source for the
+    module identifier. Extra dependent tests are safer than omissions.
+    """
+    return bool(re.search(r"\bcrate(?:\s*::)?\s*(?:/\*|//)", text))
+
+
 def dependents(modules: frozenset[str], root: Path) -> frozenset[str]:
     """Modules whose source references a changed module via ``crate::``."""
     found: set[str] = set()
@@ -119,10 +129,17 @@ def dependents(modules: frozenset[str], root: Path) -> frozenset[str]:
         if owner is None or owner in modules or owner in found:
             continue
         text = file.read_text(encoding="utf-8", errors="replace")
-        if any(pattern.search(text) for pattern in direct) or any(
-            pattern.search(tree)
-            for tree in _grouped_imports(text)
-            for pattern in identifiers
+        if (
+            any(pattern.search(text) for pattern in direct)
+            or any(
+                pattern.search(tree)
+                for tree in _grouped_imports(text)
+                for pattern in identifiers
+            )
+            or (
+                _commented_crate_path(text)
+                and any(pattern.search(text) for pattern in identifiers)
+            )
         ):
             found.add(owner)
     return frozenset(found)

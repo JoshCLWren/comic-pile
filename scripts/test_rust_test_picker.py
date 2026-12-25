@@ -74,6 +74,32 @@ class PickerTests(unittest.TestCase):
         self.assertNotIn("other0::tests::case", selected)
         self.assertIn("dependent modules: dice", report)
 
+    def test_comment_separated_crate_paths_pick_dependents(self) -> None:
+        """Comments before or after the path separator must not hide a dependency."""
+        imports = (
+            "use crate /* note */ :: { activity::x };",
+            "use crate:: /* note */ {activity::x};",
+            "use crate /* note */ :: activity::x;",
+            "use crate:: /* note */ activity::x;",
+            "use crate // note;\n :: {activity::x};",
+            "use crate:: /* outer /* nested; */ tail */ activity::x;",
+        )
+        for source in imports:
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                root = _root(tmp, {
+                    "native/roll-service/src/activity.rs": "pub fn x() {}",
+                    "native/roll-service/src/dice.rs": source,
+                    "native/roll-service/src/other0.rs": (
+                        "use crate /* note */ :: {activity_feed::latest};"
+                    ),
+                })
+                selected, report = pick(
+                    ["native/roll-service/src/activity.rs"], PAIRS, root,
+                )
+                self.assertIn("dice::tests::ladder", selected)
+                self.assertNotIn("other0::tests::case", selected)
+                self.assertIn("dependent modules: dice", report)
+
     def test_compound_binary_matches_the_complete_module_name(self) -> None:
         """An integration-only compound module is covered without a full run."""
         pairs = PAIRS + [
