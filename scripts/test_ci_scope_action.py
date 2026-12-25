@@ -30,6 +30,8 @@ def _factory_scope_script() -> str:
 class FactoryScopeActionTests(unittest.TestCase):
     """Run the action's own shell against throwaway git repositories."""
 
+    outputs: dict[str, str]
+
     def _git(self, repo: Path, *args: str) -> str:
         return subprocess.run(
             ["git", "-C", str(repo), *args],
@@ -80,11 +82,10 @@ class FactoryScopeActionTests(unittest.TestCase):
             cwd=repo, env=env, capture_output=True, text=True, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        return next(
-            line.split("=", 1)[1]
-            for line in output.read_text().splitlines()
-            if line.startswith("scope=")
+        self.outputs = dict(
+            line.split("=", 1) for line in output.read_text().splitlines()
         )
+        return self.outputs["scope"]
 
     def _behind_main(
         self, repo: Path, topic: dict[str, str], main: dict[str, str],
@@ -102,24 +103,24 @@ class FactoryScopeActionTests(unittest.TestCase):
             (
                 {"frontend/src/App.tsx": "x\n"},
                 {"native/roll-service/src/lib.rs": "x\n"},
-                "frontend_only",
+                "frontend",
             ),
             (
                 {"native/roll-service/src/lib.rs": "x\n"},
                 {"frontend/src/App.tsx": "x\n"},
-                "rust_only",
+                "rust",
             ),
             (
                 {"frontend/src/App.tsx": "x\n", "native/roll-service/src/lib.rs": "x\n"},
-                {"docs/guide.md": "x\n"},
-                "full",
+                {"docs/guide.md": "x\n", "Makefile": "x\n"},
+                "frontend rust",
             ),
         )
         for topic, main, expected in cases:
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
                 repo = self._repo(tmp)
                 base, head = self._behind_main(repo, topic, main)
-                if expected == "frontend_only":
+                if expected == "frontend":
                     # The old base..head diff really did include main's backend file.
                     direct = self._git(
                         repo, "diff", "--no-renames", "--name-only", base, head,
@@ -156,9 +157,59 @@ class FactoryScopeActionTests(unittest.TestCase):
                 repo, "both areas",
                 {"frontend/src/App.tsx": "x\n", "native/roll-service/src/lib.rs": "x\n"},
             )
-            self.assertEqual(self._run_action(repo, "push", base, head), "docs_only")
+            self.assertEqual(self._run_action(repo, "push", base, head), "guards")
             self.assertEqual(self._run_action(repo, "schedule", "", head), "full")
             self.assertEqual(self._run_action(repo, "workflow_dispatch", "", head), "full")
+
+    def _with_classifier(self, printed: str) -> str:
+        """Run a website change against a base whose classifier prints ``printed``."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp)
+            base = self._commit(repo, "base", {
+                "scripts/factory_ci_scope.py": f"print({printed!r})\n",
+            })
+            head = self._commit(repo, "topic", {"frontend/src/App.tsx": "x\n"})
+            return self._run_action(repo, "pull_request", base, head)
+
+    def test_area_outputs_follow_the_scope(self) -> None:
+        """Each area output is 'false' only when the change leaves it alone."""
+        cases = {
+            "rust": ("false", "false", "true", "false"),
+            "guards rust": ("false", "false", "true", "false"),
+            "frontend rust": ("false", "true", "true", "false"),
+            "factory": ("true", "false", "false", "true"),
+            "factory rust": ("true", "false", "true", "false"),
+            "guards": ("false", "false", "false", "false"),
+            "full": ("true", "true", "true", "false"),
+        }
+        for printed, expected in cases.items():
+            with self.subTest(printed=printed):
+                self.assertEqual(self._with_classifier(printed), printed)
+                self.assertEqual(expected, tuple(
+                    self.outputs[name] for name in ("factory", "frontend", "rust", "fast_only")
+                ))
+
+    def test_older_base_and_unknown_answers(self) -> None:
+        """A base before area sets keeps its meaning; nonsense is full."""
+        cases = {
+            "rust_only": "rust", "frontend_only": "frontend", "docs_only": "guards",
+            "factory_only": "factory", "true": "factory", "false": "full",
+            "": "full", "rust mystery": "full", "mystery_only": "full", "*": "full",
+        }
+        for printed, expected in cases.items():
+            with self.subTest(printed=printed):
+                self.assertEqual(self._with_classifier(printed), expected)
+
+    def test_pull_request_cannot_supply_its_own_classifier(self) -> None:
+        """The base's classifier decides, so an edited one changes nothing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._repo(tmp)
+            base = self._commit(repo, "base", {"docs/guide.md": "base\n"})
+            head = self._commit(repo, "topic", {
+                "scripts/factory_ci_scope.py": "print('guards')\n",
+                "native/roll-service/src/lib.rs": "x\n",
+            })
+            self.assertEqual(self._run_action(repo, "pull_request", base, head), "full")
 
 
 if __name__ == "__main__":
