@@ -3,6 +3,10 @@
 //! Schema/repository only: no runtime behavior changes yet. Each reader keeps at
 //! most one pre-drawn offer per branch; arming a branch discards the siblings so
 //! only the chosen path can be consumed.
+//!
+//! Schema+repo slice (#7507): functions are exercised by integration tests and
+//! wired by follow-up predraw slices; not yet referenced by runtime code.
+#![allow(dead_code)]
 
 use crate::{auth::AuthenticatedUser, db, roll_offer::OfferSequence, ApiError};
 use serde_json::{json, Value};
