@@ -195,6 +195,7 @@ for (const source of ['first', 'generic'] as const) {
 }
 
 test('#8014 Roll stays readable and usable over near-white and near-black covers', async ({ page }) => {
+  await open(page)
   // Explicit viewport coverage for A12/A17: exercise both recorded audit widths.
   for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }] as const) {
     await page.setViewportSize(viewport)
@@ -205,11 +206,13 @@ test('#8014 Roll stays readable and usable over near-white and near-black covers
       (['night-shift', 'newsprint'] as const).map(palette => ({ mode, palette })))
     for (const look of looks) {
       await page.emulateMedia({ colorScheme: look.mode })
-      await page.addInitScript(
+      // Update the current document's storage once. Repeated init scripts
+      // would all run on each reload in an unspecified order.
+      await page.evaluate(
         value => localStorage.setItem('comic-pile-appearance:v1', value),
         JSON.stringify({ version: 1, ...look }),
       )
-      await open(page)
+      await page.reload({ waitUntil: 'domcontentloaded' })
       await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', look.mode)
       await expect(page.locator('html')).toHaveAttribute('data-appearance-palette', look.palette)
       await expect(page.getByTestId('creator-showcase-meta')).toContainText('First Creator')
@@ -229,9 +232,11 @@ test('#8014 Roll stays readable and usable over near-white and near-black covers
     await page.getByTestId('main-die-3d').focus()
     await expect(page.getByTestId('main-die-3d')).toBeFocused()
 
-    // A reload paints the same one wall with its credit, never the pool under
-    // a creator's name or a second wall while the creator decodes.
+    // Reload without reseeding appearance. The final tested look and its
+    // settled creator wall must return with the correct credit.
     await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-palette', 'newsprint')
     await expect(page.getByTestId('creator-showcase-meta')).toContainText('First Creator')
     await expectOneWall(page, 'first', `after reload ${viewport.width}px`)
   }
