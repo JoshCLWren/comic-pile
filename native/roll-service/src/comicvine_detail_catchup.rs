@@ -28,14 +28,20 @@ pub(crate) struct CatchupReport {
     pub checked: usize,
     pub filled: usize,
     pub failed: usize,
+    /// Guard-refused saves. Correct and final while the guarding condition
+    /// holds; recorded separately from failures so the nightly log shows them
+    /// as skipped, not failed.
+    pub skipped: usize,
     pub rate_limited: bool,
 }
 
 /// Confirmed issue identities with no deep ComicVine metadata yet, least
 /// recently considered first. `updated_at` is the rotation cursor: a failed
 /// attempt touches it so one permanently broken identity cannot starve the
-/// rest. `DISTINCT ON` keeps one identity per issue even if several mappings
-/// are confirmed.
+/// rest. A guard refusal defers the identity by moving the cursor into the
+/// future; future-dated rows are excluded here so a refused row is not
+/// retried nightly until the deferral elapses. `DISTINCT ON` keeps one
+/// identity per issue even if several mappings are confirmed.
 const CANDIDATE_SQL: &str = "SELECT user_id, issue_id, identity_id, external_id FROM (\
      SELECT DISTINCT ON (i.id) t.user_id, i.id AS issue_id, e.id AS identity_id, \
             e.external_id, e.updated_at \
@@ -47,6 +53,7 @@ const CANDIDATE_SQL: &str = "SELECT user_id, issue_id, identity_id, external_id 
      WHERE e.provider = 'comicvine' AND e.entity_type = 'issue' \
        AND (e.metadata_json->>'deep_metadata_refreshed_at' IS NULL \
             OR e.metadata_json->'raw_provider_payload' IS NULL) \
+       AND (e.updated_at IS NULL OR e.updated_at <= now()) \
      ORDER BY i.id, e.id\
  ) candidates \
  ORDER BY updated_at ASC NULLS FIRST, identity_id \
@@ -100,8 +107,17 @@ pub(crate) async fn run(
             }
             MetadataHydrationOutcome::ProviderNotConfigured => break,
             _ => {
-                report.failed += 1;
-                touch_considered(state, identity_id).await;
+                if hydration.outcome == MetadataHydrationOutcome::PersistFailed && hydration.refused {
+                    // A guard-refused save is correct and final for as long as
+                    // the guarding condition holds. Record it as a skip and defer
+                    // the identity out of the candidate rotation instead of
+                    // touching it back for a nightly retry.
+                    report.skipped += 1;
+                    defer_refused(state, identity_id).await;
+                } else {
+                    report.failed += 1;
+                    touch_considered(state, identity_id).await;
+                }
             }
         }
     }
@@ -152,6 +168,27 @@ pub(crate) async fn hydrate_adopted(
         }
     }
     report
+}
+
+/// Defer a guard-refused identity out of the candidate rotation for 30 days.
+/// The candidate query excludes future-dated rows, so a refused save is not
+/// retried nightly until the guarding condition has had time to change.
+async fn defer_refused(state: &Arc<AppState>, identity_id: i32) {
+    let Ok(connection) = db::checkout(state).await else {
+        return;
+    };
+    if let Err(error) = connection
+        .execute(
+            "UPDATE external_identities SET updated_at = now() + interval '30 days' WHERE id = $1",
+            &[&identity_id],
+        )
+        .await
+    {
+        tracing::debug!(
+            error_kind = crate::error_kind(&error),
+            "catch-up refuse deferral failed"
+        );
+    }
 }
 
 /// Move a failed identity to the back of the rotation without claiming any
