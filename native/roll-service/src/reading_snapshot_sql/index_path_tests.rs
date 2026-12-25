@@ -123,7 +123,7 @@ async fn enforced_prerequisites_match_the_pre_change_predicate() {
         .as_array()
         .expect("prerequisites array")
         .iter()
-        .map(|row| row["id"].as_i64().expect("id"))
+        .map(|row| row[0].as_i64().expect("prerequisite id"))
         .collect();
     assert_eq!(ids, vec![98801, 98802, 98803]);
 }
