@@ -310,6 +310,14 @@
 /* #6663: phone-only top scrim behind the #6671 Back control; mobile block below, hidden at md+. */
 .roll-rate-top-scrim { display: none; }
 
+/* #7546: the rating workspace scrolls on short or 1440x900 layouts. When the
+   comic details below the action finish loading and grow, browser scroll
+   anchoring must not scroll this container and move the reader's "Read it"
+   action under the pointer. Keep the reading position where the reader left it. */
+.roll-workspace-scroll {
+  overflow-anchor: none;
+}
+
 .roll-rate-stage {
   position: relative;
   z-index: 1;
