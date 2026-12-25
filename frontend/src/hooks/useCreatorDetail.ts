@@ -100,7 +100,7 @@ export function useCreatorDetail(
     roleStats: firstPage?.role_stats ?? [],
     ratingDistribution: firstPage?.rating_distribution ?? null,
     insights: firstPage?.insights ?? null,
-    seriesGroups: pages.flatMap((page) => page.series_groups),
+    seriesGroups: pages.flatMap((page) => page.series_groups ?? []),
     seriesGroupsTotal: firstPage?.series_groups_total ?? 0,
     seriesGroupsComplete: pages.at(-1)?.series_groups_complete ?? true,
     ratedIssues,

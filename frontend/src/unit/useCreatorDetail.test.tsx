@@ -123,6 +123,23 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     expect(result.current.hasMore).toBe(false)
   })
 
+  it('treats missing legacy series groups as empty and appends later groups', async () => {
+    const legacyPage = makePage({ next_cursor: 'opaque-detail-key' })
+    // Older wire responses omitted this field entirely.
+    Reflect.deleteProperty(legacyPage, 'series_groups')
+    getDetail.mockResolvedValueOnce(legacyPage).mockResolvedValueOnce(makePage())
+
+    const { result } = renderHook(() => useCreatorDetail('creator:7', 50, detailApi), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.hasMore).toBe(true))
+    expect(result.current.seriesGroups).toEqual([])
+
+    await result.current.loadMore()
+    await waitFor(() => expect(result.current.hasMore).toBe(false))
+    expect(result.current.seriesGroups.map((group) => group.series_key)).toEqual(['thread:1'])
+  })
+
   it('does not fetch for a missing creator key', async () => {
     const wrapper = createWrapper()
     renderHook(() => useCreatorDetail(null, 50, detailApi), { wrapper })
