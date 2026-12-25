@@ -28,6 +28,10 @@ pub(crate) struct CatchupReport {
     pub checked: usize,
     pub filled: usize,
     pub failed: usize,
+    /// Guard-refused saves. Correct and final while the guarding condition
+    /// holds; recorded separately from failures so the nightly log shows them
+    /// as skipped, not failed.
+    pub skipped: usize,
     pub rate_limited: bool,
 }
 
