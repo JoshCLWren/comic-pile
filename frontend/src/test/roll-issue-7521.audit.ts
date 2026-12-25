@@ -2,9 +2,9 @@
  * #7521 browser audit: hovering the idle die eases its rotation instead of
  * freezing it.
  *
- * The real Roll screen opens on the shared deterministic fixtures with every
- * `POST /api/v2/roll/offer` held for 2 s (`page.route` → wait → the fixture's
- * `route.fallback()`), as the issue asks. The browser-observable state is the
+ * The real Roll screen opens on the shared deterministic fixtures with the
+ * `POST /api/v2/roll/offer` held behind a gate the test releases (#7759),
+ * as the issue asks. The browser-observable state is the
  * renderer's own `data-die-rotation` DOM attribute, sampled from
  * `requestAnimationFrame` with `performance.now()` inside the page. Angular
  * path per wall millisecond is measured before hover, while hovered (after the
@@ -17,9 +17,9 @@
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { gateRollOffers } from './gatedRollOffers'
 import { openRollPage } from './rollStageFixtures'
 
-const OFFER_DELAY_MS = 2_000
 /** The ease reaches its floor/rest after 300 ms; skip the ramp when measuring. */
 const EASE_SETTLE_MS = 450
 const SAMPLE_MS = 2_200
@@ -46,17 +46,6 @@ declare global {
     /** In-page offer timing this audit reads back (#7521). */
     __roll7521?: OfferMark
   }
-}
-
-/**
- * Hold every offer for 2 s, then let the shared Roll fixtures answer it.
- * Same injection as the #7494/#7526 audits: `page.route`, wait, fall back.
- */
-async function delayOffer(page: Page): Promise<void> {
-  await page.route('**/api/v2/roll/offer', async (route) => {
-    await page.waitForTimeout(OFFER_DELAY_MS)
-    return route.fallback()
-  })
 }
 
 /** Record the offer's start/end from the page's own resource timings. */
@@ -124,7 +113,7 @@ for (const viewport of VIEWPORTS) {
   test(`#7521 hover eases the idle die without freezing at ${viewport.name}`, async ({ page }) => {
     // The audit lane emulates reduced motion; this case is the eased hover.
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await delayOffer(page)
+    const [offerGate] = await gateRollOffers(page)
     await installOfferMark(page)
     await openRollPage(page, viewport)
 
@@ -170,11 +159,13 @@ for (const viewport of VIEWPORTS) {
     expect(restoreRatio).toBeLessThan(1.35)
     expect(restored.speed).toBeGreaterThan(hovered.speed * 1.5)
 
-    // The die stays the working Roll control: the injected 2 s offer hold is
-    // measured in the page, and the offer's issue reaches the real screen.
+    // The die stays the working Roll control: the offer is held at the
+    // gate until the test releases it, then its issue reaches the screen.
     await die.click()
+    await offerGate.requested
+    offerGate.release()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({
-      timeout: OFFER_DELAY_MS + 20_000,
+      timeout: 20_000,
     })
     await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
       'data-roll-settled-issue-id',
@@ -184,7 +175,12 @@ for (const viewport of VIEWPORTS) {
     const marks = await page.evaluate(() => window.__roll7521 ?? null)
     const offer = marks?.offer ?? null
     expect(offer).not.toBeNull()
-    expect(offer!.end - offer!.start).toBeGreaterThanOrEqual(OFFER_DELAY_MS - 100)
+    // The offer duration is recorded, not asserted: slow warns, wrong
+    // (no offer, or no result above) is what fails (#7759).
+    test.info().annotations.push({
+      type: 'offer-ms',
+      description: String(Math.round(offer!.end - offer!.start)),
+    })
   })
 
   test(`#7521 reduced motion keeps the idle die still on hover at ${viewport.name}`, async ({ page }) => {

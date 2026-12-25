@@ -10,8 +10,6 @@ pub struct IdentitySequenceEntry {
     pub identity_key: String,
     pub external_issue_identity_id: Option<i32>,
     pub issue_id: Option<i32>,
-    pub is_checkpoint: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
     pub gate: String,
 }
 
