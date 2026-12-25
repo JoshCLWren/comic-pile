@@ -315,7 +315,7 @@ mod tests {
             "graph-guard refusal must be marked refused"
         );
         assert!(
-            logged.contains("comicvine_id") && logged.contains("2021"),
+            logged.contains("comicvine_id=2021"),
             "log must name the ComicVine id: {logged}"
         );
         assert!(
@@ -323,8 +323,16 @@ mod tests {
             "log must name the guard context: {logged}"
         );
         assert!(
+            logged.contains("error_code=409"),
+            "log must include the refusal status code: {logged}"
+        );
+        assert!(
             logged.contains("error_detail"),
             "log must include the error detail: {logged}"
+        );
+        assert!(
+            logged.contains("another reading graph unsafe"),
+            "log must include the guard's refusal reason: {logged}"
         );
         let volume: String = conn
             .query_one(
