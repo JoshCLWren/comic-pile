@@ -58,6 +58,9 @@ function CardUnderTest() {
             status: 'unread',
             gate: 'none',
             skipped: false,
+            is_checkpoint: false,
+            // SAFETY: Empty array is a valid number[] for checkpoint_target_issue_ids in test data
+            checkpoint_target_issue_ids: [] as number[],
           }}
           index={0}
           entryCount={1}
@@ -68,6 +71,7 @@ function CardUnderTest() {
           moveTarget="1"
           disabled={false}
           insertActive={null}
+          onCheckpoint={vi.fn()}
           onMoveEarlier={vi.fn()}
           onMoveLater={vi.fn()}
           onRemove={vi.fn()}

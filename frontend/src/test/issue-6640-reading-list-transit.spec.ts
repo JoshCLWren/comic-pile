@@ -40,7 +40,9 @@ function entry(
     status: availability === 'read' ? 'read' : 'unread',
     gate: 'none',
     skipped: false,
+    is_checkpoint: false,
     availability,
+    checkpoint_target_issue_ids: [],
     ...overrides,
   }
 }
