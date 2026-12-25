@@ -7,7 +7,7 @@ type Row = ReadingListReader['entries'][number]
 const blocked: Row = {
   id: 10, issue_id: 100, thread_id: 50, position: 1,
   series_name: 'Saga', issue_number: '10', gate: 'none',
-  is_checkpoint: false, checkpoint_target_issue_ids: [],
+  
   availability: 'blocked',
   status: 'unread',
   skipped: false,
