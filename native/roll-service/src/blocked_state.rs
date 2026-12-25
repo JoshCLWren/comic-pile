@@ -284,7 +284,11 @@ pub(crate) async fn load_blocking_inputs_in_transaction(
         .await
         .map_err(db::query_error)?;
     let encoded = db::snapshot_cost::read_projection(&row)?;
-    eprintln!("PROBE-RAW-E {:?}", &encoded[429915..429930]);
+    #[derive(serde::Deserialize, Debug)] #[allow(dead_code)] struct ProbeTop { threads: Vec<serde_json::Value>, issues: Vec<serde_json::Value>, lists: Vec<serde_json::Value>, entries: Vec<serde_json::Value> }
+    match serde_json::from_str::<ProbeTop>(&encoded) {
+        Ok(top) => eprintln!("PROBE-TOP ok t={} i={} l={} e={} first={:?} t0={:?}", top.threads.len(), top.issues.len(), top.lists.len(), top.entries.len(), top.entries.first(), top.threads.first()),
+        Err(error) => eprintln!("PROBE-TOP {error}"),
+    }
     let snapshot: option_inputs::SnapshotRows =
         blocking_snapshot_rows(&encoded).map_err(|error| {
             tracing::error!(%error, "Invalid blocking snapshot response");
