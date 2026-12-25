@@ -59,9 +59,9 @@ async fn seed_migration_snapshot(state: &Arc<AppState>) {
                 "source_revision_sha": "rev-global",
                 "source_content_hash": "hash-global",
                 "entries": [
-                    {"position": 0, "issue_id": 7101, "is_checkpoint": false, "checkpoint_target_issue_ids": [], "gate": "none"},
-                    {"position": 1, "issue_id": 7102, "is_checkpoint": true, "checkpoint_target_issue_ids": [7101], "gate": "after_previous"},
-                    {"position": 2, "issue_id": 7103, "is_checkpoint": false, "checkpoint_target_issue_ids": [], "gate": "none"}
+                    {"position": 0, "issue_id": 7101, "gate": "none"},
+                    {"position": 1, "issue_id": 7102, "gate": "after_previous"},
+                    {"position": 2, "issue_id": 7103, "gate": "none"}
                 ]
             }),
         ],
