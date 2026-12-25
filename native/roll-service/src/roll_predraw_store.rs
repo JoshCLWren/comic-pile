@@ -252,7 +252,7 @@ mod tests {
         )
         .await
         .expect("upsert");
-        let got = get(&mut tx, 1, "fresh")
+        let got = get(&tx, 1, "fresh")
             .await
             .expect("get")
             .expect("row exists");
@@ -279,7 +279,7 @@ mod tests {
         upsert(&mut tx, 1, "liked", Some(42), 9, 20, 30, Some(300), &sequence())
             .await
             .expect("second upsert");
-        let got = get(&mut tx, 1, "liked")
+        let got = get(&tx, 1, "liked")
             .await
             .expect("get")
             .expect("row exists");
@@ -297,7 +297,7 @@ mod tests {
     async fn get_missing_branch_returns_none() {
         let mut client = client_fixture().await;
         let mut tx = client.transaction().await.expect("start transaction");
-        let got = get(&mut tx, 1, "snooze").await.expect("get");
+        let got = get(&tx, 1, "snooze").await.expect("get");
         assert!(got.is_none());
         drop(tx);
         drop(client);
@@ -335,7 +335,7 @@ mod tests {
         assert!(again.is_none(), "single-use take consumed the row");
 
         // The armed row itself is gone too.
-        let gone = get(&mut tx, 1, "liked").await.expect("get after take");
+        let gone = get(&tx, 1, "liked").await.expect("get after take");
         assert!(gone.is_none());
         drop(tx);
         drop(client);
@@ -355,9 +355,9 @@ mod tests {
         let count = arm(&mut tx, 1, "snooze").await.expect("arm");
         assert_eq!(count, 1);
 
-        let fresh = get(&mut tx, 1, "fresh").await.expect("get fresh");
+        let fresh = get(&tx, 1, "fresh").await.expect("get fresh");
         assert!(fresh.is_none(), "sibling deleted by arm");
-        let snooze = get(&mut tx, 1, "snooze").await.expect("get snooze");
+        let snooze = get(&tx, 1, "snooze").await.expect("get snooze");
         assert!(snooze.is_some_and(|r| r.armed), "named branch armed");
         drop(tx);
         drop(client);
@@ -409,9 +409,9 @@ mod tests {
         let count = clear(&mut tx, 1).await.expect("clear");
         assert_eq!(count, 2);
 
-        let fresh = get(&mut tx, 1, "fresh").await.expect("get fresh");
+        let fresh = get(&tx, 1, "fresh").await.expect("get fresh");
         assert!(fresh.is_none());
-        let liked = get(&mut tx, 1, "liked").await.expect("get liked");
+        let liked = get(&tx, 1, "liked").await.expect("get liked");
         assert!(liked.is_none());
         drop(tx);
         drop(client);
@@ -438,9 +438,9 @@ mod tests {
             .await
             .expect("upsert reader 2");
 
-        let got = get(&mut tx, 1, "fresh").await.expect("get reader 1");
+        let got = get(&tx, 1, "fresh").await.expect("get reader 1");
         assert!(got.is_some_and(|r| r.user_id == 1));
-        let got2 = get(&mut tx, 2, "fresh").await.expect("get reader 2");
+        let got2 = get(&tx, 2, "fresh").await.expect("get reader 2");
         assert!(got2.is_some_and(|r| r.user_id == 2));
         drop(tx);
         drop(client);
