@@ -106,7 +106,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     await waitFor(() => expect(result.current.isPending).toBe(false))
 
     expect(getDetail).toHaveBeenCalledTimes(1)
-    expect(getDetail).toHaveBeenCalledWith('creator:7', { limit: 50 })
+    expect(getDetail).toHaveBeenCalledWith('creator:7', { limit: 50, cursor: '' })
     expect(result.current.summary?.display_name).toBe('Test Creator')
     expect(result.current.ratedIssues).toHaveLength(1)
     expect(result.current.seriesGroups).toHaveLength(1)
@@ -151,7 +151,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     insights: null,
     })
     getDetail
-      .mockResolvedValueOnce(makePage({ next_cursor: '50' }))
+      .mockResolvedValueOnce(makePage({ next_cursor: 'opaque-detail-key' }))
       .mockResolvedValueOnce(secondPage)
 
     const wrapper = createWrapper()
@@ -163,7 +163,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     await result.current.loadMore()
     await waitFor(() => expect(result.current.ratedIssues).toHaveLength(2))
     expect(getDetail).toHaveBeenCalledTimes(2)
-    expect(getDetail).toHaveBeenNthCalledWith(2, 'creator:7', { limit: 50, offset: 50 })
+    expect(getDetail).toHaveBeenNthCalledWith(2, 'creator:7', { limit: 50, cursor: 'opaque-detail-key' })
     expect(result.current.ratedIssues.map((row) => row.issue_id)).toEqual([11, 12])
     expect(result.current.hasMore).toBe(false)
   })
@@ -205,7 +205,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     expect(result.current.isPending).toBe(true)
     expect(result.current.summary).toBeNull()
     expect(result.current.ratedIssues).toEqual([])
-    await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:8', { limit: 50 }))
+    await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:8', { limit: 50, cursor: '' }))
   })
 
   it('surfaces fetch errors', async () => {

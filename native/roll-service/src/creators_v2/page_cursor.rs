@@ -18,14 +18,14 @@ const INVALID_DETAIL: &str = "Invalid creator detail cursor";
 const INVALID_ISSUE: &str = "Invalid creator issue cursor";
 
 fn encode_payload(payload: &Value) -> String {
-    // Payloads are built from decoded request data and literals only; a
-    // serialization failure would be a programming error, not a request error.
-    #[allow(clippy::expect_used)]
-    URL_SAFE_NO_PAD.encode(serde_json::to_vec(payload).expect("serializable cursor"))
+    URL_SAFE_NO_PAD.encode(payload.to_string())
 }
 
 fn decode_payload(token: &str, message: &str) -> Result<Value, ApiError> {
     let invalid = || bad_request(message);
+    if token.len() > 4096 {
+        return Err(invalid());
+    }
     let raw = URL_SAFE_NO_PAD
         .decode(token.trim_end_matches('='))
         .map_err(|_| invalid())?;
@@ -78,24 +78,15 @@ impl ListSort {
             _ => None,
         }
     }
-
-    /// The sort-key values a cursor for this order must carry: `average`,
-    /// `ratings_count` and `lower(display_name)` before the `creator:{id}`
-    /// tie-break, present only where the order sorts on them.
-    fn value_count(self) -> usize {
-        match self {
-            Self::Name => 2,
-            Self::RatingsCount => 3,
-            Self::AverageRating => 4,
-        }
-    }
 }
 
 /// Last served list row: the sort-key prefix plus the unique `creator:{id}` tie-break.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ListCursor {
     pub(super) sort: ListSort,
-    /// Unrounded mean of the last row; `average_rating` order only.
+    pub(super) search: Option<String>,
+    pub(super) min_ratings: i64,
+    /// Rounded mean used by the list ordering; `average_rating` order only.
     pub(super) average: Option<f64>,
     /// Headline rating count of the last row; `ratings_count` and
     /// `average_rating` orders only.
@@ -109,6 +100,8 @@ impl ListCursor {
     pub(super) fn encode(&self) -> String {
         let mut payload = serde_json::Map::new();
         payload.insert("s".into(), Value::from(self.sort.as_str()));
+        payload.insert("q".into(), Value::from(self.search.clone()));
+        payload.insert("m".into(), Value::from(self.min_ratings));
         if let Some(average) = self.average {
             payload.insert("a".into(), Value::from(average));
         }
@@ -131,27 +124,48 @@ impl ListCursor {
         if cursor_sort != sort {
             return Err(bad_request("creator list cursor does not match sort"));
         }
+        let search = match object.get("q") {
+            Some(Value::Null) => None,
+            Some(Value::String(value)) => Some(value.clone()),
+            _ => return Err(invalid(INVALID_LIST)),
+        };
+        let min_ratings = object
+            .get("m")
+            .and_then(Value::as_i64)
+            .filter(|value| *value >= 0)
+            .ok_or_else(|| invalid(INVALID_LIST))?;
         let name = object
             .get("n")
             .and_then(Value::as_str)
             .map(str::to_owned)
             .ok_or_else(|| invalid(INVALID_LIST))?;
-        let id = object.get("i").and_then(Value::as_i64).ok_or_else(|| invalid(INVALID_LIST))?;
+        let id = object
+            .get("i")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| invalid(INVALID_LIST))?;
         let count = match object.get("c") {
-            None | Some(Value::None) => None,
+            None | Some(Value::Null) => None,
             Some(value) => Some(value.as_i64().ok_or_else(|| invalid(INVALID_LIST))?),
         };
         let average = match object.get("a") {
-            None | Some(Value::None) => None,
+            None | Some(Value::Null) => None,
             Some(value) => Some(value.as_f64().ok_or_else(|| invalid(INVALID_LIST))?),
         };
-        let values =
-            usize::from(average.is_some()) + usize::from(count.is_some()) + 2;
-        if values != sort.value_count() {
+        let valid_keys = match sort {
+            ListSort::Name => average.is_none() && count.is_none(),
+            ListSort::RatingsCount => average.is_none() && count.is_some(),
+            ListSort::AverageRating => average.is_some() && count.is_some(),
+        };
+        if !valid_keys
+            || count.is_some_and(|count| count <= 0)
+            || average.is_some_and(|average| !average.is_finite())
+        {
             return Err(invalid(INVALID_LIST));
         }
         Ok(Self {
             sort: cursor_sort,
+            search,
+            min_ratings,
             average,
             count,
             name,
@@ -252,9 +266,8 @@ impl DetailCursor {
                 if values.len() != 4 {
                     return Err(invalid(INVALID_DETAIL));
                 }
-                let rated_issue_count = values[0]
-                    .as_i64()
-                    .ok_or_else(|| invalid(INVALID_DETAIL))?;
+                let rated_issue_count =
+                    values[0].as_i64().ok_or_else(|| invalid(INVALID_DETAIL))?;
                 let lower_title = values[1]
                     .as_str()
                     .map(str::to_owned)
@@ -263,9 +276,7 @@ impl DetailCursor {
                     .as_str()
                     .map(str::to_owned)
                     .ok_or_else(|| invalid(INVALID_DETAIL))?;
-                let thread_id = values[3]
-                    .as_i64()
-                    .ok_or_else(|| invalid(INVALID_DETAIL))?;
+                let thread_id = values[3].as_i64().ok_or_else(|| invalid(INVALID_DETAIL))?;
                 Some(SeriesCursor {
                     rated_issue_count,
                     lower_title,
@@ -319,7 +330,9 @@ impl DetailCursor {
 /// `issue_id DESC`).
 pub(super) fn encode_issue_cursor(last_issue_id: i64) -> String {
     encode_payload(&Value::Object(
-        [("i".into(), Value::from(last_issue_id))].into_iter().collect(),
+        [("i".into(), Value::from(last_issue_id))]
+            .into_iter()
+            .collect(),
     ))
 }
 
@@ -339,9 +352,10 @@ mod tests {
     fn list_cursor(sort: ListSort) -> ListCursor {
         ListCursor {
             sort,
+            search: None,
+            min_ratings: 0,
             average: matches!(sort, ListSort::AverageRating).then_some(4.25),
-            count: matches!(sort, ListSort::RatingsCount | ListSort::AverageRating)
-                .then_some(7),
+            count: matches!(sort, ListSort::RatingsCount | ListSort::AverageRating).then_some(7),
             name: "alan moore".into(),
             id: 4242,
         }
@@ -349,7 +363,11 @@ mod tests {
 
     #[test]
     fn list_cursors_round_trip_per_sort_and_reject_malformed_input() {
-        for sort in [ListSort::Name, ListSort::RatingsCount, ListSort::AverageRating] {
+        for sort in [
+            ListSort::Name,
+            ListSort::RatingsCount,
+            ListSort::AverageRating,
+        ] {
             let cursor = list_cursor(sort);
             assert_eq!(
                 ListCursor::decode(&cursor.encode(), sort).unwrap(),
@@ -365,12 +383,16 @@ mod tests {
         let name = list_cursor(ListSort::Name).encode();
         assert!(ListCursor::decode(&name, ListSort::RatingsCount).is_err());
         // Value counts have to match the order they claim.
-        let mut payload = serde_json::json!({"s": "name", "n": "a", "i": 1, "c": 3});
+        let mut payload =
+            serde_json::json!({"s": "name", "n": "a", "i": 1, "c": 3, "q": null, "m": 0});
         let raw = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap());
         assert!(ListCursor::decode(&raw, ListSort::Name).is_err());
         payload["s"] = serde_json::json!("ratings_count");
         let raw = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap());
         assert!(ListCursor::decode(&raw, ListSort::RatingsCount).is_ok());
+        let swapped = serde_json::json!({"s":"ratings_count","n":"a","i":1,"a":3.0,"q":null,"m":0});
+        let raw = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&swapped).unwrap());
+        assert!(ListCursor::decode(&raw, ListSort::RatingsCount).is_err());
         payload["s"] = serde_json::json!("nope");
         let raw = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap());
         assert!(ListCursor::decode(&raw, ListSort::Name).is_err());
