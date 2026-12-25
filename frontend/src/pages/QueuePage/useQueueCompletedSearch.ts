@@ -58,6 +58,11 @@ export function useQueueCompletedSearch(
       if (browseFilter === 'upcoming') {
         return (thread.upcoming?.issue_count ?? 0) > 0
       }
+      // Completed and removed series are off the active queue, so they are
+      // neither Blocked nor Ready to read (#7828).
+      if (browseFilter === 'blocked' || browseFilter === 'ready') {
+        return false
+      }
       return true
     },
     [browseFilter],
