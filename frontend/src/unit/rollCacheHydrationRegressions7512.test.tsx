@@ -179,7 +179,6 @@ describe('Roll cache hydration review regressions (#7512)', () => {
 
     // The retry commits after the pool refresh, so the cached read is older
     // than the new committed-write stamp even though its version matches.
-    await new Promise(resolve => setTimeout(resolve, 10))
     await act(async () => {
       await expect(result.current.mutate(payload)).resolves.toMatchObject({ refreshed: true })
     })
@@ -196,8 +195,9 @@ describe('Roll cache hydration review regressions (#7512)', () => {
   it('restarts a card list that was still loading when the save landed', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const listKey = queryKeys.issueCards.list([ISSUE_ID])
+    let resolveFirstLoad!: (cards: IssueCard[]) => void
     const firstLoad = new Promise<IssueCard[]>((resolve) => {
-      setTimeout(() => resolve([unreadCard]), 50)
+      resolveFirstLoad = resolve
     })
     const listFn = vi.fn<() => Promise<IssueCard[]>>()
       .mockReturnValueOnce(firstLoad)
