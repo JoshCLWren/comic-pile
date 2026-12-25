@@ -40,7 +40,7 @@ pub(crate) fn confirmed_issue_lateral(issue_alias: &str) -> String {
           JOIN external_identities ei \
             ON ei.id = m.external_identity_id \
            AND ei.entity_type = 'issue' \
-           AND lower(ei.provider) IN ('comicvine', 'comic_vine') \
+           AND ei.provider = 'comicvine' \
           {TYPED_COVER_JOIN} \
           WHERE m.issue_id = {issue_alias}.id AND m.status = 'confirmed' \
           ORDER BY m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC \
