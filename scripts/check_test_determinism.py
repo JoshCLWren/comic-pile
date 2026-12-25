@@ -134,41 +134,72 @@ ALLOWLIST: tuple[AllowEntry, ...] = ()
 def strip_comments(lines: list[str]) -> list[str]:
     """Blank out ``//`` and ``/* */`` comments, preserving line count.
 
-    Nesting depth is tracked so Rust block comments behave; ``//`` after a
-    ``:`` (as in ``https://`` inside a string) is not treated as a comment.
-    String literals are left untouched (documented v1 limitation).
+    String literals are tracked, so comment markers inside them (for
+    example the ``*/`` inside a ``'**/api/x'`` route glob) do not
+    close a block comment early. Nesting depth is tracked so Rust
+    block comments behave.
     """
-    result: list[str] = []
+    text = "\n".join(lines)
+    pieces: list[str] = []
+    index = 0
+    length = len(text)
     depth = 0
-    for line in lines:
-        chars: list[str] = []
-        index = 0
-        while index < len(line):
-            if depth:
-                if line.startswith("/*", index):
-                    depth += 1
-                    chars.append("  ")
-                    index += 2
-                elif line.startswith("*/", index):
-                    depth -= 1
-                    chars.append("  ")
-                    index += 2
-                else:
-                    chars.append(" ")
-                    index += 1
-                continue
-            if line.startswith("/*", index):
-                depth = 1
-                chars.append("  ")
+    quote: str | None = None
+    previous = ""
+    while index < length:
+        char = text[index]
+        nxt = text[index + 1] if index + 1 < length else ""
+        if depth:
+            if char == "/" and nxt == "*":
+                depth += 1
+                pieces.append("  ")
                 index += 2
-            elif line.startswith("//", index) and (index == 0 or line[index - 1] != ":"):
-                chars.append(" " * (len(line) - index))
-                index = len(line)
+                continue
+            if char == "*" and nxt == "/":
+                depth -= 1
+                pieces.append("  ")
+                index += 2
+                continue
+            if char == "\n":
+                pieces.append("\n")
             else:
-                chars.append(line[index])
+                pieces.append(" ")
+            index += 1
+            continue
+        if quote is not None:
+            if char == "\\":
+                pieces.append("  ")
+                index += 2
+                continue
+            if char == quote:
+                quote = None
+            pieces.append(char)
+            index += 1
+            continue
+        if char in "\"'`":
+            quote = char
+            pieces.append(char)
+            index += 1
+            continue
+        if char == "/" and nxt == "/":
+            if previous == ":":
+                pieces.append(char)
                 index += 1
-        result.append("".join(chars))
-    return result
+                continue
+            while index < length and text[index] != "\n":
+                pieces.append(" ")
+                index += 1
+            continue
+        if char == "/" and nxt == "*":
+            depth = 1
+            pieces.append("  ")
+            index += 2
+            continue
+        pieces.append(char)
+        previous = char
+        index += 1
+    result = "".join(pieces)
+    return result.split("\n")
 
 
 def db_test_region_start(lines: list[str]) -> int | None:
