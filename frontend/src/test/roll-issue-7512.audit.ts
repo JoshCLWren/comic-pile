@@ -224,10 +224,17 @@ for (const viewport of VIEWPORTS) {
       await page.waitForTimeout(750)
       expect(followUps).toEqual(['GET /api/v2/roll/eligible-issue-ids'])
 
-      // The stage is still mounted and matches the rated issue.
-      await expect(page.getByTestId('roll-rate-stage')).toBeVisible()
-      const title = await page.getByTestId('comic-header-title').first().textContent()
-      expect(title ?? '').toContain('Stage Comic 1')
+      // The rating workspace closed with the save; the Roll stage stays
+      // mounted and the hydrated last-read panel shows the rated issue
+      // with its saved rating.
+      await expect(page.getByTestId('roll-stage')).toBeVisible()
+      await expect(page.getByTestId('roll-rate-stage')).toBeHidden()
+      const lastReadPanel = page.getByTestId('last-read-floating-panel')
+      await expect(lastReadPanel).toBeVisible()
+      await expect(lastReadPanel).toContainText('Stage Comic 1')
+      await expect(lastReadPanel).toContainText('Saved rating 4/5')
+      // The rated issue's card in the pool reflects the saved read.
+      await expect(page.getByTestId(`issue-card-trigger-${ISSUE_ID}`)).toBeVisible()
 
       const savedAt = await page.evaluate(() => performance.getEntriesByName('roll-7512:save-click')[0]?.startTime)
       expect(savedAt).toBeGreaterThan(0)
