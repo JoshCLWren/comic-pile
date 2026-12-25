@@ -65,7 +65,7 @@ export default function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
   useEffect(() => () => removeStructuredDataScript(BREADCRUMB_STRUCTURED_DATA_SCRIPT_ID), [])
 
   return (
-    <nav aria-label="Breadcrumb" className="mb-1">
+    <nav aria-label="Breadcrumb" className="cover-wall-backing mb-1 w-fit max-w-full px-1">
       <ol className="flex flex-wrap items-center gap-1 text-xs text-[var(--theme-text-muted)]">
         {items.map((item, index) => {
           const isLast = index === items.length - 1
