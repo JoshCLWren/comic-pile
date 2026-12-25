@@ -6,14 +6,12 @@ use super::{
 };
 use crate::{
     db,
-    test_support::{index_path::assert_index_path, reset_for_test, test_state},
+    test_support::{index_path::assert_index_path, test_state},
 };
 
 #[tokio::test]
 async fn completed_queue_page_uses_reader_indexes() {
     let state = test_state(1).await.expect("local test database");
-    // Another test truncating mid-EXPLAIN deadlocks, so share the fixture lock.
-    let _guard = reset_for_test(&state).await;
     let mut client = db::checkout(&state).await.expect("test connection");
     let claims =
         VerifiedAccessClaims::for_test("queue-plan-reader", "queue-plan-session", 1_700_000_000);
@@ -60,8 +58,6 @@ async fn completed_queue_page_uses_reader_indexes() {
 #[tokio::test]
 async fn stale_queue_page_uses_reader_indexes() {
     let state = test_state(1).await.expect("local test database");
-    // Another test truncating mid-EXPLAIN deadlocks, so share the fixture lock.
-    let _guard = reset_for_test(&state).await;
     let mut client = db::checkout(&state).await.expect("test connection");
     let claims =
         VerifiedAccessClaims::for_test("queue-plan-reader", "queue-plan-session", 1_700_000_000);

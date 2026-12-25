@@ -296,7 +296,12 @@ async fn repeated_identity_adoption_does_not_create_an_empty_series() {
 /// Counts database commands sent by the real handler on this test's
 /// current-thread Tokio runtime, not Parse/Bind messages or provider work.
 pub(super) mod transaction_budget {
-    use std::{cell::Cell, future::Future, sync::Once};
+    use std::{
+        cell::{Cell, RefCell},
+        collections::HashMap,
+        future::Future,
+        sync::Once,
+    };
 
     #[derive(Clone, Copy, Debug)]
     enum Phase {
@@ -327,6 +332,10 @@ pub(super) mod transaction_budget {
     pub(super) const WARM_MAX_COMMANDS: usize = 42;
 
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
+    thread_local! {
+        static PREPARED: RefCell<HashMap<String, String>> = RefCell::default();
+        static LAST: RefCell<Option<String>> = const { RefCell::new(None) };
+    }
     struct Recorder;
 
     pub(crate) fn install() {
@@ -337,12 +346,47 @@ pub(super) mod transaction_budget {
         });
     }
 
+    /// Forget the attempt that hit the deadline, and name the statement it was
+    /// running.
+    pub(crate) fn restart() -> String {
+        if PHASE.get().is_some() {
+            PHASE.set(Some(Phase::AwaitingStart));
+        }
+        LAST.take().unwrap_or_else(|| "none".to_string())
+    }
+
+    /// Remember statement text from prepare events and which one ran last.
+    /// Bound values follow " with parameters" and are never kept.
+    fn remember(record: &log::Record<'_>) {
+        let message = record.args().to_string();
+        if record.target() == "tokio_postgres::prepare" {
+            if let Some((name, sql)) = message
+                .strip_prefix("preparing query ")
+                .and_then(|rest| rest.split_once(' '))
+            {
+                let sql = sql.split_once(": ").map_or(sql, |(_, sql)| sql);
+                let sql = sql.split_whitespace().collect::<Vec<_>>().join(" ");
+                PREPARED.with_borrow_mut(|known| {
+                    known.insert(name.trim_end_matches(':').to_string(), sql)
+                });
+            }
+            return;
+        }
+        if let Some(rest) = message.strip_prefix("executing statement ") {
+            let name = rest.split(' ').next().unwrap_or_default();
+            let sql = PREPARED.with_borrow(|known| known.get(name).cloned());
+            LAST.set(Some(sql.unwrap_or_else(|| name.to_string())));
+        }
+    }
+
     impl log::Log for Recorder {
         fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
             meta.level() == log::Level::Debug
                 && matches!(
                     meta.target(),
-                    "tokio_postgres::query" | "tokio_postgres::simple_query"
+                    "tokio_postgres::query"
+                        | "tokio_postgres::simple_query"
+                        | "tokio_postgres::prepare"
                 )
         }
 
@@ -350,7 +394,13 @@ pub(super) mod transaction_budget {
             if !self.enabled(record.metadata()) {
                 return;
             }
+            if record.target() != "tokio_postgres::simple_query" {
+                remember(record);
+            }
             let Some(phase) = PHASE.get() else { return };
+            if record.target() == "tokio_postgres::prepare" {
+                return;
+            }
             if record.target() == "tokio_postgres::query" {
                 if let Phase::Counting(n) = phase {
                     PHASE.set(Some(Phase::Counting(n + 1)));
