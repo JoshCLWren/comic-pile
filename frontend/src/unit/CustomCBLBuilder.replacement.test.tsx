@@ -264,7 +264,6 @@ describe('CustomCBLBuilder replacement flows', () => {
           series_name: 'JSA',
           issue_number: '1',
           status: 'unread',
-          is_checkpoint: false,
           gate: 'none',
           skipped: false,
         },
@@ -298,8 +297,8 @@ describe('CustomCBLBuilder replacement flows', () => {
         expected_updated_at: serverReplacementPreview.expected_updated_at,
         issue_ids: [26360, 30002, 30001],
         entry_intents: {
-          26360: { is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none', skipped: false },
-          30001: { is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none', skipped: false },
+          26360: { gate: 'none', skipped: false },
+          30001: { gate: 'none', skipped: false },
         },
         confirm_manual_removals: false,
         idempotency_key: expect.stringMatching(/^replace-9-/),
@@ -486,15 +485,13 @@ describe('CustomCBLBuilder replacement flows', () => {
       expect(screen.queryByRole('button', { name: 'Undo last save' })).not.toBeInTheDocument()
     })
   })
-  it('restores checkpoint membership from the server snapshot without a client write', async () => {
+  it('restores previous membership from the server snapshot without a client write', async () => {
     const user = userEvent.setup()
-    const checkpointList = {
+    const savedList = {
       ...existingList,
       entries: [
         {
           ...existingList.entries[0],
-          is_checkpoint: true,
-          checkpoint_target_issue_ids: [30001],
         },
         existingList.entries[1],
       ],
@@ -517,15 +514,15 @@ describe('CustomCBLBuilder replacement flows', () => {
       ]),
     )
     const replacedList = {
-      ...checkpointList,
+      ...savedList,
       updated_at: '2026-09-14T03:10:00Z',
       issue_count: 1,
-      entries: [{ ...checkpointList.entries[0], position: 0 }],
+      entries: [{ ...savedList.entries[0], position: 0 }],
     }
     server.get
-      .mockResolvedValueOnce(checkpointList)
+      .mockResolvedValueOnce(savedList)
       .mockResolvedValueOnce(replacedList)
-      .mockResolvedValue(checkpointList)
+      .mockResolvedValue(savedList)
     renderBuilder()
     await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
@@ -777,8 +774,8 @@ describe('CustomCBLBuilder replacement flows', () => {
     await screen.findByText(/Replaced this Reading List/)
     expect(server.replacementCommit).toHaveBeenCalledWith(9, expect.objectContaining({
       entry_intents: {
-        26360: { is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none', skipped: false },
-        30001: { is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none', skipped: false },
+        26360: { gate: 'none', skipped: false },
+        30001: { gate: 'none', skipped: false },
       },
     }))
   })
