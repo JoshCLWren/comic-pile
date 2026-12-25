@@ -222,7 +222,17 @@ for (const viewport of VIEWPORTS) {
       // The changed pool version allows exactly one eligible-pool read.
       // Die-state and issue cards must not read again.
       await expect.poll(() => eligibleReads).toBe(2)
-      await page.waitForTimeout(750)
+      // Wait for the one allowed pool read to land, then prove the scoped-read
+      // list stays quiet: an extra GET fails the moment it is recorded instead
+      // of being noticed after a fixed sleep (#7759 determinism).
+      await expect
+        .poll(() => followUps)
+        .toEqual(['GET /api/v2/roll/eligible-issue-ids'])
+      await waitForQuietState(
+        'only the changed pool read follows the save',
+        () => followUps.length,
+        500,
+      )
       expect(followUps).toEqual(['GET /api/v2/roll/eligible-issue-ids'])
 
       // The rating workspace closed with the save; the Roll stage stays
