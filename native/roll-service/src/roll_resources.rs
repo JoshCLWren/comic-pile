@@ -78,7 +78,7 @@ pub fn eligible_statements_issued() -> u64 {
 }
 
 /// The most recent Roll recorded for this reader.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize, utoipa::ToSchema)]
 pub struct RollLastRoll {
     /// The rolled thread.
     pub thread_id: Option<i32>,
@@ -95,7 +95,7 @@ pub struct RollLastRoll {
 }
 
 /// The reader's current logical die and the approved ladder.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize, utoipa::ToSchema)]
 pub struct RollDieStateResponse {
     /// The current logical die.
     pub die: i32,
@@ -465,7 +465,9 @@ pub async fn die_state(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
 ) -> Result<Json<RollDieStateResponse>, ApiError> {
-    Ok(Json(mutation_projection::die_projection(&state, &claims).await?))
+    Ok(Json(
+        mutation_projection::die_projection(&state, &claims).await?,
+    ))
 }
 
 /// Read the ordered eligible issue identifiers for the current die.
@@ -499,7 +501,8 @@ pub async fn eligible_issue_ids(
     {
         return Ok(unchanged);
     }
-    let (projection, etag) = mutation_projection::eligible_projection(&state, &claims, &snoozed).await?;
+    let (projection, etag) =
+        mutation_projection::eligible_projection(&state, &claims, &snoozed).await?;
     pool_version::ok_response(projection, &etag)
 }
 
@@ -511,8 +514,8 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(eligible_issue_ids))
 }
 
-pub mod pool_version;
 pub(crate) mod mutation_projection;
+pub mod pool_version;
 mod special_faces;
 
 #[cfg(test)]
