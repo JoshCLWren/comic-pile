@@ -104,16 +104,20 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
            revision_sha, active, created_at, updated_at)
         VALUES (710904, 710904, 'DC/Odd/Odd.cbl',
            'Odd Numbers', 8, 'h-7109n', 'rev-7109n', TRUE, NOW(), NOW());
+        -- ComicVine issue ids are numeric in production, so the #7577
+        -- normalize trigger fills the typed comicvine_issues row the card
+        -- projection reads (#7874); a synthetic non-numeric id gets no typed
+        -- row and no cover, exactly as in production.
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
-          (7109501, 'comicvine', 'issue', '7109n-0', '{"primary_image":"https://example.test/cover-0.jpg"}'::json, NOW(), NOW()),
-          (7109502, 'comicvine', 'issue', '7109n-half', '{"primary_image":"https://example.test/cover-half.jpg"}'::json, NOW(), NOW()),
-          (7109503, 'comicvine', 'issue', '7109n-1', '{"primary_image":"https://example.test/cover-1.jpg"}'::json, NOW(), NOW()),
-          (7109504, 'comicvine', 'issue', '7109n-2', '{"primary_image":"https://example.test/cover-2.jpg"}'::json, NOW(), NOW()),
-          (7109505, 'comicvine', 'issue', '7109n-annual', '{"primary_image":"https://example.test/cover-annual.jpg"}'::json, NOW(), NOW()),
-          (7109506, 'comicvine', 'issue', '7109n-special', '{"primary_image":"https://example.test/cover-special.jpg"}'::json, NOW(), NOW()),
-          (7109507, 'comicvine', 'issue', '7109n-10', '{"primary_image":"https://example.test/cover-10.jpg"}'::json, NOW(), NOW());
+          (7109501, 'comicvine', 'issue', '7109501', '{"primary_image":"https://example.test/cover-0.jpg"}'::json, NOW(), NOW()),
+          (7109502, 'comicvine', 'issue', '7109502', '{"primary_image":"https://example.test/cover-half.jpg"}'::json, NOW(), NOW()),
+          (7109503, 'comicvine', 'issue', '7109503', '{"primary_image":"https://example.test/cover-1.jpg"}'::json, NOW(), NOW()),
+          (7109504, 'comicvine', 'issue', '7109504', '{"primary_image":"https://example.test/cover-2.jpg"}'::json, NOW(), NOW()),
+          (7109505, 'comicvine', 'issue', '7109505', '{"primary_image":"https://example.test/cover-annual.jpg"}'::json, NOW(), NOW()),
+          (7109506, 'comicvine', 'issue', '7109506', '{"primary_image":"https://example.test/cover-special.jpg"}'::json, NOW(), NOW()),
+          (7109507, 'comicvine', 'issue', '7109507', '{"primary_image":"https://example.test/cover-10.jpg"}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, created_at)
