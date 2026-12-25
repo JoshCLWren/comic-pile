@@ -148,6 +148,8 @@ describe('customCBLApi', () => {
         '26360': {
           gate: 'hold',
           skipped: false,
+          is_checkpoint: false,
+          checkpoint_target_issue_ids: [],
         },
       },
       overlap_decisions: { jsa: true },

@@ -1,18 +1,25 @@
 /*
- * Roll's creator credit and browse control (#6870, #7225).
+ * Night Shift Roll ambient creator wall (issue #6870, replacing the #6515
+ * 2×2 banks).
  *
- * The artwork itself is on the shell's one cover wall (#8014). The section is
- * an inert full-stage layer; only the control in the foreground band takes
- * pointer events. On phones the band sits at the top of the stage, clear of
- * the candidate control in the bottom chrome; at md+ it returns to the
- * established bottom band. Colors come from the semantic tokens in styles.css.
+ * One shared connected cover canvas fills the whole measured stage —
+ * including the space behind the die — at every width. The section itself
+ * is an inert full-stage layer; only the
+ * slideshow controls in the foreground band take pointer events. On
+ * phones the band sits at the top of the stage, clear of the candidate
+ * control in the bottom chrome; at md+ it returns to the established
+ * bottom band. Colors come from the semantic tokens in styles.css.
  */
 
 /*
- * Hidden in the rating workspace. Tailwind v4 emits the `hidden` utility inside
- * @layer utilities, and layered rules lose to unlayered author CSS regardless
- * of order, so restate hiding unlayered to keep the credit and its control out
- * of layout and out of reach (#6515).
+ * Hidden wall (rating workspace). A roll keeps the wall painted around the die
+ * and only suspends its rotation (#6936); the rating composition owns the
+ * workspace and takes the wall out of sight. Tailwind v4 emits the `hidden`
+ * utility inside @layer utilities, and layered rules lose to unlayered author
+ * CSS regardless of order, so the unlayered positioning below would keep the
+ * wall visible. Restate hiding unlayered so the hidden wall is truly
+ * display:none — no painting, no layout box, and no pointer target on its
+ * slideshow controls (#6515).
  */
 .roll-showcase.hidden {
   display: none;
@@ -26,7 +33,8 @@
 
 .roll-showcase-foreground {
   /* Above the die hero (z-index 1 in roll-stage.css) so the slideshow
-     control stays reachable where the band overlaps the hero box. */
+     controls stay reachable where the band overlaps the hero box; the
+     canvas itself keeps painting below the die by DOM order. */
   z-index: 2;
   position: absolute;
   top: 0;
@@ -50,6 +58,21 @@
    the wall and caption commit together (#7225). */
 .creator-exhibit-staging {
   opacity: 0;
+}
+
+@keyframes creator-exhibit-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.creator-exhibit-enter {
+  animation: creator-exhibit-enter 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .creator-exhibit-enter {
+    animation: none;
+  }
 }
 
 @media (min-width: 768px) {

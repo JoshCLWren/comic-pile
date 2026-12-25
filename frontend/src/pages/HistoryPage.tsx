@@ -153,7 +153,7 @@ export default function HistoryPage() {
           {pageHeader}
           {filterPanel}
           {statusAnnouncement('Still loading your history')}
-          <div className="cover-wall-backing mx-auto flex w-fit flex-col items-center justify-center gap-4 p-6">
+          <div className="flex flex-col items-center justify-center gap-4 py-20">
             <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
               Still loading your history… your library is safe.
             </p>
@@ -253,14 +253,14 @@ export default function HistoryPage() {
 
       {isLoadingMore && (
         <div className="flex items-center justify-center py-8" role="status" aria-live="polite">
-          <div className="cover-wall-backing px-3 py-1 text-sm font-bold text-[var(--theme-text-muted)]">
+          <div className="text-sm font-bold text-[var(--theme-text-muted)]">
             Loading more...
           </div>
         </div>
       )}
 
       {error && !isLoadingMore && (
-        <div className="cover-wall-backing mx-auto w-fit px-4 py-4 text-center">
+        <div className="text-center py-4">
           <p className="text-sm font-bold text-[var(--theme-error)] mb-3">
             Failed to load more activity
           </p>

@@ -100,7 +100,7 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
                     (9752, {owner_id}, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0),
                     (9753, {foreign_id}, 'rate', NOW(), NULL, NULL, 6, NULL, 8, 4.0);
              INSERT INTO snapshots (id, user_id, event_id, created_at, expires_at, description, snapshot_kind, schema_version)
-             VALUES (9721, {owner_id}, 9751, NOW() - interval '100 days', NOW() - interval '1 day', 'Expired delta', 'delta', 2),
+             VALUES (9721, {owner_id}, NULL, NOW(), NOW(), 'Session start', 'session_start', NULL),
                     (9722, {owner_id}, 9752, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
                     (9723, {foreign_id}, 9753, NOW(), NOW() + interval '90 days', 'Foreign snapshot', 'delta', 2);
              SELECT public.snapshot_state_copy(9721, '{{}}'::json, '{{}}'::json);
@@ -161,7 +161,7 @@ async fn undo_restore_http_is_event_keyed_and_owner_scoped() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
 
-    // The expired delta snapshot (9721) and a foreign reader's
+    // The retired session-start snapshot (9721) and a foreign reader's
     // evidence (9723) are indistinguishable from missing evidence (#3230).
     for path in [
         "/api/v2/undo/snapshots/9721/restore",

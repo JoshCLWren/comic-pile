@@ -41,7 +41,7 @@ pub async fn seed_series(
     .unwrap();
     conn.execute(
         "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, issues_read) \
-         SELECT 'issue_read', i.read_at, $2, i.thread_id, i.id, i.issue_number, 1 \
+         SELECT 'read', i.read_at, $2, i.thread_id, i.id, i.issue_number, 1 \
          FROM issues i WHERE i.thread_id = $1 AND i.status = 'read'",
         &[&thread_id, &user_id],
     )

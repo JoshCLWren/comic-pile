@@ -297,9 +297,8 @@ export async function selectDie(
   // #6937: one compact current-size trigger at every width; sizes are
   // menuitemradio choices, never the Reset Dice dialog.
   await page.getByTestId('roll-die-size-trigger').click()
-  // The click refetches at once: the fixture must already answer for the new die.
-  selectedDie.value = die
   await page.getByRole('menuitemradio', { name: `d${die}`, exact: true }).click()
+  selectedDie.value = die
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Candidates (${die})`)
 }
 
