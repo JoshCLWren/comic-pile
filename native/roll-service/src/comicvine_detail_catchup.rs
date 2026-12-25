@@ -38,8 +38,10 @@ pub(crate) struct CatchupReport {
 /// Confirmed issue identities with no deep ComicVine metadata yet, least
 /// recently considered first. `updated_at` is the rotation cursor: a failed
 /// attempt touches it so one permanently broken identity cannot starve the
-/// rest. `DISTINCT ON` keeps one identity per issue even if several mappings
-/// are confirmed.
+/// rest. A guard refusal defers the identity by moving the cursor into the
+/// future; future-dated rows are excluded here so a refused row is not
+/// retried nightly until the deferral elapses. `DISTINCT ON` keeps one
+/// identity per issue even if several mappings are confirmed.
 const CANDIDATE_SQL: &str = "SELECT user_id, issue_id, identity_id, external_id FROM (\
      SELECT DISTINCT ON (i.id) t.user_id, i.id AS issue_id, e.id AS identity_id, \
             e.external_id, e.updated_at \
@@ -51,6 +53,7 @@ const CANDIDATE_SQL: &str = "SELECT user_id, issue_id, identity_id, external_id 
      WHERE e.provider = 'comicvine' AND e.entity_type = 'issue' \
        AND (e.metadata_json->>'deep_metadata_refreshed_at' IS NULL \
             OR e.metadata_json->'raw_provider_payload' IS NULL) \
+       AND (e.updated_at IS NULL OR e.updated_at <= now()) \
      ORDER BY i.id, e.id\
  ) candidates \
  ORDER BY updated_at ASC NULLS FIRST, identity_id \
