@@ -27,7 +27,6 @@ const syntheticList = {
     series_name: 'Synthetic Series',
     issue_number: '109',
     status: 'unread' as const,
-    is_checkpoint: false,
     gate: 'none' as const,
     skipped: false,
   }],
@@ -47,9 +46,7 @@ const readerView: ReaderView = {
     status: 'unread',
     gate: 'none',
     skipped: false,
-    is_checkpoint: false,
     availability: 'blocked',
-    checkpoint_target_issue_ids: [],
     explanation: {
       is_blocked: true,
       blocking_reasons: ['Strict order in Synthetic List: waiting on an earlier issue'],
