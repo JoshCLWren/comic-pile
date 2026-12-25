@@ -101,7 +101,8 @@ async fn seed_catalog(state: &Arc<AppState>) {
         VALUES
           (1, 'comicvine', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW()),
           (2, 'comicvine', 'series', '4050-9', '{{}}'::json, NOW(), NOW()),
-          (3, 'other-provider', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW());
+          -- Another allowed provider with the same external id (#7915).
+          (3, 'metron', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW());
 
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
