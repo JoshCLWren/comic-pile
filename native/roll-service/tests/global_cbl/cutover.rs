@@ -33,9 +33,9 @@ async fn personal_cutover_rehearses_three_mismatches_without_rewriting_the_libra
         FROM threads t CROSS JOIN LATERAL generate_series(1,t.total_issues) n WHERE t.user_id = {owner};
         UPDATE threads SET issues_remaining = 95 WHERE id = 1000186;
         INSERT INTO custom_cbl_entries
-            (list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+            (list_id, issue_id, position, created_at, gate, skipped)
         SELECT thread_id, id, CASE id WHEN 186012 THEN 13 WHEN 186013 THEN 12 ELSE position END,
-               NOW(), false, '[]'::json, 'none', id = 185275
+               NOW(), 'none', id = 185275
         FROM issues WHERE thread_id IN (1000185,1000186,1000187);
         "#,
         owner = reader.id
@@ -323,9 +323,9 @@ async fn personal_cutover_accepts_list_1000190_strict_with_loose_definition() {
         VALUES (190001, 1000190, '1', 1, 'unread', NULL, NOW()),
                (190002, 1000190, '2', 2, 'unread', NULL, NOW());
         INSERT INTO custom_cbl_entries
-            (list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
-        VALUES (1000190, 190001, 0, NOW(), false, '[]'::json, 'none', false),
-               (1000190, 190002, 1, NOW(), false, '[]'::json, 'none', false);
+            (list_id, issue_id, position, created_at, gate, skipped)
+        VALUES (1000190, 190001, 0, NOW(), 'none', false),
+               (1000190, 190002, 1, NOW(), 'none', false);
         "#,
         owner = reader.id
     ))

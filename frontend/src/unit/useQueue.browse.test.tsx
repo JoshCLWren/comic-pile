@@ -31,7 +31,7 @@ describe('useQueueThreads browse filter', () => {
   it('sends the issue-level maintenance filter and resets pages when it changes', async () => {
     const wrapper = createWrapper()
     const { rerender } = renderHook(
-      ({ browse }: { browse: 'unmapped' | 'missing_cover' | 'upcoming' }) =>
+      ({ browse }: { browse: 'unmapped' | 'missing_cover' | 'upcoming' | 'blocked' | 'ready' }) =>
         useQueueThreads('', 'position', threadsApi, browse),
       { wrapper, initialProps: { browse: 'unmapped' } },
     )
@@ -58,6 +58,22 @@ describe('useQueueThreads browse filter', () => {
     await waitFor(() =>
       expect(listThreads).toHaveBeenCalledWith(
         expect.objectContaining({ browse: 'upcoming' }),
+        undefined,
+      ),
+    )
+
+    rerender({ browse: 'blocked' })
+    await waitFor(() =>
+      expect(listThreads).toHaveBeenCalledWith(
+        expect.objectContaining({ browse: 'blocked' }),
+        undefined,
+      ),
+    )
+
+    rerender({ browse: 'ready' })
+    await waitFor(() =>
+      expect(listThreads).toHaveBeenCalledWith(
+        expect.objectContaining({ browse: 'ready' }),
         undefined,
       ),
     )
