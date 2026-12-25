@@ -31,7 +31,6 @@ interface Props {
   moveTarget: string
   disabled: boolean
   insertActive: 'before' | 'after' | null
-  onCheckpoint: () => void
   onMoveEarlier: () => void
   onMoveLater: () => void
   onRemove: () => void
@@ -56,7 +55,7 @@ interface Props {
  * Compact single-title editor row (#6736).
  *
  * Collapsed, a row shows only its original ordinal, cover, one title, read
- * status and the current-position cue. Advanced authoring (checkpoint, waits,
+ * status and the current-position cue. Advanced authoring (waits,
  * skip, moves, insert and membership removal) and the shared exact-issue
  * reading/mapping card mount only after the reader intentionally expands this
  * row, on every viewport width; the batched card projection is the only data
@@ -64,7 +63,7 @@ interface Props {
  */
 export default function ReadingListEntryCard({
   entry, index, entryCount, isNextUnread, cardRef, mode, savedWait, expanded,
-  moveDestination, moveTarget, disabled, insertActive, onCheckpoint, onMoveEarlier, onMoveLater,
+  moveDestination, moveTarget, disabled, insertActive, onMoveEarlier, onMoveLater,
   onRemove, onToggleOptions, onGate, onSkip, onStopReading, onDestinationChange, onMoveToPosition,
   onMoveTargetChange, onMoveBeforeIssue, onMoveAfterIssue, onInsertBefore, onInsertAfter,
   card, onIssueMutated,
@@ -85,7 +84,6 @@ export default function ReadingListEntryCard({
   const isRead = (resolvedCard?.status ?? entry.status) === 'read'
   const rating = resolvedCard?.rating ?? null
   const statusLabel = isRead ? (rating != null ? `Read · Rated ${rating}` : 'Read') : 'Unread'
-  const badgeClass = 'inline-block rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-dim)]'
   return (
     <li ref={cardRef} tabIndex={cardRef ? -1 : undefined} aria-current={isNextUnread ? "step" : undefined} className={`min-w-0 rounded-xl border px-2 py-2 sm:px-3 ${isNextUnread ? "border-[var(--theme-continuity-accent)]" : "border-[var(--theme-border)]"}`} data-testid="reading-list-entry">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -104,7 +102,6 @@ export default function ReadingListEntryCard({
             <span className="sr-only">Position {index + 1} of {entryCount}. </span>
             <span className={isRead ? 'font-semibold text-[var(--theme-success)]' : 'font-semibold text-[var(--theme-text-dim)]'}>{statusLabel}</span>
             {isNextUnread && <span className="inline-block rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-continuity-accent)]">Up next</span>}
-            {entry.is_checkpoint && <span className={badgeClass}>Checkpoint</span>}
           </p>
         </div>
         <button
@@ -119,20 +116,6 @@ export default function ReadingListEntryCard({
       {expanded && (
         <div id={panelId} className="mt-3 space-y-3 border-t border-[var(--theme-border)] pt-3">
           <div className="flex flex-wrap items-center gap-2" aria-label={`Actions for ${label}`}>
-            <button
-              type="button"
-              onClick={() => onCheckpoint()}
-              title="Crossover checkpoint metadata. It records where a crossover resumes and does not by itself make later entries wait."
-              aria-label={entry.is_checkpoint ? `Remove crossover checkpoint from ${label}` : `Mark ${label} as crossover checkpoint`}
-              aria-pressed={entry.is_checkpoint}
-              disabled={disabled}
-              className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-semibold ${entry.is_checkpoint ? 'border-[var(--theme-comic-accent)] bg-[var(--theme-bg-panel)] text-[var(--theme-comic-accent)]' : 'border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'} disabled:opacity-50`}
-            >
-              <svg viewBox="0 0 24 24" fill={entry.is_checkpoint ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v1.5M3 21v-6m0 0 2.77-.693a9 9 0 0 1 6.208.682l.108.054a9 9 0 0 0 6.086.71l3.114-.732a48.524 48.524 0 0 1-.005-10.499l-3.11.732a9 9 0 0 1-6.085-.711l-.108-.054a9 9 0 0 0-6.208-.682L3 4.5M3 15V4.5" />
-              </svg>
-              Checkpoint
-            </button>
             <button type="button" aria-label={`Move ${label} earlier`} onClick={() => onMoveEarlier()} disabled={index === 0 || disabled} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-semibold text-[var(--theme-text-muted)] disabled:opacity-30">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" />

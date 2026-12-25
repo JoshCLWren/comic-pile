@@ -71,9 +71,8 @@ async fn seed_list(
         let entry_gate = if offset == 1 { gate } else { "none" };
         conn.execute(
             "INSERT INTO custom_cbl_entries \
-               (id, list_id, issue_id, \"position\", created_at, is_checkpoint, \
-                checkpoint_target_issue_ids, gate, skipped) \
-             VALUES ($1, $2, $3, $4, NOW(), FALSE, '[]'::json, $5, FALSE)",
+               (id, list_id, issue_id, \"position\", created_at, gate, skipped) \
+             VALUES ($1, $2, $3, $4, NOW(), $5, FALSE)",
             &[
                 &(list_id * 10 + offset as i32),
                 &list_id,
@@ -106,9 +105,8 @@ async fn seed_list(
             let entry_gate = if offset == 1 { gate } else { "none" };
             conn.execute(
                 "INSERT INTO global_cbl_definition_entries \
-                   (id, definition_id, \"position\", issue_id, is_checkpoint, \
-                    checkpoint_target_issue_ids, gate, created_at) \
-                 VALUES ($1, $2, $3, $4, FALSE, '[]'::json, $5, NOW())",
+                   (id, definition_id, \"position\", issue_id, gate, created_at) \
+                 VALUES ($1, $2, $3, $4, $5, NOW())",
                 &[
                     &(definition_id * 10 + offset as i32),
                     &definition_id,
