@@ -72,18 +72,22 @@ owned_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
            i.catalog_issue_id,
            to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date,
-           -- #7578: join comicvine_issues for store_date instead of parsing
-           -- external_identities.metadata_json (see CONFIRMED_PROVIDER_STORE_DATE_SQL
-           -- doc comment). Keep the two expressions identical.
-           (SELECT ci.store_date::text
-            FROM issue_external_identity_mappings iem
-            JOIN external_identities ei ON ei.id = iem.external_identity_id
-            LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
-            WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
-              AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
-            ORDER BY iem.confidence DESC NULLS LAST, ei.id
-            LIMIT 1) AS provider_on_sale_date
-    FROM issues i JOIN owned_threads t ON t.id = i.thread_id
+           ci.store_date::text AS provider_on_sale_date
+    FROM issues i
+    JOIN owned_threads t ON t.id = i.thread_id
+    JOIN issue_external_identity_mappings iem ON iem.issue_id = i.id
+    JOIN external_identities ei ON ei.id = iem.external_identity_id
+    LEFT JOIN (
+        SELECT DISTINCT ON (iem.issue_id) ci.store_date::text AS provider_on_sale_date,
+               iem.issue_id
+        FROM issue_external_identity_mappings iem
+        JOIN external_identities ei ON ei.id = iem.external_identity_id
+        LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
+        WHERE iem.status = 'confirmed'
+          AND ei.provider = 'comicvine'
+          AND ei.entity_type = 'issue'
+        ORDER BY iem.confidence DESC NULLS LAST, ei.id
+    ) ci ON ci.issue_id = i.id
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
 ),
