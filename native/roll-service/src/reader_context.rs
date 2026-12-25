@@ -27,7 +27,6 @@ use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{extract::State, Json};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -233,39 +232,6 @@ fn average(values: &[f64]) -> Option<f64> {
     Some(py_round2(py_sum(values) / values.len() as f64))
 }
 
-fn integer(value: Option<&Value>) -> Option<i64> {
-    match value? {
-        Value::Number(number) => number.as_i64(),
-        Value::String(text) => {
-            let trimmed = text.trim();
-            if !trimmed.is_empty() && trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
-                trimmed.parse().ok()
-            } else {
-                None
-            }
-        }
-        _ => None,
-    }
-}
-
-fn string(value: Option<&Value>) -> Option<String> {
-    match value? {
-        Value::String(text) if !text.trim().is_empty() => Some(text.trim().to_string()),
-        _ => None,
-    }
-}
-
-/// Canonical ComicVine series/volume id and name from confirmed issue metadata.
-fn series_identity(metadata: &Value) -> (Option<i64>, Option<String>) {
-    match metadata.get("volume") {
-        Some(volume @ Value::Object(_)) => (integer(volume.get("id")), string(volume.get("name"))),
-        _ => (
-            integer(metadata.get("volume_id")),
-            string(metadata.get("volume_name")),
-        ),
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn edge_explanation(
     kind: &str,
@@ -386,11 +352,21 @@ pub(crate) async fn build_reader_context(
         .iter()
         .collect();
 
+    // metadata-json-archive-read: the issue payload's volume name has no typed column;
+    // comicvine_volumes only holds names of imported series identities.
     let identity = conn
         .query_opt(
-            "SELECT ei.metadata_json::text
+            "SELECT ci.volume_comicvine_id,
+                    CASE
+                      WHEN json_typeof(ei.metadata_json->'volume') = 'object' THEN
+                        CASE WHEN json_typeof(ei.metadata_json->'volume'->'name') = 'string'
+                             THEN ei.metadata_json->'volume'->>'name' END
+                      WHEN json_typeof(ei.metadata_json->'volume_name') = 'string'
+                        THEN ei.metadata_json->>'volume_name'
+                    END
              FROM external_identities ei
              JOIN issue_external_identity_mappings m ON m.external_identity_id = ei.id
+             LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
              WHERE m.issue_id = $1 AND m.status = 'confirmed'
                AND ei.provider = $2 AND ei.entity_type = 'issue'
              ORDER BY m.confidence DESC NULLS LAST, ei.id
@@ -400,17 +376,16 @@ pub(crate) async fn build_reader_context(
         .await
         .map_err(db::query_error)?;
     let (series_id, series_name) = match &identity {
-        Some(row) => {
-            let text: String = row.get(0);
-            let metadata: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-            series_identity(&metadata)
-        }
+        Some(row) => (
+            row.get::<_, Option<i64>>(0),
+            row.get::<_, Option<String>>(1)
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty()),
+        ),
         None => (None, None),
     };
     let (identity_source, series_issues) = match (&identity, series_id) {
         (Some(_), Some(series_id)) => {
-            let volume_shape = serde_json::json!({"volume": {"id": series_id}}).to_string();
-            let volume_id_shape = serde_json::json!({"volume_id": series_id}).to_string();
             let rows = conn
                 .query(
                     "SELECT DISTINCT i.id, i.issue_number, i.position, i.status, i.thread_id, i.read_at
@@ -418,22 +393,11 @@ pub(crate) async fn build_reader_context(
                      JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
                      JOIN issue_external_identity_mappings iem
                        ON iem.issue_id = i.id AND iem.status = 'confirmed'
-                     JOIN external_identities ei
-                       ON ei.id = iem.external_identity_id
-                      AND ei.provider = $2
-                      AND ei.entity_type = 'issue'
-                     WHERE i.status = 'read'
-                       AND (
-                         ei.metadata_json::text::jsonb @> ($3::text)::jsonb
-                         OR ei.metadata_json::text::jsonb @> ($4::text)::jsonb
-                       )
+                     JOIN comicvine_issues ci
+                       ON ci.external_identity_id = iem.external_identity_id
+                     WHERE i.status = 'read' AND ci.volume_comicvine_id = $2
                      ORDER BY i.id",
-                    &[
-                        &user_id,
-                        &COMICVINE_PROVIDER,
-                        &volume_shape,
-                        &volume_id_shape,
-                    ],
+                    &[&user_id, &series_id],
                 )
                 .await
                 .map_err(db::query_error)?;
