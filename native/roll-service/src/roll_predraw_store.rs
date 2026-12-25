@@ -70,7 +70,10 @@ pub(crate) async fn upsert(
         ],
     )
     .await
-    .map_err(db::query_error)?;
+    .map_err(|e| {
+        eprintln!("UPSERT DEBUG ERROR: {:?}", e);
+        db::query_error(e)
+    })?;
     Ok(())
 }
 
