@@ -76,7 +76,7 @@ function CompactReadingRequirements({
   return (
     <>
       <p>Read <IssueLabel issue={primaryIssue} /> first.</p>
-      <BoundaryIssueActions issue={primaryIssue} card={cardsByIssue?.get(primaryIssue.issue_id)} coverPending={coversFromBatch && !cardsByIssue?.has(primaryIssue.issue_id)} />
+      <BoundaryIssueActions issue={primaryIssue} card={cardsByIssue?.get(primaryIssue.issue_id)} coverPending={!coversFromBatch || cardsByIssue?.has(primaryIssue.issue_id)} />
       <EditorLink editor={editor} />
       <button
         type="button"
