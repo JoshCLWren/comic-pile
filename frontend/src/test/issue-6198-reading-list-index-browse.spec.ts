@@ -111,8 +111,8 @@ function entry(
 ) {
   const baseEntry = {
     id: position, position, issue_id: issueId, thread_id: threadId, series_name: series,
-    issue_number: '1', status, gate: 'none', skipped: false, is_checkpoint: false,
-    availability, checkpoint_target_issue_ids: [],
+    issue_number: '1', status, gate: 'none', skipped: false,
+    availability,
   }
   if (availability !== 'blocked') return baseEntry
   return {
