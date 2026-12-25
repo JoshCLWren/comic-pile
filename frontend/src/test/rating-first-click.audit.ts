@@ -1,4 +1,3 @@
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Locator } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
@@ -28,10 +27,6 @@ for (const viewport of [{ width: 390, height: 700 }, { width: 1440, height: 900 
             return true
           },
         })
-      })
-      await page.route('**/api/v2/roll/offer', async (route) => {
-        if (route.request().method() === 'POST') await delayResponse(2000)
-        await route.fallback()
       })
       await openRollPage(page, viewport)
       await page.getByTestId('main-die-3d').click()

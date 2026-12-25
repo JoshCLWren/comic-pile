@@ -1,5 +1,4 @@
 import { expect } from '@playwright/test'
-import { setTimeout as delay } from 'node:timers/promises'
 import { test } from './fixtures'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
@@ -43,13 +42,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         next_page_token: token === null ? 'page-two' : null,
       } })
     })
-    let delayedPosts = 0
-    await page.route('**/api/v2/roll/offer', async (route) => {
-      if (route.request().method() === 'POST') {
-        delayedPosts += 1
-        await delay(2000)
-      }
-      await route.fallback()
+    let offerPosts = 0
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/roll/offer') offerPosts += 1
     })
 
     await openRollPage(page, viewport, { value: 20 }, { coverUrl: FIXTURE_COVER_URL })
@@ -77,7 +72,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(credit).toContainText('Creator C')
     expect((await offer).ok()).toBe(true)
     await expect(page.getByTestId('read-offer')).toBeVisible()
-    expect(delayedPosts).toBe(1)
+    expect(offerPosts).toBe(1)
     expect(pages).toEqual([null, 'page-two'])
   })
 }

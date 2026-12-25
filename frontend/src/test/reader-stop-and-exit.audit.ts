@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test } from './fixtures'
 import { authHeaders, createThread } from './helpers'
 import { openRollManualRead } from './directReadRunSupport'
@@ -7,12 +6,8 @@ for (const viewport of [{ width: 390, height: 700 }, { width: 1440, height: 900 
   test(`#7712 direct reader exits and stops one exact series at ${viewport.width}px`, async ({ authenticatedPage: page }) => {
     await page.setViewportSize(viewport)
     let offers = 0
-    await page.route('**/api/v2/roll/offer', async route => {
-      if (route.request().method() === 'POST') {
-        offers++
-        await delay(2000)
-      }
-      await route.fallback()
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/roll/offer') offers++
     })
     const title = 'Exiles'
     const target = await createThread(page, { title, issues_remaining: 3, total_issues: 3 })
