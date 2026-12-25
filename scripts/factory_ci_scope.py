@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Strict path-only classifier for ComicPile's scoped CI fast paths.
+"""Strict path-only classifier for ComicPile's scoped CI.
 
-Unknown files, mixed-area diffs, application-config changes, secrets and
-empty diffs use full CI. A prefix is not sufficient to classify changes
-outside the exact areas below; any doubt fails open to the full suite.
+``classify`` returns every area a change touches, and each CI job runs when
+one of its areas is in that set. Any path outside the areas below makes the
+whole answer ``full``, so doubt always runs everything.
 
-Scopes (exactly one area per changed path, otherwise ``full``):
+Areas:
 
-- ``factory_only``: factory infrastructure only (the original fast path).
-- ``frontend_only``: every path under ``frontend/`` except the generated
-  API snapshot tree, whose drift guard is the Rust ingress job.
-- ``rust_only``: every path under ``native/`` or the ``api/`` entrypoint.
-  Root workspace files (``Cargo.toml``/``Cargo.lock``/root ``build.rs``)
-  are deliberately not in this scope and force full CI.
-- ``docs_only``: every path under ``docs/`` except ``docs/api/``, whose
-  route fragments feed the script-guards route census. ``docs/factory/``
-  still classifies as ``factory_only`` via the factory patterns.
+- ``factory``: factory infrastructure only. Alone it is the fast path.
+- ``frontend``: ``frontend/`` except the generated API snapshot tree, whose
+  drift guard is the Rust ingress job.
+- ``rust``: ``native/`` and the ``api/`` entrypoint. Root workspace files
+  (``Cargo.toml``/``Cargo.lock``/root ``build.rs``) are deliberately not here.
+- ``guards``: ``docs/`` except ``docs/api/`` (its route fragments feed the
+  route census), and ``.file-size-baseline/``. These add no job of their own:
+  the quick guards that read them run for every change.
 """
 from __future__ import annotations
 
@@ -50,49 +49,42 @@ def factory_only(paths: list[str]) -> bool:
     )
 
 
-def _category(path: str) -> str | None:
-    """Return the single CI scope area owning ``path``, else ``None``."""
+def _area(path: str) -> str:
+    """Return the CI area owning ``path``; ``full`` when no area owns it."""
     if any(pattern.fullmatch(path) for pattern in ALLOWED):
-        return "factory_only"
-    if path.startswith("frontend/src/generated/"):
-        # The committed API snapshot is proven against Rust by rust-ingress;
-        # a frontend-only diff must never be able to move it unchecked.
-        return None
-    if path.startswith("frontend/"):
-        return "frontend_only"
-    if path.startswith("native/") or path.startswith("api/"):
-        return "rust_only"
-    if path.startswith("docs/api/"):
-        # Route fragments feed the derived route census in script-guards.
-        return None
-    if path.startswith("docs/"):
-        return "docs_only"
-    return None
-
-
-def classify(paths: list[str]) -> str:
-    """Classify a complete changed-path set into exactly one CI scope.
-
-    Any unsafe path, unknown path, or mix of areas yields ``full`` so the
-    unscoped suite runs. Renames expose both ends under ``--no-renames``
-    diffs, so a cross-area rename always mixes areas and yields ``full``.
-    """
-    if not paths or any(not _is_safe(path) for path in paths):
+        return "factory"
+    if path.startswith(("frontend/src/generated/", "docs/api/")):
         return FULL
-    categories = {_category(path) for path in paths}
-    if len(categories) == 1 and None not in categories:
-        return categories.pop()
+    if path.startswith("frontend/"):
+        return "frontend"
+    if path.startswith(("native/", "api/")):
+        return "rust"
+    if path.startswith(("docs/", ".file-size-baseline/")):
+        return "guards"
     return FULL
 
 
+def classify(paths: list[str]) -> frozenset[str]:
+    """Return the areas a complete changed-path set touches.
+
+    An empty set of paths, an unsafe path or a path no area owns yields
+    ``{"full"}``. Renames expose both ends under ``--no-renames`` diffs, so a
+    cross-area rename touches both areas.
+    """
+    if not paths or any(not _is_safe(path) for path in paths):
+        return frozenset({FULL})
+    areas = frozenset(_area(path) for path in paths)
+    return frozenset({FULL}) if FULL in areas else areas
+
+
 def main() -> int:
-    """Read the authoritative git diff and print the scope classification."""
+    """Read the authoritative git diff and print the areas, space separated."""
     if len(sys.argv) != 2:
         print("usage: factory_ci_scope.py <null-delimited-changed-paths>", file=sys.stderr)
         return 2
     data = Path(sys.argv[1]).read_bytes()
     paths = [value.decode("utf-8") for value in data.split(b"\0") if value]
-    print(classify(paths))
+    print(" ".join(sorted(classify(paths))))
     return 0
 
 
