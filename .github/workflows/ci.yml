@@ -87,6 +87,9 @@ jobs:
     # absent or unknown scope fails open to running it.
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.rust != 'false'
     uses: ./.github/workflows/rust-roll.yml
+    with:
+      base_sha: ${{ github.event.pull_request.base.sha || '' }}
+      head_sha: ${{ github.event.pull_request.head.sha || '' }}
 
   rust-ingress:
     needs: [factory-scope]
