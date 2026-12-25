@@ -284,7 +284,7 @@ pub(crate) async fn load_blocking_inputs_in_transaction(
         .await
         .map_err(db::query_error)?;
     let encoded = db::snapshot_cost::read_projection(&row)?;
-    eprintln!("PROBE-RAW-B {} {:?}", encoded.len(), &encoded[429850..429960]);
+    eprintln!("PROBE-RAW-C {:?}", &encoded[429880..429935]);
     let snapshot: option_inputs::SnapshotRows =
         blocking_snapshot_rows(&encoded).map_err(|error| {
             tracing::error!(%error, "Invalid blocking snapshot response");
