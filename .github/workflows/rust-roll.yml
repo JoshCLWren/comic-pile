@@ -6,21 +6,7 @@ name: Native Rust Roll
 # part of the single `native-rust-roll` result CI Summary requires.
 on:
   workflow_call:
-    inputs:
-      base_sha:
-        type: string
-        default: ''
-      head_sha:
-        type: string
-        default: ''
   workflow_dispatch:
-    inputs:
-      base_sha:
-        type: string
-        default: ''
-      head_sha:
-        type: string
-        default: ''
 
 permissions:
   contents: read
@@ -84,7 +70,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           persist-credentials: false
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
@@ -136,9 +121,7 @@ jobs:
             fi
           done
       - name: Test the Rust shard assignment
-        run: |
-          python3 scripts/test_rust_test_shards.py
-          python3 -m unittest discover -s scripts -p test_rust_test_picker.py
+        run: python3 scripts/test_rust_test_shards.py
       - name: Build the nextest test archive
         run: |
           set -euo pipefail
@@ -173,37 +156,12 @@ jobs:
           print(f"Discovered {len(names)} unique test names for sharding.")
           PY
           echo "DISCOVERED_TEST_NAMES=$(wc -l < "$RUNNER_TEMP/discovered-tests.sorted.txt")" >> "$GITHUB_ENV"
-      - name: Pick the server tests this change must run
-        # Picker policy comes from the trusted base, never the PR, so a
-        # change cannot weaken its own gate. No picker on the base, no
-        # base, or any picker failure means the full suite (#8022).
-        env:
-          BASE_SHA: ${{ inputs.base_sha }}
-          HEAD_SHA: ${{ inputs.head_sha }}
-        run: |
-          set -euo pipefail
-          selected="$RUNNER_TEMP/selected-tests.sorted.txt"
-          cp "$RUNNER_TEMP/discovered-tests.sorted.txt" "$selected"
-          if [[ -n "$BASE_SHA" && -n "$HEAD_SHA" ]] &&
-             git show "$BASE_SHA:scripts/rust_test_picker.py" > "$RUNNER_TEMP/trusted-picker.py" 2>/dev/null &&
-             git show "$BASE_SHA:scripts/rust_test_shards.py" > "$RUNNER_TEMP/rust_test_shards.py" 2>/dev/null; then
-            diff_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || echo "$BASE_SHA")"
-            git diff --no-renames --name-only -z "$diff_base" "$HEAD_SHA" > "$RUNNER_TEMP/changed-paths"
-            if python3 "$RUNNER_TEMP/trusted-picker.py" --changed "$RUNNER_TEMP/changed-paths" --list-json "$RUNNER_TEMP/nextest-list.json" --root "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/picked.txt"; then
-              sort -u "$RUNNER_TEMP/picked.txt" > "$selected"
-            else
-              echo 'Picker failed; running the full server suite'
-            fi
-          else
-            echo 'No trusted picker on the base; running the full server suite'
-          fi
-          echo "Selected $(wc -l < "$selected") of $(wc -l < "$RUNNER_TEMP/discovered-tests.sorted.txt") server tests"
       - name: Show shard assignment (evidence for identical test set)
         run: |
           set -euo pipefail
           : > "$RUNNER_TEMP/all-shard-tests.txt"
           for shard in 1 2 3 4 5 6; do
-            python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --only-file "$RUNNER_TEMP/selected-tests.sorted.txt" --shard "$shard" --shard-count 6 > "$RUNNER_TEMP/shard-${shard}.txt"
+            python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --shard "$shard" --shard-count 6 > "$RUNNER_TEMP/shard-${shard}.txt"
             echo "=== shard ${shard} ==="
             wc -l < "$RUNNER_TEMP/shard-${shard}.txt"
             cat "$RUNNER_TEMP/shard-${shard}.txt" >> "$RUNNER_TEMP/all-shard-tests.txt"
@@ -212,13 +170,24 @@ jobs:
           assigned_count="$(wc -l < "$RUNNER_TEMP/all-shard-tests.sorted.txt")"
           echo "=== total assigned tests ==="
           echo "$assigned_count"
-          # The shards must cover the picked list exactly once: no picked
-          # test can be dropped or duplicated by an assignment bug.
-          if ! diff -u "$RUNNER_TEMP/selected-tests.sorted.txt" "$RUNNER_TEMP/all-shard-tests.sorted.txt"; then
-            echo "::error::Shard assignment differs from the picked test list."
+          # Every assigned name comes from the discovered list, so count
+          # equality plus no duplicates proves the shards cover that list
+          # exactly once: no test can be dropped by an assignment bug.
+          if [ "$assigned_count" != "$DISCOVERED_TEST_NAMES" ]; then
+            echo "::error::Shard assignment covers ${assigned_count} of ${DISCOVERED_TEST_NAMES} discovered tests."
             exit 1
           fi
-          echo "Assigned list is identical to the picked list."
+          if [ "$assigned_count" != "$(sort -u "$RUNNER_TEMP/all-shard-tests.sorted.txt" | wc -l)" ]; then
+            echo "::error::Duplicate test assignment detected across shards."
+            exit 1
+          fi
+          # Literal list comparison: the assigned names must be exactly the
+          # discovered names the old per-shard workflow would have run.
+          if ! diff -u "$RUNNER_TEMP/discovered-tests.sorted.txt" "$RUNNER_TEMP/all-shard-tests.sorted.txt"; then
+            echo "::error::Shard assignment differs from the discovered test list."
+            exit 1
+          fi
+          echo "Assigned list is identical to the discovered list."
       - name: Upload test archive and list
         uses: actions/upload-artifact@v7
         with:
@@ -231,7 +200,6 @@ jobs:
             ${{ runner.temp }}/nextest-list.json
             ${{ runner.temp }}/discovered-tests.sorted.txt
             ${{ runner.temp }}/all-shard-tests.sorted.txt
-            ${{ runner.temp }}/selected-tests.sorted.txt
           retention-days: 1
 
   rust-test:
@@ -315,12 +283,9 @@ jobs:
         # spend most of their time waiting on Postgres: run more than one per core.
         run: |
           set -euo pipefail
-          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/rust-nextest-archive/nextest-list.json" --only-file "$RUNNER_TEMP/rust-nextest-archive/selected-tests.sorted.txt" --shard ${{ matrix.shard }} --shard-count 6 > "$RUNNER_TEMP/shard-tests.txt"
+          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/rust-nextest-archive/nextest-list.json" --shard ${{ matrix.shard }} --shard-count 6 > "$RUNNER_TEMP/shard-tests.txt"
           mapfile -t shard_tests < "$RUNNER_TEMP/shard-tests.txt"
-          if [ "${#shard_tests[@]}" -eq 0 ]; then
-            echo 'No picked tests on this shard'
-            exit 0
-          fi
+          test "${#shard_tests[@]}" -gt 0
           cargo nextest run --archive-file "$RUNNER_TEMP/rust-nextest-archive/nextest-archive.tar.zst" --test-threads 8 --no-fail-fast -- "${shard_tests[@]}" --exact
       - name: Assert missing database URL fails, not skips
         if: matrix.shard == 1
