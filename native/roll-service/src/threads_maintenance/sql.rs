@@ -328,6 +328,7 @@ pub fn build_threads_sql(
     blocked: &str,
     browse: QueueBrowseFilter,
     upcoming_param: &str,
+    blocked_param: &str,
 ) -> String {
     THREADS_SQL_PREFIX
         .replace("t.status = 'active'", &format!("t.status = '{status}'"))
@@ -343,7 +344,7 @@ pub fn build_threads_sql(
         .replace("{cursor}", cursor_sql)
         .replace("{blocked}", blocked)
         .replace("{queue_membership}", queue_membership_clause(status))
-        .replace("{browse_filter}", &browse.page_filter())
+        .replace("{browse_filter}", &browse.page_filter("$7", blocked_param))
         .replace(
             "{upcoming_filter}",
             &upcoming_filter(browse, upcoming_param),
@@ -373,16 +374,13 @@ fn iso_timestamp(column: &str) -> String {
 mod tests {
     use super::*;
 
+    fn active_sql(browse: QueueBrowseFilter) -> String {
+        build_threads_sql("active", "t.title, t.id", "", "false", browse, "$8", "$9")
+    }
+
     #[test]
     fn missing_cover_filter_matches_unmapped_and_mapped_missing_art() {
-        let sql = build_threads_sql(
-            "active",
-            "t.title, t.id",
-            "",
-            "false",
-            QueueBrowseFilter::MissingCover,
-            "$8",
-        );
+        let sql = active_sql(QueueBrowseFilter::MissingCover);
         // The page and filtered count share the issue-level predicate. The
         // maintenance summary reads the same cover from `issue_cover` (#7878).
         assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 2);
@@ -395,14 +393,7 @@ mod tests {
 
     #[test]
     fn all_filter_keeps_membership_and_summary_counts_without_affected_rows() {
-        let sql = build_threads_sql(
-            "active",
-            "t.title, t.id",
-            "",
-            "false",
-            QueueBrowseFilter::All,
-            "$8",
-        );
+        let sql = active_sql(QueueBrowseFilter::All);
         assert!(!sql.contains("confirmed.cover_url IS NULL"));
         assert!(sql.contains("'unmapped_issue_count', m.unmapped_issue_count"));
         assert!(sql.contains("WHERE FALSE AND mi.issue_rank <= 50"));
@@ -410,14 +401,7 @@ mod tests {
 
     #[test]
     fn unmapped_filter_uses_confirmed_identity_existence_not_thumbnail() {
-        let sql = build_threads_sql(
-            "active",
-            "t.title, t.id",
-            "",
-            "false",
-            QueueBrowseFilter::Unmapped,
-            "$8",
-        );
+        let sql = active_sql(QueueBrowseFilter::Unmapped);
         assert_eq!(
             sql.matches("NOT confirmed.has_confirmed_identity").count(),
             3
@@ -427,14 +411,7 @@ mod tests {
 
     #[test]
     fn upcoming_filter_applies_the_projection_id_set_to_rows_and_count() {
-        let sql = build_threads_sql(
-            "active",
-            "t.title, t.id",
-            "",
-            "false",
-            QueueBrowseFilter::Upcoming,
-            "$8",
-        );
+        let sql = active_sql(QueueBrowseFilter::Upcoming);
         // Page rows and the authoritative filtered count share the exact set.
         assert_eq!(sql.matches("t.id = ANY($8::int[])").count(), 2);
         assert!(!sql.contains("cardinality($8::int[])"));
@@ -444,14 +421,7 @@ mod tests {
 
         // Other filters still bind the parameter as a no-op, so cursor
         // placeholders after it never move.
-        let all = build_threads_sql(
-            "active",
-            "t.title, t.id",
-            "",
-            "false",
-            QueueBrowseFilter::All,
-            "$8",
-        );
+        let all = active_sql(QueueBrowseFilter::All);
         assert_eq!(all.matches("cardinality($8::int[]) = 0").count(), 2);
     }
 
@@ -467,7 +437,7 @@ mod tests {
                 "ic.cover_url IS NULL",
             ),
         ] {
-            let sql = build_threads_sql("active", "t.title, t.id", "", "false", browse, "$8");
+            let sql = active_sql(browse);
             // The bound applies to matching issues, not to a series' whole
             // issue list, so a late affected issue is still returned (#6204).
             assert!(sql.contains(&format!(
