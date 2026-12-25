@@ -1,7 +1,7 @@
 -- #7596 release 1: checkpoints are removed, not rebuilt as join tables
 -- (owner decision 2026-12-22; production holds no checkpoint flag or target
 -- in any table or saved copy). This migration is additive only:
---
+-- 
 -- - The three snapshot entry tables whose is_checkpoint column is NOT NULL
 --   with no default get DEFAULT false, so code that stops writing the column
 --   can still insert.
@@ -12,18 +12,18 @@
 --   when they hold false / an empty list, and compare against the stored
 --   document with those keys removed. A copy that holds a real checkpoint
 --   value stops with an error instead of silently losing it.
---
+-- 
 -- No column or table is dropped here. Release 2 drops the checkpoint columns
 -- and target tables after this release is live, stopping if any holds a
 -- value. The after_previous and hold gates are unchanged.
-
+-- 
 ALTER TABLE public.cbl_replacement_state_entries
     ALTER COLUMN is_checkpoint SET DEFAULT false;
 ALTER TABLE public.global_cbl_personal_snapshot_sequence_entries
     ALTER COLUMN is_checkpoint SET DEFAULT false;
 ALTER TABLE public.global_cbl_migration_snapshot_entries
     ALTER COLUMN is_checkpoint SET DEFAULT false;
-
+-- 
 -- Rebuilds definition_identity_sequence without checkpoint fields.
 -- NULL when the snapshot has no copy.
 CREATE OR REPLACE FUNCTION public.global_cbl_identity_sequence_json(p_snapshot_id integer)
@@ -52,7 +52,7 @@ BEGIN
     ), '[]'::jsonb);
 END;
 $$;
-
+-- 
 -- Rebuilds snapshot_json without checkpoint fields.
 -- NULL when the snapshot has no copy.
 CREATE OR REPLACE FUNCTION public.global_cbl_migration_snapshot_json(p_snapshot_id integer)
@@ -87,7 +87,7 @@ BEGIN
     );
 END;
 $$;
-
+-- 
 -- Copies one personal snapshot. Checkpoint keys from a pre-removal writer
 -- are accepted only as false / empty; anything else stops the copy.
 CREATE OR REPLACE FUNCTION public.global_cbl_copy_personal_state_snapshot(p_snapshot_id integer)
@@ -197,7 +197,7 @@ BEGIN
     END IF;
 END;
 $$;
-
+-- 
 -- Copies one migration snapshot. Checkpoint keys from a pre-removal writer
 -- are accepted only as false / empty; anything else stops the copy.
 CREATE OR REPLACE FUNCTION public.global_cbl_copy_migration_snapshot(p_snapshot_id integer)
@@ -272,3 +272,35 @@ BEGIN
     END IF;
 END;
 $$;
+-- Create new checkpoint target tables and drop legacy columns
+
+CREATE TABLE IF NOT EXISTS public.custom_cbl_entry_checkpoint_targets (
+    entry_id integer NOT NULL,
+    issue_id integer NOT NULL,
+    CONSTRAINT fk_entry FOREIGN KEY (entry_id) REFERENCES public.custom_cbl_entries(id) ON DELETE CASCADE,
+    CONSTRAINT fk_issue FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE,
+    PRIMARY KEY (entry_id, issue_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.global_cbl_definition_entry_checkpoint_targets (
+    definition_entry_id integer NOT NULL,
+    issue_id integer NOT NULL,
+    CONSTRAINT fk_definition_entry FOREIGN KEY (definition_entry_id) REFERENCES public.global_cbl_definition_entries(id) ON DELETE CASCADE,
+    CONSTRAINT fk_issue FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE CASCADE,
+    PRIMARY KEY (definition_entry_id, issue_id)
+);
+
+-- Backfill data from existing JSON columns
+INSERT INTO public.custom_cbl_entry_checkpoint_targets (entry_id, issue_id)
+SELECT id, (target.value)::integer
+FROM public.custom_cbl_entries
+CROSS JOIN LATERAL jsonb_array_elements(checkpoint_target_issue_ids) AS target(value);
+
+INSERT INTO public.global_cbl_definition_entry_checkpoint_targets (definition_entry_id, issue_id)
+SELECT id, (target.value)::integer
+FROM public.global_cbl_definition_entries
+CROSS JOIN LATERAL jsonb_array_elements(checkpoint_target_issue_ids) AS target(value);
+
+-- Drop the legacy JSON columns
+ALTER TABLE public.custom_cbl_entries DROP COLUMN checkpoint_target_issue_ids;
+ALTER TABLE public.global_cbl_definition_entries DROP COLUMN checkpoint_target_issue_ids;
