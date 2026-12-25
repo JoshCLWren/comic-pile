@@ -109,16 +109,11 @@ pub(crate) async fn run(
             _ => {
                 if hydration.outcome == MetadataHydrationOutcome::PersistFailed && hydration.refused {
                     // A guard-refused save is correct and final for as long as
-                    // the guarding condition holds. Deprioritize the identity in
-                    // the candidate rotation instead of touching it back for a
-                    // nightly retry, and do not count it as a failure.
-                    if let Ok(conn) = db::checkout(state).await {
-                        let _ = conn.execute(
-                            "UPDATE external_identities SET updated_at = now() + interval '30 days'
-                             WHERE id = $1",
-                            &[&identity_id],
-                        ).await;
-                    }
+                    // the guarding condition holds. Record it as a skip and defer
+                    // the identity out of the candidate rotation instead of
+                    // touching it back for a nightly retry.
+                    report.skipped += 1;
+                    defer_refused(state, identity_id).await;
                 } else {
                     report.failed += 1;
                     touch_considered(state, identity_id).await;
@@ -173,6 +168,27 @@ pub(crate) async fn hydrate_adopted(
         }
     }
     report
+}
+
+/// Defer a guard-refused identity out of the candidate rotation for 30 days.
+/// The candidate query excludes future-dated rows, so a refused save is not
+/// retried nightly until the guarding condition has had time to change.
+async fn defer_refused(state: &Arc<AppState>, identity_id: i32) {
+    let Ok(connection) = db::checkout(state).await else {
+        return;
+    };
+    if let Err(error) = connection
+        .execute(
+            "UPDATE external_identities SET updated_at = now() + interval '30 days' WHERE id = $1",
+            &[&identity_id],
+        )
+        .await
+    {
+        tracing::debug!(
+            error_kind = crate::error_kind(&error),
+            "catch-up refuse deferral failed"
+        );
+    }
 }
 
 /// Move a failed identity to the back of the rotation without claiming any
