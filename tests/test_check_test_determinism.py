@@ -248,6 +248,59 @@ class TestDeterminismGuardTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn("non-allowlisted fe-waitfortimeout", failures[0])
 
+    def test_audit_real_sleep_caught(self) -> None:
+        """Real sleeps and setTimeout imports in audit files must fail (#7759)."""
+        root = self.temporary_root()
+        relative = "frontend/src/test/sleepy.audit.ts"
+        write(
+            root / relative,
+            "import { setTimeout as delay } from 'node:timers/promises'\n"
+            "await delay(500)\n"
+            "await new Promise((resolve) => setTimeout(resolve, 100))\n"
+            "test.setTimeout(1000)\n"
+            "await page.waitForTimeout(250)\n",
+        )
+        hits = guard.collect_hits(root)
+        self.assertEqual(
+            [(hit.line, hit.pattern) for hit in hits],
+            [
+                (1, guard.FE_SETTIMEOUT_IMPORT),
+                (3, guard.FE_SETTIMEOUT),
+                (5, guard.FE_WAITFORTIMEOUT),
+            ],
+        )
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 3)
+        self.assertIn("non-allowlisted fe-settimeout-import", failures[0])
+
+    def test_audit_settimeout_after_route_glob_string(self) -> None:
+        """A setTimeout after a route glob string is still detected."""
+        root = self.temporary_root()
+        relative = "frontend/src/test/glob.audit.ts"
+        write(
+            root / relative,
+            "await page.route('**/api/v2/x/**', async (route) => {\n"
+            "  await new Promise((resolve) => setTimeout(resolve, 10))\n"
+            "})\n",
+        )
+        hits = guard.collect_hits(root)
+        self.assertEqual(
+            [(hit.line, hit.pattern) for hit in hits],
+            [(2, guard.FE_SETTIMEOUT)],
+        )
+
+    def test_strip_comments_tracks_strings(self) -> None:
+        """Comment stripping must not close a block comment on a string."""
+        lines = [
+            "await page.route('**/x/**', async (route) => {",
+            "  /* real comment */",
+            "  await delay(1)",
+            "})",
+        ]
+        stripped = guard.strip_comments(lines)
+        self.assertIn("await delay(1)", stripped[2])
+        self.assertNotIn("/*", stripped[1])
+
     def test_comment_mentions_pass(self) -> None:
         """Prose mentioning a banned call is not a hit."""
         root = self.temporary_root()
