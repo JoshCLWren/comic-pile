@@ -342,6 +342,7 @@ test('#4657 an authored-order numbering conflict is resolved only by a reviewed 
         [later.id]: { gate: 'none', skipped: false },
         [earlier.id]: { gate: 'none', skipped: false },
       },
+      checkpoint_issue_ids: [],
     },
   })
   expect(created.ok(), await created.text()).toBeTruthy()

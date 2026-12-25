@@ -79,10 +79,8 @@ pub(super) fn with_interactions(
                 let key = interaction_key(pair);
                 let label = format!("{} × {}", creator.display_label, tag.display_label);
                 augmented.features.entry(key.clone()).or_insert_with(|| {
-                    std::sync::Arc::new(
-                        AffinityFeature::new(key.0, key.1, label, "creator-tag-interaction")
-                            .with_origin(creator.origin.merged(tag.origin)),
-                    )
+                    AffinityFeature::new(key.0, key.1, label, "creator-tag-interaction")
+                        .with_origin(creator.origin.merged(tag.origin))
                 });
             }
             augmented

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import ReadingListSeriesSkipControls from '../components/ReadingListSeriesSkipControls'
 import type { CustomCBLEntry } from '../services/api-custom-cbl'
 
+// SAFETY: Empty array is a valid number[] for checkpoint_target_issue_ids in test data
 const entries: CustomCBLEntry[] = [
   {
     id: 1,
@@ -19,6 +20,7 @@ const entries: CustomCBLEntry[] = [
     status: 'unread',
     gate: 'none',
     skipped: false,
+      checkpoint_target_issue_ids: [] as number[],
     },
     {
     id: 2,
@@ -30,6 +32,7 @@ const entries: CustomCBLEntry[] = [
     status: 'unread',
     gate: 'none',
     skipped: true,
+      checkpoint_target_issue_ids: [] as number[],
     },
   ]
 

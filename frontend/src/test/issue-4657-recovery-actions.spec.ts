@@ -33,7 +33,9 @@ function syntheticReader(listId: number, name: string): ReadingListReader {
         status: 'unread',
         gate: 'none',
         skipped: false,
+        is_checkpoint: false,
         availability: 'blocked',
+        checkpoint_target_issue_ids: [],
         explanation: {
           is_blocked: true,
           blocking_reasons: ['Strict order in Synthetic List: waiting on Synthetic Series #105'],
@@ -59,7 +61,9 @@ function syntheticReader(listId: number, name: string): ReadingListReader {
         status: 'unread',
         gate: 'none',
         skipped: false,
+        is_checkpoint: false,
         availability: 'blocked',
+        checkpoint_target_issue_ids: [],
         explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [] },
       },
     ],
@@ -86,6 +90,7 @@ test('#4657 Reading List shows named blockers, recovery deep links and an author
       mode: 'strict',
       issue_ids: [seedIssueId],
       entry_intents: { [seedIssueId]: { gate: 'none', skipped: false } },
+      checkpoint_issue_ids: [],
     },
   })
   expect(created.ok(), await created.text()).toBeTruthy()

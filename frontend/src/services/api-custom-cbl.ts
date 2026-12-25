@@ -52,13 +52,18 @@ export interface ReadingListCycleEdge {
 /**
  * One Reading List entry used by the editor. The contract entry carries the
  * required server fields; editor projections still add optional identity
- * aliases.
+ * aliases and optional checkpoint display fields for existing fixtures.
  */
-export type CustomCBLEntry = Schemas['ReadingListEntry'] & {
+export type CustomCBLEntry = Omit<
+  Schemas['ReadingListEntry'],
+  'is_checkpoint' | 'checkpoint_target_issue_ids'
+> & {
   /** Alternate overall/story number when the list projection provides it (#4657). */
   issue_number_alias?: string | null
   /** Provider issue number from a confirmed identity when the list projection provides it (#4657). */
   provider_issue_number?: string | null
+  is_checkpoint?: boolean
+  checkpoint_target_issue_ids?: number[]
 }
 
 /**
