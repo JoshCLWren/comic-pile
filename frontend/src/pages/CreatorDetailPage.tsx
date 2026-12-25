@@ -128,7 +128,7 @@ export default function CreatorDetailPage() {
   )
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
+    <div className="cover-wall-backing mx-auto w-full max-w-5xl px-4 py-4 md:px-6">
       <Breadcrumbs
         items={[{ label: 'Creators', to: creatorsReturnUrl }, { label: 'Creator' }]}
       />
