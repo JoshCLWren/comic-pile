@@ -15929,7 +15929,7 @@
             "type": "array"
           },
           "timezone": {
-            "description": "Browser timezone; a named snooze expires at its next local midnight\nin this zone (#7903). Offers persist no session (#4350).",
+            "description": "Browser timezone retained for wire compatibility; offers no longer\ninitialize or persist a session (#4350), so it is not stored.",
             "type": [
               "string",
               "null"
@@ -18130,9 +18130,7 @@
           "all",
           "unmapped",
           "missing_cover",
-          "upcoming",
-          "blocked",
-          "ready"
+          "upcoming"
         ],
         "type": "string"
       },
@@ -31604,7 +31602,7 @@
             }
           },
           {
-            "description": "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter",
+            "description": "all, unmapped, missing_cover, or upcoming Queue browse filter",
             "in": "query",
             "name": "browse",
             "required": false,

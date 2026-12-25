@@ -11,8 +11,6 @@ const BROWSE_FILTERS: readonly { value: QueueBrowseFilter; label: string }[] = [
   { value: 'unmapped', label: 'Unmapped' },
   { value: 'missing_cover', label: 'Missing covers' },
   { value: 'upcoming', label: 'Upcoming' },
-  { value: 'blocked', label: 'Blocked' },
-  { value: 'ready', label: 'Ready to read' },
 ]
 
 interface QueueControlsProps {
@@ -178,7 +176,7 @@ function QueueControlsInner({
           ))}
         </div>
         <div
-          className="flex flex-wrap items-center gap-1"
+          className="flex items-center gap-1"
           role="group"
           aria-label="Filter comics"
           data-testid="queue-browse-filter"
