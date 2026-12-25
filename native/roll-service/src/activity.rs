@@ -1636,8 +1636,8 @@ mod tests {
     }
 
     /// `issue_read` is the durable type a read receipt emits, so both the type
-    /// filter and the reader label used by `q` must select it. `read` is a legacy
-    /// fixture type, never a selectable History filter.
+    /// filter and the reader label used by `q` must select it. `issue_unread`
+    /// also names "read" in its type and label, and must not match.
     #[tokio::test]
     async fn issue_read_events_are_filterable_by_type_and_reader_label() {
         let (state, _db) = seeded_state(
@@ -1645,7 +1645,7 @@ mod tests {
             INSERT INTO users (id, username) VALUES (1, 'reader');
             INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
             VALUES (1, 'issue_read', '2026-11-08 16:00:00+00', 1, '1', '{}'),
-                   (2, 'read', '2026-11-08 16:01:00+00', 1, '2', '{}');
+                   (2, 'issue_unread', '2026-11-08 16:01:00+00', 1, '2', '{}');
             "#,
         )
         .await;
