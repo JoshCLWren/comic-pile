@@ -187,7 +187,8 @@ def test_vitest_aggregator_runs_without_the_ci_image() -> None:
     assert job["needs"] == ["factory-scope", "build", "build-fork", "frontend-unit-test-shards"]
     condition = str(job["if"])
     assert "always()" in condition
-    assert "needs.factory-scope.outputs.frontend != 'false'" in condition
+    assert "needs.factory-scope.outputs.scope != 'rust_only'" in condition
+    assert "needs.factory-scope.outputs.scope != 'docs_only'" in condition
     assert "needs.frontend-unit-test-shards.result == 'success'" in condition
     assert "needs.build.result == 'success'" in condition
     assert "needs.build-fork.result == 'success'" in condition
@@ -480,9 +481,6 @@ def test_ci_summary_requires_real_checks(fork: bool, failed: str | None) -> None
     assert len(summary_steps) == 1
     shell = str(summary_steps[0]["run"])
     shell = shell.replace("${{ inputs.fast_only }}", "false")
-    shell = shell.replace("${{ inputs.scope }}", "full")
-    for area in ("factory", "frontend", "rust"):
-        shell = shell.replace("${{ inputs." + area + " }}", "true")
     shell = re.sub(
         r"\$\{\{ inputs\.([a-z_]+)_result }}",
         lambda match: results.get(match[1].replace("_", "-"), "success"),
