@@ -183,12 +183,12 @@ async fn a_throttled_fetch_leaves_the_row_for_the_next_run_to_fill() {
     assert!(stored["deep_metadata_refreshed_at"].is_string(), "the retry fills the row");
 }
 
-/// #8012: a save refused by the shared-reader graph guard is deprioritized
-/// instead of counted as a failure and retried every night. The identity's
-/// rotation cursor moves 30 days into the future so the nightly catch-up skips
-/// it until the guarding condition changes.
+/// #8012: a save refused by the shared-reader graph guard is recorded as a
+/// skip, not a failure, and the nightly catch-up must not refetch the
+/// identity on the following pass. The refusal is a correct, final verdict
+/// for as long as the guarding condition holds.
 #[tokio::test]
-async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
+async fn a_guard_refused_save_is_skipped_not_retried_every_night() {
     let state = crate::test_support::test_state(2)
         .await
         .expect("disposable PostgreSQL");
@@ -196,7 +196,10 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
     let conn = db::checkout(&state).await.expect("assert connection");
 
     // User 2 owns issue 1 confirmed to comicvine external_id "2021".
-    // User 1 shares the same identity and has a reading-constraint cycle.
+    // User 1 shares the same identity and has a reading-constraint cycle that
+    // is only contained by the exclusion on the stored 9001 volume: any patch
+    // that moves the identity to another volume is refused by the shared
+    // graph guard, for as long as the cycle stands.
     conn.batch_execute(
         "INSERT INTO users (id, username, is_admin, created_at) \
          VALUES (1, 'cyclic-reader', false, now()),(2, 'catchup-owner', false, now()); \
@@ -226,51 +229,39 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
     .await
     .expect("seed shared identity with a cyclic reader");
 
-    // Directly persist issue 1 (user 2): the graph guard should refuse because
-    // user 1's reading graph has a cycle on the shared identity.
-    let rejected = crate::comicvine_provider::shared_hydration::persist(
-        &state,
-        crate::comicvine_provider::shared_hydration::Target {
-            user_id: 2,
-            issue_id: 1,
-            identity_id: 111,
-            external_id: "2021".to_string(),
-        },
-        (
-            serde_json::json!({"volume": {"id": 9002}}),
-            false,
-            None,
-            None,
-        ),
-    )
-    .await;
+    // First nightly pass: the provider answers with a fresh payload (volume
+    // moved off the excluded 9001), the graph guard refuses the save.
+    push_payload(&state, 2021);
+    let first = run(&state, Some("TESTKEY123"), None)
+        .await
+        .expect("first pass");
+    assert_eq!(first.checked, 1);
+    assert_eq!(first.filled, 0);
+    assert_eq!(first.failed, 0, "a guard refusal is not a failure");
+    assert_eq!(first.skipped, 1, "a guard refusal is recorded as a skip");
+    assert_eq!(fake(&state).calls().len(), 1);
 
-    assert_eq!(rejected.outcome, MetadataHydrationOutcome::PersistFailed);
-    assert!(rejected.refused, "graph-guard refusal must be marked refused");
-
-    // A save refused on purpose is deprioritized instead of retried every
-    // night: run() moves the rotation cursor 30 days into the future when
-    // persist returns PersistFailed with refused=true. Verify the
-    // deprioritization directly since the shared graph guard's refusal is a
-    // correct, final outcome for as long as the guarding condition holds.
-    conn.execute(
-        "UPDATE external_identities SET updated_at = now() + interval '30 days'
-         WHERE id = $1",
-        &[&111_i32],
-    )
-    .await
-    .expect("deprioritize refused identity");
-
-    let updated_at: chrono::DateTime<chrono::Utc> = conn
+    // The refused save rolled back: the stored metadata is untouched.
+    let volume: String = conn
         .query_one(
-            "SELECT updated_at FROM external_identities WHERE id = 111",
+            "SELECT metadata_json #>> '{volume,id}' FROM external_identities WHERE id = 111",
             &[],
         )
         .await
         .expect("read identity")
         .get(0);
-    assert!(
-        updated_at > chrono::Utc::now() + ChronoDuration::days(29),
-        "refused identity must be deprioritized: {updated_at}"
+    assert_eq!(volume, "9001", "the refused write must roll back");
+
+    // The next nightly pass must not refetch the refused identity at all:
+    // the deferral moves the rotation cursor out of the candidate window.
+    let second = run(&state, Some("TESTKEY123"), None)
+        .await
+        .expect("second pass");
+    assert_eq!(second.checked, 0);
+    assert_eq!(second.skipped, 0);
+    assert_eq!(
+        fake(&state).calls().len(),
+        1,
+        "a refused identity must not be refetched nightly"
     );
 }
