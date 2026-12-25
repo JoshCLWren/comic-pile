@@ -14,6 +14,7 @@ export default function PublicPageFrame({
   children,
   contentClassName = 'max-w-4xl',
   testId,
+  textOnWall = false,
 }: {
   eyebrow?: string
   title: ReactNode
@@ -22,13 +23,15 @@ export default function PublicPageFrame({
   children?: ReactNode
   contentClassName?: string
   testId?: string
+  /** The content is plain text without cards: one surface backs the whole column. */
+  textOnWall?: boolean
 }) {
   return (
     <div
-      className={`mx-auto w-full ${contentClassName} space-y-8 py-6 md:py-10`}
+      className={`mx-auto w-full ${contentClassName} space-y-8 ${textOnWall ? 'cover-wall-backing p-4 md:p-8' : 'py-6 md:py-10'}`}
       data-testid={testId}
     >
-      <header className="cover-wall-backing space-y-3">
+      <header className={`space-y-3 ${textOnWall ? '' : 'cover-wall-backing'}`}>
         {eyebrow && (
           <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[var(--theme-comic-accent)]">
             {eyebrow}
