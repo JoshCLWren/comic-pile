@@ -287,6 +287,7 @@ pub(crate) async fn load_blocking_inputs_in_transaction(
     let snapshot: option_inputs::SnapshotRows =
         blocking_snapshot_rows(&encoded).map_err(|error| {
             tracing::error!(%error, "Invalid blocking snapshot response");
+            eprintln!("PROBE-DECODE {error}");
             ApiError::Internal("Invalid reading snapshot".to_string())
         })?;
     option_inputs::assemble_snapshot(snapshot)

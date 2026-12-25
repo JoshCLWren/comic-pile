@@ -41,6 +41,10 @@ async fn one_direct_rating_stays_within_the_read_once_budget() {
         Some(&json!({ "status": "read", "rating": 4.5, "idempotency_key": "direct-rating-7944" })),
     );
     let saved = library.send(request).await;
+    eprintln!(
+        "PROBE status={} loads={} bytes={} body={}",
+        saved.status, saved.snapshot.loads, saved.snapshot.bytes, saved.body
+    );
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
     assert_eq!(saved.body["issue"]["status"], "read");
     assert_eq!(saved.snapshot.loads, 1);
