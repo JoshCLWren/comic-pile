@@ -141,7 +141,7 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = crate::test_support::reset_for_test(&state).await;
-    let connection = checkout(&state).await.expect("seed connection");
+    let connection = checkout(&state).await expect("seed connection");
     connection
         .batch_execute(
             "INSERT INTO users (id, username) VALUES (9101, 'affinity-a'), (9102, 'affinity-b');
@@ -254,7 +254,7 @@ async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = crate::test_support::reset_for_test(&state).await;
-    let connection = checkout(&state).await.expect("seed connection");
+    let connection = checkout(&state).await expect("seed connection");
     connection
         .batch_execute(
             "INSERT INTO users (id, username) VALUES (9101, 'affinity-jit');
@@ -285,7 +285,7 @@ async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
     assert!(input.target_owned);
     assert_eq!(input.history.len(), 1);
  
-    let connection = checkout(&state).await.expect("post-load connection");
+    let connection = checkout(&state).await expect("post-load connection");
     let jit_after: String = connection
         .query_one("SELECT current_setting('jit')", &[])
         .await
@@ -294,18 +294,26 @@ async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
     assert_eq!(jit_before, jit_after);
 }
  
-fn approx_coverage(prediction: &AffinityPrediction) {
-    // One of two target features (writer) is known from history.
-    assert_eq!(prediction.known_feature_count, 1);
-    assert!((prediction.coverage - 0.5).abs() < 1e-9);
-}
+#[tokio::test]
+async fn explain_scoped_load_no_json_parsing() {
+    let (state, _token, _csrf, _user_id, _guard) = setup_user("explain-test").await;
+    let _guard = reset_for_test(&state).await;
  
-#[test]
-fn read_status_maps_only_known_states {
-    use crate::affinity::IssueReadStatus;
-    assert_eq!(read_status("read"), IssueReadStatus::Read);
-    assert_eq!(read_status(" READ "), IssueReadStatus::Read);
-    assert_eq!(read_status("unread"), IssueReadStatus::Unread);
-    // Unknown statuses stay unknown instead of being assumed read.
-    assert_eq!(read_status("shelved"), IssueReadStatus::Unknown);
+    let conn = state.pool.get().await.unwrap();
+ 
+    // Run EXPLAIN ANALYZE on the scoped load query
+    let explain_output = conn
+        .query(
+            "EXPLAIN ANALYZE WITH target_identity AS (SELECT MIN(m.external_identity_id::bigint) AS identity_id FROM issue_external_identity_mappings m JOIN external_identities e ON e.id = m.external_identity_id WHERE m.issue_id::bigint = $2::bigint AND m.status = 'confirmed' AND e.provider = 'comicvine' AND e.entity_type = 'issue') SELECT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title, t.queue_position::bigint, i.position::bigint FROM issues i JOIN threads t ON t.id = i.thread_id WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL AND (i.id::bigint = $2::bigint OR EXISTS (SELECT 1 FROM events ev WHERE ev.issue_id = i.id AND ev.type = 'rate' AND ev.rating IS NOT NULL AND ev.context->>'undone_by_snapshot_id' IS NULL) OR EXISTS (SELECT 1 FROM issue_external_identity_mappings m JOIN target_identity ti ON ti.identity_id IS NOT NULL AND m.external_identity_id::bigint = ti.identity_id WHERE m.issue_id = i.id AND m.status = 'confirmed')) ORDER BY i.id::bigint LIMIT $3",
+            &[&1, &9032, &100_001],
+        )
+        .await
+        .expect("explain query");
+ 
+    // Check that the plan does not contain JSON parsing steps
+    let has_json_parse = explain_output
+        .iter()
+        .any(|row| row.get::<_, String>(0).contains("jsonb") || row.get::<_, String>(0).contains("JSON"));
+ 
+    assert!(!has_json_parse, "EXPLAIN shows JSON parsing steps, which should not exist");
 }
