@@ -8,7 +8,41 @@ use crate::{
     threads::{thread_upcoming::summarize, ReadingProjection},
     AppState,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt::Write};
+
+/// One series of two unread issues, for [`assert_series_waits_on_itself`]. The
+/// second also needs another series' issue, so the compact load keeps both.
+pub(super) fn write_two_issue_library(sql: &mut String, user: i32) {
+    let (series, other) = (user * 1000, user * 1000 + 1);
+    let (first, second, outside) = (series, series + 1, series + 2);
+    let _ = writeln!(
+        sql,
+        "INSERT INTO users (id, username, created_at) VALUES ({user}, 'reader-{user}', NOW());
+         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+         VALUES ({series}, {user}, 'Waiting', 2, 1, 'active', NOW()),
+                ({other}, {user}, 'Other', 1, 2, 'active', NOW());
+         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+         VALUES ({first}, {series}, '1', 'unread', NOW(), 1),
+                ({second}, {series}, '2', 'unread', NOW(), 2),
+                ({outside}, {other}, '1', 'unread', NOW(), 1);
+         INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin, classification, provenance)
+         VALUES (NOW(), {outside}, {second}, 'reader', 'A', 'test');"
+    );
+}
+
+/// A series that waits on its own earlier issue is named the same way by both
+/// loads. That needs an issue that is neither read nor the next to read, which
+/// the database no longer stores (#7911), so only the loaded snapshots hold it.
+pub(super) async fn assert_series_waits_on_itself(state: &AppState, user: i32) -> bool {
+    let mut full = super::load_full(state, user).await;
+    let (mut compact, _) = super::load_compact(state, user).await;
+    for inputs in [&mut full, &mut compact] {
+        let first = inputs.core.issues.iter_mut().find(|issue| issue.id == user * 1000);
+        first.expect("first issue").status = "held".into();
+    }
+    assert_eq!(gates(&compact), gates(&full), "library {user}");
+    assert_page_facts(state, user, &compact, &full).await
+}
 
 /// What the Queue shows for each series: its next issue, whether it can be
 /// read and every blocker it names (#7787). A finished series may be absent
