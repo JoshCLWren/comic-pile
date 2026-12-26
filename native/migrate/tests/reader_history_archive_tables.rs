@@ -136,7 +136,7 @@ VALUES
     'user_id', 1, 'linked_roll_event_id', NULL::integer, 'rating_dice_event_id', NULL::integer,
     'dice_command_key', 'k', 'issue_command_key', NULL::text, 'roll_offer_key', NULL::text,
     'idempotency_key', NULL::text, 'event_source', 'ui', 'undone_by_snapshot_id', NULL::integer,
-    'undo_of_issue_read_operation', NULL::bigint)),
+    'undo_of_issue_read_operation', NULL::bigint, 'session_id', NULL::integer)),
 ('issue_external_identity_mappings', 401, 'delete', 'issue_identity_mapping_deleted', 1, NULL, 101, jsonb_build_object(
     'id', 401, 'issue_id', 101, 'external_identity_id', 12, 'status', 'confirmed',
     'evidence_source', 'comicvine', 'confidence', 0.9,
@@ -174,6 +174,21 @@ async fn backfills_every_source_type_and_serves_the_event_view() {
     client.batch_execute(FIXTURE).await.unwrap();
 
     client.batch_execute(&sql).await.unwrap();
+
+    // The archive helper is SECURITY DEFINER for its trigger caller only;
+    // default PUBLIC EXECUTE would let application roles forge immutable rows.
+    let public_can_archive: bool = client
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM pg_proc p \
+             CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) AS acl \
+             WHERE p.oid = 'public.reader_history_archive_typed(bigint,text,text,timestamp with time zone,jsonb)'::regprocedure \
+             AND acl.grantee = 0 AND acl.privilege_type = 'EXECUTE')",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(!public_can_archive, "PUBLIC must not execute the archive helper");
 
     for table in [
         "reader_history_issues",
