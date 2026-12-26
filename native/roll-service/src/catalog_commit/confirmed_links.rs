@@ -236,8 +236,8 @@ mod tests {
                          'issue-edition:comicvine:issue-100', 10,
                          '', '10', '1', 'confirmed', 'manual_backfill');
                  INSERT INTO issue_external_identity_mappings
-                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-                 SELECT 100, 100, 'confirmed', 'manual_backfill', 1.0, now(), now(), '{}'::jsonb;
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+                 SELECT 100, 100, 'confirmed', 'manual_backfill', 1.0, now(), now();
                  -- Issue 101: second issue with issue_number '2'
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, created_at, position)
@@ -256,8 +256,8 @@ mod tests {
                          'issue-edition:comicvine:issue-101', 10,
                          '', '10', '2', 'confirmed', 'manual_backfill');
                  INSERT INTO issue_external_identity_mappings
-                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-                 SELECT 101, 101, 'confirmed', 'manual_backfill', 1.0, now(), now(), '{}'::jsonb;"#,
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+                 SELECT 101, 101, 'confirmed', 'manual_backfill', 1.0, now(), now();"#,
             )
             .await
             .expect("seed two confirmed issues with mappings");
@@ -276,8 +276,8 @@ mod tests {
                          '{"name":"Test Issue One Copy","volume":{"id":10,"name":"Test Series"},"issue_number":"001"}'::jsonb,
                          now(), now());
                  INSERT INTO issue_external_identity_mappings
-                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-                 SELECT 102, 102, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb;"#,
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+                 SELECT 102, 102, 'confirmed', 'test', 1.0, now(), now();"#,
             )
             .await
             .expect("seed new issue with provider issue_number '001'");
@@ -325,8 +325,8 @@ mod tests {
                          '{"name":"Test Issue Two B","volume":{"id":10,"name":"Test Series"},"issue_number":"2B"}'::jsonb,
                          now(), now());
                  INSERT INTO issue_external_identity_mappings
-                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-                 SELECT 103, 103, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb;"#,
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+                 SELECT 103, 103, 'confirmed', 'test', 1.0, now(), now();"#,
             )
             .await
             .expect("seed new issue with provider issue_number '2B'");
@@ -400,8 +400,8 @@ mod tests {
                          '{"name":"Concurrent Issue","volume":{"id":10,"name":"Concurrent Series"},"issue_number":"1"}'::jsonb,
                          now(), now());
                  INSERT INTO issue_external_identity_mappings
-                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-                 VALUES (100, 100, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb);"#,
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+                 VALUES (100, 100, 'confirmed', 'test', 1.0, now(), now());"#,
             )
             .await
             .expect("seed concurrent confirmed_links fixture");

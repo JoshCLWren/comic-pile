@@ -149,7 +149,7 @@ describe('Reading List wait confirmation', () => {
     expect(within(dialog).getByText('Skip Ultimate Black Panther in Ultimate Universe?'))
       .toBeInTheDocument()
     expect(dialog).toHaveTextContent('23 entries in this list will be skipped (12 already read, 11 unread)')
-    expect(dialog).toHaveTextContent('does not remove issues from your queue or collection')
+    expect(dialog).toHaveTextContent('does not remove issues from My Comics or your collection')
     expect(dialog).toHaveTextContent('Read history and ratings are not changed')
 
     // No raw predecessor arrays, per-issue rows or expandable dependency dump.
