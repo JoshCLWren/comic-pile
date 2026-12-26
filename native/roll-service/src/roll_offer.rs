@@ -16,7 +16,10 @@ use crate::{
     roll_resources::mutation_projection::eligible_from_snapshot,
     thread_snoozes, ApiError, AppState,
 };
-use axum::{extract::{Query, State}, Json};
+use axum::{
+    extract::{Query, State},
+    Json,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::HashSet, sync::Arc, time::Instant};
@@ -28,7 +31,6 @@ mod names;
 pub(crate) mod result_view;
 mod timing;
 mod write;
-
 pub(crate) use latest_roll::latest_roll_for_issue;
 pub mod write_through;
 use names::{graph_problem_summary, issue_number};
@@ -343,10 +345,8 @@ pub async fn offer(
 
     let snoozing = request.expected_pending_thread_id.is_some();
     let version_before = write_through::version_before(&tx, user.id(), snoozing).await?;
-    // One snapshot, read after taking the Roll lock and on the same connection,
-    // so no other Roll can change this offer between the read and the write
-    // below (#7814). Queue and list edits take a different lock, so an edit
-    // committed after this read shows up in the next Roll.
+    // One snapshot under the Roll lock (#7814); later queue/list edits
+    // show up in the next Roll.
     let validated = timed!(
         phases,
         Phase::Inputs,
@@ -513,9 +513,15 @@ pub async fn offer(
         .await
         .map_err(db::query_error)?;
     }
-    let snoozed_pool = write_through::committed_version(&tx, user.id(), version_before.filter(|_| snoozed_thread_id.is_some()))
-        .await?
-        .map(|version| eligible_from_snapshot(&validated, &candidates, pool.clone(), die, targets, version));
+    let snoozed_pool = write_through::committed_version(
+        &tx,
+        user.id(),
+        version_before.filter(|_| snoozed_thread_id.is_some()),
+    )
+    .await?
+    .map(|version| {
+        eligible_from_snapshot(&validated, &candidates, pool.clone(), die, targets, version)
+    });
     timed!(
         phases,
         Phase::Commit,
@@ -535,7 +541,15 @@ pub async fn offer(
     );
     pending.release();
     phases.log(total_started.elapsed());
-    let mut body = response(display, Some(selected.issue_id), issue_number, die, result, snoozed_thread_id, &sequence);
+    let mut body = response(
+        display,
+        Some(selected.issue_id),
+        issue_number,
+        die,
+        result,
+        snoozed_thread_id,
+        &sequence,
+    );
     if let Some(thread) = snoozed_thread_id {
         let snoozed = write_through::after_snooze(&request.snoozed_thread_ids, thread);
         body.write_through = write_through::project(&state, &claims, snoozed, snoozed_pool).await;
@@ -711,7 +725,9 @@ pub async fn unsnooze(
     }
     let snoozed_thread = request.thread_id;
     let pool = match write_through::committed_version(&tx, user.id(), version_before).await? {
-        Some(version) => Some(write_through::pool_in(&tx, user.id(), &validated, &snoozed, die_size, version).await?),
+        Some(version) => Some(
+            write_through::pool_in(&tx, user.id(), &validated, &snoozed, die_size, version).await?,
+        ),
         None => None,
     };
     tx.commit().await.map_err(db::query_error)?;

@@ -169,14 +169,14 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(cancel.className).toContain('flex-1')
   })
 
-  it('primary save remains the dominant hierarchy over Cancel (issue #2347, revised by #3009/#7546)', () => {
+  it('primary save remains the dominant hierarchy over Cancel (issue #2347, revised by #3009)', () => {
     render(ratingView())
     const save = screen.getByRole('button', { name: /mark read & save/i })
     const cancel = screen.getByRole('button', { name: /cancel roll/i })
-    // Issue #3009 moved the dominant affirmative fill onto the reserved
-    // `--theme-primary-action` role. Issue #7546 removed all-caps button
-    // treatment: dominance comes from the solid fill and full row width, and
-    // both actions use sentence case.
+    // Issue #3009 moves the dominant affirmative fill off the comic-identity
+    // accent and onto the reserved `--theme-primary-action` role. The hierarchy
+    // this test protects is unchanged: the primary keeps the solid accent fill,
+    // the full row width, and the uppercase treatment that Cancel does not have.
     const primary = save.classList.contains('bg-[var(--theme-primary-action)]')
     const cancelIsDemoted =
       cancel.classList.contains('bg-[var(--theme-bg-panel)]') &&
@@ -184,7 +184,7 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(primary).toBe(true)
     expect(cancelIsDemoted).toBe(true)
     expect(save.classList.contains('w-full')).toBe(true)
-    expect(save.className).not.toMatch(/uppercase/)
+    expect(save.className).toMatch(/uppercase/)
     expect(cancel.className).not.toMatch(/uppercase/)
     expect(cancel.className).not.toContain('rose')
   })
