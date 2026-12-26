@@ -355,6 +355,19 @@ describe('route guards', () => {
     })
     expect(screen.getAllByRole('button', { name: /^Roll the d6$/ })).toEqual([screen.getByTestId('main-die-3d')])
     expect(screen.queryByRole('heading', { name: /welcome to comic pile/i })).not.toBeInTheDocument()
+    // Transient auth degradation must not collapse the signed-in shell/nav (#7944).
+    expect(screen.getByRole('navigation', { name: /desktop navigation/i })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: /mobile navigation/i })).toBeInTheDocument()
+
+    authMode = 'user'
+    await act(async () => {
+      screen.getByRole('button', { name: /try again/i }).click()
+    })
+    await waitFor(() => {
+      expect(authContextValue?.authState.status).toBe('authenticated')
+    })
+    expect(screen.queryByTestId('degraded-service-state')).not.toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: /desktop navigation/i })).toBeInTheDocument()
   })
 
   test('allows unauthenticated users to access /login', async () => {
@@ -453,7 +466,7 @@ describe('auth-loading shell handoff (issue #1245)', () => {
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
     expect(readyShell?.textContent).toContain('Loading')
-    expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: /mobile navigation/i })).not.toBeInTheDocument()
     await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
   })
 })

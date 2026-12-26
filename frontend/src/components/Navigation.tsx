@@ -184,8 +184,10 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   }, [logout, navigate])
 
   if (!authState || authState.status === 'unauthenticated') return null
-  const degraded = authState.status === 'service_unavailable' || authState.status === 'network_error'
-  if (degraded && !authState.user) return null
+  // Transient bootstrap/validation failures keep the signed-in shell mounted so
+  // the desktop grid never collapses; only a definitive unauthenticated state
+  // removes navigation (issue #7944).
+
 
   const effectiveCollapsed = isTablet ? true : collapsed
 
