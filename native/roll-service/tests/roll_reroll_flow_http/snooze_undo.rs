@@ -23,3 +23,65 @@ async fn undo_after_reroll_returns_the_passed_issue_to_the_eligible_die() {
     assert_eq!(ints(&restored, "issue_ids"), ints(&before, "issue_ids"));
     assert!(ints(&restored, "issue_ids").contains(&issue));
 }
+
+/// #7513: a snooze and an unsnooze return the Roll resources they changed,
+/// and each one equals a fresh read of that resource.
+#[tokio::test]
+async fn snooze_and_unsnooze_return_what_a_fresh_read_returns() {
+    let (reader, _) = reader_with_series(4).await;
+    let first = reader.fresh_offer(&[]).await;
+    let thread = first["thread_id"].as_i64().unwrap() as i32;
+
+    let snooze = reader.offer(&[]).await;
+    assert_eq!(snooze["snoozed_thread_id"], thread);
+    assert_written_through(&reader, &snooze, &[thread]).await;
+
+    let (status, undo) = reader
+        .send(
+            "POST",
+            &format!("/api/v2/roll/unsnooze?snoozed={thread}"),
+            Some(serde_json::json!({"thread_id": thread})),
+            &[],
+        )
+        .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "unsnooze: {undo}");
+    assert_eq!(undo["unsnoozed_thread_id"], thread);
+    assert_written_through(&reader, &undo, &[]).await;
+}
+
+/// A fresh Roll snoozes nothing, so it carries none of the write-through
+/// fields and the browser keeps its existing reads.
+#[tokio::test]
+async fn a_fresh_roll_carries_no_write_through_fields() {
+    let (reader, _) = reader_with_series(3).await;
+    let fresh = reader.fresh_offer(&[]).await;
+    for field in [
+        "die_state",
+        "eligible_issue_ids",
+        "pool_version",
+        "snoozed_thread_ids",
+    ] {
+        assert!(
+            fresh.get(field).is_none(),
+            "{field} on a fresh roll: {fresh}"
+        );
+    }
+}
+
+async fn assert_written_through(reader: &super::Reader, body: &serde_json::Value, snoozed: &[i32]) {
+    let (status, die) = reader
+        .send("GET", "/api/v2/roll/die-state", None, &[])
+        .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "die-state: {die}");
+    let pool = reader.eligible(snoozed).await;
+    assert_eq!(body["die_state"], die, "die_state: {body}");
+    assert_eq!(
+        body["eligible_issue_ids"], pool,
+        "eligible_issue_ids: {body}"
+    );
+    assert_eq!(
+        body["pool_version"], pool["pool_version"],
+        "pool_version: {body}"
+    );
+    assert_eq!(ints(body, "snoozed_thread_ids"), snoozed.to_vec());
+}
