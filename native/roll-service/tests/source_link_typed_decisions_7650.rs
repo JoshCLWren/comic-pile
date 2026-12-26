@@ -195,8 +195,7 @@ async fn seed_links(fixture: &Fixture, selections: &Value, overlap: &Value) {
     conn.batch_execute(&format!(
         "INSERT INTO custom_cbl_source_links
            (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-            source_content_hash, list_version, selections_json, overlap_decisions_json,
-            created_at, updated_at)
+            source_content_hash, list_version, created_at, updated_at)
          VALUES (765041, {user}, 765022, 765031, 'rev', 'hash', 1, NOW(), NOW()),
                 (765042, {user}, 765023, 765032, 'rev', 'hash', 1, NOW(), NOW())",
         user = fixture.user_id

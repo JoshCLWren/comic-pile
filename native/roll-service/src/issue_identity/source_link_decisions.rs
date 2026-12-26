@@ -1,8 +1,7 @@
 //! Typed adoption decisions for `custom_cbl_source_links` (#7650).
 //!
-//! `selections_json` and `overlap_decisions_json` stay dual-written until the
-//! drop step (#7661), but no read in this service touches them: the documents
-//! the wire contract returns are rebuilt from these typed rows.
+//! `selections_json` and `overlap_decisions_json` were dropped by #7661; the
+//! documents the wire contract returns are rebuilt from these typed rows.
 
 use super::*;
 use crate::issue_identity::adoption_provenance::CreatedArtifacts;
