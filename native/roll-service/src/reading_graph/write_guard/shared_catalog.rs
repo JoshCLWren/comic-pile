@@ -84,9 +84,18 @@ impl<'a> SharedIssueReaders<'a> {
 
     fn redact(&self, reader: AuthenticatedUser, error: ApiError) -> ApiError {
         if reader.id() == self.actor.id() || error.is_database_unavailable() {
-            error
-        } else {
-            ApiError::Conflict(OTHER_READER_CONFLICT.into())
+            return error;
+        }
+        // A failure that is not a graph decision must not turn into a refusal
+        // (#8012): the catch-up would defer a retryable failure for 30 days.
+        // Its detail can name another reader, so only the kind is kept.
+        match error {
+            ApiError::DeadlockDetected | ApiError::RequestTimeout => error,
+            ApiError::Internal(_) => ApiError::Internal("Internal Server Error".into()),
+            ApiError::ServiceUnavailable(_) => {
+                ApiError::ServiceUnavailable("Service Unavailable".into())
+            }
+            _ => ApiError::Conflict(OTHER_READER_CONFLICT.into()),
         }
     }
 
@@ -170,5 +179,26 @@ mod refusal_tests {
             "Internal Server Error".into()
         )));
         assert!(!is_deliberate_refusal(&ApiError::DeadlockDetected));
+    }
+
+    /// #8012: another reader's internal failure keeps its kind but loses its
+    /// detail, so it is neither leaked nor mistaken for a refusal.
+    #[test]
+    fn another_readers_internal_failure_is_not_redacted_into_a_refusal() {
+        let readers = SharedIssueReaders {
+            actor: AuthenticatedUser::for_test(1),
+            provider: "comicvine",
+            external_ids: &[],
+            locked: BTreeSet::new(),
+        };
+        let other = AuthenticatedUser::for_test(2);
+        let internal = readers.redact(other, ApiError::Internal("reader 2 secret".into()));
+        assert!(matches!(&internal, ApiError::Internal(d) if d == "Internal Server Error"));
+        assert!(!is_deliberate_refusal(&internal));
+        let deadlock = readers.redact(other, ApiError::DeadlockDetected);
+        assert!(!is_deliberate_refusal(&deadlock));
+        let refusal = readers.redact(other, ApiError::BadRequest("cycle for reader 2".into()));
+        assert!(matches!(&refusal, ApiError::Conflict(d) if d == OTHER_READER_CONFLICT));
+        assert!(is_deliberate_refusal(&refusal));
     }
 }
