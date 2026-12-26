@@ -922,9 +922,9 @@ async fn mapping(
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, confidence, \
+            (issue_id, external_identity_id, status, evidence_source, confidence, \
              created_at, updated_at) \
-         VALUES ($1, $2, $3, 'seed', '{}'::json, $4, $5::text::timestamptz, now())",
+         VALUES ($1, $2, $3, 'seed', $4, $5::text::timestamptz, now())",
         &[&issue_id, &identity, &status, &confidence, &created_at],
     )
     .await
@@ -1900,9 +1900,9 @@ async fn seed_confirmed_issue_identity(
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+            (issue_id, external_identity_id, status, evidence_source, \
              confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, now(), now())",
         &[&issue_id, &identity_id],
     )
     .await
@@ -2180,9 +2180,8 @@ impl OutboundHttp for RemapDuringHttpHydration {
             connection
                 .execute(
                     "INSERT INTO issue_external_identity_mappings \
-                        (issue_id, external_identity_id, status, evidence_source, \
-                         evidence_json, confidence, created_at, updated_at) \
-                     VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+                        (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+                     VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, now(), now())",
                     &[&issue_id, &b_id],
                 )
                 .await
@@ -2259,9 +2258,9 @@ async fn metadata_refresh_discards_late_result_after_remap_to_b() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+            (issue_id, external_identity_id, status, evidence_source, \
              confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, now(), now())",
         &[&i, &a_id],
     )
     .await
@@ -2452,7 +2451,7 @@ async fn metadata_corrections_apply_list_revert() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+         created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
         &[&i, &identity],
     )
     .await
@@ -2919,7 +2918,7 @@ async fn correction_provider_values_use_python_str() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+         created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
         &[&i, &identity],
     )
     .await
