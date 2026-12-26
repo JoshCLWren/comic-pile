@@ -18,15 +18,15 @@ export function ThreadDependenciesPanel({
 }: ThreadDependenciesPanelProps) {
   return (
     <div className="surface-panel p-3 md:p-4 space-y-2">
-      <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Dependencies</h2>
+      <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Reading order links</h2>
       {connectedError && (
-        <p className="text-xs text-[var(--theme-error)]" role="alert">Unable to load dependencies.</p>
+        <p className="text-xs text-[var(--theme-error)]" role="alert">Unable to load reading order links.</p>
       )}
       {!connectedError && connectedPending && (
-        <p className="text-xs text-[var(--theme-text-dim)]">Loading dependencies...</p>
+        <p className="text-xs text-[var(--theme-text-dim)]">Loading reading order links…</p>
       )}
       {!connectedError && !connectedPending && connectedThreads.length === 0 && (
-        <p className="text-xs text-[var(--theme-text-dim)]">No recorded series prerequisites</p>
+        <p className="text-xs text-[var(--theme-text-dim)]">No recorded reading order links</p>
       )}
       {!connectedError && !connectedPending && connectedThreads.length > 0 && (
         <div className="space-y-3">
@@ -48,19 +48,19 @@ export function ThreadDependenciesPanel({
                   <div className="space-y-1">
                     <h3 className="flex items-center gap-2 text-base font-bold text-[var(--theme-warning)]">
                       <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Circular Dependencies
+                      Circular reading order
                     </h3>
                     <p className="text-xs text-[var(--theme-text-muted)]">
-                      These recorded prerequisite relationships form a cycle. Current reading
-                      eligibility is explained above; recorded associations alone are not
-                      evidence that a comic is blocked.
+                      These recorded reading order links point back to one another. Whether a comic
+                      can be read now is explained above; recorded links alone do not mean
+                      a comic is blocked.
                     </p>
                     {circular.map((t) => (
                       <Link
                         key={`circular-${t.thread_id}`}
                         to={`/thread/${t.thread_id}`}
                         className="flex items-center gap-2 p-2 rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-warning)]/10 hover:bg-[var(--theme-warning)]/20 transition-colors"
-                        aria-label={`Open ${t.title} (circular dependency)`}
+                        aria-label={`Open ${t.title} (circular reading order)`}
                       >
                         <ExclamationTriangleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span className="text-sm text-[var(--theme-warning)] truncate">
@@ -72,7 +72,7 @@ export function ThreadDependenciesPanel({
                 )}
 
                 <div className="space-y-1">
-                  <h3 className="text-base font-bold text-[var(--theme-text-muted)]">Recorded incoming prerequisites</h3>
+                  <h3 className="text-base font-bold text-[var(--theme-text-muted)]">Recorded: read before this series</h3>
                   {blockedBy.length === 0 && (() => {
                     const circularBlockers = circular.filter((t) => t.connection_type.includes('blocked_by'))
                     const readingBoundary = boundaryQuery.data?.threads[thread.id]
@@ -82,11 +82,11 @@ export function ThreadDependenciesPanel({
                     if (circularBlockers.length > 0 && blockedByReadingCycle) {
                       return (
                         <p className="text-xs text-[var(--theme-warning)]">
-                          Blocked by the circular {circularBlockers.length === 1 ? 'dependency' : 'dependencies'} listed above.
+                          Blocked by the circular {circularBlockers.length === 1 ? 'reading order link' : 'reading order links'} listed above.
                         </p>
                       )
                     }
-                    return <p className="text-xs text-[var(--theme-text-dim)]">No recorded incoming prerequisites</p>
+                    return <p className="text-xs text-[var(--theme-text-dim)]">Nothing recorded to read before this series</p>
                   })()}
                   {blockedBy.map((t) => (
                     <Link
@@ -103,8 +103,8 @@ export function ThreadDependenciesPanel({
                   ))}
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-base font-bold text-[var(--theme-text-muted)]">Recorded outgoing prerequisites</h3>
-                  {blocking.length === 0 && <p className="text-xs text-[var(--theme-text-dim)]">No recorded outgoing prerequisites</p>}
+                  <h3 className="text-base font-bold text-[var(--theme-text-muted)]">Recorded: read after this series</h3>
+                  {blocking.length === 0 && <p className="text-xs text-[var(--theme-text-dim)]">Nothing recorded to read after this series</p>}
                   {blocking.map((t) => (
                     <Link
                       key={`${t.dependency_id}-blocking`}
