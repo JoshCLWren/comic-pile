@@ -94,6 +94,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await page.clock.runFor(OFFER_DELAY_MS)
     } finally {
       offers[0].release()
+      await page.clock.resume()
     }
     await answered
     await page.evaluate(() => { window.__rollT2 = performance.now() })

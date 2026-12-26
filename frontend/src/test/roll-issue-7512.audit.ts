@@ -141,6 +141,7 @@ for (const viewport of VIEWPORTS) {
         await expect(die).toHaveAttribute('aria-busy', 'true')
       } finally {
         offers[0].release()
+        await page.clock.resume()
       }
 
       await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
@@ -148,8 +149,9 @@ for (const viewport of VIEWPORTS) {
       })
       const elapsed = await page.evaluate(() => {
         performance.mark('roll-7512:activation-end')
-        performance.measure('roll-7512:activation-to-offer', 'roll-7512:activation-start', 'roll-7512:activation-end')
-        return performance.getEntriesByName('roll-7512:activation-to-offer')[0]?.duration
+        const start = performance.getEntriesByName('roll-7512:activation-start')[0]?.startTime
+        const end = performance.getEntriesByName('roll-7512:activation-end')[0]?.startTime
+        return start != null && end != null ? end - start : undefined
       })
       expect(elapsed, 'page-measured activation includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)

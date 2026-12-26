@@ -97,12 +97,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(page.getByTestId('read-offer')).toHaveCount(0)
       } finally {
         offers[0].release()
+        await page.clock.resume()
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
       const elapsed = await page.evaluate(() => {
         performance.mark('roll-7501:activation-end')
-        performance.measure('roll-7501:activation-to-offer', 'roll-7501:activation-start', 'roll-7501:activation-end')
-        return performance.getEntriesByName('roll-7501:activation-to-offer')[0]?.duration
+        const start = performance.getEntriesByName('roll-7501:activation-start')[0]?.startTime
+        const end = performance.getEntriesByName('roll-7501:activation-end')[0]?.startTime
+        return start != null && end != null ? end - start : undefined
       })
       expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)

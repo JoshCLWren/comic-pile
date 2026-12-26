@@ -82,13 +82,15 @@ for (const viewport of viewports) {
       await expect(page.getByTestId('read-offer')).toBeHidden()
 
       offers[0].release()
+      await page.clock.resume()
       await expect(page.getByTestId('read-offer')).toBeVisible()
       await expect(wall).toBeHidden()
       expect(offers.posts()).toBe(1)
       const elapsed = await page.evaluate(() => {
         performance.mark('roll-7536:activation-end')
-        performance.measure('roll-7536:activation-to-offer', 'roll-7536:activation-start', 'roll-7536:activation-end')
-        return performance.getEntriesByName('roll-7536:activation-to-offer')[0]?.duration
+        const start = performance.getEntriesByName('roll-7536:activation-start')[0]?.startTime
+        const end = performance.getEntriesByName('roll-7536:activation-end')[0]?.startTime
+        return start != null && end != null ? end - start : undefined
       })
       expect(elapsed, 'page-measured activation-to-offer includes the 2 s offer hold')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
