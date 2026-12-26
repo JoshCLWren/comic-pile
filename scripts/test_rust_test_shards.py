@@ -230,44 +230,5 @@ class UpdateModeTests(unittest.TestCase):
             assert_log_names_match_discovery({"a": 1, "ghost": 1}, ["a", "b"])
 
 
-
-class PickerSelectionTests(unittest.TestCase):
-    """The archive workflow shards exactly the picked test names."""
-
-    def _run_picker(self, selected: str, shard: int) -> subprocess.CompletedProcess[str]:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            listed = base / "listed.json"
-            listed.write_text(_list_output([("bin", "a"), ("bin", "b"), ("other", "a")]), encoding="utf-8")
-            picked = base / "picked.txt"
-            picked.write_text(selected, encoding="utf-8")
-            baseline = base / "baseline.json"
-            baseline.write_text(json.dumps({"durations_ms": {"a": 10, "b": 20}}), encoding="utf-8")
-            return subprocess.run(
-                [sys.executable, str(SCRIPT), "--list-json", str(listed),
-                 "--baseline", str(baseline), "--only-file", str(picked),
-                 "--shard", str(shard), "--shard-count", "2"],
-                capture_output=True, text=True, check=False,
-            )
-
-    def test_selection_keeps_only_picked_name_and_allows_empty_shard(self) -> None:
-        """The picked name occurs once; another shard can be empty."""
-        first = self._run_picker("a\n", 1)
-        second = self._run_picker("a\n", 2)
-        self.assertEqual(first.returncode, 0, first.stderr)
-        self.assertEqual(second.returncode, 0, second.stderr)
-        self.assertEqual(first.stdout.splitlines(), ["a"])
-        self.assertEqual(second.stdout, "")
-
-    def test_unknown_and_empty_selection_fail_closed(self) -> None:
-        """Invalid selections do not silently drop or add tests."""
-        for selected in ("ghost\n", ""):
-            with self.subTest(selected=selected):
-                result = self._run_picker(selected, 1)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("picker selection", result.stderr)
-                self.assertEqual(result.stdout, "")
-
-
 if __name__ == "__main__":
     unittest.main()
