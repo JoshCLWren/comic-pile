@@ -28,7 +28,7 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
   // clipped 1px screen-reader span visible, so check its rendered size too.
   const caption = page.getByTestId('roll-dice-caption')
   await expect(caption.getByText(/Face \d+ of 6/i)).toBeAttached()
-  const otherCounts = page.getByText(/\b(?:Face \d+ of \d+|Rolled \d+ of d\d+|\d+ (?:of \d+ faces )?in play)\b|#\d+ in queue/i)
+  const otherCounts = page.getByText(/\b(?:Face \d+ of \d+|Rolled \d+ of d\d+|\d+ (?:of \d+ faces )?in play)\b|#\d+ in My Comics/i)
   const visibleCounts = await otherCounts.evaluateAll(nodes => nodes.filter(node => {
     const box = node.getBoundingClientRect()
     return node.checkVisibility() && box.width > 1 && box.height > 1

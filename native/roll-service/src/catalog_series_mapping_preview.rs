@@ -655,8 +655,8 @@ mod tests {
                     )
                     INSERT INTO issue_external_identity_mappings
                         (issue_id, external_identity_id, status, evidence_source, confidence,
-                         evidence_json, created_at, updated_at)
-                    SELECT 5610001, id, 'confirmed', 'seed', 1.0, '{}'::json, now(), now()
+                         created_at, updated_at)
+                    SELECT 5610001, id, 'confirmed', 'seed', 1.0, now(), now()
                     FROM identity;
                     "#,
                 )

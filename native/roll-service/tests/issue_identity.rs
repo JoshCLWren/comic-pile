@@ -475,8 +475,8 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
         INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES (911, 'comicvine', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW())
         ON CONFLICT DO NOTHING;
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT 9101, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        SELECT 9101, ei.id, 'confirmed', 'test', NOW(), NOW()
         FROM external_identities ei
         WHERE ei.provider = 'comicvine' AND ei.entity_type = 'issue' AND ei.external_id = '{ISSUE_ID}';
         INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at, overlap_decisions_updated_at)
@@ -906,8 +906,8 @@ async fn adoption_preview_resolves_through_confirmed_series_identity() {
         -- A same-number issue confirmed to a different ComicVine issue must not
         -- be claimed by the series fallback.
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (94012, 42, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (94012, 42, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await
@@ -1940,9 +1940,9 @@ async fn seed_overlap_scenario(state: &Arc<AppState>, user_id: i32) {
         VALUES (9401, 940, '1', 1, 'unread', NOW()), (9411, 941, '1', 1, 'unread', NOW());
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
         VALUES (940, 42, 'confirmed', 'test', NOW(), NOW()), (941, 43, 'confirmed', 'test', NOW(), NOW());
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (9401, 41, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()),
-               (9411, 40, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (9401, 41, 'confirmed', 'test', NOW(), NOW()),
+               (9411, 40, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await
@@ -3432,8 +3432,8 @@ async fn adoption_commit_does_not_truncate_large_source_issue_4022() {
         SELECT 500000 + g, 500000 + g, (g + 1)::text, 'unread', NOW(), 0
         FROM generate_series(0, 1000) g;
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT 500000 + g, 500000 + g, 'confirmed', 'cbl_adoption_commit', '{{}}'::json, NOW(), NOW()
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        SELECT 500000 + g, 500000 + g, 'confirmed', 'cbl_adoption_commit', NOW(), NOW()
         FROM generate_series(0, 1000) g;
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
