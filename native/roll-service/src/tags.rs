@@ -1481,25 +1481,30 @@ async fn issues_still_inheriting_tag(
     let mut holder_threads: BTreeSet<i32> = BTreeSet::new();
     let mut holder_lists: BTreeSet<i32> = BTreeSet::new();
     if !targets.is_empty() {
-        // query assignments for these targets with tag_id
-        // build condition
+        // query assignments for these targets with tag_id, reading from arc
+        // build condition: synthesize target_type/target_id from arc columns
         let mut cond_strs: Vec<String> = Vec::new();
         let mut params3: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
         let mut idx = 1;
         for (tt, tid) in &targets {
+            // For tag_assignments_arc, synthesize target_type from which column is non-null,
+            // and target_id from that column. The wire target_type/target_id values must match.
             cond_strs.push(format!(
-                "(target_type = ${} AND target_id = ${})",
+                "(CASE WHEN issue_id IS NOT NULL THEN 'Issue' WHEN thread_id IS NOT NULL THEN 'Thread' ELSE 'ReadingList' END = ${} AND \
+                 CASE WHEN issue_id IS NOT NULL THEN issue_id WHEN thread_id IS NOT NULL THEN thread_id ELSE custom_cbl_list_id END = ${})",
                 idx,
                 idx + 1
             ));
-            params3.push(Box::new(tt.clone()));
+            // tt is not directly used as a param since we synthesize it via CASE;
+            // we still push the target_id as a param for the second slot in each condition
+            params3.push(Box::new(tt.clone()));  // placeholder for target_type comparison
             params3.push(Box::new(*tid));
             idx += 2;
         }
         let tag_param = idx;
         params3.push(Box::new(tag_id));
         let sql3 = format!(
-            "SELECT target_type, target_id FROM tag_assignments WHERE tag_id = ${} AND ({})",
+            "SELECT CASE WHEN issue_id IS NOT NULL THEN 'Issue' WHEN thread_id IS NOT NULL THEN 'Thread' ELSE 'ReadingList' END AS target_type,\n             CASE WHEN issue_id IS NOT NULL THEN issue_id WHEN thread_id IS NOT NULL THEN thread_id ELSE custom_cbl_list_id END AS target_id\n FROM tag_assignments_arc WHERE tag_id = ${} AND ({})",
             tag_param,
             cond_strs.join(" OR ")
         );
