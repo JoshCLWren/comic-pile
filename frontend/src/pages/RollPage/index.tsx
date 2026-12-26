@@ -698,11 +698,9 @@ export default function RollPage() {
                 onClose={rating.clearLastRated}
                 data-testid="post-rate-floating-panel"
               >
-                <PostRateCopyPrompt
-                  reference={rating.lastRated}
-                  onDismiss={rating.clearLastRated}
-                  embedded
-                />
+                <PostRateCopyPrompt reference={rating.lastRated} onDismiss={rating.clearLastRated}
+                  onUndo={() => { void rating.undoLastRating() }} undoPending={rating.undoPending}
+                  canUndo={rating.lastRated?.undoSnapshotId != null} embedded />
               </FloatingPanel>
             )}
 

@@ -13,6 +13,10 @@ import type { RateMutationOutcome } from '../../hooks/useRate'
 import { buildRatingThread, createExplosion } from './utils'
 import { DEFAULT_ESTIMATE } from './ratingPrediction'
 import { useRollRatingPrediction } from './useRollRatingPrediction'
+import { undoApi } from '../../services/api-undo'
+import { queryClient } from '../../query/queryClient'
+import { invalidateAfterRatingUndo } from '../../query/rollCacheEffects'
+import { removeRollSnooze } from '../../services/api-roll'
 
 interface UseRollRatingParams {
   state: RollPageState & RollPageStateSetters
@@ -75,12 +79,22 @@ export function useRollRating({
   } = state
 
   const [lastRated, setLastRated] = useState<PostRateReference | null>(null)
+  const [undoPending, setUndoPending] = useState(false)
   const [readingContextRequested, setReadingContextRequested] = useState(false)
   const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
   // A held Enter/Space repeats the button's click before React can re-render it
   // disabled, and an interrupted submission may resolve twice. The guard is
   // synchronous and releases only on a retryable failure (#6638).
   const submitGuardRef = useRef(false)
+  const handleUndoLastRating = useCallback(async () => {
+    if (lastRated?.undoSnapshotId == null || undoPending) return
+    setUndoPending(true)
+    try {
+      await undoApi.undo(lastRated.undoSnapshotId)
+      if (lastRated.threadId != null) removeRollSnooze(lastRated.threadId)
+      setLastRated(null); await Promise.allSettled([invalidateAfterRatingUndo(queryClient), refetchRollPool()])
+    } catch (error: unknown) { setErrorMessage(getApiErrorDetail(error)) } finally { setUndoPending(false) }
+  }, [lastRated, undoPending, setErrorMessage, refetchRollPool])
 
   // Reading orders and connected-thread metadata belong to the Reading Context
   // surface only, so they stay disabled until that surface is requested. The
@@ -368,18 +382,7 @@ export function useRollRating({
         })
       }
 
-      // Capture the just-rated comic reference before the thread state is cleared
-      // so the post-rate notice can offer the clipboard string and the exact
-      // cover URL the rating card already loaded (#6111).
-      setLastRated({
-        title: activeRatingThread.title,
-        issueNumber:
-          activeRatingThread.next_issue_number ?? activeRatingThread.issue_number ?? '',
-        rating: pickedRating,
-        coverUrl,
-        issueId,
-        threadId: activeRatingThread.id,
-      })
+      /* SAFETY: narrow read keeps this resilient when local generated types are stale. */ const undoSnapshotId = (rateResponse as { undo_snapshot_id?: number | null } | undefined)?.undo_snapshot_id ?? null; setLastRated({ title: activeRatingThread.title, issueNumber: activeRatingThread.next_issue_number ?? activeRatingThread.issue_number ?? '', rating: pickedRating, coverUrl, issueId, threadId: activeRatingThread.id, undoSnapshotId })
       setIsRolling(false)
       setIsRatingView(false)
       setRolledResult(null)
@@ -468,7 +471,7 @@ export function useRollRating({
     readingOrders,
     connectedThreads,
     lastRated,
-    clearLastRated,
+    clearLastRated, undoLastRating: handleUndoLastRating, undoPending,
     readingContextRequested,
     readingBoundariesRequested,
     readerContextRequested: readingContextRequested,
