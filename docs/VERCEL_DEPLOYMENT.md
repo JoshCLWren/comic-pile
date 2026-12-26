@@ -226,9 +226,8 @@ log window:
 - one `release sync source failed` WARN line per failed source, with its
   source, thread and volume ids and the error text;
 - one `release_sync_runs` row per cron invocation with `started_at`,
-  `finished_at`, `status`, the summary counts, and the failures as JSON
-  (dual-written beside the typed `release_sync_run_failures` rows until the
-  drop issue #7662).
+  `finished_at`, `status` and the summary counts. Each failure is a typed
+  `release_sync_run_failures` row (#7655). The JSON copy is gone (#7662).
   `GET /api/v2/releases/sync/status` returns the newest row as `last_run`
   (`null` before the first run).
 
