@@ -34,6 +34,8 @@ export type RateResponsePayload = Omit<components['schemas']['ThreadResponse'], 
   rated_issue_read_at?: string | null
   /** Committed logical die after a Roll-offer rating; null for direct reads. */
   die_after?: number | null
+  /** Exact committed preimage for Undo; null on older responses. */
+  undo_snapshot_id?: number | null
   /** Updated issue card returned by the native v2 writer (#7512). */
   issue?: components['schemas']['IssueCard'] | null
   /** Current logical die and last roll after the write (#7512). */

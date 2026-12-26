@@ -211,16 +211,6 @@ export async function invalidateRollResourcesAfterSnooze(
   await refetchRollScopedResources(client)
 }
 
-/** Refresh scoped resources after an exact-snapshot undo of a rating (#7544). */
-export async function invalidateAfterRatingUndo(client: QueryClient): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: queryKeys.roll.all }),
-    client.invalidateQueries({ queryKey: queryKeys.thread.all }),
-    client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
-    client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
-  ])
-}
-
 /** Refresh scoped Roll + dependency reads after a blocked-roll prerequisite switch (#6496). */
 export async function invalidateAfterRollPrerequisiteSwitch(client: QueryClient): Promise<void> {
   await Promise.all([
