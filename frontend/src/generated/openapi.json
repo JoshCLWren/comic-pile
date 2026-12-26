@@ -22089,9 +22089,6 @@
           "400": {
             "description": "Invalid filter or token"
           },
-          "401": {
-            "description": "Not authenticated"
-          },
           "422": {
             "description": "Missing Comic Vine issue id"
           },
@@ -22099,12 +22096,7 @@
             "description": "Database temporarily unavailable"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "`GET /api/v2/cblOccurrences` — bounded exact Comic Vine issue lookup.",
+        "summary": "`GET /api/v2/cblOccurrences` — bounded exact Comic Vine issue lookup. Public (#7518).",
         "tags": [
           "cbl-sources"
         ],
@@ -22113,6 +22105,7 @@
     },
     "/api/v2/cblSources": {
       "get": {
+        "description": "Public (#7518): the shared catalog is the same for every reader, so this\nread takes no session and the edge CDN caches it.",
         "operationId": "list_cbl_sources",
         "parameters": [
           {
@@ -22166,9 +22159,6 @@
           "400": {
             "description": "Invalid filter, ordering or token"
           },
-          "401": {
-            "description": "Not authenticated"
-          },
           "404": {
             "description": "Folder not found"
           },
@@ -22176,11 +22166,6 @@
             "description": "Database temporarily unavailable"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "`GET /api/v2/cblSources` — AIP-132 List over discovery and folder browse.",
         "tags": [
           "cbl-sources"
@@ -22235,9 +22220,6 @@
           "400": {
             "description": "Invalid paging parameter"
           },
-          "401": {
-            "description": "Not authenticated"
-          },
           "404": {
             "description": "Source not found"
           },
@@ -22245,12 +22227,7 @@
             "description": "Database temporarily unavailable"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "`GET /api/v2/cblSources/{source_id}` — AIP-121 standard Get.",
+        "summary": "`GET /api/v2/cblSources/{source_id}` — AIP-121 standard Get. Public (#7518).",
         "tags": [
           "cbl-sources"
         ],
