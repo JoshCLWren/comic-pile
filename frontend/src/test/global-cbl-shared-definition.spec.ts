@@ -269,14 +269,14 @@ test('two synthetic readers share global CBL definitions with independent person
       VALUES ('comicvine','issue','${customKey}','{}',now(),now()),('comicvine','issue','${sourceKeyA}','{}',now(),now()),
              ('comicvine','issue','${sourceKeyB}','{}',now(),now()),
              ('comicvine','series','s-a-${stamp}','{}',now(),now()),('comicvine','series','s-b-${stamp}','{}',now(),now());
-      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
-      SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e
+      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at)
+      SELECT i.id,e.id,'confirmed','seed',1,now(),now() FROM issues i CROSS JOIN external_identities e
       WHERE i.thread_id IN (${author.thirdThreadId},${adopter.thirdThreadId}) AND i.issue_number='1' AND e.external_id='${customKey}';
-      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
-      SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e
+      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at)
+      SELECT i.id,e.id,'confirmed','seed',1,now(),now() FROM issues i CROSS JOIN external_identities e
       WHERE i.thread_id IN (${author.threadId},${adopter.threadId}) AND i.issue_number='1' AND e.external_id='${sourceKeyA}';
-      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
-      SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e
+      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at)
+      SELECT i.id,e.id,'confirmed','seed',1,now(),now() FROM issues i CROSS JOIN external_identities e
       WHERE i.thread_id IN (${author.secondThreadId},${adopter.secondThreadId}) AND i.issue_number='1' AND e.external_id='${sourceKeyB}';
       INSERT INTO global_cbl_definitions(definition_key,name,authority_user_id,mode,description)
       SELECT '${customKey}','${customName}',user_id,'loose','custom shared definition' FROM threads WHERE id=${author.threadId};
