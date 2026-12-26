@@ -55,20 +55,20 @@ INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) V
     (9259, 9251, '9', 'unread', NOW(), 9);
 
 INSERT INTO issue_external_identity_mappings
-    (id, issue_id, external_identity_id, status, confidence, evidence_source, evidence_json,
+    (id, issue_id, external_identity_id, status, confidence, evidence_source,
      created_at, updated_at)
 VALUES
-    (9351, 9251, 8051, 'confirmed', 1.0, 'parity', '{}'::json, NOW(), NOW()),
-    (9352, 9252, 8052, 'confirmed', 1.0, 'parity', '{}'::json, NOW(), NOW()),
-    (9353, 9253, 8053, 'confirmed', 1.0, 'parity', '{}'::json, NOW(), NOW()),
+    (9351, 9251, 8051, 'confirmed', 1.0, 'parity', NOW(), NOW()),
+    (9352, 9252, 8052, 'confirmed', 1.0, 'parity', NOW(), NOW()),
+    (9353, 9253, 8053, 'confirmed', 1.0, 'parity', NOW(), NOW()),
     -- Election: the winning mapping has no date, so the lower one never counts.
-    (9354, 9254, 8054, 'confirmed', 0.9, 'parity', '{}'::json, NOW(), NOW()),
-    (9355, 9254, 8055, 'confirmed', 0.5, 'parity', '{}'::json, NOW(), NOW()),
+    (9354, 9254, 8054, 'confirmed', 0.9, 'parity', NOW(), NOW()),
+    (9355, 9254, 8055, 'confirmed', 0.5, 'parity', NOW(), NOW()),
     -- Series identities and candidate mappings never supply a date.
-    (9356, 9255, 8056, 'confirmed', 1.0, 'parity', '{}'::json, NOW(), NOW()),
-    (9357, 9256, 8055, 'candidate', 1.0, 'parity', '{}'::json, NOW(), NOW()),
-    (9358, 9257, 8057, 'confirmed', 1.0, 'parity', '{}'::json, NOW(), NOW()),
-    (9359, 9258, 8058, 'confirmed', 1.0, 'parity', '{}'::json, NOW(), NOW());
+    (9356, 9255, 8056, 'confirmed', 1.0, 'parity', NOW(), NOW()),
+    (9357, 9256, 8055, 'candidate', 1.0, 'parity', NOW(), NOW()),
+    (9358, 9257, 8057, 'confirmed', 1.0, 'parity', NOW(), NOW()),
+    (9359, 9258, 8058, 'confirmed', 1.0, 'parity', NOW(), NOW());
 "#;
 
 type Dates = BTreeMap<i32, Option<String>>;
