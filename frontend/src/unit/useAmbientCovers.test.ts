@@ -55,8 +55,9 @@ it('fetches covers once on mount and does not refetch on a timer', async () => {
   )
 
   console.log('error:', wall.result.error)
-  console.log('active:', wall.result.active)
-  console.log('covers:', wall.result.covers?.length)
+  console.log('current keys:', Object.keys(wall.result.current || {}))
+  console.log('active:', (wall.result.current as any)?.active)
+  console.log('covers:', (wall.result.current as any)?.covers?.length)
   console.log('coverPool calls:', mockCoverPool.mock.calls.length)
 
   // Flush any pending timer-driven updates (e.g. useSyncExternalStore hydration)
