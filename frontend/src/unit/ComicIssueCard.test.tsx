@@ -374,7 +374,7 @@ describe('exact issue projection fallback and accessibility boundaries', () => {
     expect(screen.getByText('Unread')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'No rating yet')
-    expect(screen.getByText('Direct read only — no die or queue change.')).toBeVisible()
+    expect(screen.getByText('Direct read only — does not change the die or My Comics.')).toBeVisible()
     const save = screen.getByRole('button', { name: 'Mark read & save' })
     expect(save).toBeDisabled()
     expect(save).toHaveAccessibleDescription('Pick a rating first.')

@@ -100,9 +100,9 @@ async fn cards_return_the_json_cover_for_every_key_variant_from_the_typed_column
         client
             .execute(
                 "INSERT INTO issue_external_identity_mappings
-                     (id, issue_id, external_identity_id, status, evidence_json,
+                     (id, issue_id, external_identity_id, status, 
                       created_at, updated_at)
-                 VALUES ($1, $2, $3, 'confirmed', '{}'::json, now(), now())",
+                 VALUES ($1, $2, $3, 'confirmed', now(), now())",
                 &[&(500 + offset), &issue_id, &identity_id],
             )
             .await
