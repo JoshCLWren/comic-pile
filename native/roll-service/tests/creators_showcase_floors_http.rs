@@ -145,8 +145,8 @@ async fn showcase_duplicate_identity_mapping_counts_one_canonical_issue() {
     for issue_id in [issue_x, issue_y] {
         conn.execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, \
-             status, created_at, updated_at, evidence_json) \
-             VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             status, created_at, updated_at) \
+             VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await

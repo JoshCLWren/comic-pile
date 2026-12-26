@@ -56,7 +56,7 @@ describe('CompletedThreadsSection', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Add back to queue' }))
+    await user.click(screen.getByRole('button', { name: 'Add back to My Comics' }))
 
     expect(onReactivate).toHaveBeenNthCalledWith(1, null)
     expect(screen.getByRole('button', { name: 'Show Finished (2)' })).toHaveAttribute(
@@ -66,7 +66,7 @@ describe('CompletedThreadsSection', () => {
     expect(screen.getByText('Descender')).not.toBeVisible()
 
     await user.click(screen.getByRole('button', { name: 'Show Finished (2)' }))
-    await user.click(screen.getByRole('button', { name: 'Add Descender back to queue' }))
+    await user.click(screen.getByRole('button', { name: 'Add Descender back to My Comics' }))
 
     expect(onReactivate).toHaveBeenNthCalledWith(2, completedThreads[0])
     expect(screen.getByRole('button', { name: 'Show Finished (2)' })).toHaveAttribute(
@@ -74,7 +74,7 @@ describe('CompletedThreadsSection', () => {
       'false',
     )
     expect(
-      screen.queryByRole('button', { name: 'Add Paper Girls back to queue' }),
+      screen.queryByRole('button', { name: 'Add Paper Girls back to My Comics' }),
     ).not.toBeInTheDocument()
   })
 
@@ -134,7 +134,7 @@ describe('CompletedThreadsSection', () => {
 
     expect(screen.getByRole('heading', { name: 'Finished Series' })).toBeInTheDocument()
     expect(screen.getByText('Loading finished series...')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /add back to queue/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add back to my comics/i })).not.toBeInTheDocument()
     expect(container).not.toBeEmptyDOMElement()
   })
 })
