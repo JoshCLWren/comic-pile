@@ -407,7 +407,7 @@ test.describe('Custom palette (#6642)', () => {
     await installFixtures(page, { value: 6 })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'My Comics', exact: true })).toBeVisible()
     await page.waitForTimeout(500)
 
     const dataRequests: string[] = []

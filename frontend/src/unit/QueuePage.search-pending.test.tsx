@@ -120,7 +120,7 @@ describe('Queue search-key transition loading treatment', () => {
     // loading treatment instead of the destructive full-screen path.
     expect(document.querySelector('.h-screen')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Queue' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'My Comics' })).toBeInTheDocument()
     expect(screen.getByTestId('queue-search-loading')).toBeInTheDocument()
     expect(screen.queryByText('Saga')).not.toBeInTheDocument()
     expect(screen.queryByText('Spawn')).not.toBeInTheDocument()
@@ -133,6 +133,6 @@ describe('Queue search-key transition loading treatment', () => {
 
     expect(document.querySelector('.h-screen')).toBeInTheDocument()
     expect(screen.getByRole('status')).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Series queue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Series in My Comics' })).not.toBeInTheDocument()
   })
 })

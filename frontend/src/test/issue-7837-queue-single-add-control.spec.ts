@@ -109,7 +109,7 @@ for (const viewport of VIEWPORTS) {
     )
 
     await page.goto('/queue')
-    await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'My Comics', exact: true })).toBeVisible()
 
     // Exactly one control adds a series at this width, by accessible name.
     const addControls = page.getByRole('button', { name: /^add series$/i })
@@ -118,7 +118,7 @@ for (const viewport of VIEWPORTS) {
     // mapping repair keeps its own "Map series" action outside the header.
     const header = page
       .locator('header')
-      .filter({ has: page.getByRole('heading', { name: 'Queue', exact: true }) })
+      .filter({ has: page.getByRole('heading', { name: 'My Comics', exact: true }) })
     await expect(header.getByRole('button', { name: /add from comicvine/i })).toHaveCount(0)
     await expect(header.getByRole('button', { name: /^map series$/i })).toHaveCount(0)
     await expect(header.getByRole('button', { name: /^shuffle$/i })).toHaveCount(0)
@@ -181,7 +181,7 @@ for (const viewport of VIEWPORTS) {
     )
 
     await page.goto('/queue')
-    await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'My Comics', exact: true })).toBeVisible()
 
     const openMore = async () => {
       const more = page.getByTestId('queue-more-actions')
@@ -204,7 +204,7 @@ for (const viewport of VIEWPORTS) {
     await page.keyboard.press('ArrowDown')
     await expect(page.getByRole('menuitem', { name: 'Shuffle' })).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('heading', { name: 'Shuffle Queue' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Shuffle My Comics' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
 
     // Removed: the last item opens the removed shelf in one keyboard pick.
@@ -212,6 +212,6 @@ for (const viewport of VIEWPORTS) {
     await page.keyboard.press('End')
     await expect(page.getByRole('menuitem', { name: 'Removed (1)' })).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('button', { name: `Restore ${thread.title} to queue` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Restore ${thread.title} to My Comics` })).toBeVisible()
   })
 }

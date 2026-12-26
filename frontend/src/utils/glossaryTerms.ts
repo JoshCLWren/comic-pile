@@ -66,7 +66,7 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
   },
   {
     term: 'Pos',
-    def: 'Queue-order shortcut. "Pos" sorts your series from first to last in the reading queue.',
+    def: 'My Comics order shortcut. "Pos" sorts your series from first to last in My Comics.',
     aliases: ['position'],
   },
   {
@@ -75,7 +75,7 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
   },
   {
     term: 'Finished series',
-    def: 'A series you have read to the end. Finished series stay out of the queue until you add new issues — use the "Add back to queue" action to bring one back.',
+    def: 'A series you have read to the end. Finished series stay out of My Comics until you add new issues — use the "Add back to My Comics" action to bring one back.',
   },
   {
     term: 'Prerequisite',
@@ -103,7 +103,7 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
   },
   {
     term: 'Dependency Builder',
-    def: 'The editable surface for creating, viewing, and removing issue-level dependency rules. Access it from any Queue card (Dependencies in the series actions menu) or from the dependency dialog inside an issue list.',
+    def: 'The editable surface for creating, viewing, and removing issue-level dependency rules. Access it from any My Comics card (Dependencies in the series actions menu) or from the dependency dialog inside an issue list.',
   },
   {
     term: 'Small sample',

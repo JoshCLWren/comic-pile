@@ -50,7 +50,7 @@
 
 **Owner ruling (2026-10-14, [#3636 comment](https://github.com/JoshCLWren/comic-pile/issues/3636#issuecomment-6174141373)):** a dependency may be described from both ends -- "Young Justice blocked by Hourman #9" and "Hourman blocking Young Justice #16" are the source and dependent of one prerequisite and legitimately name different issue numbers. Do not change edges or labels to make the numbers equal; flag only if an endpoint is not actually related.
 
-**Test:** View a thread waiting on a real requirement, read its source issue, and revisit Queue, Roll and list.
+**Test:** View a thread waiting on a real requirement, read its source issue, and revisit My Comics, Roll and list.
 
 **Expected:** Each surface agrees on next unread and eligibility, explains actual named blockers and updates when satisfied.
 
@@ -114,7 +114,7 @@ Some deployed legacy Plan pages may still exist pending the safe, gated retireme
 
 **Test:** Attempt a list edit or CBL adoption that would create a prerequisite cycle.
 
-**Expected:** The write fails closed with a clear message before any change is committed; Roll and Queue remain usable. Source: P0 #4759.
+**Expected:** The write fails closed with a clear message before any change is committed; Roll and My Comics remain usable. Source: P0 #4759.
 
 ## MQA-LIST-014: Displayed plan reading mode survives refresh and recovery
 
@@ -152,7 +152,7 @@ Some deployed legacy Plan pages may still exist pending the safe, gated retireme
 
 **Setup:** A strict authoritative Reading List and a loose authoritative Reading List. Include an old saved Plan that had a contradictory display-mode field, if legacy deep links still exist.
 
-**Test:** Open the authoritative list, reload and navigate away/back; follow any supported old Plan deep-link redirect or explicit migration/relink, and compare the visible mode with actual Reading List engine Roll/Queue eligibility.
+**Test:** Open the authoritative list, reload and navigate away/back; follow any supported old Plan deep-link redirect or explicit migration/relink, and compare the visible mode with actual Reading List engine Roll/My Comics eligibility.
 
 **Expected:** The visible strict/loose mode is the **saved canonical Reading List mode**, not an obsolete `strict_sequential`/`informational` Plan label. A legacy Plan's old mode must never silently override the linked List or create a second eligibility source. Explicit list-mode edits persist; strict/loose evaluation, blockers and explanations agree everywhere. Historical #4724 was legacy presentation compatibility, not permission to preserve parallel Plan execution.
 
@@ -168,4 +168,4 @@ Some deployed legacy Plan pages may still exist pending the safe, gated retireme
 
 **Test:** In tab 1, rename, create, or delete a Reading Plan. Switch to tab 2 or return focus to it without a manual reload.
 
-**Expected:** Tab 2 reconciles the plans list automatically (renamed name appears, newly created plan appears, deleted plan disappears) without a manual hard refresh. The refresh is scoped to plan data; Queue/Roll/session state is unchanged by this list reconciliation. Legacy-plan retirement/migration authority remains #3678. Source: #5686.
+**Expected:** Tab 2 reconciles the plans list automatically (renamed name appears, newly created plan appears, deleted plan disappears) without a manual hard refresh. The refresh is scoped to plan data; My Comics/Roll/session state is unchanged by this list reconciliation. Legacy-plan retirement/migration authority remains #3678. Source: #5686.

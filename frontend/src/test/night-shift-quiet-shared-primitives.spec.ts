@@ -53,9 +53,9 @@ test.describe('Night Shift A2 shared primitives (#6043)', () => {
     await firstThread.locator('button[aria-label="Series actions"]').click()
     // Delete Series is retired (#6742); Remove from Queue uses the same
     // shared confirmation primitive.
-    await page.getByRole('menu').getByRole('menuitem', { name: /remove from queue/i }).click()
+    await page.getByRole('menu').getByRole('menuitem', { name: /remove from my comics/i }).click()
 
-    const dialog = page.getByRole('dialog', { name: 'Remove from Queue' })
+    const dialog = page.getByRole('dialog', { name: 'Remove from My Comics' })
     await expect(dialog).toBeVisible()
     await settle(page)
 

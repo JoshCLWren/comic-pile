@@ -221,9 +221,9 @@ export function DecisionCard({
       <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
         {rating === null
           ? 'Pick a rating first.'
-          : embeddedReader ? 'Ready to save.' : manual ? 'Keeps your queue position and any pending roll unchanged.' : <>
+          : embeddedReader ? 'Ready to save.' : manual ? 'Keeps your position in My Comics and any pending roll unchanged.' : <>
             Rate {ratedComic} to finish.{' '}
-            <span>{isLastIssue ? 'Finishes this series and removes it from the queue.' : queueConsequence(rating, likedThreshold)}</span>{' '}
+            <span>{isLastIssue ? 'Finishes this series and removes it from My Comics.' : queueConsequence(rating, likedThreshold)}</span>{' '}
             {dieChange}
           </>}
       </p>

@@ -81,10 +81,10 @@ export default function ExcludedThreadsSection({
             id="removed-from-queue-heading"
             className="text-lg md:text-xl font-black text-[var(--theme-text-primary)]"
           >
-            Removed from Queue
+            Removed from My Comics
           </h2>
           <p className="text-xs text-[var(--theme-text-muted)]">
-            {threads.length} series kept out of the queue with history intact
+            {threads.length} series kept out of My Comics with history intact
           </p>
         </div>
         <button
@@ -134,7 +134,7 @@ export default function ExcludedThreadsSection({
                 aria-label={`Restore all series removed with ${group.source_name}`}
                 className="action-quiet action-quiet-emphasis px-3 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
               >
-                Restore All to Queue
+                Restore All to My Comics
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -148,7 +148,7 @@ export default function ExcludedThreadsSection({
                       type="button"
                       onClick={() => onRestore(thread.id)}
                       disabled={isRestoring}
-                      aria-label={`Restore ${thread.title} to queue`}
+                      aria-label={`Restore ${thread.title} to My Comics`}
                       className="action-quiet px-3 py-1.5 rounded-lg text-sm font-bold disabled:opacity-50"
                     >
                       Restore
@@ -179,10 +179,10 @@ export default function ExcludedThreadsSection({
                       type="button"
                       onClick={() => onRestore(thread.id)}
                       disabled={isRestoring}
-                      aria-label={`Restore ${thread.title} to queue`}
+                      aria-label={`Restore ${thread.title} to My Comics`}
                       className="action-quiet px-3 py-1.5 rounded-lg text-sm font-bold disabled:opacity-50"
                     >
-                      Restore to Queue
+                      Restore to My Comics
                     </button>
                   </div>
                   <p className="text-xs text-[var(--theme-text-dim)]">{thread.issues_remaining} unread preserved</p>

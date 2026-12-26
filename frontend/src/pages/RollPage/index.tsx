@@ -670,7 +670,7 @@ export default function RollPage() {
                   <span aria-hidden="true" className="text-xs">
                     &larr;
                   </span>
-                  Go to queue
+                  Go to My Comics
                 </button>
                 <RatingView pending={pendingSelection.selection} data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
               </div>

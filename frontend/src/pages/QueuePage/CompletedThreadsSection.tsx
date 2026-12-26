@@ -85,7 +85,7 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
                 onClick={() => handleReactivate(null)}
                 className="action-quiet action-quiet-emphasis h-8 md:h-10 px-3 md:px-4 rounded-xl text-sm font-bold"
               >
-                Add back to queue
+                Add back to My Comics
               </button>
               <button
                 type="button"
@@ -127,10 +127,10 @@ export default function CompletedThreadsSection<T extends CompletedThread>({
                 <button
                   type="button"
                   onClick={() => handleReactivate(thread)}
-                  aria-label={`Add ${thread.title} back to queue`}
+                  aria-label={`Add ${thread.title} back to My Comics`}
                   className="action-quiet px-3 py-1.5 rounded-lg text-xs font-bold"
                 >
-                  Add back to queue
+                  Add back to My Comics
                 </button>
               </div>
               {thread.notes && <p className="text-xs text-[var(--theme-text-dim)]">{thread.notes}</p>}

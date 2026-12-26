@@ -225,7 +225,7 @@ export function ThreadPool({
                 Series are waiting on earlier issues
               </p>
               <p className="text-xs text-[var(--theme-text-muted)] mt-1">
-                Your in-play series are blocked by an earlier issue. Check your queue to see what needs to be read to unlock the dice.
+                Your in-play series are blocked by an earlier issue. Check My Comics to see what needs to be read to unlock the dice.
               </p>
             </div>
             {blockedRecovery}
@@ -233,7 +233,7 @@ export function ThreadPool({
               onClick={() => navigate('/queue')}
               className="w-full h-11 min-h-[44px] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
-              Go to Queue
+              Go to My Comics
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_completed' ? (
@@ -244,7 +244,7 @@ export function ThreadPool({
                 Every series is completed
               </p>
               <p className="text-xs text-[var(--theme-text-muted)] mt-1">
-                You&apos;ve read every issue in your queue. Add a new series to keep rolling.
+                You&apos;ve read every issue in My Comics. Add a new series to keep rolling.
               </p>
             </div>
             <button
@@ -262,14 +262,14 @@ export function ThreadPool({
                 No series are in play
               </p>
               <p className="text-xs text-[var(--theme-text-muted)] mt-1">
-                Your unread issues are not in the active queue or are excluded from the pool. Check your queue to put them back in play.
+                Your unread issues are not in My Comics or are excluded from the pool. Check My Comics to put them back in play.
               </p>
             </div>
             <button
               onClick={() => navigate('/queue')}
               className="w-full h-11 min-h-[44px] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
-              Go to Queue
+              Go to My Comics
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_filtered_out' ? (
@@ -290,7 +290,7 @@ export function ThreadPool({
             <CubeIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">Nothing to roll yet</p>
-              <p className="text-xs text-[var(--theme-text-muted)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
+              <p className="text-xs text-[var(--theme-text-muted)] mt-1">My Comics is empty — add some comic series to get started.</p>
             </div>
             <button
               onClick={() => navigate('/queue', { state: { openAddSeries: true } })}
@@ -353,7 +353,7 @@ export function ThreadPool({
                 onClick={() => navigate('/queue')}
                 className="w-full h-11 min-h-[44px] bg-transparent hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-border)] rounded-xl text-xs font-semibold text-[var(--theme-text-primary)] transition-colors"
               >
-                Go to Queue
+                Go to My Comics
               </button>
             </div>
           </div>

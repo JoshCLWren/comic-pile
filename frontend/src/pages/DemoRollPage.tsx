@@ -164,7 +164,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
 
             <p id="demo-rating-effect" className="text-sm text-[var(--theme-text-primary)]">
               {rating >= QUEUE_PROMOTION_THRESHOLD
-                ? 'In a real library this rating moves the series to the front of your queue and steps your die down.'
+                ? 'In a real library this rating moves the series to the front of My Comics and steps your die down.'
                 : 'In a real library this rating slides the series past the next roll and steps your die up.'}
             </p>
 
@@ -197,7 +197,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
                 className="h-12 inline-flex items-center gap-2 rounded-xl px-6 text-sm font-black bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
                 data-testid="demo-signup-cta"
               >
-                <UserIcon className="h-4 w-4" aria-hidden="true" /> Create your queue
+                <UserIcon className="h-4 w-4" aria-hidden="true" /> Create your library
               </Link>
               <Link
                 to="/login"

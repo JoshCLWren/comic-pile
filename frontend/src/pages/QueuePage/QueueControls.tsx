@@ -104,7 +104,7 @@ function QueueControlsInner({
       key: 'match-series',
       label: 'Match series to ComicVine',
       ariaLabel: 'Match series to ComicVine',
-      description: 'Link queued series to their ComicVine volumes',
+      description: 'Link series in My Comics to their ComicVine volumes',
       onSelect: onBulkMapSeries,
       disabled: bulkMapDisabled,
     },
@@ -112,7 +112,7 @@ function QueueControlsInner({
       key: 'shuffle',
       label: 'Shuffle',
       ariaLabel: 'Shuffle',
-      description: 'Randomize the queue order',
+      description: 'Randomize the order of My Comics',
       onSelect: onShuffle,
       disabled: shuffleDisabled || shufflePending,
     },
@@ -122,7 +122,7 @@ function QueueControlsInner({
       key: 'removed',
       label: `Removed (${removedCount})`,
       ariaLabel: `Removed (${removedCount})`,
-      description: 'Open series removed from the queue',
+      description: 'Open series removed from My Comics',
       onSelect: onOpenRemoved,
     })
   }
@@ -132,7 +132,7 @@ function QueueControlsInner({
       <div className="flex flex-wrap justify-between items-start gap-2 md:gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-black leading-tight text-[var(--theme-text-primary)] mb-1">
-            Queue
+            My Comics
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-muted)]">
             Your upcoming comics

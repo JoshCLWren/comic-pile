@@ -106,7 +106,7 @@ describe('Roll result provenance on the result card (#3126)', () => {
     renderResultCard(rolledThread())
 
     const result = await screen.findByTestId('comic-roll-result')
-    expect(result.textContent).toBe('Rolled 14 of d20 · #5 in queue')
+    expect(result.textContent).toBe('Rolled 14 of d20 · #5 in My Comics')
 
     // The provenance belongs to this card: it reads before the title it explains.
     const title = screen.getByTestId('comic-header-title')
@@ -126,7 +126,7 @@ describe('Roll result provenance on the result card (#3126)', () => {
   it.each([0, 5])('labels a manual pick without inventing a die roll (queue %s)', async (position) => {
     renderResultCard(rolledThread({ last_rolled_result: 0, queue_position: position }))
     const result = await screen.findByTestId('comic-roll-result')
-    expect(result).toHaveTextContent(position > 0 ? 'Picked manually · #5 in queue' : 'Picked manually')
+    expect(result).toHaveTextContent(position > 0 ? 'Picked manually · #5 in My Comics' : 'Picked manually')
     expect(result).not.toHaveTextContent('Rolled')
   })
 

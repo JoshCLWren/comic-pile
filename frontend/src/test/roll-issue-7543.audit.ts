@@ -16,7 +16,7 @@
  *   directly.");
  * - the menu opens from the keyboard, moves with arrows, and restores focus
  *   to its trigger on Escape;
- * - one back action per width, renamed `Go to queue`: the Rate-stage copy on
+ * - one back action per width, renamed `Go to My Comics`: the Rate-stage copy on
  *   phones (`md:hidden`) and the header copy at desktop, titled "Opens your
  *   queue. You can come back to this comic." where a title is exposed.
  *
@@ -86,14 +86,14 @@ for (const viewport of VIEWPORTS) {
     if (viewport.width < 768) {
       await expect(stageBack).toBeVisible()
       await expect(headerBack).toBeHidden()
-      await expect(stageBack).toContainText('Go to queue')
+      await expect(stageBack).toContainText('Go to My Comics')
     } else {
       await expect(headerBack).toBeVisible()
       await expect(stageBack).toBeHidden()
-      await expect(headerBack).toContainText('Go to queue')
+      await expect(headerBack).toContainText('Go to My Comics')
       await expect(headerBack).toHaveAttribute(
         'title',
-        'Opens your queue. You can come back to this comic.',
+        'Opens My Comics. You can come back to this comic.',
       )
     }
 

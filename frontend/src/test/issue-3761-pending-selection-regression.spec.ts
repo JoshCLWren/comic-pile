@@ -43,7 +43,7 @@ test.describe('Issue #3761: Pending selection regression', () => {
     // 3. Verify the save button is visible (indicating pending read is active)
     await expect(page.getByTestId('save-and-continue')).toBeVisible()
     
-    // 4. Click the "Back to Queue" button
+    // 4. Click the "Back to My Comics" button
     await page.getByTestId('roll-back-to-queue').click()
     
     // Wait for navigation to complete

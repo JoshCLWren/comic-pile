@@ -119,7 +119,7 @@ export function fallbackSeoEntry(
         canonicalPath: null,
         title: 'Comic Pile',
         description:
-          'ComicPile personal comic reading queue. Sign in to roll for your next read.',
+          'ComicPile personal comic reading stack. Sign in to roll for your next read.',
       }
 }
 

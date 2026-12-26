@@ -86,7 +86,7 @@ test.describe('THREAD-001: Thread management', () => {
     const menu = page.getByRole('menu')
     await expect(menu).toBeVisible()
 
-    await expect(menu.getByRole('menuitem', { name: /remove from queue/i })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: /remove from my comics/i })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: /delete/i })).toHaveCount(0)
   })
 

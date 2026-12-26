@@ -46,7 +46,7 @@ for (const viewport of [
       await expect(page.locator('#main-die-3d')).toHaveCount(1)
       // #6939: the idle secondary actions share one More Roll actions menu.
       await expect(rollMoreActionsTrigger(page)).toBeVisible()
-      await expect(page.getByRole('button', { name: /shuffle queue|pick manually/i })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /shuffle my comics|pick manually/i })).toHaveCount(0)
 
       // Selecting a face opens the shared action surface, never an inline board.
       await openRollCandidates(page)
@@ -70,7 +70,7 @@ for (const viewport of [
     // Recovery is the only roll surface in an empty pool; it must be reachable
     // without a hidden or clipped control.
     await expect(page.getByText('No series are in play')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Go to Queue' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Go to My Comics' })).toBeVisible()
     await expect(page.getByTestId('roll-stage')).toHaveCount(0)
     const overflow = await page.evaluate(() => ({
       width: document.getElementById('root')?.scrollWidth ?? 0,
@@ -159,7 +159,7 @@ test('compact controls stay reachable and roll activation still works (A7)', asy
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (8)')
 
   // Shuffle opens its whole-queue confirmation; Escape restores the stage.
-  await chooseRollMoreAction(page, 'Shuffle queue')
+  await chooseRollMoreAction(page, 'Shuffle My Comics')
   const shuffleDialog = page.getByTestId('shuffle-queue-dialog')
   await expect(shuffleDialog).toBeVisible()
   await expect(shuffleDialog.getByTestId('confirm-shuffle-queue')).toBeVisible()

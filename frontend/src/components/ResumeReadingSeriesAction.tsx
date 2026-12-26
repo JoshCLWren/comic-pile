@@ -34,7 +34,7 @@ export default function ResumeReadingSeriesAction({
     mutationFn: () => threadsApi.resumeReadingSeries({ thread_id: threadId }),
     onSuccess: async () => {
       await invalidateAfterQueueMembershipChange(queryClient, threadId)
-      showToast(`Resumed "${seriesTitle}" at the top of the queue.`, 'success')
+      showToast(`Resumed "${seriesTitle}" at the top of My Comics.`, 'success')
     },
     onError: (reason: unknown) => {
       showToast(
@@ -50,7 +50,7 @@ export default function ResumeReadingSeriesAction({
       onClick={() => resume.mutate()}
       disabled={disabled || resume.isPending}
       aria-label={`Resume reading ${seriesTitle}`}
-      title="Restores this series to the top of your queue."
+      title="Restores this series to the top of My Comics."
       className={className}
     >
       {resume.isPending ? 'Resuming…' : 'Resume reading'}

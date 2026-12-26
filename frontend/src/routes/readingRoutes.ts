@@ -10,8 +10,8 @@ export const readingRoutes: readonly RouteDeclaration[] = [
     key: 'queue',
     loader: () => import('../pages/QueuePage'),
     layout: 'private',
-    seo: { visibility: 'private', title: `Queue — ${APP_TITLE}` },
-    nav: { group: 'reading', label: 'Queue', icon: 'queue', ariaLabel: 'Queue page', order: 2 },
+    seo: { visibility: 'private', title: `My Comics — ${APP_TITLE}` },
+    nav: { group: 'reading', label: 'My Comics', icon: 'queue', ariaLabel: 'My Comics page', order: 2 },
   },
   {
     kind: 'component',

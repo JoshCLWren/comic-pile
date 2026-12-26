@@ -137,9 +137,9 @@ it('shows the initial full-screen loader before any queue data exists', async ()
 
   renderQueue()
 
-  await waitFor(() => expect(screen.queryByRole('list', { name: 'Series queue' })).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Series in My Comics' })).not.toBeInTheDocument())
   expect(screen.queryByText('Saga')).not.toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'Queue' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'My Comics' })).not.toBeInTheDocument()
 })
 
 it('keeps loaded rows visible and shows loading indicator while another page is loading', async () => {

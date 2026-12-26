@@ -2,7 +2,7 @@ import { type Page, type Locator, expect } from '@playwright/test';
 import { SELECTORS } from './selectors';
 
 export async function waitForQueueReady(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'My Comics', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add Series' }).first()).toBeVisible()
 }
 

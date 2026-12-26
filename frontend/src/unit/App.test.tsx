@@ -202,7 +202,7 @@ test('renders retained navigation labels', async () => {
   await screen.findByRole('heading', { name: /^history$/i })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
-  expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
+  expect(within(mobileNav).getByRole('link', { name: /my comics page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
   expect(within(mobileNav).queryByRole('link', { name: /analytics page/i })).not.toBeInTheDocument()
 })
@@ -272,7 +272,7 @@ test('ignores an auth failure that arrives after the provider unmounts', async (
 test('loads each retained authenticated lazy route', async () => {
   signIn()
   const routes: Array<[string, RegExp]> = [
-    ['/queue', /^queue$/i],
+    ['/queue', /^my comics$/i],
     ['/history', /^history$/i],
     ['/glossary', /glossary|help/i],
     ['/thread/1', /saga/i],

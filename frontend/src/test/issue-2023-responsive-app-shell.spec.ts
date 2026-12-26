@@ -26,7 +26,7 @@ const VIEWPORTS = [
 
 const ROUTES = [
   { path: '/', label: 'Roll' },
-  { path: '/queue', label: 'Queue' },
+  { path: '/queue', label: 'My Comics' },
   { path: '/history', label: 'History' },
   { path: '/reading-lists', label: 'Reading lists' },
   { path: '/whats-new', label: "What's new" },

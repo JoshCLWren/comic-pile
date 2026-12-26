@@ -55,7 +55,7 @@ export default function ReadingListSeriesSkipControls({
         </span>
       </div>
       <p className="text-xs text-[var(--theme-text-muted)]">
-        Skipping is list-local: it does not remove issues from your collection, other lists, or the reading queue, and it never touches reading history or ratings.
+        Skipping is list-local: it does not remove issues from your collection, other lists, or My Comics, and it never touches reading history or ratings.
       </p>
       <ul className="grid gap-2 sm:grid-cols-2">
         {groups.map((group) => (

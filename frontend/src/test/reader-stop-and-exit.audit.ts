@@ -45,7 +45,7 @@ for (const viewport of [{ width: 390, height: 700 }, { width: 1440, height: 900 
     await expect(save).toHaveAccessibleDescription('Pick a rating first.')
     await reader.getByRole('slider').press('ArrowRight')
     await expect(save).toBeEnabled()
-    await expect(page.getByRole('button', { name: /^(Cancel reading|Go to queue)$/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^(Cancel reading|Go to My Comics)$/ })).toHaveCount(0)
     const back = reader.getByRole('button', { name: 'Back', exact: true })
     await expect(back).toHaveCount(1)
     await back.click()
