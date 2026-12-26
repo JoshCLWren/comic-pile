@@ -53,8 +53,15 @@ def _area(path: str) -> str:
     """Return the CI area owning ``path``; ``full`` when no area owns it."""
     if any(pattern.fullmatch(path) for pattern in ALLOWED):
         return "factory"
-    if path.startswith(("frontend/src/generated/", "docs/api/")):
+    if path.startswith("frontend/src/generated/"):
+        # Generated API snapshot tree is excluded from the frontend area;
+        # its drift guard is the Rust ingress job.
         return FULL
+    if path.startswith("docs/api/route-fragments/"):
+        # Route fragment catalogs are cross-area guards; they force full CI.
+        return FULL
+    if path.startswith("docs/api/"):
+        return "rust"
     if path.startswith("frontend/"):
         return "frontend"
     if path.startswith(("native/", "api/")):
