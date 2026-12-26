@@ -202,21 +202,24 @@ SELECT i.id, i.thread_id, i.thread_title, i.issue_number, i.status,
 
 /// Direct assignments of this tag whose target belongs to the reader.
 const ASSIGNMENTS_SQL: &str = r#"
-SELECT ta.target_type, COUNT(*)::bigint
-  FROM tag_assignments ta
+SELECT CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+            WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+            ELSE 'ReadingList' END AS target_type,
+       COUNT(*)::bigint
+  FROM tag_assignments_arc ta
  WHERE ta.tag_id = $1
-   AND CASE ta.target_type
-         WHEN 'Issue' THEN EXISTS (
+   AND CASE
+         WHEN ta.issue_id IS NOT NULL THEN EXISTS (
              SELECT 1 FROM issues i JOIN threads t ON t.id = i.thread_id
-              WHERE i.id = ta.target_id AND t.user_id = $2)
-         WHEN 'Thread' THEN EXISTS (
-             SELECT 1 FROM threads t WHERE t.id = ta.target_id AND t.user_id = $2)
-         WHEN 'ReadingList' THEN EXISTS (
+              WHERE i.id = ta.issue_id AND t.user_id = $2)
+         WHEN ta.thread_id IS NOT NULL THEN EXISTS (
+             SELECT 1 FROM threads t WHERE t.id = ta.thread_id AND t.user_id = $2)
+         WHEN ta.custom_cbl_list_id IS NOT NULL THEN EXISTS (
              SELECT 1 FROM custom_cbl_lists l
-              WHERE l.id = ta.target_id AND l.user_id = $2)
+              WHERE l.id = ta.custom_cbl_list_id AND l.user_id = $2)
          ELSE FALSE
        END
- GROUP BY ta.target_type"#;
+ GROUP BY target_type"#;
 
 /// Read one tag and aggregate the reader's tagged comics and rating spread.
 #[utoipa::path(

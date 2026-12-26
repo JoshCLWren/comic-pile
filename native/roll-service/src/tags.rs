@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use utoipa_axum::router::OpenApiRouter;
 
+mod assignment_targets;
 pub(crate) mod effective_sources;
 mod types;
 pub use types::*;
@@ -329,47 +330,22 @@ async fn visible_assignments_conn(
     if targets.is_empty() {
         return Ok(vec![]);
     }
-    // build where
-    let mut params: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
-    // We'll use positional params: first user_id? We'll put user_id last maybe. Simpler: params for targets then user_id.
-    let mut idx = 1;
-    // target conditions
-    let mut cond_strs: Vec<String> = Vec::new();
-    for (tt, tid) in targets {
-        cond_strs.push(format!(
-            "(a.target_type = ${} AND a.target_id = ${})",
-            idx,
-            idx + 1
-        ));
-        params.push(Box::new(tt.clone()));
-        params.push(Box::new(*tid));
-        idx += 2;
-    }
-    let user_param = idx;
-    params.push(Box::new(user_id));
-    let sql = format!(
-        "SELECT t.id, t.name, t.normalized_name, t.scope, t.owner_user_id, t.color, t.created_at::text, t.updated_at::text,
-             CASE WHEN a.issue_id IS NOT NULL THEN 'Issue'
-              WHEN a.thread_id IS NOT NULL THEN 'Thread'
-              ELSE 'ReadingList' END AS target_type,
-             CASE WHEN a.issue_id IS NOT NULL THEN a.issue_id
-              WHEN a.thread_id IS NOT NULL THEN a.thread_id
-              ELSE a.custom_cbl_list_id END AS target_id
-         FROM tag_assignments_arc a JOIN tags t ON t.id = a.tag_id
-         WHERE ({}) AND (t.scope = 'global' OR t.owner_user_id = ${})
-         ORDER BY t.scope DESC, t.normalized_name,
-              CASE WHEN a.issue_id IS NOT NULL THEN 'Issue'
-               WHEN a.thread_id IS NOT NULL THEN 'Thread'
-               ELSE 'ReadingList' END",
-        cond_strs.join(" OR "),
-        user_param
-    );
-    let param_refs: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = params
-        .iter()
-        .map(|p| p.as_ref() as &(dyn tokio_postgres::types::ToSql + Sync))
-        .collect();
+    let ids = assignment_targets::AssignmentTargets::from_targets(targets);
     let rows = conn
-        .query(&sql, &param_refs)
+        .query(
+            "SELECT t.id, t.name, t.normalized_name, t.scope, t.owner_user_id, t.color,
+                    t.created_at::text, t.updated_at::text,
+                    CASE WHEN a.issue_id IS NOT NULL THEN 'Issue'
+                         WHEN a.thread_id IS NOT NULL THEN 'Thread'
+                         ELSE 'ReadingList' END AS target_type,
+                    COALESCE(a.issue_id, a.thread_id, a.custom_cbl_list_id) AS target_id
+             FROM tag_assignments_arc a JOIN tags t ON t.id = a.tag_id
+             WHERE (a.issue_id = ANY($1) OR a.thread_id = ANY($2)
+                    OR a.custom_cbl_list_id = ANY($3))
+               AND (t.scope = 'global' OR t.owner_user_id = $4)
+             ORDER BY t.scope DESC, t.normalized_name, target_type",
+            &[&ids.issues, &ids.threads, &ids.lists, &user_id],
+        )
         .await
         .map_err(db::query_error)?;
     let mut out = Vec::new();
@@ -946,14 +922,6 @@ pub async fn get_tag_usage(
     if tag.scope == "private" && tag.owner_user_id != Some(user.id()) {
         return Err(not_found(&format!("Tag {tag_id} does not exist")));
     }
-    let total: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM tag_assignments WHERE tag_id = $1",
-            &[&tag_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
     let rows = conn
         .query(
             "SELECT CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
@@ -962,7 +930,7 @@ pub async fn get_tag_usage(
               COUNT(*)::bigint
              FROM tag_assignments_arc ta
              WHERE ta.tag_id = $1
-             GROUP BY ta.issue_id IS NOT NULL, ta.thread_id IS NOT NULL",
+             GROUP BY target_type",
             &[&tag_id],
         )
         .await
@@ -975,7 +943,7 @@ pub async fn get_tag_usage(
     }
     Ok(Json(TagUsageResponse {
         tag_id,
-        total_assignments: total,
+        total_assignments: by_type.values().sum(),
         assignments_by_target_type: by_type,
         references_removed_by_consumers: BTreeMap::new(),
     }))
@@ -1464,65 +1432,25 @@ async fn issues_still_inheriting_tag(
         lists_by_issue.entry(iid).or_default().push(pid);
     }
 
-    // targets
-    let mut target_set: BTreeSet<(String, i32)> = BTreeSet::new();
-    for tid in thread_by_issue.values() {
-        target_set.insert(("Thread".to_string(), *tid));
-    }
-    let mut list_ids: BTreeSet<i32> = BTreeSet::new();
-    for lists in lists_by_issue.values() {
-        for lid in lists {
-            list_ids.insert(*lid);
-        }
-    }
-    for lid in &list_ids {
-        target_set.insert(("ReadingList".to_string(), *lid));
-    }
-    let targets: Vec<(String, i32)> = target_set.into_iter().collect();
-
-    // holder threads/lists with tag
-    let mut holder_threads: BTreeSet<i32> = BTreeSet::new();
-    let mut holder_lists: BTreeSet<i32> = BTreeSet::new();
-    if !targets.is_empty() {
-        // query assignments for these targets with tag_id, reading from arc
-        // build condition: for each (target_type, target_id), check the arc column that
-        // corresponds to that type, and synthesize the wire target_type/target_id via CASE
-        let mut cond_separates: Vec<String> = Vec::new();
-        let mut params3: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
-        for (tt, tid) in &targets {
-            // For arc: synthesize target_type via CASE, and check the corresponding column
-            // against the provided target_id. We use a parameter for target_id.
-            cond_separates.push(format!(
-                "(CASE WHEN issue_id IS NOT NULL THEN 'Issue' WHEN thread_id IS NOT NULL THEN 'Thread' ELSE 'ReadingList' END = ${} AND \
-                 CASE WHEN issue_id IS NOT NULL THEN issue_id WHEN thread_id IS NOT NULL THEN thread_id ELSE custom_cbl_list_id END = ${})",
-                params3.len() + 1,
-                params3.len() + 2
-            ));
-            params3.push(Box::new(tt.clone()));
-            params3.push(Box::new(*tid));
-        }
-        let tag_param = params3.len() + 1;
-        params3.push(Box::new(tag_id));
-        let sql3 = format!(
-            "SELECT CASE WHEN issue_id IS NOT NULL THEN 'Issue' WHEN thread_id IS NOT NULL THEN 'Thread' ELSE 'ReadingList' END AS target_type,\n             CASE WHEN issue_id IS NOT NULL THEN issue_id WHEN thread_id IS NOT NULL THEN thread_id ELSE custom_cbl_list_id END AS target_id\n FROM tag_assignments_arc WHERE tag_id = ${} AND ({})",
-            tag_param,
-            cond_separates.join(" OR ")
-        );
-        let param_refs3: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = params3
-            .iter()
-            .map(|p| p.as_ref() as &(dyn tokio_postgres::types::ToSql + Sync))
-            .collect();
-        let rows3 = conn
-            .query(&sql3, &param_refs3)
+    let thread_ids: Vec<_> = thread_by_issue.values().copied().collect();
+    let list_ids: Vec<_> = lists_by_issue.values().flatten().copied().collect();
+    let mut holder_threads = BTreeSet::new();
+    let mut holder_lists = BTreeSet::new();
+    if !thread_ids.is_empty() || !list_ids.is_empty() {
+        let holders = conn
+            .query(
+                "SELECT thread_id, custom_cbl_list_id FROM tag_assignments_arc
+                 WHERE tag_id = $1 AND (thread_id = ANY($2) OR custom_cbl_list_id = ANY($3))",
+                &[&tag_id, &thread_ids, &list_ids],
+            )
             .await
             .map_err(db::query_error)?;
-        for row in rows3 {
-            let tt: String = row.get(0);
-            let tid: i32 = row.get(1);
-            if tt == "Thread" {
-                holder_threads.insert(tid);
-            } else if tt == "ReadingList" {
-                holder_lists.insert(tid);
+        for row in holders {
+            if let Some(id) = row.get::<_, Option<i32>>(0) {
+                holder_threads.insert(id);
+            }
+            if let Some(id) = row.get::<_, Option<i32>>(1) {
+                holder_lists.insert(id);
             }
         }
     }
