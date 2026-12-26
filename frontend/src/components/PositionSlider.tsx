@@ -92,11 +92,11 @@ export default function PositionSlider({
     }
 
     if (clampedValue === 0) {
-      return 'Move to front of My Comics'
+      return 'Move to front of queue'
     }
 
     if (clampedValue === maxPosition) {
-      return 'Move to back of My Comics'
+      return 'Move to back of queue'
     }
 
     const threadAbove = threadsByPosition.get(clampedValue)

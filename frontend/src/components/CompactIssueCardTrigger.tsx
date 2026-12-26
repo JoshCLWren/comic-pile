@@ -22,8 +22,6 @@ interface Props {
   expandedVariant?: ComicIssueCardVariant
   /** Host already renders this exact issue's cover; suppress the duplicate. */
   showCover?: boolean
-  /** The owning batch has not yet resolved this exact issue card. */
-  coverPending?: boolean
 }
 
 /** On-demand detail loader: a dense collapsed list does not mount a query per row. */
@@ -76,7 +74,7 @@ function ExpandedIssueCard({
 export default function CompactIssueCardTrigger({
   issueId, threadTitle, issueNumber, status = 'unread',
   rating = null, card, onMutated, hideTitle = false, actionLabel,
-  expandedVariant = 'compact', showCover = true, coverPending = false,
+  expandedVariant = 'compact', showCover = true,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [loadedCard, setLoadedCard] = useState<IssueCard | null>(null)
@@ -103,7 +101,6 @@ export default function CompactIssueCardTrigger({
         {showCover && (
           <ComicIssueCover
             coverImageUrl={resolved?.cover_image_url ?? cachedCover}
-            coverPending={coverPending && resolved == null}
             issueId={issueId}
             threadTitle={title}
             issueNumber={number}
