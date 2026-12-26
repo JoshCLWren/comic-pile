@@ -140,7 +140,7 @@ export function createTagsApi(client: HttpClient) {
     delete: (id: number) => typedOperation(client, 'delete', '/api/v2/tags/{tag_id}', tag(id)),
     usage: (id: number) => typedOperation(client, 'get', '/api/v2/tags/{tag_id}/usage', tag(id)),
     /** Reader-scoped metadata: tagged comics, direct assignment counts and ratings. */
-    insights: (id: number, params: { limit?: number; cursor?: string } = {}) =>
+    insights: (id: number, params: { limit?: number; offset?: number } = {}) =>
       typedOperation(client, 'get', '/api/v2/tags/{tag_id}/insights', {
         ...tag(id),
         query: params,

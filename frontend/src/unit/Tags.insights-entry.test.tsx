@@ -85,7 +85,7 @@ function insights(tag: Tag): TagInsights {
       },
     ],
     limit: 50,
-    next_cursor: null,
+    offset: 0,
     has_more: false,
   }
 }
