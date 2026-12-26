@@ -267,6 +267,122 @@ def select_missing_source(
     return None
 
 
+def published_release_keys(payload: JsonObject | object) -> set[tuple[int, str]]:
+    """Extract source identities from a public ``/api/v2/releases`` payload.
+
+    The public endpoint is CDN-cached and does not require the production
+    database credential. Rows without both source identifiers are ignored.
+
+    Args:
+        payload: JSON object returned by ``GET /api/v2/releases``.
+
+    Returns:
+        ``(source_pr_number, source_merge_sha)`` pairs present in the payload.
+    """
+    releases = payload.get("releases") if isinstance(payload, dict) else None
+    if not isinstance(releases, list):
+        return set()
+    keys: set[tuple[int, str]] = set()
+    for item in releases:
+        if not isinstance(item, dict):
+            continue
+        number = item.get("source_pr_number")
+        sha = item.get("source_merge_sha")
+        if isinstance(number, int) and number > 0 and isinstance(sha, str) and SHA_PATTERN.fullmatch(sha):
+            keys.add((number, sha))
+    return keys
+
+
+def missing_sources_from_keys(
+    sources: Sequence[Source],
+    published_keys: set[tuple[int, str]],
+) -> list[Source]:
+    """Return deployed sources missing from the public release ledger.
+
+    This is a pure decision: no database connection, no credential.
+
+    Args:
+        sources: Deployed merged sources.
+        published_keys: Known published ``(pr_number, merge_sha)`` identities.
+
+    Returns:
+        Sources whose exact identity is not present.
+    """
+    return [source for source in sources if (source.number, source.merge_commit_sha) not in published_keys]
+
+
+def fetch_public_release_keys(
+    base_url: str = "https://comic-pile.vercel.app/api/v2/releases",
+    *,
+    request_json: FetchJson = _read_url_json,
+    limit: int = 100,
+    max_pages: int = 20,
+) -> set[tuple[int, str]]:
+    """Collect published source identities from the public releases API.
+
+    This reads the CDN-cached public endpoint and never touches the database.
+
+    Args:
+        base_url: Public releases endpoint URL.
+        request_json: Injectable JSON fetcher.
+        limit: Page size (server caps at 100).
+        max_pages: Safety bound.
+
+    Returns:
+        Published ``(pr_number, merge_sha)`` identities.
+    """
+    keys: set[tuple[int, str]] = set()
+    cursor: str | None = None
+    for _ in range(max_pages):
+        separator = "&" if "?" in base_url else "?"
+        url = f"{base_url}{separator}limit={limit}"
+        if cursor:
+            url += f"&cursor={urllib.parse.quote(cursor)}"
+        payload = request_json(url)
+        if not isinstance(payload, dict):
+            break
+        keys.update(published_release_keys(payload))
+        next_cursor = payload.get("next_cursor")
+        if not isinstance(next_cursor, str) or not next_cursor:
+            break
+        cursor = next_cursor
+    return keys
+
+
+def publish_release_rows(
+    rows: Sequence[JsonObject],
+    *,
+    dsn: str,
+    connect: Callable[[str], object] = ledger_connection,
+    publish_one: Callable[[object, JsonObject], object],
+) -> JsonObject:
+    """Publish release rows using one database connection.
+
+    The connection is opened only when there is at least one row to write.
+    A caller that decides "none" passes an empty list and touches no DB.
+
+    Args:
+        rows: Release row payloads to publish.
+        dsn: Production Neon DSN.
+        connect: Injectable connection opener (for tests).
+        publish_one: Callable that writes one row using the open connection.
+
+    Returns:
+        Counts of published and skipped rows.
+    """
+    if not rows:
+        return {"published": 0, "skipped": 0}
+    published = 0
+    with connect(dsn) as conn:
+        for row in rows:
+            publish_one(conn, row)
+            published += 1
+        commit = getattr(conn, "commit", None)
+        if callable(commit):
+            commit()
+    return {"published": published, "skipped": 0}
+
+
 def _lookup_existing_rows(
     repository: str,
     numbers: list[int],
@@ -324,8 +440,12 @@ def select_sources(
     fetch_verdict: FetchVerdict | None = None,
     is_ancestor: AncestorCheck = git_is_ancestor,
     lookup: LedgerLookup = _lookup_existing_rows,
+    published_keys: set[tuple[int, str]] | None = None,
 ) -> JsonObject:
     """Discover the oldest merged, deployed, unrecorded source.
+
+    When ``published_keys`` is provided, coverage is decided from those public
+    identities and no database lookup is performed.
 
     Args:
         repository: ``owner/name`` repository identifier.
@@ -337,6 +457,7 @@ def select_sources(
         fetch_verdict: Injectable shared-verdict loader.
         is_ancestor: Injectable ancestry check.
         lookup: Injectable ledger provenance lookup.
+        published_keys: Optional precomputed public release identities.
 
     Returns:
         A summary with ``needed`` and exact source identity outputs.
@@ -360,8 +481,16 @@ def select_sources(
     ]
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
-    existing = lookup(repository, numbers, shas) if deployed else []
-    existing_identities = set(existing)
+    if published_keys is not None:
+        existing_identities = {
+            (source.number, source.merge_commit_sha)
+            for source in deployed
+            if (source.number, source.merge_commit_sha) in published_keys
+        }
+        existing = list(existing_identities)
+    else:
+        existing = lookup(repository, numbers, shas) if deployed else []
+        existing_identities = set(existing)
     missing_sources = [
         {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
         for source in deployed
@@ -692,6 +821,11 @@ def _parser() -> argparse.ArgumentParser:
     select_parser.add_argument("--since")
     select_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
     select_parser.add_argument("--summary-markdown", type=Path)
+    select_parser.add_argument(
+        "--public-releases-url",
+        default="",
+        help="When set, decide missing rows from this public releases endpoint instead of the ledger DB.",
+    )
 
     coverage_parser = subparsers.add_parser("verify-coverage")
     coverage_parser.add_argument("--repository", required=True)
@@ -727,12 +861,17 @@ def main() -> int:
                 return fetch_deployed_revision_verdict(target_revision, health_url=args.health_url)
 
             if args.command == "select":
+                published_keys = None
+                public_url = getattr(args, "public_releases_url", "")
+                if public_url:
+                    published_keys = fetch_public_release_keys(public_url)
                 summary = select_sources(
                     args.repository,
                     since_hours=args.lookback_hours,
                     pr_number=args.pr,
                     since=anchor,
                     fetch_verdict=fetch_verdict,
+                    published_keys=published_keys,
                 )
                 if args.summary_markdown is not None:
                     _write_coverage_markdown(summary, args.summary_markdown)

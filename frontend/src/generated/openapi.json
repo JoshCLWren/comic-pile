@@ -11744,6 +11744,19 @@
             "format": "int32",
             "type": "integer"
           },
+          "source_merge_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_pr_number": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "summary": {
             "type": "string"
           },

@@ -98,6 +98,8 @@ pub struct ReleaseResponse {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PublicReleaseResponse {
     pub id: i32,
+    pub source_pr_number: Option<i32>,
+    pub source_merge_sha: Option<String>,
     #[schema(value_type = String, format = "date-time")]
     pub released_at: String,
     pub category: String,
@@ -1235,6 +1237,8 @@ fn public_from_full(release: &FullRelease) -> PublicReleaseResponse {
     );
     PublicReleaseResponse {
         id: release.id,
+        source_pr_number: release.source_pr_number,
+        source_merge_sha: release.source_merge_sha.clone(),
         released_at: release.released_at.clone(),
         category: decode_release_escapes(&release.category),
         title: decode_release_escapes(&repaired_title),
