@@ -1,5 +1,7 @@
 # Issue #8144 audit: steering board #7691 queue items
 
+<!-- docs-path-check: historical -->
+
 Audit date: 2026-12-26 (UTC)
 Board: <https://github.com/JoshCLWren/comic-pile/issues/7691>
 Audit comment: <https://github.com/JoshCLWren/comic-pile/issues/7691#issuecomment-8101214373>
