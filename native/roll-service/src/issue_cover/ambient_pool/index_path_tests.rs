@@ -95,3 +95,78 @@ async fn seed_library(conn: &tokio_postgres::Client) {
         .get(0);
     assert_eq!(read_issues, i64::from(SERIES) * 6, "fixture read shape");
 }
+
+/// #8099: a bad row estimate made the planner rebuild the viewer-owned list
+/// one time for each catalog cover (19.8 s on production). No plan node may
+/// run more than one time for each owned issue. Timing is not asserted.
+#[tokio::test]
+async fn cover_pool_does_not_rebuild_owned_issues_for_each_catalog_cover() {
+    let state = test_support::test_state(1).await.expect("local test database");
+    let _guard = test_support::reset_for_test(&state).await;
+    let conn = db::checkout(&state).await.expect("guard connection");
+    seed_library(&conn).await;
+    // A cover for each rated issue too, so each owned issue has one. Statistics
+    // on the catalog table alone then give the planner the production mistake:
+    // it expects one cover and rebuilds the owned list for each one.
+    conn.batch_execute(
+        r#"
+        INSERT INTO external_identities
+            (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        SELECT 200000 + i.id, 'comicvine', 'issue', 'cv-' || i.id, '{}'::json, NOW(), NOW()
+        FROM issues i
+        WHERE i."position" = 9;
+        INSERT INTO comicvine_issues
+            (external_identity_id, comicvine_id, issue_number, cover_image_url, refreshed_at)
+        SELECT 200000 + i.id, 200000 + i.id, '1',
+               'https://comicvine.gamespot.com/a/uploads/scale_small/' || i.id || 'r.jpg',
+               NOW()
+        FROM issues i
+        WHERE i."position" = 9;
+        INSERT INTO issue_external_identity_mappings
+            (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+        SELECT i.id, 200000 + i.id, 'confirmed', 0.9, NOW(), NOW()
+        FROM issues i
+        WHERE i."position" = 9;
+        ANALYZE comicvine_issues;
+        "#,
+    )
+    .await
+    .expect("seed covers for rated issues");
+    let owned: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM issues i WHERE i.status = 'read'
+                OR EXISTS (SELECT 1 FROM events e WHERE e.issue_id = i.id)",
+            &[],
+        )
+        .await
+        .expect("count owned issues")
+        .get(0);
+    let reader = 1i32;
+    let after_id = 0i64;
+    let fetch_limit = 25i64;
+    let seed = "0".to_owned();
+    let plan: serde_json::Value = conn
+        .query_one(
+            &format!("EXPLAIN (ANALYZE, FORMAT JSON) {}", *COVER_POOL_SQL),
+            &[&reader, &after_id, &fetch_limit, &seed],
+        )
+        .await
+        .expect("explain the cover pool")
+        .get(0);
+    let loops = most_loops(&plan[0]["Plan"]);
+    assert!(
+        loops <= owned,
+        "a plan node ran {loops} times for {owned} owned issues: {plan:#}"
+    );
+}
+
+/// The largest `Actual Loops` value in one `EXPLAIN ANALYZE` plan tree.
+fn most_loops(node: &serde_json::Value) -> i64 {
+    let own = node["Actual Loops"].as_f64().expect("actual loops") as i64;
+    node["Plans"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(most_loops)
+        .fold(own, i64::max)
+}
