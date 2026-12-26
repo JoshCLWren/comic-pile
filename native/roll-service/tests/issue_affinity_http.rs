@@ -107,7 +107,7 @@ async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits:
 async fn map_identity(conn: &Conn, issue_id: i32, identity_id: i32) {
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+         created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
         &[&issue_id, &identity_id],
     )
     .await
