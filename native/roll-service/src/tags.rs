@@ -348,10 +348,19 @@ async fn visible_assignments_conn(
     let user_param = idx;
     params.push(Box::new(user_id));
     let sql = format!(
-        "SELECT t.id, t.name, t.normalized_name, t.scope, t.owner_user_id, t.color, t.created_at::text, t.updated_at::text, a.target_type, a.target_id
-         FROM tag_assignments a JOIN tags t ON t.id = a.tag_id
+        "SELECT t.id, t.name, t.normalized_name, t.scope, t.owner_user_id, t.color, t.created_at::text, t.updated_at::text,
+             CASE WHEN a.issue_id IS NOT NULL THEN 'Issue'
+              WHEN a.thread_id IS NOT NULL THEN 'Thread'
+              ELSE 'ReadingList' END AS target_type,
+             CASE WHEN a.issue_id IS NOT NULL THEN a.issue_id
+              WHEN a.thread_id IS NOT NULL THEN a.thread_id
+              ELSE a.custom_cbl_list_id END AS target_id
+         FROM tag_assignments_arc a JOIN tags t ON t.id = a.tag_id
          WHERE ({}) AND (t.scope = 'global' OR t.owner_user_id = ${})
-         ORDER BY t.scope DESC, t.normalized_name, a.target_type",
+         ORDER BY t.scope DESC, t.normalized_name,
+              CASE WHEN a.issue_id IS NOT NULL THEN 'Issue'
+               WHEN a.thread_id IS NOT NULL THEN 'Thread'
+               ELSE 'ReadingList' END",
         cond_strs.join(" OR "),
         user_param
     );
