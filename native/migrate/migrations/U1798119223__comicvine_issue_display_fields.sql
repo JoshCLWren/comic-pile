@@ -48,7 +48,7 @@ ALTER TABLE public.comicvine_issue_entities
     ADD COLUMN ordinal integer;
 
 COMMENT ON COLUMN public.comicvine_issue_entities.ordinal IS
-    'First-seen position of this entity in the provider credit stream; shared by every role row of the entity';
+    'First-seen position in the provider credit stream, or deterministic entity order for pre-existing non-issue links; shared by every role row';
 
 CREATE OR REPLACE FUNCTION public.comicvine_normalize(identity_id bigint)
 RETURNS boolean
@@ -362,8 +362,27 @@ BEGIN
 END;
 $$;
 
--- Every link row was just written by the function above, which always computes
--- an ordinal. A row without one could only have been written by a writer that
--- bypasses `comicvine_normalize`; refuse that from now on.
+-- Existing links can also belong to series identities (the FK references
+-- external_identities, not comicvine_issues). Those links are not refilled
+-- above, and their provider position is unavailable. Preserve every link
+-- with a stable ordinal per kind and entity, shared by all roles.
+WITH remaining AS (
+    SELECT issue_external_identity_id, kind, comicvine_id,
+           dense_rank() OVER (
+               PARTITION BY issue_external_identity_id, kind
+               ORDER BY comicvine_id
+           )::integer AS ordinal
+    FROM public.comicvine_issue_entities
+    WHERE ordinal IS NULL
+)
+UPDATE public.comicvine_issue_entities AS link
+SET ordinal = remaining.ordinal
+FROM remaining
+WHERE link.issue_external_identity_id = remaining.issue_external_identity_id
+  AND link.kind = remaining.kind
+  AND link.comicvine_id = remaining.comicvine_id
+  AND link.ordinal IS NULL;
+
+-- New links must supply an ordinal explicitly.
 ALTER TABLE public.comicvine_issue_entities
     ALTER COLUMN ordinal SET NOT NULL;
