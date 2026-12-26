@@ -345,7 +345,7 @@ describe('IssueCorrectionDialog', () => {
         />
       </QueryClientProvider>,
     )
-    const action = await screen.findByRole('button', { name: 'Reading and mapping actions for Test Comic #Annual 1' })
+    const action = await screen.findByRole('button', { name: 'Reading and ComicVine match actions for Test Comic #Annual 1' })
     expect(fetchCards).not.toHaveBeenCalled()
     await userEvent.click(action)
     await screen.findByRole('button', { name: 'Read now' })
