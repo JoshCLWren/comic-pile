@@ -34,14 +34,6 @@ export type RateResponsePayload = Omit<components['schemas']['ThreadResponse'], 
   rated_issue_read_at?: string | null
   /** Committed logical die after a Roll-offer rating; null for direct reads. */
   die_after?: number | null
-  /** Updated issue card returned by the native v2 writer (#7512). */
-  issue?: components['schemas']['IssueCard'] | null
-  /** Current logical die and last roll after the write (#7512). */
-  die_state?: components['schemas']['RollDieStateResponse'] | null
-  /** Reader's Roll pool version after the write (#7512). */
-  pool_version?: number | null
-  /** Server-authored last-read record returned by the write (#7512). */
-  last_read?: RollLastReadPayload | null
   roll_reconciliation?: {
     last_read: RollLastReadPayload
   }
