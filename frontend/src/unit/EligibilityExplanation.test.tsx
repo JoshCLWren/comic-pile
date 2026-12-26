@@ -65,9 +65,9 @@ it('uses the owner card batch for exact prerequisite art while preserving the de
   expect(screen.getByRole('img', { name: 'Cover for One Year In #1' })).toHaveAttribute(
     'src', 'https://comicvine.example/one-year-in.jpg',
   )
-  expect(screen.getByRole('button', { name: 'Reading and mapping actions for One Year In #1' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for One Year In #1' })).toBeEnabled()
   expect(screen.getByRole('link', { name: 'Open Unknown Issue' })).toHaveAttribute('href', '/thread/8')
-  expect(screen.queryByRole('button', { name: /Reading and mapping actions for Unknown Issue/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Reading and ComicVine match actions for Unknown Issue/ })).not.toBeInTheDocument()
 })
 
 it('keeps a direct action for exact prerequisite IDs when the owner card batch has no data', () => {
@@ -78,7 +78,7 @@ it('keeps a direct action for exact prerequisite IDs when the owner card batch h
       ]} />
     </MemoryRouter>,
   )
-  expect(screen.getByRole('button', { name: 'Reading and mapping actions for Starman #55' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Starman #55' })).toBeEnabled()
   expect(screen.getByRole('link', { name: 'Open Starman issue #55' })).toHaveAttribute(
     'href', '/thread/5?issue=55#issue-55',
   )
