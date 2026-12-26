@@ -183,12 +183,10 @@ test.describe('ROLL-001: Roll selection', () => {
       page.getByText(/failed to move series to front/i),
     ).not.toBeVisible()
 
-    // Exactly one pool refresh per move — owned by the move mutation's
-    // queue-movement invalidation. The session was already resolved by the
-    // cold Roll load, so the refresh is the read-only GET alone (#4276): the
-    // retired explicit pool refetch used to append one more POST
-    // /v2/readingSessions and one more eligible-pool GET per move.
-    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(1)
+    // The move reply carries the Roll pool, so the move writes it through
+    // and starts no follow-up pool read (#7514). The session was already
+    // resolved by the cold Roll load, so no session POST either (#4276).
+    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(0)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
     expect(ledger.count('PATCH', `/api/v2/queue-entries/${beta.id}`) - before.movePatch).toBe(1)
   })
@@ -237,13 +235,12 @@ test.describe('ROLL-001: Roll selection', () => {
     await expect(poolRows).toHaveCount(2)
     await expect(page.getByTestId('shuffle-queue-error')).not.toBeVisible()
 
-    // One whole-queue shuffle POST and one authoritative pool refresh —
-    // a refresh of the already-resolved session, so the read-only GET alone
-    // (#4276). The retired explicit pool refetch after the mutation
-    // used to spend a second refresh (POST /v2/readingSessions + GET
-    // eligible-pool refresh).
+    // One whole-queue shuffle POST and no follow-up pool read: the shuffle
+    // reply carries the Roll pool and the move writes it through (#7514).
+    // The retired explicit pool refetch after the mutation used to spend a
+    // second refresh (POST /v2/readingSessions + GET eligible-pool refresh).
     expect(ledger.count('POST', '/api/v2/queue-orders') - before.orders).toBe(1)
-    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(1)
+    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(0)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
   })
 })

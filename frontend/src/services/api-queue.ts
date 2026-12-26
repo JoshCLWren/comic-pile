@@ -1,5 +1,19 @@
+import type { components } from '../generated/openapi'
+import { readRollSnoozes } from './api-roll'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
+
+type QueueEntryResponse = components['schemas']['QueueEntryResponse']
+type QueueOrderResponse = components['schemas']['QueueOrderResponse']
+
+/**
+ * The browser's Roll snoozes, so the write returns the same pool the Roll
+ * page reads (#7514).
+ */
+function snoozeQuery(): { snoozed: string } | undefined {
+  const snoozes = readRollSnoozes()
+  return snoozes.length > 0 ? { snoozed: snoozes.join(',') } : undefined
+}
 
 /**
  * Rank beyond any real queue used to express "back".
@@ -27,29 +41,29 @@ function newQueueOrderKey(): string {
  * Build the queue service bound to an HTTP client.
  *
  * The handler-registered OpenAPI contract owns the URL, method and body
- * shapes (#6756); this adapter keeps the reader-facing queue actions and their
- * `void` results.
+ * shapes (#6756); this adapter keeps the reader-facing queue actions. Each
+ * write returns the Roll pool and first Queue page it changed (#7514).
  *
  * @param client - HTTP transport used for every queue request.
  * @returns The queue API bound to `client`.
  */
 export function createQueueApi(client: HttpClient) {
-  const setPosition = async (id: number, position: number): Promise<void> => {
-    await typedOperation(client, 'patch', '/api/v2/queue-entries/{thread_id}', {
+  const setPosition = (id: number, position: number): Promise<QueueEntryResponse> =>
+    typedOperation(client, 'patch', '/api/v2/queue-entries/{thread_id}', {
       path: { thread_id: id },
+      query: snoozeQuery(),
       body: { position },
     })
-  }
 
   return {
     moveToPosition: (id: number, position: number) => setPosition(id, position),
     moveToFront: (id: number) => setPosition(id, 1),
     moveToBack: (id: number) => setPosition(id, LAST_QUEUE_POSITION),
-    shuffle: async (idempotencyKey: string = newQueueOrderKey()): Promise<void> => {
-      await typedOperation(client, 'post', '/api/v2/queue-orders', {
+    shuffle: (idempotencyKey: string = newQueueOrderKey()): Promise<QueueOrderResponse> =>
+      typedOperation(client, 'post', '/api/v2/queue-orders', {
+        query: snoozeQuery(),
         body: { idempotency_key: idempotencyKey },
-      })
-    },
+      }),
   }
 }
 
