@@ -85,9 +85,11 @@ export function useQueueThreadCards({
     () => indexIssueCards(blockedIssueCards.data),
     [blockedIssueCards.data],
   )
-  // The batch for the current ids has answered: an id it left out has no card,
-  // so its cover reads "No cover" instead of loading forever.
-  const blockedCardsSettled = blockedIssueCards.isFetched && !blockedIssueCards.isPlaceholderData
+  // The batch for the current ids has answered successfully: an id it left
+  // out has no card, so its cover reads "No cover" instead of loading
+  // forever. A failed batch settles in error (isFetched, but also isError)
+  // and proves nothing about any cover, so it stays unsettled/pending.
+  const blockedCardsSettled = blockedIssueCards.isFetched && !blockedIssueCards.isPlaceholderData && !blockedIssueCards.isError
   // Memoized so the render callback keeps a stable identity across renders
   // instead of being invalidated by a fresh array on every session snapshot.
   const snoozedThreadIds = useMemo(

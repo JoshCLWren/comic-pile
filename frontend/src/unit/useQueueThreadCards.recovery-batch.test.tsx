@@ -10,6 +10,7 @@ import { ToastProvider } from '../contexts/ToastProvider'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { ThreadListItem } from '../types'
+import { queryKeys } from '../query/queryKeys'
 
 let transport: ReadingListTransport
 
@@ -84,7 +85,7 @@ function Harness() {
 
 function renderQueue() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <PositionMenuProvider>
@@ -95,6 +96,7 @@ function renderQueue() {
       </ToastProvider>
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 beforeEach(() => {
@@ -184,6 +186,30 @@ describe('Queue recovery links batch their cards (#6158)', () => {
 
     const trigger = await screen.findByTestId('issue-card-trigger-57')
     await waitFor(() => expect(trigger).toHaveTextContent('No cover'))
+    expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
+  })
+
+  it('does not announce "No cover" when the single batch fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    transport.handlers['POST /api/v2/issues/cards'] = () => ({
+      status: 500,
+      data: { detail: 'cards unavailable' },
+    })
+    const queryClient = renderQueue()
+
+    const trigger = await screen.findByTestId('issue-card-trigger-57')
+    // Wait until the batch query itself has settled in error, not merely
+    // until its request was recorded, so the assertion runs after the
+    // settled state would have been derived.
+    await waitFor(() => {
+      const state = queryClient.getQueryCache().findAll({
+        queryKey: queryKeys.issueCards.list([56, 57, 90]),
+      })[0]?.state
+      expect(state?.status).toBe('error')
+    })
+    expect(trigger).not.toHaveTextContent('No cover')
+    expect(screen.queryByLabelText('No cover for Saga #57')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('No cover for Other #90')).not.toBeInTheDocument()
     expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
   })
 
