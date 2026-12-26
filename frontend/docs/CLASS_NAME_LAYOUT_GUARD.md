@@ -116,11 +116,7 @@ expect(intersectionArea(comicBox, decisionBox)).toBe(0)
 
 Reference implementations already in the repository:
 
-- `src/test/issue-2942-roll-layout-invariants.spec.ts` — bounding boxes,
-  overflow, and pillar ordering across a viewport matrix
-- `src/test/issue-2919-roll-desktop-layout-overlap.spec.ts` — overlap and
-  intersection
-- `src/test/roll-layout-containment.spec.ts` — viewport containment
+- `src/test/issue-1943-roll-desktop-layout.spec.ts` — bounding boxes and overlap
 - `src/test/issue-2023-responsive-app-shell.spec.ts` — breakpoint behavior
 
 ## CI enforcement

@@ -166,14 +166,13 @@ async function readCanvasProjection(
  */
 export async function projectionSamples(
   page: Page,
-  options: { frames?: number; intervalMs?: number } = {},
+  options: { frames?: number } = {},
 ): Promise<CanvasProjection[]> {
-  const { frames = 5, intervalMs = 0 } = options
+  const { frames = 5 } = options
   const canvas = page.locator('#main-die-3d canvas')
   await expect(canvas).toBeVisible()
   const samples: CanvasProjection[] = []
   for (let frame = 0; frame < frames; frame += 1) {
-    if (frame > 0 && intervalMs > 0) await page.waitForTimeout(intervalMs)
     await page.evaluate(
       () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
     )

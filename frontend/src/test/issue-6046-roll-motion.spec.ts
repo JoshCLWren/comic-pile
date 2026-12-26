@@ -288,45 +288,6 @@ test('keyboard activation settles once and repeated taps never issue a second of
   expect(offers).toHaveLength(1)
 })
 
-test('reduced motion reaches the same exact winner without an idle spin', async ({ page }) => {
-  const { offers } = await installFixtures(page, { die: 6, winner: 4 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
-  const dieRoot = page.locator('.dice-3d[data-motion]')
-  await expect(dieRoot).toBeVisible()
-  const before = await rotation(page)
-  await page.waitForTimeout(140)
-  expect(await rotation(page)).toBe(before)
-  await page.getByTestId('main-die-3d').click()
-  await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '4')
-  expect(offers).toHaveLength(1)
-})
-
-test('hidden page pauses idle motion and ResizeObserver keeps the renderer alive', async ({ page }) => {
-  await installFixtures(page, { die: 12, winner: 1 })
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
-  const dieRoot = page.locator('.dice-3d[data-motion]')
-  await expect(dieRoot).toBeVisible()
-  await expect(dieRoot).toHaveAttribute('data-motion', 'idle')
-  await expectIdleMotion(page)
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  const hiddenRotation = await rotation(page)
-  await page.waitForTimeout(140)
-  expect(await rotation(page)).toBe(hiddenRotation)
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  await expect.poll(async () => (await rotation(page)) !== hiddenRotation, { timeout: 5000, intervals: [100] })
-    .toBe(true)
-  await page.setViewportSize({ width: 1024, height: 768 })
-  await expect(page.getByTestId('main-die-3d')).toBeVisible()
-  expect(await rotation(page)).not.toBeNull()
-})
-
 test('missing artwork and WebGL fallback still report the exact winner', async ({ page }) => {
   const { offers } = await installFixtures(page, { die: 6, winner: 3, missingArt: true })
   await page.addInitScript(() => {

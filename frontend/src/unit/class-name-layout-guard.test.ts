@@ -135,7 +135,7 @@ describe('shows why the rule exists: invalid utilities still satisfy class asser
     const message = layoutClassAssertionMessage(finding)
     expect(message).toContain('lg:grid-cols-[this_is_not_valid_css]')
     expect(message).toContain('#3061')
-    expect(message).toContain('issue-2942-roll-layout-invariants.spec.ts')
+    expect(message).toContain('issue-1943-roll-desktop-layout.spec.ts')
     expect(message).toContain('frontend/docs/CLASS_NAME_LAYOUT_GUARD.md')
   })
 

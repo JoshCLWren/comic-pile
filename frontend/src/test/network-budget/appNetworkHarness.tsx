@@ -1,7 +1,7 @@
 import { StrictMode, type ReactNode } from 'react'
 import { act, render } from '../renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query'
 import { AppRoutes, AuthProvider } from '../../App'
 import { BugReportRestoreProvider } from '../../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../../contexts/NavCollapseContext'
@@ -27,13 +27,20 @@ import { AuthStatusProbe, LocationProbe, NavigationBridge } from './appNetworkPr
  */
 await Promise.all(Object.values(routeModules).map(load => load()))
 
+/*
+ * TanStack Query delivers its updates through a zero-length timer by default, so
+ * a turn could look settled while an update was still waiting. Deliver them as
+ * microtasks, which every turn drains.
+ */
+notifyManager.setScheduler(queueMicrotask)
+
 /** Hard stop for a runaway re-render loop; a failure guard, never a wait. */
 const MAX_FLUSHES = 500
 
 /** One event-loop turn: the macrotask boundary drains every pending microtask. */
 async function flush(): Promise<void> {
   await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise<void>(resolve => { setImmediate(resolve) })
   })
 }
 
