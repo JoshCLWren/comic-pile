@@ -15,6 +15,7 @@
         crate::cbl_sources_v2::ListCblSourcesResponse,
         crate::cbl_sources_v2::ListCblOccurrencesResponse,
         crate::cbl_sources_v2::CBLCatalogListItem,
+        crate::cbl_catalog_preview::CBLPreviewCover,
         crate::cbl_sources_v2::CBLSourceFolder,
         crate::cbl_sources_v2::CBLBreadcrumb,
         crate::issue_identity::CblSourceListDetail,

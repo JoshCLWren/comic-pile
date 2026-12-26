@@ -182,7 +182,7 @@ pub async fn list_cbl_sources(
 
     let legacy_page_cursor = cursor.as_ref().is_some_and(|value| value.k.is_empty());
     let SourcePage {
-        items,
+        mut items,
         total,
         catalog_total,
         has_more,
@@ -191,6 +191,10 @@ pub async fn list_cbl_sources(
     } else {
         query_source_page(&conn, &filter, &order_by, page_size, cursor.as_ref()).await?
     };
+    // #7359: one bounded statement adds shared covers and years to the page.
+    crate::cbl_catalog_preview::attach_previews(&conn, &mut items)
+        .await
+        .map_err(db::query_error)?;
 
     let total_pages = if total == 0 {
         0
