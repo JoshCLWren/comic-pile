@@ -1132,7 +1132,10 @@ pub async fn unassign_tag(
         .map_err(db::query_error)?;
     let row = tx
         .query_opt(
-            "SELECT id, created_at::text FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
+            "SELECT id, created_at::text FROM tag_assignments_arc WHERE tag_id = $1 AND
+             (($2 = 'Issue' AND issue_id = $3) OR
+              ($2 = 'Thread' AND thread_id = $3) OR
+              ($2 = 'ReadingList' AND custom_cbl_list_id = $3))",
             &[&tag_id, &req.target_type, &req.target_id],
         )
         .await
@@ -1482,31 +1485,28 @@ async fn issues_still_inheriting_tag(
     let mut holder_lists: BTreeSet<i32> = BTreeSet::new();
     if !targets.is_empty() {
         // query assignments for these targets with tag_id, reading from arc
-        // build condition: check arc columns directly based on target type
-        let mut cond_strs: Vec<String> = Vec::new();
+        // build condition: for each (target_type, target_id), check the arc column that
+        // corresponds to that type, and synthesize the wire target_type/target_id via CASE
+        let mut cond_separates: Vec<String> = Vec::new();
         let mut params3: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
-        let mut idx = 1;
         for (tt, tid) in &targets {
-            // For tag_assignments_arc, check the appropriate column based on target type
-            // Issue: issue_id, Thread: thread_id, ReadingList: custom_cbl_list_id
-            cond_strs.push(format!(
-                "(({} = 'Issue' AND issue_id = ${}) OR ({} = 'Thread' AND thread_id = ${}) OR ({} = 'ReadingList' AND custom_cbl_list_id = ${}))",
-                idx, idx + 1, idx + 2, idx + 3, idx + 4, idx + 5
+            // For arc: synthesize target_type via CASE, and check the corresponding column
+            // against the provided target_id. We use a parameter for target_id.
+            cond_separates.push(format!(
+                "(CASE WHEN issue_id IS NOT NULL THEN 'Issue' WHEN thread_id IS NOT NULL THEN 'Thread' ELSE 'ReadingList' END = ${} AND \
+                 CASE WHEN issue_id IS NOT NULL THEN issue_id WHEN thread_id IS NOT NULL THEN thread_id ELSE custom_cbl_list_id END = ${})",
+                params3.len() + 1,
+                params3.len() + 2
             ));
-            // Push target_type as param for first comparison, target_id as param for the column check
             params3.push(Box::new(tt.clone()));
             params3.push(Box::new(*tid));
-            // We need 3 more params per condition but we only have 2 per target;
-            // restructure: use a simpler approach with separate conditions
-            idx += 1;
         }
-        // Simplify: just check each target type's column directly
-        let tag_param = idx;
+        let tag_param = params3.len() + 1;
         params3.push(Box::new(tag_id));
         let sql3 = format!(
             "SELECT CASE WHEN issue_id IS NOT NULL THEN 'Issue' WHEN thread_id IS NOT NULL THEN 'Thread' ELSE 'ReadingList' END AS target_type,\n             CASE WHEN issue_id IS NOT NULL THEN issue_id WHEN thread_id IS NOT NULL THEN thread_id ELSE custom_cbl_list_id END AS target_id\n FROM tag_assignments_arc WHERE tag_id = ${} AND ({})",
             tag_param,
-            cond_strs.join(" OR ")
+            cond_separates.join(" OR ")
         );
         let param_refs3: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = params3
             .iter()
