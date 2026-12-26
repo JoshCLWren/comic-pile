@@ -1162,9 +1162,12 @@ $$;
 -- reads this function, so no reader touches reader_history_records.row_data.
 CREATE FUNCTION public.reader_history_events_row_json(p_history_id bigint)
 RETURNS jsonb
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 AS $$
+DECLARE
+    result jsonb;
+BEGIN
     SELECT jsonb_build_object(
         'id', e.id,
         'type', e.type,
@@ -1198,8 +1201,11 @@ AS $$
     ) || CASE WHEN e.session_id IS NOT NULL
               THEN jsonb_build_object('session_id', e.session_id)
               ELSE '{}'::jsonb END
+    INTO result
     FROM public.reader_history_events_archive AS e
-    WHERE e.history_record_id = p_history_id
+    WHERE e.history_record_id = $1;
+    RETURN result;
+END;
 $$;
 
 CREATE OR REPLACE VIEW public.reader_history_events AS

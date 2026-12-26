@@ -193,14 +193,17 @@ async fn backfills_every_source_type_and_serves_the_event_view() {
     let (journal_row, view_row): (serde_json::Value, serde_json::Value) = {
         let row = client
             .query_one(
-                "SELECT r.row_data, v.row_data FROM public.reader_history_records r \
+                "SELECT r.row_data::text, v.row_data::text FROM public.reader_history_records r \
                  JOIN public.reader_history_events v ON v.history_id = r.id \
                  WHERE r.source_table = 'events' AND r.source_id = 301",
                 &[],
             )
             .await
             .unwrap();
-        (row.get(0), row.get(1))
+        (
+            row.get::<_, String>(0).parse().unwrap(),
+            row.get::<_, String>(1).parse().unwrap(),
+        )
     };
     assert_eq!(view_row, journal_row, "event view rebuilds the exact row");
 
@@ -217,18 +220,21 @@ async fn backfills_every_source_type_and_serves_the_event_view() {
         "read"
     );
 
-    // Replaying the copy statements inserts nothing twice.
+    // Replaying the top-level copy statements inserts nothing twice. The
+    // trigger body contains its own INSERTs (indented, using plpgsql params),
+    // so only the column-0 backfill statements are replayed here.
     let inserts: Vec<&str> = sql
-        .split("INSERT INTO public.")
+        .split("\nINSERT INTO public.")
         .skip(1)
         .filter_map(|part| {
             let end = part.find("DO NOTHING;")?;
             Some(&part[..end + "DO NOTHING;".len()])
         })
         .collect();
-    assert!(
-        inserts.len() >= 10,
-        "expected every set-based copy statement"
+    assert_eq!(
+        inserts.len(),
+        10,
+        "expected one top-level set-based copy per archive table"
     );
     for statement in inserts {
         client
