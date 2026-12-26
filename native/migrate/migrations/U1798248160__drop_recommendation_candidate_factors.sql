@@ -76,24 +76,16 @@ BEGIN
             factor
         FROM public.recommendation_candidate_factors
     )
-    SELECT count(*) INTO missing_count
-    FROM (
-        (SELECT * FROM expected_candidates
-         EXCEPT
-         SELECT * FROM actual_candidates)
-        UNION ALL
-        (SELECT * FROM actual_candidates
-         EXCEPT
-         SELECT * FROM expected_candidates)
-        UNION ALL
-        (SELECT * FROM expected_factors
-         EXCEPT
-         SELECT * FROM actual_factors)
-        UNION ALL
-        (SELECT * FROM actual_factors
-         EXCEPT
-         SELECT * FROM expected_factors)
-    ) AS diff;
+    SELECT
+        (SELECT count(*) FROM (SELECT * FROM expected_candidates
+                               EXCEPT SELECT * FROM actual_candidates) AS d1)
+      + (SELECT count(*) FROM (SELECT * FROM actual_candidates
+                               EXCEPT SELECT * FROM expected_candidates) AS d2)
+      + (SELECT count(*) FROM (SELECT * FROM expected_factors
+                               EXCEPT SELECT * FROM actual_factors) AS d3)
+      + (SELECT count(*) FROM (SELECT * FROM actual_factors
+                               EXCEPT SELECT * FROM expected_factors) AS d4)
+        INTO missing_count;
     IF missing_count > 0 THEN
         RAISE EXCEPTION
             'refusing to drop recommendation_contexts.candidate_factors: % typed row(s) missing or not represented by the JSON rollback copy',
