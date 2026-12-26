@@ -849,20 +849,24 @@ it('edits migrated threads and displays the all-read boundary', async () => {
   await waitFor(() => expect(screen.getByText('Updated Saga')).toBeInTheDocument())
 })
 
+const prequelConnections = (): ServedConnected => ({
+  thread_id: 1,
+  connected_threads: [
+    { thread_id: 9, title: 'Prequel', connection_type: 'blocked_by', dependency_id: 11, is_circular: false },
+  ],
+})
+
 it('renders named blocked-by dependencies and an empty blocking list as links', async () => {
-  servedConnected = ({
-    thread_id: 1,
-    connected_threads: [
-      { thread_id: 9, title: 'Prequel', connection_type: 'blocked_by', dependency_id: 11, is_circular: false },
-    ],
-  })
+  servedConnected = prequelConnections()
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
-  expect(screen.getByText('Dependencies')).toBeInTheDocument()
+  expect(screen.getByText('Reading order links')).toBeInTheDocument()
   await waitFor(() =>
     expect(screen.getByRole('link', { name: 'Open Prequel' })).toHaveAttribute('href', '/thread/9'),
   )
-  expect(screen.getByText('No recorded outgoing prerequisites')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Recorded: read before this series' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Recorded: read after this series' })).toBeInTheDocument()
+  expect(screen.getByText('Nothing recorded to read after this series')).toBeInTheDocument()
 })
 
 it('renders blocker issue number on thread detail when known', async () => {
@@ -879,12 +883,7 @@ it('renders blocker issue number on thread detail when known', async () => {
 })
 
 it('omits issue number suffix when issue_number is absent', async () => {
-  servedConnected = ({
-    thread_id: 1,
-    connected_threads: [
-      { thread_id: 9, title: 'Prequel', connection_type: 'blocked_by', dependency_id: 11, is_circular: false },
-    ],
-  })
+  servedConnected = prequelConnections()
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await waitFor(() => expect(screen.getByText('Prequel')).toBeInTheDocument())
@@ -913,7 +912,7 @@ it('renders named blocking dependencies when nothing blocks this thread', async 
   })
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
-  await waitFor(() => expect(screen.getByText('No recorded incoming prerequisites')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText('Nothing recorded to read before this series')).toBeInTheDocument())
   expect(screen.getByRole('link', { name: 'Open Sequel' })).toHaveAttribute('href', '/thread/4')
 })
 
@@ -929,12 +928,12 @@ it('lists a circular dependency once instead of under both directions (#3239)', 
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
-  expect(screen.getByRole('heading', { name: /Circular Dependencies/ })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /Circular reading order/ })).toBeInTheDocument()
   expect(
-    screen.getByText(/These recorded prerequisite relationships form a cycle/),
+    screen.getByText(/These recorded reading order links point back to one another/),
   ).toBeInTheDocument()
   expect(
-    screen.getByRole('link', { name: 'Open Magneto Rex (circular dependency)' }),
+    screen.getByRole('link', { name: 'Open Magneto Rex (circular reading order)' }),
   ).toHaveAttribute('href', '/thread/9')
 
   // The circular series is presented exactly once in the whole dependencies
@@ -972,10 +971,10 @@ it('states a circular dependency as the blocker when only cycle blockers exist (
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
-  expect(screen.getByRole('heading', { name: /Circular Dependencies/ })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /Circular reading order/ })).toBeInTheDocument()
   expect(screen.getByText('Blocked by a dependency cycle.')).toBeInTheDocument()
-  expect(screen.getByText(/Blocked by the circular dependency listed above/)).toBeInTheDocument()
-  expect(screen.queryByText('No recorded incoming prerequisites')).not.toBeInTheDocument()
+  expect(screen.getByText(/Blocked by the circular reading order link listed above/)).toBeInTheDocument()
+  expect(screen.queryByText('Nothing recorded to read before this series')).not.toBeInTheDocument()
 })
 
 it('does not call a recorded cycle an active blocker when the canonical evaluator is available', async () => {
@@ -988,9 +987,9 @@ it('does not call a recorded cycle an active blocker when the canonical evaluato
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
 
-  expect(screen.getByRole('heading', { name: /Circular Dependencies/ })).toBeInTheDocument()
-  expect(screen.queryByText(/Blocked by the circular dependency listed above/)).not.toBeInTheDocument()
-  expect(screen.getByText('No recorded incoming prerequisites')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /Circular reading order/ })).toBeInTheDocument()
+  expect(screen.queryByText(/Blocked by the circular reading order link listed above/)).not.toBeInTheDocument()
+  expect(screen.getByText('Nothing recorded to read before this series')).toBeInTheDocument()
 })
 
 it('passes onIssueChanged callback to IssueToggleList', async () => {
@@ -1016,7 +1015,7 @@ it('reports dependency load failures without hiding the section', async () => {
   connectedQueue.push({ status: 500, data: { detail: 'dependencies unavailable' } })
   await renderPage()
   await waitFor(() =>
-    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load dependencies.'),
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load reading order links.'),
   )
 })
 

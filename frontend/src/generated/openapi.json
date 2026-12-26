@@ -4379,6 +4379,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "offset": {
             "format": "int64",
             "type": "integer"
@@ -5467,22 +5473,12 @@
       },
       "CustomCBLEntryResponse": {
         "properties": {
-          "checkpoint_target_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
           "gate": {
             "type": "string"
           },
           "id": {
             "format": "int32",
             "type": "integer"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
           },
           "issue_id": {
             "format": "int32",
@@ -5517,10 +5513,8 @@
           "series_name",
           "issue_number",
           "status",
-          "is_checkpoint",
           "gate",
-          "skipped",
-          "checkpoint_target_issue_ids"
+          "skipped"
         ],
         "type": "object"
       },
@@ -5708,6 +5702,7 @@
         "additionalProperties": false,
         "properties": {
           "checkpoint_issue_ids": {
+            "description": "One-release compatibility (#7596): accepted from an open old browser\ntab and ignored; never persisted. Remove next release.",
             "items": {
               "format": "int32",
               "type": "integer"
@@ -7659,13 +7654,6 @@
       "GlobalCblDefinitionEntry": {
         "description": "One ordered canonical comic reference inside a shared definition.",
         "properties": {
-          "checkpoint_target_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
           "external_issue_identity_id": {
             "format": "int32",
             "type": [
@@ -7679,9 +7667,6 @@
           "id": {
             "format": "int32",
             "type": "integer"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
           },
           "issue_id": {
             "format": "int32",
@@ -7706,8 +7691,6 @@
         "required": [
           "id",
           "position",
-          "is_checkpoint",
-          "checkpoint_target_issue_ids",
           "gate"
         ],
         "type": "object"
@@ -7930,6 +7913,7 @@
             ]
           },
           "is_checkpoint": {
+            "description": "One-release compatibility (#7596): accepted from an open old browser\ntab and ignored; never persisted. Remove next release.",
             "type": "boolean"
           },
           "issue_id": {
@@ -9965,6 +9949,15 @@
           "outcome": {
             "$ref": "#/components/schemas/MetadataHydrationOutcome"
           },
+          "provider_status": {
+            "description": "HTTP status ComicVine refused with (for example 420 or 429), when\nthis attempt reached the provider and it answered with an error.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "retry_after_seconds": {
             "format": "int32",
             "minimum": 0,
@@ -10008,6 +10001,15 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/MetadataHydrationOutcome"
+          },
+          "provider_status": {
+            "description": "HTTP status ComicVine refused with (for example 420 or 429), when\nthis attempt reached the provider and it answered with an error.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "refreshed": {
             "description": "`true` only when this attempt stored a truthful metadata state\n(`outcome` is `complete` or `no_credits`).",
@@ -13965,22 +13967,12 @@
       },
       "ReadingListEntry": {
         "properties": {
-          "checkpoint_target_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
           "gate": {
             "type": "string"
           },
           "id": {
             "format": "int32",
             "type": "integer"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
           },
           "issue_id": {
             "format": "int32",
@@ -14015,10 +14007,8 @@
           "series_name",
           "issue_number",
           "status",
-          "is_checkpoint",
           "gate",
-          "skipped",
-          "checkpoint_target_issue_ids"
+          "skipped"
         ],
         "type": "object"
       },
@@ -14163,13 +14153,6 @@
           "availability": {
             "type": "string"
           },
-          "checkpoint_target_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
           "explanation": {
             "oneOf": [
               {
@@ -14186,9 +14169,6 @@
           "id": {
             "format": "int32",
             "type": "integer"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
           },
           "issue_id": {
             "format": "int32",
@@ -14223,10 +14203,8 @@
           "series_name",
           "issue_number",
           "status",
-          "is_checkpoint",
           "gate",
           "skipped",
-          "checkpoint_target_issue_ids",
           "availability"
         ],
         "type": "object"
@@ -14452,6 +14430,7 @@
         "additionalProperties": false,
         "properties": {
           "checkpoint_issue_ids": {
+            "description": "One-release compatibility (#7596): accepted from an open old browser\ntab and ignored; never persisted. Remove next release.",
             "items": {
               "format": "int32",
               "type": "integer"
@@ -15330,18 +15309,8 @@
       },
       "ReplacementEntryIntent": {
         "properties": {
-          "checkpoint_target_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
           "gate": {
             "type": "string"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
           },
           "skipped": {
             "type": "boolean"
@@ -15350,15 +15319,8 @@
         "type": "object"
       },
       "ReplacementEntryView": {
-        "description": "One projected list entry. `gate`/`skipped`/checkpoint intents are carried so\nan Undo restores the exact stored list rather than just issue membership.",
+        "description": "One projected list entry. `gate`/`skipped` intents are carried so an Undo\nrestores the exact stored list rather than just issue membership.",
         "properties": {
-          "checkpoint_target_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
           "external_issue_identity_id": {
             "description": "Unambiguous catalog identity for an adopted source row, absent on personal extras.",
             "format": "int32",
@@ -15369,9 +15331,6 @@
           },
           "gate": {
             "type": "string"
-          },
-          "is_checkpoint": {
-            "type": "boolean"
           },
           "issue_id": {
             "format": "int32",
@@ -15404,7 +15363,6 @@
           "position",
           "series_name",
           "issue_number",
-          "is_checkpoint",
           "gate",
           "skipped"
         ],
@@ -15977,7 +15935,7 @@
             "type": "array"
           },
           "timezone": {
-            "description": "Browser timezone retained for wire compatibility; offers no longer\ninitialize or persist a session (#4350), so it is not stored.",
+            "description": "Browser timezone; a named snooze expires at its next local midnight\nin this zone (#7903). Offers persist no session (#4350).",
             "type": [
               "string",
               "null"
@@ -18178,7 +18136,9 @@
           "all",
           "unmapped",
           "missing_cover",
-          "upcoming"
+          "upcoming",
+          "blocked",
+          "ready"
         ],
         "type": "string"
       },
@@ -23283,6 +23243,14 @@
           },
           {
             "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "min_ratings",
             "required": false,
             "schema": {
@@ -23553,6 +23521,14 @@
             "schema": {
               "format": "int64",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -23947,6 +23923,14 @@
             "schema": {
               "format": "int64",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -27195,7 +27179,7 @@
         "x-comicpile-native-v2": true
       },
       "put": {
-        "description": "Replaces only this owner's list. Requires an exact structured acknowledgment\nwhen the persistent predecessor constraints change. A cycle/invalid-target\nerror leaves all rows as they were because the transaction never commits.",
+        "description": "Replaces only this owner's list. Requires an exact structured acknowledgment\nwhen the persistent predecessor constraints change. A cycle error leaves\nall rows as they were because the transaction never commits.",
         "operationId": "update_reading_list",
         "parameters": [
           {
@@ -27240,7 +27224,7 @@
             "description": "Stale version or unacknowledged predecessor changes"
           },
           "422": {
-            "description": "Invalid Issue, checkpoint or projected graph, including a structured reading_list_cycle path"
+            "description": "Invalid Issue or projected graph, including a structured reading_list_cycle path"
           }
         },
         "security": [
@@ -31650,7 +31634,7 @@
             }
           },
           {
-            "description": "all, unmapped, missing_cover, or upcoming Queue browse filter",
+            "description": "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter",
             "in": "query",
             "name": "browse",
             "required": false,
