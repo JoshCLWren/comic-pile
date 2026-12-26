@@ -20,8 +20,13 @@ let ledger: NetworkLedger
 let queryClient: QueryClient
 
 /** The shell reads the reader's own covers once; none of them is a creator's. */
+const DEFAULT_COVERS = [9001, 9002, 9003, 9004, 9005, 9006].map((id) => ({
+  issue_id: id,
+  image_url: `https://default.example.test/covers/${id}.jpg`,
+}))
+
 const SHELL_POOL = {
-  'GET /api/v2/ambientCovers': () => ({ data: { items: [], next_page_token: null } }),
+  'GET /api/v2/ambientCovers': () => ({ data: { items: DEFAULT_COVERS, next_page_token: null } }),
 }
 
 const COVERAGE = {
@@ -356,5 +361,63 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     expect(screen.queryByRole('group')).toBeNull()
     expect(screen.queryByTestId('ambient-cover-tile')).toBeNull()
     expect(screen.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
+  })
+
+  it('does not switch wall source while suspended', async () => {
+    const { rerender } = renderWall(makeShowcase([SCENE_A, SCENE_B]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+
+    rerender(
+      <QueryWrapper>
+        <MemoryRouter>
+          <AmbientCoverGallery variant="wall" showcase={makeShowcase([SCENE_A, SCENE_B])} ownerId={7} suspended />
+        </MemoryRouter>
+      </QueryWrapper>,
+    )
+
+    const toggle = screen.getByRole('button', { name: 'Show my covers' })
+    expect(toggle).toBeDisabled()
+    fireEvent.click(toggle)
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('lets the reader return to their own covers and back to creator art', async () => {
+    renderWall(makeShowcase([SCENE_A, SCENE_B]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show my covers' }))
+    expect(screen.queryByRole('group', { name: 'Creator A' })).toBeNull()
+    expect(screen.queryByTestId('creator-showcase-meta')).toBeNull()
+    const toggle = screen.getByRole('button', { name: 'Show my covers' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await loadImages()
+    const defaultUrls = Array.from(
+      document.querySelectorAll('[data-testid="ambient-cover-tile"] img'),
+    ).map((img) => img.getAttribute('src') ?? '')
+    expect(defaultUrls.length).toBeGreaterThan(0)
+    expect(defaultUrls.every((src) => src.includes('default.example.test/covers/'))).toBe(true)
+    expect(defaultUrls.some((src) => src.includes('comicvine.gamespot.com'))).toBe(false)
+
+    fireEvent.click(toggle)
+    // While the creator art is being restored, keep the reader's covers visible.
+    expect(screen.queryByRole('group', { name: 'Creator A' })).toBeNull()
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      Array.from(document.querySelectorAll('[data-testid="ambient-cover-tile"] img')).every(
+        (img) => (img.getAttribute('src') ?? '').includes('default.example.test/covers/'),
+      ),
+    ).toBe(true)
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show my covers' })).toHaveAttribute('aria-pressed', 'false')
+    const creatorUrls = Array.from(
+      document.querySelectorAll('[data-testid="ambient-cover-tile"] img'),
+    ).map((img) => img.getAttribute('src') ?? '')
+    expect(creatorUrls.length).toBeGreaterThan(0)
+    expect(creatorUrls.every((src) => src.includes('comicvine.gamespot.com'))).toBe(true)
+    expect(creatorUrls.some((src) => src.includes('default.example.test/covers/'))).toBe(false)
   })
 })
