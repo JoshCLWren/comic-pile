@@ -36,11 +36,11 @@ export function importSuccessMessage(
     // Zero adopted is not proof of completeness: a reused issue reports the
     // same count whether it was cleanly skipped, conflicted, or failed.
     if (result && result.issues_conflict > 0) {
-      return `"${seriesName}" imported with ${result.issues_conflict} conflicts - check your queue for details`
+      return `"${seriesName}" imported with ${result.issues_conflict} conflicts - check My Comics for details`
     }
     const hasErrors = result?.issue_results?.some((issue) => issue.outcome === 'error') ?? false
     if (hasErrors) {
-      return `"${seriesName}" imported but some issues couldn't be added - check your queue for details`
+      return `"${seriesName}" imported but some issues couldn't be added - check My Comics for details`
     }
     return `"${seriesName}" is already up to date`
   }

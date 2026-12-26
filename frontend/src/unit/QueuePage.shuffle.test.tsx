@@ -177,11 +177,11 @@ describe('Queue shuffle confirmation', () => {
     const user = userEvent.setup()
     renderShuffleableQueue()
 
-    expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Shuffle My Comics' })).not.toBeInTheDocument()
 
     await user.click(await openShuffle(user))
 
-    expect(await screen.findByRole('heading', { name: 'Shuffle Queue' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Shuffle My Comics' })).toBeInTheDocument()
     expect(screen.getByTestId('shuffle-queue-dialog')).toHaveTextContent(/reorders all 2 series/i)
     expect(shuffleCalls()).toEqual([])
   })
@@ -194,7 +194,7 @@ describe('Queue shuffle confirmation', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('heading', { name: 'Shuffle My Comics' })).not.toBeInTheDocument(),
     )
     expect(shuffleCalls()).toEqual([])
   })
@@ -208,7 +208,7 @@ describe('Queue shuffle confirmation', () => {
 
     await waitFor(() => expect(shuffleCalls()).toHaveLength(1))
     await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('heading', { name: 'Shuffle My Comics' })).not.toBeInTheDocument(),
     )
   })
 })

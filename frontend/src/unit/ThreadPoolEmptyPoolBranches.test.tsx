@@ -49,7 +49,7 @@ function mount(overrides: Partial<PoolProps> = {}) {
 describe('ThreadPool empty-pool branch coverage', () => {
   it('navigates to the queue from the blocked branch', () => {
     mount({ pool: [], emptyPoolReason: 'all_blocked' })
-    fireEvent.click(screen.getByRole('button', { name: 'Go to Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go to My Comics' }))
     expectQueue(null)
   })
 
@@ -61,7 +61,7 @@ describe('ThreadPool empty-pool branch coverage', () => {
 
   it('navigates to the queue from the out-of-pool branch', () => {
     mount({ pool: [], emptyPoolReason: 'all_out_of_pool' })
-    fireEvent.click(screen.getByRole('button', { name: 'Go to Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go to My Comics' }))
     expectQueue(null)
   })
 
@@ -77,7 +77,7 @@ describe('ThreadPool empty-pool branch coverage', () => {
     first.unmount()
 
     mount(zeroChoice)
-    fireEvent.click(screen.getByRole('button', { name: 'Go to Queue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go to My Comics' }))
     expectQueue(null)
   })
 

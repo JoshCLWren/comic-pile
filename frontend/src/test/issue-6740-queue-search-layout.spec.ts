@@ -45,7 +45,7 @@ for (const [width, height] of [[1793, 832], [1440, 900], [390, 844]]) {
       await expect(actions).toBeInViewport({ ratio: 1 })
       if (index === 1) await expect(card.getByText('Blocked', { exact: true })).toBeInViewport()
       await actions.press('Enter')
-      const remove = page.getByRole('menuitem', { name: 'Remove from queue' })
+      const remove = page.getByRole('menuitem', { name: 'Remove from My Comics' })
       await expect(remove).toBeInViewport({ ratio: 1 })
       await remove.click()
       const dialog = page.getByTestId('remove-thread-dialog')

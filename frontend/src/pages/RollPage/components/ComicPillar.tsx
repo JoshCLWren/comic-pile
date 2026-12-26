@@ -107,10 +107,10 @@ export function ComicPillar({
   const queuePosition = activeRatingThread?.queue_position ?? 0
   const rollResultLine =
     manual ? 'Picked manually' : rolledFace === 0
-      ? `Picked manually${queuePosition > 0 ? ` · #${queuePosition} in queue` : ''}`
+      ? `Picked manually${queuePosition > 0 ? ` · #${queuePosition} in My Comics` : ''}`
       : rolledFace != null && rolledDie != null
         ? `Rolled ${rolledFace} of d${rolledDie}${
-            queuePosition > 0 ? ` · #${queuePosition} in queue` : ''
+            queuePosition > 0 ? ` · #${queuePosition} in My Comics` : ''
           }`
         : null
 

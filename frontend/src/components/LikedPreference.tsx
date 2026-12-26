@@ -21,7 +21,7 @@ export function LikedPreference() {
           <option key={value} value={value}>{value.toFixed(1)}</option>)}
       </select>
       <p id="liked-line-help" className="text-sm text-[var(--theme-text-muted)]">
-        Ratings at or above this move a series up your queue and make the die smaller.
+        Ratings at or above this move a series up My Comics and make the die smaller.
       </p>
       {query.isError && <p role="alert">Couldn't load your rating preference. <button type="button" onClick={() => void query.refetch()}>Try again</button></p>}
       {save.isError && <p role="alert">Couldn't save your rating preference. Choose a value to try again.</p>}

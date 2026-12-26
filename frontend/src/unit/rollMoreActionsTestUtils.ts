@@ -1,12 +1,12 @@
 /**
- * Issue #6939: Reset Dice, Pick manually and Shuffle queue live in the
+ * Issue #6939: Reset Dice, Pick manually and Shuffle My Comics live in the
  * More Roll actions menu, so tests open the menu before choosing one.
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect } from 'vitest'
 import type userEvent from '@testing-library/user-event'
 
-export type RollMoreAction = 'Reset Dice' | 'Pick manually' | 'Shuffle queue'
+export type RollMoreAction = 'Reset Dice' | 'Pick manually' | 'Shuffle My Comics'
 
 export function chooseRollMoreAction(action: RollMoreAction): void {
   fireEvent.click(screen.getByRole('button', { name: 'More Roll actions' }))

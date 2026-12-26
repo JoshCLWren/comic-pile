@@ -250,7 +250,7 @@ test.describe('Issue #6725: warm cover navigation', () => {
 
     // B: the Queue renders the same exact issue in its standard series frame,
     // which is a legitimately different provider size and may request it.
-    await page.getByRole('link', { name: 'Queue page' }).click()
+    await page.getByRole('link', { name: 'My Comics page' }).click()
     await expect(page).toHaveURL(/\/queue$/)
     await expect(page.getByTestId('queue-thread-item')).toHaveCount(1)
     await expect.poll(() => ledger.countFor(coverUrl(WARM_IDS[0], 'scale_medium'))).toBe(1)
@@ -315,7 +315,7 @@ test.describe('Issue #6725: warm cover navigation', () => {
     await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
     await expect.poll(() => ledger.countFor(coverUrl(WARM_IDS[0], 'scale_small'))).toBe(1)
 
-    await page.getByRole('link', { name: 'Queue page' }).click()
+    await page.getByRole('link', { name: 'My Comics page' }).click()
     await expect(page).toHaveURL(/\/queue$/)
     await page.getByTestId('queue-maintenance-toggle').click()
     const retry = page.getByTestId(`queue-maintenance-refresh-${WARM_IDS[0]}`)

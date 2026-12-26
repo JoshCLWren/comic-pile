@@ -420,7 +420,7 @@ export default function AddSeriesFromComicVineDialog({
         // unknown rather than claiming a failure that invites a retry.
         await invalidateAfterQueueMutation(queryClient)
         setUnknownOutcome(
-          `We couldn't confirm whether "${seriesName}" was added — the connection dropped before ComicVine finished importing. Your queue has been refreshed; check it before adding again.`,
+          `We couldn't confirm whether "${seriesName}" was added — the connection dropped before ComicVine finished importing. My Comics has been refreshed; check it before adding again.`,
         )
         return
       }
@@ -481,7 +481,7 @@ export default function AddSeriesFromComicVineDialog({
         {step === 'search' && (
           <>
             <p className="text-sm text-[var(--theme-text-muted)]">
-              Search for a ComicVine series to add to your queue.
+              Search for a ComicVine series to add to My Comics.
             </p>
             <div className="relative">
               <input
@@ -588,8 +588,8 @@ export default function AddSeriesFromComicVineDialog({
               </div>
               <p className="text-xs text-[var(--theme-text-muted)]">
                 {existingSeries
-                  ? `"${existingSeries.series_name ?? selectedSeries.name}" is already in your queue. Adding it again will not create a new series or duplicate issues — only missing issues are added to the existing series.`
-                  : `This will create a new series in your queue with ${selectedSeries.issue_count == null ? 'all issues' : formatIssueCount(selectedSeries.issue_count)} from the ComicVine volume.`}
+                  ? `"${existingSeries.series_name ?? selectedSeries.name}" is already in My Comics. Adding it again will not create a new series or duplicate issues — only missing issues are added to the existing series.`
+                  : `This will create a new series in My Comics with ${selectedSeries.issue_count == null ? 'all issues' : formatIssueCount(selectedSeries.issue_count)} from the ComicVine volume.`}
               </p>
             </div>
             {maxAlreadyRead > 0 && (

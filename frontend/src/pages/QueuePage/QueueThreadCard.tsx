@@ -238,7 +238,7 @@ export default function QueueThreadCard({
           )}
         </div>
         {positionActionsAvailable && sortBy === 'position' && (
-          <Tooltip content="Drag to reorder within the queue.">
+          <Tooltip content="Drag to reorder within My Comics.">
             <button
               type="button"
               className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"

@@ -241,7 +241,7 @@ describe('useQueueThreadActions', () => {
     await act(() => result.current.confirmShuffle())
     // The dialog stays open, so the failure must be dialog state; the shared
     // toast paints below the modal layer and is invisible on mobile.
-    expect(result.current.shuffleError).toBe('Failed to shuffle queue. Please try again.')
+    expect(result.current.shuffleError).toBe('Failed to shuffle My Comics. Please try again.')
     expect(toastSpy).not.toHaveBeenCalled()
     expect(result.current.isShuffleConfirmOpen).toBe(true)
   })

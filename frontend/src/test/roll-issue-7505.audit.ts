@@ -47,6 +47,6 @@ for (const width of [390, 1440]) {
     await slider.focus()
     await page.keyboard.press('ArrowRight')
     await expect(slider).toHaveValue('4')
-    await expect(result.getByText('Moves this series to the front of the queue.')).toBeVisible()
+    await expect(result.getByText('Moves this series to the front of My Comics.')).toBeVisible()
   })
 }

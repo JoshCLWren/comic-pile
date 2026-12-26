@@ -285,10 +285,10 @@ test('phone header keeps one control row with the secondary actions in More Roll
   const selectedDie = { value: 6 }
   await openRollPage(page, { width: 320, height: 568 }, selectedDie)
 
-  // Phones keep one row: Reset Dice, Pick manually and Shuffle queue share the
+  // Phones keep one row: Reset Dice, Pick manually and Shuffle My Comics share the
   // accessible More Roll actions menu (#6027, #6939) instead of wrapping.
   await expect(page.getByTestId('roll-header-overflow')).toBeVisible()
-  for (const name of ['Reset Dice', 'Pick manually', 'Shuffle queue']) {
+  for (const name of ['Reset Dice', 'Pick manually', 'Shuffle My Comics']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   }
   // The semantic page heading survives even though its label is visually quiet.

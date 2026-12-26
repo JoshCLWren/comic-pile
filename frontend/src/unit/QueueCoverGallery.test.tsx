@@ -121,7 +121,7 @@ describe('Queue cover-first gallery', () => {
     )
 
     expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Series in My Comics' })).toBeInTheDocument()
     expect(screen.getByTestId('queue-infinite-scroll-sentinel')).toBeInTheDocument()
   })
 

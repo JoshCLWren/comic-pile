@@ -2,7 +2,7 @@
  * Issue #4140: Roll → Queue navigation optimization.
  *
  * Acceptance contract (from the issue): after rolling and navigating to Queue
- * via the "Back to Queue" button, no HTTP request should be made to
+ * via the "Back to My Comics" button, no HTTP request should be made to
  * `/api/v2/roll/eligible-issue-ids` during navigation. When returning to Roll,
  * the pending selection should be preserved without a stale empty-dice flash.
  *
@@ -42,7 +42,7 @@ test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
     const beforeNavigation = eligibleRequests
     expect(beforeNavigation).toBeGreaterThan(0)
 
-    // 2. Click the "Back to Queue" button
+    // 2. Click the "Back to My Comics" button
     await page.getByTestId('roll-back-to-queue').click()
 
     // Wait for navigation to complete
@@ -77,7 +77,7 @@ test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
       el.dispatchEvent(new Event('change', { bubbles: true }))
     }, '4')
     
-    // 3. Click the "Back to Queue" button
+    // 3. Click the "Back to My Comics" button
     await page.getByTestId('roll-back-to-queue').click()
 
     // Wait for navigation to complete

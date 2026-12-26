@@ -83,7 +83,7 @@ interface VirtualizedThreadListProps<T> {
  * auto-scroll while reordering) and is not a restore path.
  *
  * Preserves existing selectors (`data-testid="queue-thread-list"`,
- * `id="queue-container"`, `role="list"`, `aria-label="Series queue"`)
+ * `id="queue-container"`, `role="list"`, `aria-label="Series in My Comics"`)
  * for E2E compatibility, including in the empty state.
  */
 export default function VirtualizedThreadList<T>({
@@ -228,11 +228,11 @@ export default function VirtualizedThreadList<T>({
           data-testid="queue-thread-list"
           id="queue-container"
           role="list"
-          aria-label="Series queue"
+          aria-label="Series in My Comics"
           className="@container rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)]"
         >
           <div className="flex items-center justify-center text-[var(--theme-text-dim)] py-8">
-            No series in queue
+            No series in My Comics
           </div>
         </div>
       </div>
@@ -246,7 +246,7 @@ export default function VirtualizedThreadList<T>({
         data-testid="queue-thread-list"
         id="queue-container"
         role="list"
-        aria-label="Series queue"
+        aria-label="Series in My Comics"
         className="@container rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)]"
         onDragOver={handleContainerDragOver}
         onDrop={(event) => event.preventDefault()}

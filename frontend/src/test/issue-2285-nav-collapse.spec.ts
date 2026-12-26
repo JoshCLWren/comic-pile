@@ -150,7 +150,7 @@ test.describe('Authenticated navigation collapse (#2285)', () => {
     const expandedGeometry = await shellGeometry(page)
     expect(approx(expandedGeometry.navWidth, EXPECTED_EXPANDED_RIGHT)).toBe(true)
     await expect(desktopNav.getByRole('link', { name: /roll page/i })).toBeVisible()
-    await expect(desktopNav.getByRole('link', { name: /queue page/i })).toBeVisible()
+    await expect(desktopNav.getByRole('link', { name: /my comics page/i })).toBeVisible()
     await expect(desktopNav.getByRole('group', { name: 'Appearance' })).toBeVisible()
 
     await desktopNav.getByRole('button', { name: 'Collapse navigation' }).click()

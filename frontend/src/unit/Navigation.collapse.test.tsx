@@ -103,7 +103,7 @@ describe('navigation collapse behavior (#2285)', () => {
         'true',
       )
       expect(nav.getByText('Roll')).toBeVisible()
-      expect(nav.getByText('Queue')).toBeVisible()
+      expect(nav.getByText('My Comics')).toBeVisible()
     })
   })
 
@@ -120,9 +120,9 @@ describe('navigation collapse behavior (#2285)', () => {
       'title',
       'Roll',
     )
-    expect(within(desktopNav).getByRole('link', { name: /queue page/i })).toHaveAttribute(
+    expect(within(desktopNav).getByRole('link', { name: /my comics page/i })).toHaveAttribute(
       'title',
-      'Queue',
+      'My Comics',
     )
   })
 

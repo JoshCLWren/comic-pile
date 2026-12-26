@@ -266,7 +266,7 @@ export function useQueueThreadActions(
       // handler only owns the dialog's own optimistic state and messaging.
       await excludeMutation.mutate(threadId)
       setPendingRemoveThread(null)
-      showToast(`Removed "${threadTitle}" from queue`, 'success')
+      showToast(`Removed "${threadTitle}" from My Comics`, 'success')
     } catch (err: unknown) {
       const detail = getApiErrorDetail(err)
       setRemoveError(detail)
@@ -347,7 +347,7 @@ export function useQueueThreadActions(
       // re-clicking SHUFFLE. The reason renders inside the open dialog: the
       // shared toast layer paints below the modal, so a toast here would be
       // invisible on a nearly full-height mobile dialog.
-      setShuffleError('Failed to shuffle queue. Please try again.')
+      setShuffleError('Failed to shuffle My Comics. Please try again.')
     }
   }, [shuffleQueueMutation])
 

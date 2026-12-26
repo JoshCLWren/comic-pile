@@ -32,7 +32,7 @@ export default function NotFoundPage() {
         <section className="surface-panel rounded-2xl p-6" aria-label="Back to your stack">
           <CoverStackHero />
           <p className="mt-4 text-center text-sm text-[var(--theme-text-muted)]">
-            Your queue is still where you left it. Head back to the roll and pick up the stack.
+            My Comics is still where you left it. Head back to the roll and pick up the stack.
           </p>
         </section>
       </PublicPageFrame>

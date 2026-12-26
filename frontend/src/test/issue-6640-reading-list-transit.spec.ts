@@ -357,7 +357,7 @@ test('desktop 1440 keeps the complete compact list beside one bounded transit ne
   const directRead = nextRequiredRow.getByTestId('comic-issue-rating-editor')
   await expect(directRead).toBeVisible()
   await expect(directRead).toContainText('Rate Justice League Europe #10')
-  await expect(directRead).toContainText('Direct read only — no die or queue change.')
+  await expect(directRead).toContainText('Direct read only — does not change the die or My Comics.')
   await expect(nextRequiredRow.getByRole('button', { name: 'Mark read & save' })).toBeVisible()
   await expect(listRows).toHaveCount(12)
 

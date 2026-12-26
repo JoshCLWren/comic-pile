@@ -319,7 +319,7 @@ it('shuffles the queue from the header control', async () => {
   await user.click(await screen.findByRole('button', { name: 'More' }))
   await user.click(await screen.findByRole('menuitem', { name: /shuffle/i }))
 
-  expect(screen.getByRole('heading', { name: /shuffle queue/i })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /shuffle my comics/i })).toBeInTheDocument()
   expect(transport.calls('POST /api/v2/queue-orders')).toEqual([])
 
   await user.click(screen.getByTestId('confirm-shuffle-queue'))
@@ -502,9 +502,9 @@ it('opens edit, reposition, dependency, and completed reactivation flows', async
   await user.click(await screen.findByRole('menuitem', { name: /reposition/i }))
   expect(screen.getByTestId('position-slider-modal')).toBeInTheDocument()
   await user.click(screen.getByTestId('position-slider-cancel'))
-  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
+  await user.click((await screen.findAllByRole('button', { name: /^add back to my comics$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
-  await user.click(screen.getByRole('button', { name: /add to queue/i }))
+  await user.click(screen.getByRole('button', { name: /add to my comics/i }))
   await waitFor(() => expect(transport.calls('POST /api/v2/threads/2:reactivate')).toHaveLength(1))
 })
 
@@ -521,7 +521,7 @@ it('renders loading and empty queue states', async () => {
   expect(await screen.findByTestId('queue-empty')).toBeInTheDocument()
   expect(screen.getByText('Nothing to roll yet')).toBeInTheDocument()
   expect(
-    screen.getByText('Your reading queue is empty — add some comic series to get started.'),
+    screen.getByText('My Comics is empty — add some comic series to get started.'),
   ).toBeInTheDocument()
 })
 
@@ -655,7 +655,7 @@ it('allows manual reading in blocked threads and offers no Delete Series (#6742)
   expect(readButton).toHaveAttribute('aria-label', 'Read & Rate')
   expect(screen.queryByText(/Cannot read yet/)).not.toBeInTheDocument()
   await user.click(await screen.findByRole('button', { name: /series actions/i }))
-  expect(await screen.findByRole('menuitem', { name: /remove from queue/i })).toBeInTheDocument()
+  expect(await screen.findByRole('menuitem', { name: /remove from my comics/i })).toBeInTheDocument()
   expect(screen.queryByRole('menuitem', { name: /delete/i })).not.toBeInTheDocument()
 })
 
@@ -746,7 +746,7 @@ it('offers position actions in all sorts with explanation outside Position sort 
     expect(screen.getByRole('separator', { name: /these actions change the saved position order/i })).toBeInTheDocument()
 
     // Unrelated row actions stay available.
-    await user.click(screen.getByRole('menuitem', { name: /remove from queue/i }))
+    await user.click(screen.getByRole('menuitem', { name: /remove from my comics/i }))
     expect(await screen.findByTestId('remove-thread-dialog')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /cancel/i }))
     await user.keyboard('{Escape}')
@@ -930,19 +930,19 @@ it('handles reactivation success and failure from completed threads', async () =
   servedActive = []
   servedCompleted = [threadRow({ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 })]
   renderQueue()
-  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
+  await user.click((await screen.findAllByRole('button', { name: /^add back to my comics$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } })
-  await user.click(screen.getByRole('button', { name: /add to queue/i }))
+  await user.click(screen.getByRole('button', { name: /add to my comics/i }))
   await waitFor(() => expect(transport.calls('POST /api/v2/threads/2:reactivate')).toHaveLength(1))
   expect(jsonBody<{ issues_to_add?: number }>(transport.calls('POST /api/v2/threads/2:reactivate')[0]!).issues_to_add).toBe(3)
 
   reactivateFails = true
-  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
+  await user.click((await screen.findAllByRole('button', { name: /^add back to my comics$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
-  await user.click(screen.getByRole('button', { name: /add to queue/i }))
+  await user.click(screen.getByRole('button', { name: /add to my comics/i }))
   await waitFor(() =>
-    expect(screen.getByRole('heading', { name: /add back to queue/i })).toBeInTheDocument(),
+    expect(screen.getByRole('heading', { name: /add back to my comics/i })).toBeInTheDocument(),
   )
 })
 
@@ -965,7 +965,7 @@ it('uses the virtualized queue without loading hidden blocked-thread reasons', a
   servedCompleted = []
   renderQueue()
   await waitFor(() => expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument())
-  expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: 'Series in My Comics' })).toBeInTheDocument()
   expect(transport.calls('GET /api/v2/dependencies/blocked')).toEqual([])
   vi.unstubAllGlobals()
 })

@@ -6,7 +6,7 @@
 
 **Setup:** QA thread with mixed read/unread issues.
 
-**Test:** Inspect next unread, change one issue read/unread, reload and compare Queue/Roll.
+**Test:** Inspect next unread, change one issue read/unread, reload and compare My Comics/Roll.
 
 **Expected:** Next unread follows stored issue order; progress persists across surfaces; unrelated issues remain unchanged.
 

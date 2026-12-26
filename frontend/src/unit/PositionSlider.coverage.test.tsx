@@ -21,11 +21,11 @@ it('reports front, middle and back destinations and confirms', () => {
   render(<PositionSlider threads={threads} currentThread={threads[2]} onPositionSelect={onPositionSelect} onCancel={vi.fn()} />)
   const slider = screen.getByRole('slider')
   fireEvent.change(slider, { target: { value: '0' } })
-  expect(screen.getByText('Move to front of queue')).toBeInTheDocument()
+  expect(screen.getByText('Move to front of My Comics')).toBeInTheDocument()
   fireEvent.click(screen.getByTestId('position-slider-confirm'))
   expect(onPositionSelect).toHaveBeenCalledWith(1)
   fireEvent.change(slider, { target: { value: '2' } })
-  expect(screen.getByText('Move to back of queue')).toBeInTheDocument()
+  expect(screen.getByText('Move to back of My Comics')).toBeInTheDocument()
 })
 
 it('describes before, between, after, and fallback positions', () => {
@@ -54,5 +54,5 @@ it('handles a current thread absent from the list and a single-position queue', 
   render(<PositionSlider threads={[threads[0]!]} currentThread={{ id: 99, title: 'Missing', queue_position: 9 }} onPositionSelect={vi.fn()} onCancel={vi.fn()} />)
   expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '0')
   expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '0')
-  expect(screen.getByText('Move to front of queue')).toBeInTheDocument()
+  expect(screen.getByText('Move to front of My Comics')).toBeInTheDocument()
 })

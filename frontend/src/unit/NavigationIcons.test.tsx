@@ -67,7 +67,7 @@ test('renders recognizable icon primitives in the mobile footer', async () => {
     expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   })
   expect(within(mobileNav).getByText('Roll')).toBeVisible()
-  expect(within(mobileNav).getByText('Queue')).toBeVisible()
+  expect(within(mobileNav).getByText('My Comics')).toBeVisible()
   expect(within(mobileNav).getByText('History')).toBeVisible()
   expect(within(mobileNav).getByText('Lists')).toBeVisible()
 
@@ -77,7 +77,7 @@ test('renders recognizable icon primitives in the mobile footer', async () => {
   expect(rollIcon?.querySelector('rect[rx="4"]')).not.toBeNull()
   expect(rollIcon?.querySelectorAll('circle')).toHaveLength(5)
 
-  const queueIcon = within(mobileNav).getByRole('link', { name: /queue page/i })
+  const queueIcon = within(mobileNav).getByRole('link', { name: /my comics page/i })
     .querySelector('svg[data-nav-icon="queue"]')
   expect(queueIcon).not.toBeNull()
   expect(queueIcon?.querySelectorAll('circle')).toHaveLength(3)

@@ -1,10 +1,10 @@
 /**
- * Issue #6939: Reset Dice, Pick manually and Shuffle queue live in one
+ * Issue #6939: Reset Dice, Pick manually and Shuffle My Comics live in one
  * More Roll actions menu at every width, so specs open the menu first.
  */
 import { expect, type Locator, type Page } from '@playwright/test'
 
-export type RollMoreAction = 'Reset Dice' | 'Pick manually' | 'Shuffle queue'
+export type RollMoreAction = 'Reset Dice' | 'Pick manually' | 'Shuffle My Comics'
 
 export function rollMoreActionsTrigger(page: Page): Locator {
   return page.getByRole('button', { name: 'More Roll actions', exact: true })

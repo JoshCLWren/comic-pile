@@ -44,7 +44,7 @@ export type NavIconName =
 
 export const APP_TITLE = 'Comic Pile'
 export const APP_DESCRIPTION =
-  'ComicPile personal comic reading queue. Sign in to roll for your next read.'
+  'ComicPile personal comic reading stack. Sign in to roll for your next read.'
 export const UTILITY_DESCRIPTION =
   'ComicPile account utility page. This page is not indexed by search engines.'
 
