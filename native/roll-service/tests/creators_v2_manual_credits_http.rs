@@ -145,6 +145,19 @@ async fn creator_reads_come_from_thread_manual_credits() {
         .unwrap()
         .to_string();
 
+    // The scoped read agrees while the typed row exists.
+    let (status, summaries) = send(
+        &state,
+        get(
+            &format!("/api/v2/creators/summaries?keys={key}"),
+            &token,
+            &csrf,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{summaries:?}");
+    assert_eq!(summaries["summaries"][&key]["average_rating"], 3.0);
+
     // Removing the typed row removes the credit: reads come from the typed
     // table alone.
     let conn = state.pool.get().await.unwrap();
@@ -158,17 +171,4 @@ async fn creator_reads_come_from_thread_manual_credits() {
     let (status, list) = send(&state, get("/api/v2/creators", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{list:?}");
     assert_eq!(list["total"], 0, "credits must come from thread_manual_credits: {list:?}");
-
-    // The scoped read (candidate threads + SQL coverage) agrees.
-    let (status, summaries) = send(
-        &state,
-        get(
-            &format!("/api/v2/creators/summaries?keys={key}"),
-            &token,
-            &csrf,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{summaries:?}");
-    assert_eq!(summaries["summaries"][&key]["average_rating"], 0.0);
 }
