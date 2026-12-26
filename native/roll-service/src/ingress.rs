@@ -55,9 +55,18 @@ async fn mark_ingress_probe(request: Request, next: Next) -> Response {
     response
 }
 
+/// The agreed per-request reading-snapshot byte budget (ADR R8, #7614).
+const SNAPSHOT_BYTE_BUDGET: u64 = 100_000;
+
+/// Session validation slower than this is a latency warning on any route.
+///
+/// Degraded auth is not only an auth problem (#7944): a wake-up that slows the
+/// session read also slows whatever the reader actually asked for.
+const SESSION_WAIT_MS: u64 = 1_000;
+
 /// Capture identity before dispatch; never log the query, body or credentials.
 /// Install this once on the outer transport, not on the nested app router.
-pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
+pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response {
     let started = std::time::Instant::now();
     let method = request.method().clone();
     let route = request.uri().path().to_owned();
@@ -67,8 +76,14 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         .and_then(|value| value.to_str().ok())
         .filter(|value| !value.is_empty())
         .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
+    // The auth extractor records into this shared slot during dispatch; request
+    // extensions are not copied onto the response, so the slot is the handoff.
+    let session_wait = crate::auth::SessionWait::default();
+    request.extensions_mut().insert(session_wait.clone());
     let work = crate::db::snapshot_cost::measure(next.run(request));
     let ((response, snapshot), phases) = request_phase::measure(work).await;
+    // Only a duration leaves the session guard: never a token, cookie or user.
+    let session_ms = session_wait.elapsed().map(|wait| wait.as_millis() as u64);
     tracing::info!(
         %request_id,
         %method,
@@ -77,6 +92,7 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         elapsed_ms = started.elapsed().as_millis() as u64,
         db_snapshot_result_bytes = snapshot.result_bytes,
         db_snapshot_queries = snapshot.queries,
+        session_ms,
         db_acquire_ms = phases.ms(Phase::Acquire),
         db_probe_ms = phases.ms(Phase::Probe),
         db_lock_ms = phases.ms(Phase::Lock),
@@ -86,12 +102,28 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         db_commit_ms = phases.ms(Phase::Commit),
         "request completed"
     );
-    if snapshot.result_bytes > 100_000 {
+    if snapshot.result_bytes > SNAPSHOT_BYTE_BUDGET {
+        // Name the route too: a budget breach has to be attributable to the
+        // caller that paid it, not only to one deployment-wide log line.
         tracing::warn!(
             %request_id,
+            %method,
+            %route,
             db_snapshot_result_bytes = snapshot.result_bytes,
             db_snapshot_queries = snapshot.queries,
-            "reading snapshot results exceeded 100 KB"
+            budget_bytes = SNAPSHOT_BYTE_BUDGET,
+            "reading snapshot results exceeded the per-action byte budget"
+        );
+    }
+    if session_ms.is_some_and(|wait| wait >= SESSION_WAIT_MS) {
+        tracing::warn!(
+            %request_id,
+            %method,
+            %route,
+            status = response.status().as_u16(),
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            session_ms,
+            "request waited on the reader's session"
         );
     }
     response

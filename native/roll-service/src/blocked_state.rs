@@ -52,19 +52,28 @@ async fn canonical_blocked_thread_ids(
     user_id: i32,
 ) -> Result<Vec<i32>, ApiError> {
     let validated = load_validated(tx, user_id).await?;
+    let Some(validated) = validated else {
+        return Ok(Vec::new());
+    };
     evaluated(|| blocked_thread_ids(&validated))
 }
 
+/// Load and validate the blocking inputs, or `None` when the statement proved
+/// that only natural series edges apply (see
+/// [`load_blocking_inputs_in_transaction`]).
 async fn load_validated(
     tx: &Transaction<'_>,
     user_id: i32,
-) -> Result<ValidatedReadingInputs, ApiError> {
+) -> Result<Option<ValidatedReadingInputs>, ApiError> {
     let user = AuthenticatedUser::from_id(user_id);
     // Only the datasets that feed the blocked answer: no roll tags, release
     // gates, or per-issue provider-date lookup on every read-state write.
     let snapshot = load_blocking_inputs_in_transaction(tx, user);
     let inputs = timed(Phase::Snapshot, snapshot).await?;
-    evaluated(|| validate_blocking_inputs(inputs))
+    let Some(inputs) = inputs else {
+        return Ok(None);
+    };
+    Ok(Some(evaluated(|| validate_blocking_inputs(inputs))?))
 }
 
 fn validate_blocking_inputs(
@@ -185,8 +194,8 @@ enforced_prerequisites AS (
            OR (d.origin IS NULL
                AND (d.note IS NULL
                     OR (d.note NOT LIKE 'cbl-order:%' AND d.note NOT LIKE 'canonical:rule:%'))))
-      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
-        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
+      AND (d.source_issue_id IN (SELECT id FROM owned_issues)
+        OR d.target_issue_id IN (SELECT id FROM owned_issues))
     LIMIT {prerequisites_probe}
 ),
 volume_evidence AS (
@@ -268,27 +277,54 @@ blocking AS (
                                   FROM (SELECT * FROM issue_volume_rows ORDER BY issue_id, provider, external_id) v), '[]'::jsonb)
     ) AS value
 )
-SELECT value::text FROM blocking"#
+-- Keep the proof and fallback in one statement so they see the same rows.
+-- Never infer independence from a truncated input or an orphan list entry.
+SELECT CASE WHEN
+    (SELECT count(*) FROM owned_threads) < {threads_probe}
+    AND (SELECT count(*) FROM owned_issues) < {issues_probe}
+    AND (SELECT count(*) FROM owned_lists) < {lists_probe}
+    AND (SELECT count(*) FROM owned_entries) < {entries_probe}
+    AND NOT EXISTS (SELECT FROM owned_lists WHERE mode <> 'loose')
+    AND NOT EXISTS (SELECT FROM owned_entries e LEFT JOIN owned_issues i ON i.id = e.issue_id
+                    WHERE e.gate <> 'none' OR i.id IS NULL)
+    AND NOT EXISTS (SELECT FROM owned_issues WHERE status NOT IN ('read', 'unread'))
+    AND NOT EXISTS (SELECT FROM enforced_prerequisites)
+    AND NOT EXISTS (SELECT FROM exclusion_rows)
+    AND NOT EXISTS (SELECT FROM overlap_rows)
+    AND (SELECT count(*) FROM volume_evidence) < {evidence_probe}
+    AND (SELECT count(*) FROM issue_volume_rows) < {issue_volumes_probe}
+    THEN 'natural-order'
+    ELSE (SELECT value::text FROM blocking)
+END"#
         )
     })
 }
 
 /// Load only the blocking inputs inside an existing write transaction.
+///
+/// `None` means the statement proved only natural series edges apply: no
+/// strict or gated list entries, prerequisites, exclusions or overlaps, and
+/// no truncated input. Every predecessor of the first unread issue is then
+/// read, so there are no cycles and no blocked frontiers. The caller still
+/// clears stale flags in the same transaction.
 pub(crate) async fn load_blocking_inputs_in_transaction(
     transaction: &Transaction<'_>,
     user: AuthenticatedUser,
-) -> Result<option_inputs::OptionInputs, ApiError> {
+) -> Result<Option<option_inputs::OptionInputs>, ApiError> {
     let row = transaction
         .query_one(blocking_statement(), &[&user.id()])
         .await
         .map_err(db::query_error)?;
     let encoded = db::snapshot_cost::read_projection(&row)?;
+    if encoded == "natural-order" {
+        return Ok(None);
+    }
     let snapshot: option_inputs::SnapshotRows =
         serde_json::from_str(&encoded).map_err(|error| {
             tracing::error!(%error, "Invalid blocking snapshot response");
             ApiError::Internal("Invalid reading snapshot".to_string())
         })?;
-    option_inputs::assemble_snapshot(snapshot)
+    Ok(Some(option_inputs::assemble_snapshot(snapshot)?))
 }
 
 /// Placement loaded the graph after the issue write, but before its thread's
@@ -303,7 +339,12 @@ pub(crate) fn placement_blockers(
     if let Some(thread) = inputs.core.threads.iter_mut().find(|t| t.id == thread_id) {
         thread.status = updated.try_get(0).map_err(db::query_error)?;
     }
-    if let Some(stored) = inputs.core.stored.iter_mut().find(|t| t.thread_id == thread_id) {
+    if let Some(stored) = inputs
+        .core
+        .stored
+        .iter_mut()
+        .find(|t| t.thread_id == thread_id)
+    {
         stored.next_issue_id = updated.try_get(1).map_err(db::query_error)?;
     }
     validate_blocking_inputs(inputs)
