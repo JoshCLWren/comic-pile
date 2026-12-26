@@ -22,13 +22,14 @@ use std::{collections::HashSet, sync::Arc, time::Instant};
 use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
 
-pub(crate) mod result_view;
 mod names;
+pub(crate) mod result_view;
 mod timing;
 mod write;
 use names::{graph_problem_summary, issue_number};
 use timing::{timed, Phase};
-use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
+use write::{existing_offer, persist_offer, OfferWrite};
+pub(crate) use write::{latest_roll_for_issue, OfferSequence};
 
 /// Leave room for the derived snooze key inside the writer's 128-byte limit.
 const MAX_OFFER_KEY: usize = 100;
@@ -424,7 +425,11 @@ pub async fn offer(
         .map(|candidate| candidate.thread_id)
         .collect();
 
-    let mut die = timed!(phases, Phase::Die, dice_state::current_die(&tx, user).await?);
+    let mut die = timed!(
+        phases,
+        Phase::Die,
+        dice_state::current_die(&tx, user).await?
+    );
     let mut snoozed_thread_id = None;
     // The snooze event is linked to the offer event written below, in this
     // same transaction, so Activity never re-matches their JSON keys.
@@ -449,13 +454,8 @@ pub async fn offer(
             .await?
         );
         snooze_event_id = Some(mutation.event_id);
-        crate::thread_snoozes::record_snooze(
-            &tx,
-            user.id(),
-            previous,
-            request.timezone.as_deref(),
-        )
-        .await?;
+        crate::thread_snoozes::record_snooze(&tx, user.id(), previous, request.timezone.as_deref())
+            .await?;
         die = mutation.die_after;
         excluded.insert(previous);
         snoozed_thread_id = Some(previous);
@@ -738,28 +738,6 @@ pub async fn unsnooze(
         unsnoozed_thread_id: Some(snoozed_thread),
         restored,
     }))
-}
-
-/// The newest Roll offer event for one issue, if any.
-///
-/// A Roll completion rates the issue its offer presented, so the receipt traces
-/// to that offer instead of to any roll of the same series. Kept beside the
-/// offer writer so the ordering rule has one home.
-pub(crate) async fn latest_roll_for_issue(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    issue_id: i32,
-) -> Result<Option<i32>, ApiError> {
-    Ok(tx
-        .query_opt(
-            "SELECT id FROM events
-             WHERE user_id=$1 AND type='roll' AND issue_id=$2
-             ORDER BY timestamp DESC, id DESC LIMIT 1",
-            &[&user_id, &issue_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0)))
 }
 
 /// The documented operations in this module, registered from their handlers
