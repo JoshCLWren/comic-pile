@@ -121,7 +121,7 @@ pub(super) async fn read(
     claims: VerifiedAccessClaims,
     snoozed: Option<&str>,
 ) -> QueueWriteThrough {
-    let roll = match crate::roll_resources::parse_snoozed(snoozed) {
+    let roll = match crate::thread_snoozes::parse_snoozed(snoozed) {
         Ok(snoozed) => read_after_commit(state, &claims, snoozed).await,
         Err(_) => RollWriteThrough::default(),
     };
