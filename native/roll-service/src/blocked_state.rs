@@ -52,19 +52,28 @@ async fn canonical_blocked_thread_ids(
     user_id: i32,
 ) -> Result<Vec<i32>, ApiError> {
     let validated = load_validated(tx, user_id).await?;
+    let Some(validated) = validated else {
+        return Ok(Vec::new());
+    };
     evaluated(|| blocked_thread_ids(&validated))
 }
 
+/// Load and validate the blocking inputs, or `None` when the statement proved
+/// that only natural series edges apply (see
+/// [`load_blocking_inputs_in_transaction`]).
 async fn load_validated(
     tx: &Transaction<'_>,
     user_id: i32,
-) -> Result<ValidatedReadingInputs, ApiError> {
+) -> Result<Option<ValidatedReadingInputs>, ApiError> {
     let user = AuthenticatedUser::from_id(user_id);
     // Only the datasets that feed the blocked answer: no roll tags, release
     // gates, or per-issue provider-date lookup on every read-state write.
     let snapshot = load_blocking_inputs_in_transaction(tx, user);
     let inputs = timed(Phase::Snapshot, snapshot).await?;
-    evaluated(|| validate_blocking_inputs(inputs))
+    let Some(inputs) = inputs else {
+        return Ok(None);
+    };
+    Ok(Some(evaluated(|| validate_blocking_inputs(inputs))?))
 }
 
 fn validate_blocking_inputs(
@@ -151,13 +160,12 @@ fn blocking_statement() -> &'static str {
         format!(
             r#"WITH me AS (SELECT $1::int AS user_id),
 owned_threads AS MATERIALIZED (
-    SELECT id, status, title, next_unread_issue_id, is_blocked, queue_position, catalog_series_id
+    SELECT id, status, title, next_unread_issue_id, is_blocked, queue_position
     FROM threads WHERE user_id = (SELECT user_id FROM me)
     LIMIT {threads_probe}
 ),
 owned_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
-           i.catalog_issue_id,
            NULL::text AS on_sale_date, NULL::text AS provider_on_sale_date
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
@@ -186,8 +194,8 @@ enforced_prerequisites AS (
            OR (d.origin IS NULL
                AND (d.note IS NULL
                     OR (d.note NOT LIKE 'cbl-order:%' AND d.note NOT LIKE 'canonical:rule:%'))))
-      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
-        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
+      AND (d.source_issue_id IN (SELECT id FROM owned_issues)
+        OR d.target_issue_id IN (SELECT id FROM owned_issues))
     LIMIT {prerequisites_probe}
 ),
 volume_evidence AS (
@@ -199,7 +207,8 @@ volume_evidence AS (
     UNION ALL
     SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
     FROM owned_threads t
-    JOIN catalog_series s ON s.id = t.catalog_series_id
+    JOIN threads th ON th.id = t.id
+    JOIN catalog_series s ON s.id = th.catalog_series_id
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
     LIMIT {evidence_probe}
 ),
@@ -240,54 +249,82 @@ issue_volume_rows AS (
     UNION
     SELECT i.id AS issue_id, e.provider, e.external_id
     FROM owned_issues i
-    JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
+    JOIN issues ii ON ii.id = i.id
+    JOIN catalog_issues ci ON ci.id = ii.catalog_issue_id
     JOIN catalog_series s ON s.id = ci.catalog_series_id
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
     LIMIT {issue_volumes_probe}
 ),
 blocking AS (
     SELECT jsonb_build_object(
-        'threads', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)
+        'threads', COALESCE((SELECT jsonb_agg(jsonb_build_array(t.id, t.status, t.title, t.next_unread_issue_id, t.is_blocked, t.queue_position) ORDER BY t.id)
                              FROM (SELECT * FROM owned_threads ORDER BY id) t), '[]'::jsonb),
-        'issues', COALESCE((SELECT jsonb_agg(to_jsonb(i) ORDER BY i.thread_id, i.position, i.id)
+        'issues', COALESCE((SELECT jsonb_agg(jsonb_build_array(i.id, i.thread_id, i.position, i.status, i.issue_number, i.on_sale_date, i.provider_on_sale_date) ORDER BY i.thread_id, i.position, i.id)
                             FROM (SELECT * FROM owned_issues ORDER BY thread_id, position, id) i), '[]'::jsonb),
-        'lists', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id)
+        'lists', COALESCE((SELECT jsonb_agg(jsonb_build_array(l.id, l.mode, l.name) ORDER BY l.id)
                            FROM (SELECT * FROM owned_lists ORDER BY id) l), '[]'::jsonb),
-        'entries', COALESCE((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.list_id, e.position, e.id)
-                             FROM (SELECT * FROM owned_entries ORDER BY list_id, position, id) e), '[]'::jsonb),
-        'prerequisites', COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id)
+        'entries', COALESCE((SELECT jsonb_agg(jsonb_build_array(e.id, e.list_id, e.issue_id, e.gate, e.skipped) ORDER BY e.list_id, e.position, e.id)
+                             FROM (SELECT id, list_id, issue_id, gate, skipped, position FROM owned_entries ORDER BY list_id, position, id) e), '[]'::jsonb),
+        'prerequisites', COALESCE((SELECT jsonb_agg(jsonb_build_array(p.id, p.source_issue_id, p.target_issue_id, p.origin, p.classification, p.provenance) ORDER BY p.id)
                                   FROM (SELECT * FROM enforced_prerequisites ORDER BY id) p), '[]'::jsonb),
-        'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
+        'evidence', COALESCE((SELECT jsonb_agg(jsonb_build_array(v.thread_id, v.provider, v.external_id, v.entity_type) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
                              FROM (SELECT * FROM volume_evidence ORDER BY thread_id, provider, external_id, entity_type) v), '[]'::jsonb),
-        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
-                             FROM (SELECT * FROM overlap_rows ORDER BY id) o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
+        'overlaps', COALESCE((SELECT jsonb_agg(jsonb_build_array(o.list_id, o.continuing_provider, o.continuing_external_id, o.waiting_provider, o.waiting_external_id) ORDER BY o.id)
+                             FROM (SELECT list_id, continuing_provider, continuing_external_id, waiting_provider, waiting_external_id, id FROM overlap_rows ORDER BY id) o), '[]'::jsonb),
+        'exclusions', COALESCE((SELECT jsonb_agg(jsonb_build_array(x.issue_id, x.thread_id, x.provider, x.external_volume_id) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
                                FROM (SELECT * FROM exclusion_rows ORDER BY issue_id, thread_id, provider, external_volume_id) x), '[]'::jsonb),
-        'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.issue_id, v.provider, v.external_id)
+        'issue_volumes', COALESCE((SELECT jsonb_agg(jsonb_build_array(v.issue_id, v.provider, v.external_id) ORDER BY v.issue_id, v.provider, v.external_id)
                                   FROM (SELECT * FROM issue_volume_rows ORDER BY issue_id, provider, external_id) v), '[]'::jsonb)
     ) AS value
 )
-SELECT value::text FROM blocking"#
+-- Keep the proof and fallback in one statement so they see the same rows.
+-- Never infer independence from a truncated input or an orphan list entry.
+SELECT CASE WHEN
+    (SELECT count(*) FROM owned_threads) < {threads_probe}
+    AND (SELECT count(*) FROM owned_issues) < {issues_probe}
+    AND (SELECT count(*) FROM owned_lists) < {lists_probe}
+    AND (SELECT count(*) FROM owned_entries) < {entries_probe}
+    AND NOT EXISTS (SELECT FROM owned_lists WHERE mode <> 'loose')
+    AND NOT EXISTS (SELECT FROM owned_entries e LEFT JOIN owned_issues i ON i.id = e.issue_id
+                    WHERE e.gate <> 'none' OR i.id IS NULL)
+    AND NOT EXISTS (SELECT FROM owned_issues WHERE status NOT IN ('read', 'unread'))
+    AND NOT EXISTS (SELECT FROM enforced_prerequisites)
+    AND NOT EXISTS (SELECT FROM exclusion_rows)
+    AND NOT EXISTS (SELECT FROM overlap_rows)
+    AND (SELECT count(*) FROM volume_evidence) < {evidence_probe}
+    AND (SELECT count(*) FROM issue_volume_rows) < {issue_volumes_probe}
+    THEN 'natural-order'
+    ELSE (SELECT value::text FROM blocking)
+END"#
         )
     })
 }
 
 /// Load only the blocking inputs inside an existing write transaction.
+///
+/// `None` means the statement proved only natural series edges apply: no
+/// strict or gated list entries, prerequisites, exclusions or overlaps, and
+/// no truncated input. Every predecessor of the first unread issue is then
+/// read, so there are no cycles and no blocked frontiers. The caller still
+/// clears stale flags in the same transaction.
 pub(crate) async fn load_blocking_inputs_in_transaction(
     transaction: &Transaction<'_>,
     user: AuthenticatedUser,
-) -> Result<option_inputs::OptionInputs, ApiError> {
+) -> Result<Option<option_inputs::OptionInputs>, ApiError> {
     let row = transaction
         .query_one(blocking_statement(), &[&user.id()])
         .await
         .map_err(db::query_error)?;
     let encoded = db::snapshot_cost::read_projection(&row)?;
+    if encoded == "natural-order" {
+        return Ok(None);
+    }
     let snapshot: option_inputs::SnapshotRows =
         serde_json::from_str(&encoded).map_err(|error| {
             tracing::error!(%error, "Invalid blocking snapshot response");
             ApiError::Internal("Invalid reading snapshot".to_string())
         })?;
-    option_inputs::assemble_snapshot(snapshot)
+    Ok(Some(option_inputs::assemble_snapshot(snapshot)?))
 }
 
 /// Placement loaded the graph after the issue write, but before its thread's
@@ -302,7 +339,12 @@ pub(crate) fn placement_blockers(
     if let Some(thread) = inputs.core.threads.iter_mut().find(|t| t.id == thread_id) {
         thread.status = updated.try_get(0).map_err(db::query_error)?;
     }
-    if let Some(stored) = inputs.core.stored.iter_mut().find(|t| t.thread_id == thread_id) {
+    if let Some(stored) = inputs
+        .core
+        .stored
+        .iter_mut()
+        .find(|t| t.thread_id == thread_id)
+    {
         stored.next_issue_id = updated.try_get(1).map_err(db::query_error)?;
     }
     validate_blocking_inputs(inputs)

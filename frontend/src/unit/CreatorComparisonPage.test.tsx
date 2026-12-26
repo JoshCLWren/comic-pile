@@ -278,7 +278,7 @@ describe('CreatorComparisonPage', () => {
     expect(screen.queryByText(/upcoming/i, { selector: 'p' })).not.toBeInTheDocument()
     expect(screen.getByText('Unread in your library')).toBeInTheDocument()
     expect(
-      screen.getByText(/not queue order or roll eligibility/),
+      screen.getByText(/not their order in My Comics or roll eligibility/),
     ).toBeInTheDocument()
 
     // The read-without-rating label states the stored-rating fact explicitly.

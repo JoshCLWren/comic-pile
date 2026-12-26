@@ -78,7 +78,7 @@ describe('useQueueRestore', () => {
 
     expect(restoreRequests()).toEqual([RESTORE_THREAD])
     expect(result.current.restoreError).toBe(
-      'Could not restore that series to the queue. Check your connection and try again.',
+      'Could not restore that series to My Comics. Check your connection and try again.',
     )
   })
 
@@ -91,7 +91,7 @@ describe('useQueueRestore', () => {
 
     expect(restoreRequests()).toEqual([RESTORE_THREAD])
     expect(screen.getByTestId('toast-notification')).toHaveTextContent(
-      'Restored "East of West" at the top of the queue.',
+      'Restored "East of West" at the top of My Comics.',
     )
   })
 
@@ -105,7 +105,7 @@ describe('useQueueRestore', () => {
     expect(restoreRequests()).toEqual([RESTORE_GROUP])
     expect(result.current.restoreError).toBeNull()
     expect(screen.getByTestId('toast-notification')).toHaveTextContent(
-      'Restored the removed group at the top of the queue.',
+      'Restored the removed group at the top of My Comics.',
     )
   })
 })
