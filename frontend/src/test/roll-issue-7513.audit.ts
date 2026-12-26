@@ -134,7 +134,10 @@ async function settleFrames(page: Page): Promise<void> {
 
 for (const viewport of VIEWPORTS) {
   test(`#7513 Roll Again updates the page from its reply at ${viewport.name}`, async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+    // Start the fake clock at the real time. The snooze cookie expires at
+    // the next midnight of the page clock, and a past date drops it at once.
+    const startedAt = Date.now()
+    await page.clock.install({ time: startedAt })
     await installTimeline(page)
     const rollAgain = await holdRollAgain(page)
     await openRollPage(page, viewport, { value: 6 }, { offers: [FIRST] })
@@ -148,7 +151,7 @@ for (const viewport of VIEWPORTS) {
     await expect(reroll).toBeEnabled()
     await settleFrames(page)
 
-    await page.clock.pauseAt(new Date('2026-01-01T00:10:00Z'))
+    await page.clock.pauseAt(startedAt + 10 * 60_000)
     try {
       await reroll.click()
       await rollAgain.requested
