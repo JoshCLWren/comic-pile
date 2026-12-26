@@ -54,7 +54,11 @@ def _area(path: str) -> str:
     if any(pattern.fullmatch(path) for pattern in ALLOWED):
         return "factory"
     if path.startswith(("frontend/src/generated/", "docs/api/")):
-        return FULL
+        # Classify generated frontend files as frontend, API docs as rust
+        if path.startswith("frontend/src/generated/"):
+            return "frontend"
+        if path.startswith("docs/api/"):
+            return "rust"
     if path.startswith("frontend/"):
         return "frontend"
     if path.startswith(("native/", "api/")):
