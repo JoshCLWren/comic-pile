@@ -78,7 +78,8 @@ what makes every read path slow and fragile.
 `custom_cbl_source_links.selections_json`.
 Four more columns are payloads with Rust-side key access and remain part of the
 owner decision: `events.recommendation_context`, `snapshots.session_state`,
-`snapshots.thread_states`, `threads.manual_creator_credits`.
+`snapshots.thread_states`, `threads.manual_creator_credits`. The two
+`snapshots` columns are now typed tables, and #7656 drops the JSON columns.
 
 **Enforcement.** #7592: any `json`/`jsonb` column fails unless its column
 comment starts with `legacy: #<issue>` pointing at an open issue (or an
@@ -415,8 +416,8 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:601-686`); dual-written beside the typed `release_provenance` tables (#7645) until the drop issue (#7656-7662) |
-| 32 | `snapshots.session_state` | json | Borderline | Undo restore payload (`undo_apply.rs:372-401`) |
-| 33 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id (`native/roll-service/src/undo_apply/sessionless.rs:20-101`) |
+| 32 | `snapshots.session_state` | json | Borderline | Undo restore payload. Normalized into the `snapshot_*` tables (#7639) and dropped (#7656) |
+| 33 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id. Normalized into the `snapshot_*` tables (#7639) and dropped (#7656) |
 | 34 | `threads.manual_creator_credits` | json | Borderline | Credit array read/written whole (`threads.rs:648,732`) - #7586 plans a table |
 
 Totals: **6 Violation, 4 Borderline, 24 Payload.**
