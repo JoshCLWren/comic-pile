@@ -1,6 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Creator reads must come from the typed `thread_manual_credits` table, not
-//! the dual-written `threads.manual_creator_credits` JSON column (#7586).
+//! Creator reads must come from the typed `thread_manual_credits` table (#7586, #7776).
 
 use axum::{
     body::{to_bytes, Body},
@@ -79,15 +78,51 @@ fn get(path: &str, token: &str, csrf: &str) -> Request<Body> {
 
 type Conn = deadpool_postgres::Object;
 
+async fn insert_manual_credits(conn: &Conn, thread_id: i32, manual: &Value) {
+    let Some(items) = manual.as_array() else {
+        return;
+    };
+    let mut position: i32 = 0;
+    for item in items {
+        let Some(object) = item.as_object() else {
+            continue;
+        };
+        let Some(name) = object.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let roles: Vec<Option<String>> = match object.get("roles").and_then(Value::as_array) {
+            Some(roles) if !roles.is_empty() => roles
+                .iter()
+                .map(|role| role.as_str().map(str::to_owned))
+                .collect(),
+            _ => vec![None],
+        };
+        for role in roles {
+            conn.execute(
+                "INSERT INTO thread_manual_credits \
+                 (thread_id, name, role, person_comicvine_id, \"position\") \
+                 VALUES ($1, $2, $3, NULL, $4)",
+                &[&thread_id, &name.to_owned(), &role, &position],
+            )
+            .await
+            .unwrap();
+            position += 1;
+        }
+    }
+}
+
 async fn thread(conn: &Conn, user_id: i32, title: &str, manual: Value) -> i32 {
-    conn.query_one(
-        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, \
-         manual_creator_credits) VALUES ($1, 0, 1, 'active', $2, $3) RETURNING id",
-        &[&title, &user_id, &manual],
-    )
-    .await
-    .unwrap()
-    .get(0)
+    let id: i32 = conn
+        .query_one(
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+             VALUES ($1, 0, 1, 'active', $2) RETURNING id",
+            &[&title, &user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    insert_manual_credits(conn, id, &manual).await;
+    id
 }
 
 async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status: &str) -> i32 {
@@ -141,14 +176,8 @@ async fn creator_reads_come_from_thread_manual_credits_not_the_json_column() {
         "manual credits must come from thread_manual_credits: {list:?}"
     );
 
-    // A typed row alone (the JSON column is empty) is visible to creators.
+    // A typed row alone is visible to creators.
     let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "UPDATE threads SET manual_creator_credits = '[]'::json WHERE id = $1",
-        &[&thread_b],
-    )
-    .await
-    .unwrap();
     conn.execute(
         "INSERT INTO thread_manual_credits (thread_id, name, role, \"position\") \
          VALUES ($1, 'Typed Only', 'writer', 0)",

@@ -59,10 +59,10 @@ async fn setup() -> Fixture {
 
          INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status,
-            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
-         VALUES (710001, {user_id}, 'Alpha Series', 7, 1, 'active', '[]'::json, false, false, false, NOW()),
-                (710002, {user_id}, 'Delta Series', 2, 2, 'active', '[]'::json, false, false, false, NOW()),
-                (710003, 910001, 'Foreign Series', 1, 1, 'active', '[]'::json, false, false, false, NOW());
+            is_test, is_blocked, queue_position_is_manual, created_at)
+         VALUES (710001, {user_id}, 'Alpha Series', 7, 1, 'active', false, false, false, NOW()),
+                (710002, {user_id}, 'Delta Series', 2, 2, 'active', false, false, false, NOW()),
+                (710003, 910001, 'Foreign Series', 1, 1, 'active', false, false, false, NOW());
 
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES (720701, 710001, '1', 'read',    NOW(), 1),

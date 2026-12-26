@@ -96,9 +96,8 @@ pub(crate) const MAX_ISSUES_TO_ADD: i64 = 10_000;
 
 /// One manual creator credit as carried on a thread response.
 ///
-/// Readers rebuild this shape from `thread_manual_credits`, which the trigger
-/// dual-writes from `threads.manual_creator_credits` (#7586). The published
-/// contract pins `name` and `roles` instead of an arbitrary value.
+/// Readers rebuild this shape from `thread_manual_credits` (#7586, #7776). The
+/// published contract pins `name` and `roles` instead of an arbitrary value.
 #[derive(Debug, Clone, utoipa::ToSchema)]
 pub struct ManualCreatorCredit {
     pub name: String,
@@ -326,20 +325,42 @@ fn collapse_whitespace(text: &str) -> String {
 }
 
 /// Mirror `normalize_manual_creator_credits`.
-/// Replace one thread's `thread_manual_credits` rows from its normalized
-/// credits list (#7776). Writers no longer write the legacy
-/// `threads.manual_creator_credits` column, so its drop step can follow.
+/// Replace one thread's typed manual-credit rows from its normalized credits
+/// list (#7776). The legacy JSON column and sync trigger/functions are removed
+/// by the drop migration, so writers own the typed rows directly.
 async fn write_manual_credits(
     tx: &Transaction<'_>,
     thread_id: i32,
     credits: &Value,
 ) -> Result<(), ApiError> {
     tx.execute(
-        "SELECT public.thread_manual_credits_sync($1, $2::json)",
-        &[&thread_id, credits],
+        "DELETE FROM public.thread_manual_credits WHERE thread_id = $1",
+        &[&thread_id],
     )
     .await
     .map_err(db::tx_error)?;
+    let mut position: i32 = 0;
+    for item in credits.as_array().into_iter().flatten() {
+        let Some(name) = item.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let roles: Vec<Option<String>> = match item.get("roles").and_then(Value::as_array) {
+            Some(roles) if !roles.is_empty() => roles
+                .iter()
+                .map(|role| role.as_str().map(str::to_owned))
+                .collect(),
+            _ => vec![None],
+        };
+        for role in roles {
+            tx.execute(
+                "INSERT INTO public.thread_manual_credits (thread_id, name, role, person_comicvine_id, \"position\") VALUES ($1, $2, $3, NULL, $4)",
+                &[&thread_id, &name.to_owned(), &role, &position],
+            )
+            .await
+            .map_err(db::tx_error)?;
+            position += 1;
+        }
+    }
     Ok(())
 }
 
