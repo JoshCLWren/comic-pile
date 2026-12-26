@@ -872,7 +872,7 @@ pub async fn delete_tag(
         .await
         .map_err(db::query_error)?;
     let del_assign = tx
-        .execute("DELETE FROM tag_assignments WHERE tag_id = $1", &[&tag_id])
+        .execute("DELETE FROM tag_assignments_arc WHERE tag_id = $1", &[&tag_id])
         .await
         .map_err(db::query_error)?;
     let del_tag = tx
