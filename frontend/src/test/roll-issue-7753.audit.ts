@@ -109,7 +109,7 @@ function directInsights(): TagInsights {
       comic(2, '2', 'read', 4.5),
     ],
     limit: 50,
-    offset: 0,
+    next_cursor: 'after-page-1',
     has_more: true,
   }
 }
@@ -137,7 +137,7 @@ function inheritedInsights(): TagInsights {
       comic(34, '6', 'unread', null),
     ],
     limit: 50,
-    offset: 0,
+    next_cursor: null,
     has_more: false,
   }
 }
