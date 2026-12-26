@@ -1,4 +1,18 @@
-//! IDs for the three mutually exclusive tag assignment columns.
+//! Target IDs for assignment reads and removal responses.
+
+use std::collections::BTreeSet;
+
+/// DELETE RETURNING has no ordering guarantee. Preserve request order in both lists.
+pub(super) fn removal_outcome(
+    requested: &[i32],
+    deleted: impl Iterator<Item = i32>,
+) -> (Vec<i32>, Vec<i32>) {
+    let deleted: BTreeSet<_> = deleted.collect();
+    requested
+        .iter()
+        .copied()
+        .partition(|id| deleted.contains(id))
+}
 
 #[derive(Default)]
 pub(super) struct AssignmentTargets {
@@ -25,6 +39,13 @@ impl AssignmentTargets {
 #[cfg(test)]
 mod tests {
     use super::AssignmentTargets;
+
+    #[test]
+    fn removal_partitions_deleted_and_missing_ids_in_request_order() {
+        let (removed, missing) = super::removal_outcome(&[9, 7, 5, 3], [5, 9].into_iter());
+        assert_eq!(removed, [9, 5]);
+        assert_eq!(missing, [7, 3]);
+    }
 
     #[test]
     fn overlapping_ids_stay_scoped_to_requested_kinds() {

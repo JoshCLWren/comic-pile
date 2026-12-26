@@ -872,7 +872,7 @@ pub async fn delete_tag(
         .await
         .map_err(db::query_error)?;
     let del_assign = tx
-        .execute("DELETE FROM tag_assignments_arc WHERE tag_id = $1", &[&tag_id])
+        .execute("DELETE FROM tag_assignments WHERE tag_id = $1", &[&tag_id])
         .await
         .map_err(db::query_error)?;
     let del_tag = tx
@@ -1098,12 +1098,13 @@ pub async fn unassign_tag(
         .start()
         .await
         .map_err(db::query_error)?;
+    // Historical ContinuityPlan rows have no arc entry. The legacy delete
+    // returns the actual assignment and its trigger removes any mirrored row.
     let row = tx
         .query_opt(
-            "SELECT id, created_at::text FROM tag_assignments_arc WHERE tag_id = $1 AND
-             (($2 = 'Issue' AND issue_id = $3) OR
-              ($2 = 'Thread' AND thread_id = $3) OR
-              ($2 = 'ReadingList' AND custom_cbl_list_id = $3))",
+            "DELETE FROM tag_assignments
+             WHERE tag_id = $1 AND target_type = $2 AND target_id = $3
+             RETURNING id, created_at::text",
             &[&tag_id, &req.target_type, &req.target_id],
         )
         .await
@@ -1118,12 +1119,6 @@ pub async fn unassign_tag(
             )));
         }
     };
-    tx.execute(
-        "DELETE FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
-        &[&tag_id, &req.target_type, &req.target_id],
-    )
-    .await
-    .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(TagAssignmentResponse {
         id: assignment_id,
@@ -1316,32 +1311,20 @@ pub async fn bulk_unassign_tag(
         .start()
         .await
         .map_err(db::query_error)?;
-    let mut removed: Vec<i32> = Vec::new();
-    let mut already: Vec<i32> = Vec::new();
-    for tid in &requested_ids {
-        let ex = tx
-            .query_opt(
-                "SELECT id FROM tag_assignments_arc WHERE tag_id = $1 AND
-                 (($2 = 'Issue' AND issue_id = $3) OR
-                  ($2 = 'Thread' AND thread_id = $3) OR
-                  ($2 = 'ReadingList' AND custom_cbl_list_id = $3))",
-                &[&tag_id, &req.target_type, tid],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if ex.is_some() {
-            tx.execute(
-                "DELETE FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
-                &[&tag_id, &req.target_type, tid],
-            )
-            .await
-            .map_err(db::query_error)?;
-            removed.push(*tid);
-        } else {
-            already.push(*tid);
-        }
-    }
+    let deleted = tx
+        .query(
+            "DELETE FROM tag_assignments
+             WHERE tag_id = $1 AND target_type = $2 AND target_id = ANY($3)
+             RETURNING target_id",
+            &[&tag_id, &req.target_type, &requested_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
+    let (removed, already) = assignment_targets::removal_outcome(
+        &requested_ids,
+        deleted.iter().map(|row| row.get::<_, i32>(0)),
+    );
 
     let mut still_inherited: Vec<i32> = Vec::new();
     if req.target_type == "Issue" {
