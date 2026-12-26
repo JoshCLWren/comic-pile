@@ -46,11 +46,10 @@ SKIP_PREFIXES = [
     ROOT / "scripts" / "tests",
 ]
 SELF = pathlib.Path(__file__).resolve()
-# Rehearses the #7650 additive migration, so it seeds the pre-drop JSON that
-# migration reads. The #7661 drop PR must update this test with the columns.
-SKIP_FILES = {
-    ROOT / "native" / "roll-service" / "tests" / "source_link_typed_decisions_7650.rs",
-}
+# #7661 dropped the JSON columns this test rehearsed backfilling from, so the
+# rehearsal was removed with them; nothing in the scanned tree seeds the
+# retired columns anymore.
+SKIP_FILES: set[pathlib.Path] = set()
 
 LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
     "recommendation_contexts": ("candidate_factors",),
