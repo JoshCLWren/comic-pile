@@ -121,6 +121,7 @@ for (const viewport of VIEWPORTS) {
       await page.clock.runFor(OFFER_DELAY_MS)
     } finally {
       offer.release()
+      await page.clock.fastForward(5_000)
     }
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20_000 })
 

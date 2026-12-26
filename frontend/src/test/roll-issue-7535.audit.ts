@@ -64,7 +64,7 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
-    await page.clock.resume()
+    await page.clock.fastForward(5_000)
   }
   expect((await response).ok()).toBe(true)
   await expect(title).toContainText('Stage Comic 1')

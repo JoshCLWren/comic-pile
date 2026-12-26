@@ -201,7 +201,7 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
     expect(affinityRequests).toEqual([])
   } finally {
     offers[0].release()
-    await page.clock.resume()
+    await page.clock.fastForward(5_000)
   }
 
   // The offer arrives after the held 2 s with the matching issue.

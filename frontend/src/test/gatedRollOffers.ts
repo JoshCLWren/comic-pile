@@ -47,6 +47,8 @@ export async function rollThroughHeldOffer(
     await whileHeld?.()
   } finally {
     gate.release()
-    await page.clock.resume()
+    // Advance the fake clock so the released response is processed (timers/RAF).
+    // Keep it controlled so a later held offer in the same test can runFor() again.
+    await page.clock.fastForward(5_000)
   }
 }

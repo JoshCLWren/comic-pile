@@ -86,7 +86,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(page.getByTestId('read-offer')).toHaveCount(0)
       } finally {
         offers[0].release()
-        await page.clock.resume()
+        await page.clock.fastForward(5_000)
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
       const elapsed = await page.evaluate(() => {

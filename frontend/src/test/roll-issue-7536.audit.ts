@@ -82,7 +82,7 @@ for (const viewport of viewports) {
       await expect(page.getByTestId('read-offer')).toBeHidden()
 
       offers[0].release()
-      await page.clock.resume()
+      await page.clock.fastForward(5_000)
       await expect(page.getByTestId('read-offer')).toBeVisible()
       await expect(wall).toBeHidden()
       expect(offers.posts()).toBe(1)
