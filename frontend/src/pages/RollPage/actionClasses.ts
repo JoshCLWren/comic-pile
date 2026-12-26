@@ -16,20 +16,20 @@
  */
 
 /**
- * The dominant affirmative action for a Roll decision area. This is the only
- * element in the rating card allowed to keep uppercase letter-spaced type; the
- * muted gold fill plus the `text-[var(--theme-primary-action-text)]` label match the die-view Roll CTA's
- * established on-primary treatment so the whole screen has one primary look.
+ * The dominant affirmative action for a Roll decision area (#7546 spec):
+ * one filled-cyan primary button style, sentence case, no uppercase/tracking.
+ * The primary-action fill plus the `text-[var(--theme-primary-action-text)]`
+ * label keep the action legible across presets.
  */
 const primaryActionBase = [
   'w-full min-h-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)]',
-  'px-4 py-2.5 text-xs font-black text-[var(--theme-primary-action-text)]',
+  'px-4 py-2.5 text-sm font-semibold text-[var(--theme-primary-action-text)]',
   'transition hover:bg-[var(--theme-primary-action-hover)] active:scale-[0.98]',
   'focus:ring-2 focus:ring-[var(--theme-focus-ring)] disabled:opacity-50',
 ].join(' ')
 
 export const readerPrimaryActionClass = primaryActionBase
-export const rollPrimaryActionClass = `${primaryActionBase} uppercase tracking-[0.15em]`
+export const rollPrimaryActionClass = primaryActionBase
 
 /**
  * Ordinary supporting action, shared verbatim by every peer button in a rating
@@ -64,7 +64,7 @@ export const rollSecondaryActionClass = [
  */
 export function rollUtilityActionClass(status: 'idle' | 'copied' | 'failed' = 'idle'): string {
   const base = [
-    'inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition',
+    'inline-flex items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition',
     'focus:ring-2 focus:ring-[var(--theme-focus-ring)] disabled:opacity-40',
   ].join(' ')
 
