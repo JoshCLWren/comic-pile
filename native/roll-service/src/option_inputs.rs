@@ -1023,7 +1023,7 @@ mod tests {
                 (8002, 'comicvine', 'series', '4050-2000', '{}'::json, NOW(), NOW()),
                 (8101, 'comicvine', 'issue', '4000-1', '{}'::json, NOW(), NOW()),
                 (8102, 'comicvine', 'issue', '4000-2', '{}'::json, NOW(), NOW()),
-                (8103, 'comicvine', 'issue', '4000-3', '{"volume_id":"4050-1000"}'::json, NOW(), NOW());
+                (8103, 'comicvine', 'issue', '4000-3', '{"volume_id":"1000"}'::json, NOW(), NOW());
             INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
             VALUES (1001, 8001, NOW(), NOW()), (1002, 8002, NOW(), NOW());
             INSERT INTO catalog_issues
@@ -1248,9 +1248,9 @@ mod tests {
                 (8101, 'comicvine', 'issue', '4050-0001', '{}'::json, NOW(), NOW()),
                 (8102, 'comicvine', 'issue', '4050-0002', '{}'::json, NOW(), NOW()),
                 (8103, 'comicvine', 'issue', '4050-0003',
-                    '{"volume_id":"4050-1000"}'::json, NOW(), NOW()),
+                    '{"volume_id":"1000"}'::json, NOW(), NOW()),
                 (8104, 'comicvine', 'issue', '4050-1001',
-                    '{"volume_id":"4050-2000"}'::json, NOW(), NOW());
+                    '{"volume_id":"2000"}'::json, NOW(), NOW());
             INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
             VALUES (1001, 8001, NOW(), NOW()), (1002, 8002, NOW(), NOW());
             INSERT INTO catalog_issues

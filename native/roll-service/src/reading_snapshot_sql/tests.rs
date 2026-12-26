@@ -120,19 +120,19 @@ async fn parity_fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
             (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES
             (8001, 'comicvine', 'series', '4050-1001', '{}'::json, NOW(), NOW()),
-            (8002, 'comicvine', 'issue', '4050-2002', '{"volume_id":"4050-2002"}'::json, NOW(), NOW()),
-            (8003, 'comicvine', 'issue', '4050-2003', '{"volume":{"id":"4050-2003"}}'::json, NOW(), NOW()),
-            (8004, 'comicvine', 'series', '4050-3001', '{"volume_id":"4050-3002"}'::json, NOW(), NOW()),
-            (8005, 'comicvine', 'series', '4050-4000', '{"volume_id":"4050-4000"}'::json, NOW(), NOW()),
-            (8006, 'comicvine', 'issue', '4050-4001', '{"volume_id":"4050-4000"}'::json, NOW(), NOW()),
+            (8002, 'comicvine', 'issue', '4050-2002', '{"volume_id":"2002"}'::json, NOW(), NOW()),
+            (8003, 'comicvine', 'issue', '4050-2003', '{"volume":{"id":"2003"}}'::json, NOW(), NOW()),
+            (8004, 'comicvine', 'series', '4050-3001', '{}'::json, NOW(), NOW()),
+            (8005, 'comicvine', 'series', '4050-4000', '{}'::json, NOW(), NOW()),
+            (8006, 'comicvine', 'issue', '4050-4001', '{"volume_id":"4000"}'::json, NOW(), NOW()),
             (8007, 'comicvine', 'issue', '4050-5000', '{}'::json, NOW(), NOW()),
             (8008, 'comicvine', 'series', '4050-5001', '{}'::json, NOW(), NOW()),
             (8009, 'comicvine', 'series', '4050-6001', '{}'::json, NOW(), NOW()),
             (8010, 'comicvine', 'series', '4050-7001', '{}'::json, NOW(), NOW()),
             (8011, 'comicvine', 'issue', '4050-8000',
-                '{"volume_id":"4050-8001","volume":{"id":"4050-8002"}}'::json, NOW(), NOW()),
+                '{"volume_id":"8001","volume":{"id":"8002"}}'::json, NOW(), NOW()),
             (8012, 'comicvine', 'issue', '4050-8003',
-                '{"volume_id":"","volume":{"id":"4050-8003"}}'::json, NOW(), NOW()),
+                '{"volume_id":"","volume":{"id":"8003"}}'::json, NOW(), NOW()),
             (8013, 'comicvine', 'issue', '4050-8004', '{"volume_id":"","volume":{}}'::json, NOW(), NOW()),
             (8020, 'comicvine', 'series', '4050-9001', '{}'::json, NOW(), NOW());
 
@@ -233,7 +233,7 @@ async fn old_issue_volumes<C: deadpool_postgres::GenericClient>(
         .collect()
 }
 
-async fn snapshot_json<C: deadpool_postgres::GenericClient>(conn: &C, user_id: i32) -> String {
+pub(super) async fn snapshot_json<C: deadpool_postgres::GenericClient>(conn: &C, user_id: i32) -> String {
     conn.query_one(&snapshot_statement(), &[&user_id])
         .await
         .expect("snapshot row")
@@ -283,13 +283,13 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
             9101,
             BTreeMap::from([
                 (9201, comicvine(&["4050-1001"])),
-                (9202, comicvine(&["4050-2002"])),
-                (9203, comicvine(&["4050-2003"])),
-                (9204, comicvine(&["4050-3001", "4050-3002"])),
-                (9205, comicvine(&["4050-4000"])),
+                (9202, comicvine(&["2002"])),
+                (9203, comicvine(&["2003"])),
+                (9204, comicvine(&["4050-3001"])),
+                (9205, comicvine(&["4050-4000", "4000"])),
                 (9208, comicvine(&["4050-7001"])),
-                (9209, comicvine(&["4050-8001"])),
-                (9210, comicvine(&["4050-8003"])),
+                (9209, comicvine(&["8001"])),
+                (9210, comicvine(&["8003"])),
                 (9212, comicvine(&["4050-6001"])),
             ]),
             10,
@@ -308,17 +308,16 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
         let new: SnapshotIssueVolumes =
             serde_json::from_str(&encoded).expect("decode issue volumes");
 
-        // Both directions: exact rows, not merely equal counts. UNION keeps set
-        // semantics, so duplicate evidence collapses identically on both sides.
+        // Both directions: exact rows, not merely equal counts. #7578: the
+        // volume now comes from comicvine_issues, which only issue
+        // identities have. The fixture mirrors production (every issue
+        // identity's metadata volume is bare digits and equal to its typed
+        // row; series identities carry no stray metadata volume), so the
+        // pre-change and post-change evidence rows are identical.
         assert_eq!(
             sorted(&old_rows),
             sorted(&new.issue_volumes),
             "reader {user_id} evidence rows changed"
-        );
-        assert_eq!(
-            volume_map(&old_rows),
-            volume_map(&new.issue_volumes),
-            "reader {user_id} evidence sets changed"
         );
         assert_eq!(
             volume_map(&new.issue_volumes),
@@ -353,8 +352,8 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
     }
     assert!(a.keys().all(|id| (9201..=9212).contains(id)));
     assert!(b.keys().all(|id| (9401..=9402).contains(id)));
-    assert_eq!(a.get(&9209), Some(&comicvine(&["4050-8001"])));
-    assert_eq!(a.get(&9210), Some(&comicvine(&["4050-8003"])));
+    assert_eq!(a.get(&9209), Some(&comicvine(&["8001"])));
+    assert_eq!(a.get(&9210), Some(&comicvine(&["8003"])));
 
     tx.rollback().await.expect("rollback parity transaction");
 }
@@ -430,45 +429,47 @@ async fn issue_volume_evidence_keeps_canonical_eligibility_candidates() {
     }
 }
 
-/// #7783 ships every snapshot row as a fixed-order value array. A tag hit is
-/// one of those rows, and it has its own decoder, so decode the real SQL
-/// output end to end instead of trusting the projection text alone.
+/// #7578: a `4050-` prefixed metadata volume is not a bare ComicVine number.
+/// The typed import leaves `volume_comicvine_id` empty, so the issue gets no
+/// metadata volume evidence. This pins that choice: a writer that stores the
+/// prefixed form must fail this test instead of silently losing exclusions.
 #[tokio::test]
-async fn snapshot_tag_hits_decode_from_the_fixed_order_wire_array() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
-    let conn = db::checkout(&state).await.expect("tag hit connection");
+async fn prefixed_metadata_volume_gives_no_volume_evidence() {
+    let (state, _guard) = parity_fixture().await;
+    let conn = db::checkout(&state).await.expect("prefix connection");
     conn.batch_execute(
         r#"
-        INSERT INTO users (id, username, created_at) VALUES (9901, 'tag-hit', NOW());
-        INSERT INTO threads
-            (id, user_id, title, issues_remaining, queue_position, status, created_at)
-        VALUES (9902, 9901, 'Tagged', 1, 1, 'active', NOW());
-        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-        VALUES (9903, 9902, '1', 'unread', NOW(), 1);
-        INSERT INTO tags
-            (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-        VALUES (9904, 'tag', 'tag', 'global', NULL, '#000000', NOW(), NOW());
-        INSERT INTO tag_assignments (id, tag_id, target_type, target_id, created_at)
-        VALUES (9905, 9904, 'Issue', 9903, NOW());
-        INSERT INTO roll_tag_filters
-            (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
-        VALUES (9901, 'any', ARRAY[9904], ARRAY[]::integer[], NOW());
+        INSERT INTO external_identities
+            (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+            (8030, 'comicvine', 'issue', '4000-8030', '{"volume_id":"4050-9300"}'::json, NOW(), NOW());
+        INSERT INTO issues
+            (id, thread_id, issue_number, status, created_at, position, catalog_issue_id)
+        VALUES (9230, 9201, '30', 'unread', NOW(), 30, NULL);
+        INSERT INTO issue_external_identity_mappings
+            (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+             created_at, updated_at)
+        VALUES (9330, 9230, 8030, 'confirmed', 'parity', '{}'::json, NOW(), NOW());
         "#,
     )
     .await
-    .expect("seed tag hit fixture");
+    .expect("seed prefixed volume");
 
-    let encoded = snapshot_json(&conn, 9901).await;
-    let snapshot: SnapshotRows =
-        serde_json::from_str(&encoded).expect("decode snapshot with tag hits");
-    let inputs = option_inputs::assemble_snapshot(snapshot).expect("assemble snapshot");
+    let typed: Option<i64> = conn
+        .query_opt(
+            "SELECT volume_comicvine_id FROM comicvine_issues WHERE external_identity_id = 8030",
+            &[],
+        )
+        .await
+        .expect("typed volume")
+        .and_then(|row| row.get(0));
+    assert_eq!(typed, None, "a prefixed volume must not become a typed volume");
 
-    assert_eq!(inputs.roll_tag_filter.as_ref().map(|row| row.include_mode.as_str()), Some("any"));
+    let new: SnapshotIssueVolumes =
+        serde_json::from_str(&snapshot_json(&conn, 9101).await).expect("decode issue volumes");
     assert_eq!(
-        inputs.roll_filter_issue_tag_hits.get(&9903),
-        Some(&BTreeSet::from([9904]))
+        volume_map(&new.issue_volumes).get(&9230),
+        None,
+        "a prefixed metadata volume must give no volume evidence"
     );
 }

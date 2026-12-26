@@ -21,22 +21,23 @@ pub(crate) fn inert_legacy_note(note: Option<&str>) -> bool {
     })
 }
 
-/// Raw `store_date` of the issue (aliased `i`) from its highest-confidence
+/// Provider `store_date` of the issue (aliased `i`) from its highest-confidence
 /// confirmed ComicVine exact-issue mapping (#6660), mirroring the identity
 /// precedence of `comicvine_issue`'s mapped CTE (`confidence DESC NULLS LAST,
-/// ei.id`). The value is returned unvalidated: the Rust loaders resolve the
+/// ei.id`). #7578: the day comes from the typed `comicvine_issues.store_date`
+/// column, which the import fills with `comicvine_safe_date`. The LEFT JOIN
+/// keeps the election: a winning mapping with no typed row gives NULL and
+/// never falls through to a lower mapping. The Rust loaders still resolve the
 /// effective date with `issue_on_sale_date::effective_on_sale_date`, so only
 /// a valid provider `store_date` day ever gates and missing/malformed values
 /// stay legacy-unknown. `cover_date` is deliberately never read. The snapshot
-/// CTEs below inline this exact expression (a `concat!` cannot splice a const
-/// into the statement literal), and the core transaction loader formats this
-/// const in, so both eligibility loaders resolve the same provider date; the
-/// persisted tests assert the two loaders agree.
-pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT COALESCE(
-           NULLIF(ei.metadata_json::jsonb ->> 'store_date', ''),
-           NULLIF(ei.metadata_json::jsonb -> 'raw_provider_payload' ->> 'store_date', ''))
+/// CTEs below and the core transaction loader interpolate this same
+/// expression, so both eligibility loaders resolve the same provider date;
+/// the persisted tests assert the two loaders agree.
+pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT ci.store_date::text
          FROM issue_external_identity_mappings iem
          JOIN external_identities ei ON ei.id = iem.external_identity_id
+         LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
          WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
            AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
          ORDER BY iem.confidence DESC NULLS LAST, ei.id
@@ -69,17 +70,7 @@ pub(crate) fn snapshot_ctes() -> String {
 owned_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
            to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date,
-           -- #6660: inline copy of CONFIRMED_PROVIDER_STORE_DATE_SQL (see its
-           -- doc comment), keep the two expressions identical.
-           (SELECT COALESCE(
-              NULLIF(ei.metadata_json::jsonb ->> 'store_date', ''),
-              NULLIF(ei.metadata_json::jsonb -> 'raw_provider_payload' ->> 'store_date', ''))
-            FROM issue_external_identity_mappings iem
-            JOIN external_identities ei ON ei.id = iem.external_identity_id
-            WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
-              AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
-            ORDER BY iem.confidence DESC NULLS LAST, ei.id
-            LIMIT 1) AS provider_on_sale_date
+           {provider_store_date} AS provider_on_sale_date
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
@@ -159,15 +150,18 @@ exclusion_rows AS (
 issue_volume_rows AS (
     -- One confirmed-mapping scan yields both the series identity and the
     -- metadata volume evidence, and UNION keeps set semantics with the fallbacks.
+    -- #7578: the metadata volume comes from comicvine_issues.volume_comicvine_id
+    -- (bare digits, the same key as normalize_volume). Only issue identities
+    -- have a typed row, so a series identity contributes its own external_id.
     SELECT i.id AS issue_id, ei.provider, evidence.external_id
     FROM owned_issues i
     JOIN issue_external_identity_mappings ieim
       ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
     JOIN external_identities ei ON ei.id = ieim.external_identity_id
+    LEFT JOIN comicvine_issues cvi ON cvi.external_identity_id = ei.id
     CROSS JOIN LATERAL (VALUES
         (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-        (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
-                  NULLIF(ei.metadata_json->'volume'->>'id', '')))
+        (cvi.volume_comicvine_id::text)
     ) evidence(external_id)
     WHERE evidence.external_id IS NOT NULL
     UNION
@@ -241,6 +235,7 @@ release_context AS (
         // materialized owner graph and the counts over it are bounded by the
         // probe, never by the reader's full library. A count of cap + 1 is
         // enough for the loader to reject as over budget.
+        provider_store_date = CONFIRMED_PROVIDER_STORE_DATE_SQL,
         threads_probe = MAX_SNAPSHOT_THREADS.saturating_add(1),
         issues_probe = MAX_SNAPSHOT_ISSUES.saturating_add(1),
         lists_probe = MAX_SNAPSHOT_LISTS.saturating_add(1),
@@ -425,4 +420,8 @@ mod provider_release_gate_tests;
 #[cfg(test)]
 mod release_gate_tests;
 #[cfg(test)]
+mod store_date_parity_tests;
+#[cfg(test)]
 mod index_path_tests;
+#[cfg(test)]
+mod tag_hit_tests;
