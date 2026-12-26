@@ -245,7 +245,7 @@ describe('CblComicFinder', () => {
         testIdPrefix="cbl-comic"
       />,
     )
-    await user.click(screen.getByTestId('cbl-comic-open'))
+    await user.click(screen.getByRole('button', { name: 'Find shared reading lists' }))
 
     await waitFor(() => {
       expect(screen.getByTestId('cbl-comic-7')).toBeInTheDocument()
@@ -254,7 +254,7 @@ describe('CblComicFinder', () => {
     expect(comparedIds).toEqual([['4000-1']])
     expect(ledger.requests().find((request) => request.path === OCCURRENCES)?.query.filter).toEqual(['comicvine_issue_id:4000-1'])
     expect(screen.getByTestId('cbl-comic-occurrences')).toHaveTextContent(
-      '2 source positions in 2 source lists hold this exact issue.',
+      'This issue appears in 2 positions across 2 shared reading lists.',
     )
     expect(screen.getByTestId('cbl-comic-occurrence-7')).toHaveTextContent('position 1')
   })
@@ -294,7 +294,7 @@ describe('CblComicFinder', () => {
     const first = await within(section).findByTestId('cbl-comic-occurrence-7')
     const second = await within(section).findByTestId('cbl-comic-occurrence-8')
     for (const row of [first, second]) {
-      expect(row).toHaveTextContent('CBL source')
+      expect(row).toHaveTextContent('Shared reading list')
       expect(row).not.toHaveTextContent('[Marvel]')
       expect(row).not.toHaveTextContent('.cbl')
       expect(row).not.toHaveTextContent('/mnt/bigdata')
@@ -339,11 +339,11 @@ describe('CblComicFinder', () => {
 
     const gap = await screen.findByTestId('cbl-comic-identity-gap')
     expect(gap).toHaveTextContent(
-      'ComicPile has no confirmed Comic Vine ID for Ultimate Spider-Man #1',
+      'ComicPile has no confirmed ComicVine match for Ultimate Spider-Man #1',
     )
     expect(requested(COMPARE)).toBe(0)
     expect(
-      screen.queryByText("No CBL source contains this comic's exact Comic Vine ID."),
+      screen.queryByText("No shared reading list contains an issue with this comic's confirmed ComicVine ID."),
     ).not.toBeInTheDocument()
   })
 
@@ -363,7 +363,10 @@ describe('CblComicFinder', () => {
     await user.click(screen.getByTestId('cbl-comic-open'))
 
     expect(await screen.findByTestId('cbl-comic-identity-conflict')).toHaveTextContent(
-      '2 conflicting confirmed Comic Vine IDs',
+      '2 conflicting confirmed ComicVine matches',
+    )
+    expect(screen.getByTestId('cbl-comic-identity-conflict')).toHaveTextContent(
+      'Fix the ComicVine match before searching shared reading lists.',
     )
     expect(requested(COMPARE)).toBe(0)
   })
@@ -383,7 +386,7 @@ describe('CblReadingListFinder', () => {
         testIdPrefix="cbl-reading-list"
       />,
     )
-    await user.click(screen.getByTestId('cbl-reading-list-open'))
+    await user.click(screen.getByRole('button', { name: 'Find shared reading lists' }))
 
     await waitFor(() => {
       expect(screen.getByTestId('cbl-reading-list-7')).toBeInTheDocument()
@@ -392,10 +395,10 @@ describe('CblReadingListFinder', () => {
     // One of three entries is confirmed, so coverage is measured against one.
     expect(screen.getByText('Coverage: 1 of 1 comics (100%)')).toBeInTheDocument()
     expect(screen.getByTestId('cbl-reading-list-gap-summary')).toHaveTextContent(
-      'Coverage uses the 1 confirmed Comic Vine issue',
+      'Coverage uses the 1 confirmed ComicVine issue',
     )
     expect(screen.getByTestId('cbl-reading-list-gap-summary')).toHaveTextContent(
-      '1 entry has no confirmed ID and 1 entry has conflicting IDs.',
+      '1 entry has no confirmed ComicVine match and 1 entry has conflicting matches.',
     )
   })
 
@@ -425,9 +428,9 @@ describe('CblReadingListFinder', () => {
 
     const gaps = await screen.findByTestId('cbl-reading-list-identity-gaps')
     expect(gaps).toHaveTextContent("None of My Reading List's 3 entries has exactly one")
-    expect(gaps).toHaveTextContent('(2 missing, 1 conflicting)')
+    expect(gaps).toHaveTextContent('confirmed ComicVine match (2 missing, 1 conflicting)')
     expect(
-      screen.queryByText("No CBL source covers this list's confirmed comics."),
+      screen.queryByText("No shared reading list covers this list's confirmed comics."),
     ).not.toBeInTheDocument()
   })
 
