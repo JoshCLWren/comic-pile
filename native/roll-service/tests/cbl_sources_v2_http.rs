@@ -336,6 +336,16 @@ async fn all_filter_discovers_sources_across_every_folder() {
     // The discovery picker is catalog-wide, not limited to root-level lists.
     assert!(body["items"].to_string().contains("JLI"));
 }
+#[tokio::test]
+async fn discovery_card_count_uses_actual_entries_not_the_manifest_count() {
+    let (state, token, _guard) = setup().await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources?filter=all&page_size=50").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().unwrap();
+    let item = items.iter().find(|i| i["id"] == 1).unwrap();
+    assert_eq!(item["declared_issue_count"], 5);
+    assert_eq!(item["entry_count"], 2);
+}
 
 #[tokio::test]
 async fn search_is_literal_and_never_leaks_a_private_reader_list() {
