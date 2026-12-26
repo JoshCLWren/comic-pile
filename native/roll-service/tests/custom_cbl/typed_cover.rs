@@ -43,9 +43,9 @@ async fn seed(conn: &tokio_postgres::Client, user_id: i32) -> BTreeMap<i64, Valu
         .unwrap();
         conn.execute(
             "INSERT INTO issue_external_identity_mappings
-               (issue_id, external_identity_id, status, confidence, evidence_json,
+               (issue_id, external_identity_id, status, confidence, 
                 created_at, updated_at)
-             VALUES ($1, $2, 'confirmed', 1.0, '{}'::json, NOW(), NOW())",
+             VALUES ($1, $2, 'confirmed', 1.0, NOW(), NOW())",
             &[&issue_id, &identity_id],
         )
         .await
@@ -140,8 +140,8 @@ async fn issue_search_returns_exact_owned_cover_and_series_identity() {
                  '{{\"image\":{{\"original_url\":\"https://example.test/mutant-x-910411.jpg\"}}}}'::json,
                  NOW(), NOW());
          INSERT INTO issue_external_identity_mappings
-           (id, issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES (910601, 910411, 910501, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW());"
+           (id, issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES (910601, 910411, 910501, 'confirmed', 1.0, NOW(), NOW());"
     ))
     .await
     .expect("seed cover search fixture");

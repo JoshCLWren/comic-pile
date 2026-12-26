@@ -44,7 +44,7 @@ export function OfferManageMenu({ thread, issueId, issueNumber, mapping, identit
       onSelect: () => { void refresh.retry() } })
   }
   items.push(...correctionItems.filter(item => item.key === 'fix-issue-number' || item.key === 'map-series'))
-  items.push({ key: 'remove-queue', label: 'Remove from queue', destructive: true,
+  items.push({ key: 'remove-queue', label: 'Remove from My Comics', destructive: true,
     onSelect: () => { setError(null); setRemoving(true) } },
   { key: 'stop', label: 'Stop reading this series', destructive: true,
     onSelect: () => stop.start(thread.id, thread.title) })

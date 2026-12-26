@@ -40,7 +40,7 @@
 
 **Test:** Choose a die manually, change number of eligible QA threads without rating, and reopen Roll.
 
-**Expected:** Queue length alone does not change the chosen die. Fewer eligible candidates than faces means a smaller candidate pool. A manually selected die (for example d12) is recorded as the die actually used in the roll and activity history, not the next ladder value (d20). Per [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405) (UPDATE 2026-11-18), manual selection sets the die once and does not pin it: subsequent ratings and rerolls move the die normally along the ladder, and Reset Dice returns it to d6.
+**Expected:** My Comics length alone does not change the chosen die. Fewer eligible candidates than faces means a smaller candidate pool. A manually selected die (for example d12) is recorded as the die actually used in the roll and activity history, not the next ladder value (d20). Per [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405) (UPDATE 2026-11-18), manual selection sets the die once and does not pin it: subsequent ratings and rerolls move the die normally along the ladder, and Reset Dice returns it to d6.
 
 ## MQA-ROLL-006: Out-of-pool label matches visible rows
 
@@ -56,15 +56,15 @@
 
 **Owner ruling (2026-11-16, [#5262 comment](https://github.com/JoshCLWren/comic-pile/issues/5262#issuecomment-6922279397), [#4472 comment](https://github.com/JoshCLWren/comic-pile/issues/4472#issuecomment-6922434724), docs PR #5295):** "Roll again" is an explicit new-roll request; replacing the pending selection is intended and is not a bug. Do not re-file.
 
-**Expected:** Requesting another roll is an explicit choice that discards the pending selection and rolls a new one (owner ruling #5267, 2026-11-16). Per [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405) the reroll records a snooze event for the passed comic, excludes it temporarily in this browser, moves the logical die one step up (maximum d20) and immediately selects again; there is no separate Snooze or Skip button. Both roll events are preserved in activity history. Navigation, reload, and Back to Queue preserve the pending selection; only an explicit new roll, snooze, cancel, or rate replaces it.
+**Expected:** Requesting another roll is an explicit choice that discards the pending selection and rolls a new one (owner ruling #5267, 2026-11-16). Per [#4405](https://github.com/JoshCLWren/comic-pile/issues/4405) the reroll records a snooze event for the passed comic, excludes it temporarily in this browser, moves the logical die one step up (maximum d20) and immediately selects again; there is no separate Snooze or Skip button. Both roll events are preserved in activity history. Navigation, reload, and Back to My Comics preserve the pending selection; only an explicit new roll, snooze, cancel, or rate replaces it.
 
 ## MQA-ROLL-008: Navigation and cancellation preserve honest pending state
 
 **Setup:** QA account with an eligible issue and a pending Roll selection.
 
-**Test:** Leave Roll for Queue or a creator/thread page, use browser Back and Forward, and reload; then explicitly Cancel Roll. Repeat with a controlled cancel failure.
+**Test:** Leave Roll for My Comics or a creator/thread page, use browser Back and Forward, and reload; then explicitly Cancel Roll. Repeat with a controlled cancel failure.
 
-**Expected:** Navigation alone never silently drops or rerolls the unresolved selection. On return, the same canonical issue remains pending until the reader explicitly rates, snoozes, or cancels it until Reset Dice. Cancel Roll clears the pending selection and returns to the die-selection view only on success; failure leaves a usable retry path and truthful pending state. Actions do not fabricate reads, ratings, or cancellations in History. Navigation labels distinguish the die view from the Queue destination.
+**Expected:** Navigation alone never silently drops or rerolls the unresolved selection. On return, the same canonical issue remains pending until the reader explicitly rates, snoozes, or cancels it until Reset Dice. Cancel Roll clears the pending selection and returns to the die-selection view only on success; failure leaves a usable retry path and truthful pending state. Actions do not fabricate reads, ratings, or cancellations in History. Navigation labels distinguish the die view from the My Comics destination.
 
 ## MQA-ROLL-009: Manual selection searches without changing the die
 
@@ -72,7 +72,7 @@
 
 **Test:** Open Pick manually, type a partial title and identifying year/volume when available; exercise keyboard navigation, no matches, clear, and selection of either same-named Thread.
 
-**Expected:** Results filter responsively with accessible focus and controls; each choice identifies the correct existing Thread, not just its displayed title. Series choices use the shared cover component with the exact thread's representative confirmed cover (or its no-cover fallback), including the Snoozed group. Typing or clearing never rolls, rates, marks read, or changes the die. Pick manually opens the exact-issue direct Read/Rate editor; it does not create or consume a pending Roll offer, fabricate a die result, step the die, or reposition the Queue.
+**Expected:** Results filter responsively with accessible focus and controls; each choice identifies the correct existing Thread, not just its displayed title. Series choices use the shared cover component with the exact thread's representative confirmed cover (or its no-cover fallback), including the Snoozed group. Typing or clearing never rolls, rates, marks read, or changes the die. Pick manually opens the exact-issue direct Read/Rate editor; it does not create or consume a pending Roll offer, fabricate a die result, step the die, or reposition the My Comics.
 
 ## MQA-ROLL-010: Covers, high zoom, and action accessibility
 
@@ -104,7 +104,7 @@
 
 **Test:** Inspect Reading Boundaries and story-arc counts, including zero and singular cases; use Roll result navigation.
 
-**Expected:** One canonical prerequisite is described once; distinct prerequisites remain separately visible. Story-arc copy has proper spacing and singular/plural grammar. Back to Roll, View Queue and Cancel Roll each describe and perform their actual action without silently discarding a pending choice.
+**Expected:** One canonical prerequisite is described once; distinct prerequisites remain separately visible. Story-arc copy has proper spacing and singular/plural grammar. Back to Roll, View My Comics and Cancel Roll each describe and perform their actual action without silently discarding a pending choice.
 
 **Tracking:** Owner-approved Roll behavior [#3559](https://github.com/JoshCLWren/comic-pile/issues/3559); QA regressions [#3761](https://github.com/JoshCLWren/comic-pile/issues/3761) and [#3893](https://github.com/JoshCLWren/comic-pile/issues/3893). Historical closed QA issues are evidence, not proof of a passing current implementation.
 
@@ -120,7 +120,7 @@
 
 **Supersedes:** the 2026-11-18 no-backfill ruling in #4405.
 
-**Unsnooze (UPDATE 2026-11-18, [#4589](https://github.com/JoshCLWren/comic-pile/issues/4589)):** Roll again persists each snooze for the signed-in reader/browser contract. Unsnooze (Roll shelf or Queue) removes the chosen snooze and clears its browser cookie id. When it is the most recent snooze and no later action (manual pick, die choice, rating, undo, reset) happened since, it also restores that series as the pending roll and returns the die to its pre-snooze size; otherwise only the snooze is removed and the current pending roll and die are left alone. Unsnoozing an already-removed snooze succeeds without changes (safe retry after a lost response). Reset Dice clears the saved snoozes. Unsnooze failures show a visible error. MQA-ROLL-007, MQA-ROLL-008 and the Queue snooze scenario MQA-QUEUE-003: contract unchanged apart from the unsnooze behavior described here.
+**Unsnooze (UPDATE 2026-11-18, [#4589](https://github.com/JoshCLWren/comic-pile/issues/4589)):** Roll again persists each snooze for the signed-in reader/browser contract. Unsnooze (Roll shelf or My Comics) removes the chosen snooze and clears its browser cookie id. When it is the most recent snooze and no later action (manual pick, die choice, rating, undo, reset) happened since, it also restores that series as the pending roll and returns the die to its pre-snooze size; otherwise only the snooze is removed and the current pending roll and die are left alone. Unsnoozing an already-removed snooze succeeds without changes (safe retry after a lost response). Reset Dice clears the saved snoozes. Unsnooze failures show a visible error. MQA-ROLL-007, MQA-ROLL-008 and the My Comics snooze scenario MQA-QUEUE-003: contract unchanged apart from the unsnooze behavior described here.
 
 ## MQA-ROLL-015: Undo rating restores the die step
 

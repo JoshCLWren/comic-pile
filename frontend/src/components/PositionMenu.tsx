@@ -365,9 +365,9 @@ export default function PositionMenu({
       },
     },
     ...(onRemoveFromQueue ? [{
-      label: 'Remove from Queue',
+      label: 'Remove from My Comics',
       icon: ArrowUturnLeftIcon,
-      ariaLabel: 'Remove from queue',
+      ariaLabel: 'Remove from My Comics',
       action: () => {
         onRemoveFromQueue(thread.id)
         closeMenu()

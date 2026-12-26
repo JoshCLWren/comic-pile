@@ -8,12 +8,10 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/health",
-            get(|| async { Json(serde_json::json!({"status": "ok"})) }),
-        )
-        .merge(health::contract_routes().split_for_parts().0)
+    // #6765: the bare `/health` closure was undocumented in the v2 contract
+    // and production already answers it 404 (vercel.json). The public probe
+    // is only the handler-registered `/api/v2/health`.
+    router.merge(health::contract_routes().split_for_parts().0)
 }
 
 #[derive(utoipa::OpenApi)]
