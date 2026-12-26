@@ -12,7 +12,10 @@
 //! edits do not rebuild existing personal lists.
 
 use crate::{
-    db, global_cbl::domain::DefinitionSnapshot, reading_list::QUEUE_LOCK_NAMESPACE, ApiError,
+    db,
+    global_cbl::{domain::DefinitionSnapshot, unresolved_evidence},
+    reading_list::QUEUE_LOCK_NAMESPACE,
+    ApiError,
 };
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -164,26 +167,42 @@ pub(crate) async fn seed_participation(
         .map_err(db::query_error)?;
     }
     if !pending_positions.is_empty() {
-        tx.execute(
-            r#"INSERT INTO global_cbl_definition_unresolved_references
-                 (definition_id, custom_cbl_list_id, "position",
-                  external_issue_identity_id, series_name, issue_number, evidence_json, created_at)
-               SELECT $1, $2, pos, NULLIF(external, 0),
-                      NULLIF(series, ''), NULLIF(number, ''), evidence::jsonb, NOW()
-               FROM unnest($3::int[], $4::int[], $5::text[], $6::text[], $7::text[])
-                 AS e(pos, external, series, number, evidence)"#,
-            &[
-                &definition.id,
-                &list_id,
-                &pending_positions,
-                &pending_externals,
-                &pending_series,
-                &pending_numbers,
-                &pending_evidence,
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
+        let sql = format!(
+            r#"WITH pending AS (
+                 SELECT {next_id} AS id, pos, external, series, number, evidence
+                 FROM unnest($3::int[], $4::int[], $5::text[], $6::text[], $7::text[])
+                   AS e(pos, external, series, number, evidence)
+               ), inserted AS (
+                 INSERT INTO global_cbl_definition_unresolved_references
+                   (id, definition_id, custom_cbl_list_id, "position",
+                    external_issue_identity_id, series_name, issue_number, created_at)
+                 SELECT id, $1, $2, pos, NULLIF(external, 0),
+                        NULLIF(series, ''), NULLIF(number, ''), NOW()
+                 FROM pending
+                 RETURNING id
+               )
+               SELECT pending.id, pending.evidence
+               FROM pending JOIN inserted USING (id)"#,
+            next_id = unresolved_evidence::NEXT_REFERENCE_ID,
+        );
+        let rows = tx
+            .query(
+                &sql,
+                &[
+                    &definition.id,
+                    &list_id,
+                    &pending_positions,
+                    &pending_externals,
+                    &pending_series,
+                    &pending_numbers,
+                    &pending_evidence,
+                ],
+            )
+            .await
+            .map_err(db::query_error)?;
+        let ids: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
+        let documents: Vec<String> = rows.iter().map(|row| row.get(1)).collect();
+        unresolved_evidence::record(tx, &ids, &documents).await?;
     }
     Ok(issue_ids.len() as i32)
 }

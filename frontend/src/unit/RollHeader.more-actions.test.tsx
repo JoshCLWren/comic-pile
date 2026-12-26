@@ -1,5 +1,5 @@
 /**
- * Issue #6939: Reset Dice, Pick manually and Shuffle queue share one
+ * Issue #6939: Reset Dice, Pick manually and Shuffle My Comics share one
  * accessible More Roll actions menu at every width. Each item opens its
  * existing dialog through the page handler; opening or closing the menu
  * calls nothing.
@@ -48,7 +48,7 @@ describe('Roll More Roll actions menu (#6939)', () => {
     renderHeader()
 
     expect(screen.getAllByRole('button', { name: 'More Roll actions' })).toHaveLength(1)
-    for (const name of ['Reset Dice', 'Pick manually', 'Shuffle queue']) {
+    for (const name of ['Reset Dice', 'Pick manually', 'Shuffle My Comics']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     }
 
@@ -57,10 +57,10 @@ describe('Roll More Roll actions menu (#6939)', () => {
     expect(items.map((item) => item.textContent)).toEqual([
       expect.stringContaining('Reset Dice'),
       expect.stringContaining('Pick manually'),
-      expect.stringContaining('Shuffle queue'),
+      expect.stringContaining('Shuffle My Comics'),
     ])
-    expect(within(menu).getByRole('menuitem', { name: /Shuffle queue/ })).toHaveTextContent(
-      'Randomizes your complete active queue.',
+    expect(within(menu).getByRole('menuitem', { name: /Shuffle My Comics/ })).toHaveTextContent(
+      'Randomizes all of My Comics.',
     )
   })
 
@@ -80,7 +80,7 @@ describe('Roll More Roll actions menu (#6939)', () => {
     for (const [name, handler] of [
       [/Reset Dice/, props.onOpenDieModal],
       [/Pick manually/, props.onOpenOverride],
-      [/Shuffle queue/, props.onShuffle],
+      [/Shuffle My Comics/, props.onShuffle],
     ] as const) {
       const menu = await openMoreActions(user)
       await user.click(within(menu).getByRole('menuitem', { name }))
@@ -94,23 +94,23 @@ describe('Roll More Roll actions menu (#6939)', () => {
     renderHeader({ setDiePending: true, shufflePending: true })
     const menu = await openMoreActions(user)
     expect(within(menu).getByRole('menuitem', { name: /Reset Dice/ })).toHaveAttribute('aria-disabled', 'true')
-    expect(within(menu).getByRole('menuitem', { name: /Shuffle queue/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(menu).getByRole('menuitem', { name: /Shuffle My Comics/ })).toHaveAttribute('aria-disabled', 'true')
     expect(within(menu).getByRole('menuitem', { name: /Pick manually/ })).not.toHaveAttribute('aria-disabled', 'true')
     await user.keyboard('{Escape}')
   })
 
-  it('disables Shuffle queue when fewer than two series are in play', async () => {
+  it('disables Shuffle My Comics when fewer than two series are in play', async () => {
     const user = userEvent.setup()
     renderHeader({ pool: [POOL[0]] })
     const menu = await openMoreActions(user)
-    expect(within(menu).getByRole('menuitem', { name: /Shuffle queue/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(menu).getByRole('menuitem', { name: /Shuffle My Comics/ })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('keeps the rating header to the queue exit, with Pick manually owned by the result Manage menu (#7543)', () => {
     renderHeader({ isRatingView: true, onBackToQueue: vi.fn() })
     expect(screen.queryByRole('button', { name: 'More Roll actions' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pick manually' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Go to queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to My Comics' })).toBeInTheDocument()
     expect(screen.getByTestId('roll-back-to-queue')).toBeInTheDocument()
   })
 })

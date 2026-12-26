@@ -170,7 +170,7 @@ test('Series details lead with the real cover and keep the canonical actions', a
     await first.click()
     await expect(page.getByTestId('series-detail-hero')).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(page.getByRole('link', { name: /queue/i }).first()).toHaveAttribute('href', '/queue')
+    await expect(page.getByRole('link', { name: /my comics/i }).first()).toHaveAttribute('href', '/queue')
     await settle(page)
     await noHorizontalOverflow(page)
     await page.screenshot({

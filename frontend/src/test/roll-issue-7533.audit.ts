@@ -1,6 +1,6 @@
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
+import { gateRollOffers } from './gatedRollOffers'
 import { openRollPage } from './rollStageFixtures'
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
@@ -18,20 +18,17 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     expect(previewSize).toBeLessThan(await hint.evaluate(el => parseFloat(getComputedStyle(el).fontSize)))
     await expect(page.getByTestId('comic-header-title')).toBeHidden()
 
-    let offers = 0
-    await page.route('**/api/v2/roll/offer', async route => {
-      if (route.request().method() === 'POST') {
-        offers += 1
-        await delayResponse(2000)
-      }
-      await route.fallback()
-    })
+    const offerGates = await gateRollOffers(page)
+    const [offerGate] = offerGates
     const request = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/api/v2/roll/offer'))
     await page.getByTestId('main-die-3d').click()
     await request
+    // The offer is still held: the preview already says the roll is pending.
     await expect(preview).toBeHidden()
+    offerGate.release()
     await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1')
     await expect(page.getByText('In the pool', { exact: true })).toBeHidden()
-    expect(offers).toBe(1)
+    // Exactly one offer opened the comic; a second POST would fail the gate.
+    expect(offerGates.posts()).toBe(1)
   })
 }

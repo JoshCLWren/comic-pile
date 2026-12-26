@@ -225,7 +225,7 @@ test.describe('ROLL-001: Roll selection', () => {
 
     // The whole-queue shuffle trigger is a More Roll actions menu item
     // (#6939), so it can never be confused with the dialog's confirm button.
-    await chooseRollMoreAction(page, 'Shuffle queue')
+    await chooseRollMoreAction(page, 'Shuffle My Comics')
     const confirmDialog = page.getByTestId('shuffle-queue-dialog')
     await expect(confirmDialog).toBeVisible()
 

@@ -1,4 +1,4 @@
-"""Regression coverage for the legacy JSON column reference guard (#7662)."""
+"""Regression coverage for the legacy JSON column reference guard (#7660, #7662)."""
 
 from __future__ import annotations
 
@@ -46,6 +46,44 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertIn("reading_abandonment_operations.preview", hits[0])
 
+    def test_flags_candidate_factors_json_read(self) -> None:
+        """`candidate_factors` next to `recommendation_contexts` is a legacy read."""
+        hits = self.hits(
+            'let sql = "SELECT candidate_factors::json FROM recommendation_contexts '
+            'WHERE id = $1";'
+        )
+        self.assertEqual(len(hits), 1)
+        self.assertIn("recommendation_contexts.candidate_factors", hits[0])
+
+    def test_flags_candidate_factors_in_insert_column_list(self) -> None:
+        """`candidate_factors,` in a recommendation_contexts insert list."""
+        source = (
+            'let sql = "INSERT INTO public.recommendation_contexts \\\n'
+            "     (id, event_id, candidate_factors) \\\n"
+            '     VALUES ($1, $2, $3::json)";'
+        )
+        hits = self.hits(source)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("recommendation_contexts.candidate_factors", hits[0])
+
+    def test_flags_candidate_factors_in_sql_file(self) -> None:
+        """Non-Rust files are checked by proximity."""
+        hits = self.hits(
+            "ALTER TABLE recommendation_contexts DROP COLUMN candidate_factors;\n",
+            suffix=".sql",
+        )
+        self.assertEqual(len(hits), 1)
+        self.assertIn("recommendation_contexts.candidate_factors", hits[0])
+
+    def test_allows_candidate_factors_without_the_table(self) -> None:
+        """`candidate_factors` alone, or on another table, is not a legacy hit."""
+        source = (
+            'let sql = "SELECT candidate_factors FROM recommendation_candidates";\n'
+            "let factors = candidate_factors;\n"
+            'let sql = "SELECT 1 FROM recommendation_contexts WHERE id = $1";'
+        )
+        self.assertEqual(self.hits(source), [])
+
     def test_flags_release_sync_failure_columns(self) -> None:
         """Both release-sync failure columns are reported."""
         hits = self.hits(
@@ -59,6 +97,34 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
         hits = self.hits("let params = [\n    &failures,\n    &user_failures,\n];")
         self.assertEqual(len(hits), 1)
         self.assertIn("release sync failure parameters", hits[0])
+
+    def test_flags_mapping_evidence_json_write_7658(self) -> None:
+        """Each of the five mapping tables reports a retired evidence write."""
+        for table in (
+            "issue_external_identity_mappings",
+            "global_comicvine_issue_mappings",
+            "global_comicvine_mapping_conflicts",
+            "global_comicvine_series_mappings",
+            "global_cbl_definition_unresolved_references",
+        ):
+            with self.subTest(table=table):
+                hits = self.hits(
+                    f'let sql = "INSERT INTO {table} \\\n'
+                    "     (id, status, evidence_json) \\\n"
+                    "     VALUES ($1, $2, '{}'::jsonb)\";"
+                )
+                self.assertEqual(len(hits), 1)
+                self.assertIn(f"{table}.evidence_json", hits[0])
+
+    def test_allows_typed_mapping_evidence_reads_7658(self) -> None:
+        """Typed evidence reads and other tables' evidence columns pass."""
+        hits = self.hits(
+            'let sql = "SELECT mapping_evidence_as_json(me.id) '
+            "FROM global_cbl_definition_unresolved_references ur "
+            'JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id";\n'
+            'let other = "SELECT evidence_json FROM catalog_review_items";'
+        )
+        self.assertEqual(hits, [])
 
     def test_flags_qualified_columns_in_sql_files(self) -> None:
         """Non-Rust files are checked by proximity."""
