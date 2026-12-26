@@ -30,19 +30,19 @@ BEGIN
     -- catalog_commit_receipts.response_json (#7648)
     SELECT count(*) INTO missing_count
     FROM public.catalog_commit_receipts r
-    WHERE COALESCE(jsonb_array_length(COALESCE(r.response_json -> 'confirmed_issue_ids', '[]'::jsonb)), 0)
+    WHERE COALESCE(jsonb_array_length(COALESCE(r.response_json::jsonb -> 'confirmed_issue_ids', '[]'::jsonb)), 0)
           <> (SELECT count(*) FROM public.catalog_commit_receipt_issues i
               WHERE i.receipt_id = r.id AND i.outcome = 'confirmed')
-       OR COALESCE(jsonb_array_length(COALESCE(r.response_json -> 'already_confirmed_issue_ids', '[]'::jsonb)), 0)
+       OR COALESCE(jsonb_array_length(COALESCE(r.response_json::jsonb -> 'already_confirmed_issue_ids', '[]'::jsonb)), 0)
           <> (SELECT count(*) FROM public.catalog_commit_receipt_issues i
               WHERE i.receipt_id = r.id AND i.outcome = 'already_confirmed')
-       OR COALESCE(jsonb_array_length(COALESCE(r.response_json -> 'needs_review_issue_ids', '[]'::jsonb)), 0)
+       OR COALESCE(jsonb_array_length(COALESCE(r.response_json::jsonb -> 'needs_review_issue_ids', '[]'::jsonb)), 0)
           <> (SELECT count(*) FROM public.catalog_commit_receipt_issues i
               WHERE i.receipt_id = r.id AND i.outcome = 'needs_review')
-       OR COALESCE(jsonb_array_length(COALESCE(r.response_json -> 'hydration_queued_issue_ids', '[]'::jsonb)), 0)
+       OR COALESCE(jsonb_array_length(COALESCE(r.response_json::jsonb -> 'hydration_queued_issue_ids', '[]'::jsonb)), 0)
           <> (SELECT count(*) FROM public.catalog_commit_receipt_issues i
               WHERE i.receipt_id = r.id AND i.outcome = 'hydration_queued')
-       OR COALESCE(jsonb_array_length(COALESCE(r.response_json -> 'cover_outcomes', '[]'::jsonb)), 0)
+       OR COALESCE(jsonb_array_length(COALESCE(r.response_json::jsonb -> 'cover_outcomes', '[]'::jsonb)), 0)
           <> (SELECT count(*) FROM public.catalog_commit_receipt_covers c
               WHERE c.receipt_id = r.id);
     IF missing_count > 0 THEN
