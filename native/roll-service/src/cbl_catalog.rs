@@ -17,7 +17,6 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tokio_postgres::Row;
 use utoipa::{IntoParams, ToSchema};
 
 /// Python `MAX_FOLDER_LENGTH`, measured in characters.
@@ -42,6 +41,13 @@ pub struct CBLCatalogListItem {
     pub declared_issue_count: Option<i32>,
     pub content_hash: String,
     pub revision_sha: String,
+    /// Up to three distinct catalog covers in source order (#7359).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preview_covers: Vec<crate::cbl_catalog_preview::CBLPreviewCover>,
+    /// Earliest declared publication year, when known.
+    pub year_start: Option<i32>,
+    /// Latest declared publication year, when known.
+    pub year_end: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -293,7 +299,7 @@ fn is_filesystem_location(value: &str) -> bool {
 /// Return a non-filesystem repository identity for public responses.
 ///
 /// Mirrors `app.services.cbl_source_public.public_cbl_repository`.
-fn public_cbl_repository(repository: &str) -> String {
+pub(crate) fn public_cbl_repository(repository: &str) -> String {
     let normalized = repository.trim().replace('\\', "/");
     if !is_filesystem_location(&normalized) {
         return repository.to_string();
@@ -469,19 +475,6 @@ fn i128_page_number(page: i128) -> serde_json::Number {
         .unwrap_or_else(|_| serde_json::Number::from(i64::MAX))
 }
 
-pub(crate) fn map_item(row: &Row) -> CBLCatalogListItem {
-    let repository: String = row.get(3);
-    CBLCatalogListItem {
-        id: row.get(0),
-        name: row.get(1),
-        source_path: row.get(2),
-        source_repository: public_cbl_repository(&repository),
-        declared_issue_count: row.get(4),
-        content_hash: row.get(5),
-        revision_sha: row.get(6),
-    }
-}
-
 /// Read one keyset page of the catalog.
 ///
 /// `after_id` is the last row id already served (0 starts at the beginning).
@@ -531,7 +524,7 @@ async fn browse_items(
             .await?;
         let has_next = rows.len() > page_size as usize;
         Ok((
-            rows.iter().take(page_size as usize).map(map_item).collect(),
+            rows.iter().take(page_size as usize).map(crate::cbl_catalog_preview::map_item).collect(),
             total,
             catalog_total,
             has_next,
@@ -578,7 +571,7 @@ async fn browse_items(
             .await?;
         let has_next = rows.len() > page_size as usize;
         Ok((
-            rows.iter().take(page_size as usize).map(map_item).collect(),
+            rows.iter().take(page_size as usize).map(crate::cbl_catalog_preview::map_item).collect(),
             total,
             catalog_total,
             has_next,
@@ -702,8 +695,9 @@ pub async fn browse_cbl_source_catalog(
             )
         };
 
-        let (items, total, catalog_total, has_next) =
+        let (mut items, total, catalog_total, has_next) =
             browse_items(&conn, &folder, query_text.as_deref(), after_id, page_size).await?;
+        crate::cbl_catalog_preview::attach_previews(&conn, &mut items).await?;
         let total_pages = if total == 0 {
             0
         } else {
