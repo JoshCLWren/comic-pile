@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Fail when retired JSON columns are still referenced outside migrations (#7662).
+"""Fail when retired JSON columns are still referenced outside migrations (#7660, #7662).
 
-The #7662 contract retires these legacy columns:
-  - reading_abandonment_operations.preview
-  - delivery_records.metadata_json
-  - issue_duplicate_reconciliations.details
-  - issue_duplicate_reconciliations.undo_snapshot
-  - release_sync_runs.failures
-  - release_sync_runs.user_failures
+The drop contracts retire these legacy columns:
+  - recommendation_contexts.candidate_factors (#7660)
+  - reading_abandonment_operations.preview (#7662)
+  - delivery_records.metadata_json (#7662)
+  - issue_duplicate_reconciliations.details (#7662)
+  - issue_duplicate_reconciliations.undo_snapshot (#7662)
+  - release_sync_runs.failures (#7662)
+  - release_sync_runs.user_failures (#7662)
 
 Rust SQL lives in string literals, so a hit is a literal that names both a
 table and one of its retired columns. That catches spellings such as
@@ -33,6 +34,7 @@ SKIP_PREFIXES = [
 SELF = pathlib.Path(__file__).resolve()
 
 LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
+    "recommendation_contexts": ("candidate_factors",),
     "reading_abandonment_operations": ("preview",),
     "delivery_records": ("metadata_json",),
     "issue_duplicate_reconciliations": ("details", "undo_snapshot"),
@@ -190,11 +192,11 @@ def main() -> int:
                 continue
             hits.extend(file_hits(path, text))
     if hits:
-        print("legacy JSON column references remain (#7662):", file=sys.stderr)
+        print("legacy JSON column references remain (#7660, #7662):", file=sys.stderr)
         for hit in hits:
             print(f"  {hit}", file=sys.stderr)
         return 1
-    print("ok: no legacy JSON column references (#7662)")
+    print("ok: no legacy JSON column references (#7660, #7662)")
     return 0
 
 
