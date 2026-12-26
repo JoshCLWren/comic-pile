@@ -657,13 +657,13 @@ pub async fn unsnooze(
     .await
     .map_err(db::query_error)?;
 
+    crate::thread_snoozes::remove_snooze(&tx, user.id(), request.thread_id).await?;
     let version_before = write_through::version_before(&tx, user.id(), true).await?;
     // One snapshot, on the connection that already holds the lock (#7814).
     let validated = option_inputs::compact::load_contained_in_transaction(&tx, user).await?;
     let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
 
-    // Temporary snoozes are browser-owned (the cookie); the server keeps no
-    // snooze list. Removing the cookie entry is the client's job. The pending
+    // Removing the cookie entry is still the client's job. The pending
     // roll and die are restored only when the newest event of any kind is the
     // snooze of this series, so an unsnooze never erases a newer decision
     // (manual pick, die choice, rating, undo, reset) and a replay after a lost

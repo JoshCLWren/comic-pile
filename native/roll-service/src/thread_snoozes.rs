@@ -7,6 +7,32 @@
 
 use crate::{db, ApiError};
 
+/// Remove one snooze in the caller's unsnooze transaction.
+pub(crate) async fn remove_snooze(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    thread_id: i32,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "DELETE FROM thread_snoozes WHERE user_id = $1 AND thread_id = $2",
+        &[&user_id, &thread_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
+
+/// Remove the reader's snoozes in a new Reset Dice event transaction.
+pub(crate) async fn clear_snoozes(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+) -> Result<(), ApiError> {
+    tx.execute("DELETE FROM thread_snoozes WHERE user_id = $1", &[&user_id])
+        .await
+        .map_err(db::query_error)?;
+    Ok(())
+}
+
 /// Record one snooze inside the caller's offer transaction, purging the
 /// reader's expired rows in the same transaction (retention on write, no
 /// cron). A second snooze of the same thread updates its row.
