@@ -8,9 +8,15 @@
   .cover-wall-backing {
     padding: 0.125rem 0.5rem;
   }
-}
 
-.cover-wall-backing {
-  background: color-mix(in srgb, var(--theme-bg-page) 90%, transparent);
-  border-radius: 0.5rem;
+  /* Dedicated reading surface for text-heavy content to ensure WCAG AA contrast */
+  .reading-surface {
+    background: color-mix(in srgb, var(--theme-bg-page) 85%, transparent);
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+    /* Ensure sufficient contrast while preserving wall visibility */
+    margin: 0 auto 1rem;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
 }
