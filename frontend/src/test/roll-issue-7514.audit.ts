@@ -88,6 +88,7 @@ async function installTimeline(page: Page): Promise<void> {
       const href = String(url)
       this.addEventListener('loadstart', () => timeline.requests.push({ url: `${method} ${href}`, at: performance.now() }))
       if (method === 'PATCH' && href.includes('/queue-entries/')) {
+        timeline.moveAt ??= performance.now()
         this.addEventListener('loadend', () => { timeline.patchDoneAt = performance.now() })
       }
       open.call(this, method, url, args[2] ?? true, args[3], args[4])
