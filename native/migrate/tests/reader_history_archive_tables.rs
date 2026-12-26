@@ -188,7 +188,10 @@ async fn backfills_every_source_type_and_serves_the_event_view() {
         .await
         .unwrap()
         .get(0);
-    assert!(!public_can_archive, "PUBLIC must not execute the archive helper");
+    assert!(
+        !public_can_archive,
+        "PUBLIC must not execute the archive helper"
+    );
 
     for table in [
         "reader_history_issues",
