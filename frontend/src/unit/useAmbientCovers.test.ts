@@ -54,6 +54,18 @@ it('fetches covers once on mount and does not refetch on a timer', async () => {
     { initialProps: { tileCount, ownerId } }
   )
 
+  console.log('error:', wall.result.error)
+  console.log('active:', wall.result.active)
+  console.log('covers:', wall.result.covers?.length)
+  console.log('coverPool calls:', mockCoverPool.mock.calls.length)
+
+  // Flush any pending timer-driven updates (e.g. useSyncExternalStore hydration)
+  act(() => {
+    vi.advanceTimersByTime(100)
+  })
+
+  console.log('after advance - coverPool calls:', mockCoverPool.mock.calls.length)
+
   await vi.waitFor(() => {
     expect(mockCoverPool).toHaveBeenCalledTimes(1)
   })
