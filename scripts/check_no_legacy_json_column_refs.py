@@ -9,6 +9,12 @@ The #7662 contract retires these legacy columns:
   - release_sync_runs.failures
   - release_sync_runs.user_failures
 
+#7658 retires ``evidence_json`` on the five mapping tables
+(issue_external_identity_mappings, global_comicvine_issue_mappings,
+global_comicvine_mapping_conflicts, global_comicvine_series_mappings and
+global_cbl_definition_unresolved_references). Typed ``mapping_evidence`` rows
+hold that data.
+
 Rust SQL lives in string literals, so a hit is a literal that names both a
 table and one of its retired columns. That catches spellings such as
 ``preview::jsonb`` or ``preview,`` in an INSERT column list without failing on
@@ -37,6 +43,12 @@ LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
     "delivery_records": ("metadata_json",),
     "issue_duplicate_reconciliations": ("details", "undo_snapshot"),
     "release_sync_runs": ("failures", "user_failures"),
+    # #7658: typed `mapping_evidence` rows replace these documents.
+    "issue_external_identity_mappings": ("evidence_json",),
+    "global_comicvine_issue_mappings": ("evidence_json",),
+    "global_comicvine_mapping_conflicts": ("evidence_json",),
+    "global_comicvine_series_mappings": ("evidence_json",),
+    "global_cbl_definition_unresolved_references": ("evidence_json",),
 }
 
 # References that sit far from their SQL statement (Rust parameter lists and

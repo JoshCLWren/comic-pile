@@ -1353,11 +1353,11 @@ mod tests {
                          '{"image":{"super_url":"https://comicvine.example/covers/dependent.jpg"}}'::json,
                          now(), now());
                  INSERT INTO issue_external_identity_mappings
-                     (id, issue_id, external_identity_id, status, evidence_json,
+                     (id, issue_id, external_identity_id, status, 
                       created_at, updated_at)
-                 VALUES (500, 110, 50, 'confirmed', '{}'::json, now(), now()),
-                        (501, 102, 51, 'confirmed', '{}'::json, now(), now()),
-                        (502, 301, 52, 'confirmed', '{}'::json, now(), now());"#)
+                 VALUES (500, 110, 50, 'confirmed', now(), now()),
+                        (501, 102, 51, 'confirmed', now(), now()),
+                        (502, 301, 52, 'confirmed', now(), now());"#)
             .await
             .expect("seed canonical schema");
         let user = AuthenticatedUser::for_test(1);

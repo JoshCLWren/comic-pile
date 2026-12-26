@@ -145,7 +145,7 @@ async fn seed_confirmed_cover(
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await
@@ -272,8 +272,8 @@ async fn series_cover_uses_the_issue_card_mapping_preference() {
     client
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             confidence, created_at, updated_at, evidence_json) \
-             SELECT $1, ident, 'confirmed', conf, NOW(), NOW(), '{}'::json \
+             confidence, created_at, updated_at) \
+             SELECT $1, ident, 'confirmed', conf, NOW(), NOW() \
              FROM unnest($2::int4[], $3::float8[]) AS m(ident, conf)",
             &[&issue, &identity_ids, &confidences],
         )
@@ -540,7 +540,7 @@ async fn seed_confirmed_cover_raw(
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await
@@ -584,7 +584,7 @@ async fn series_cover_finds_raw_provider_payload_image() {
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await

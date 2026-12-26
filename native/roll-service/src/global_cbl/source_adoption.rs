@@ -27,7 +27,7 @@
 //! here; the link records source provenance without making the template an
 //! execution authority.
 
-use crate::{db, ApiError};
+use crate::{db, global_cbl::unresolved_evidence, ApiError};
 use tokio_postgres::Transaction;
 
 /// Link (or create) the shared definition for one committed adoption.
@@ -203,37 +203,50 @@ pub(crate) async fn integrate_shared_definition_adoption(
         // Catalog entries that cannot be canonically resolved yet stay as
         // shared evidence instead of being dropped or attributed to one
         // reader's list. Dedupe matches the V12/V13 backfill evidence shape.
-        tx.execute(
-            r#"INSERT INTO global_cbl_definition_unresolved_references
-                 (definition_id, custom_cbl_list_id, "position",
-                  external_issue_identity_id, external_series_identity_id,
-                  series_name, issue_number, volume_year, publication_year,
-                  evidence_json, created_at)
-               SELECT $2, NULL, se."position", NULL,
-                      se.external_series_identity_id, se.series_name,
-                      se.issue_number, se.volume_year, se.publication_year,
-                      jsonb_build_object(
-                          'source', 'cbl_source_entry',
-                          'cbl_source_entry_id', se.id,
-                          'cbl_source_list_id', se.list_id,
-                          'reason', 'missing_external_issue_identity'
-                      ),
-                      NOW()
-               FROM cbl_source_entries se
-               WHERE se.list_id = $1
-                 AND se.external_issue_identity_id IS NULL
-                 AND NOT EXISTS (
-                     SELECT 1 FROM global_cbl_definition_unresolved_references ur
-                     WHERE ur.definition_id = $2
-                       AND ur."position" = se."position"
-                       AND ur.series_name IS NOT DISTINCT FROM se.series_name
-                       AND ur.issue_number IS NOT DISTINCT FROM se.issue_number
-                       AND ur.external_series_identity_id IS NOT DISTINCT FROM se.external_series_identity_id
-                 )"#,
-            &[&source_list_id, &definition_id],
-        )
-        .await
-        .map_err(db::query_error)?;
+        let sql = format!(
+            r#"WITH pending AS (
+                 SELECT {next_id} AS id, se."position", se.external_series_identity_id,
+                        se.series_name, se.issue_number, se.volume_year,
+                        se.publication_year,
+                        jsonb_build_object(
+                            'source', 'cbl_source_entry',
+                            'cbl_source_entry_id', se.id,
+                            'cbl_source_list_id', se.list_id,
+                            'reason', 'missing_external_issue_identity'
+                        )::text AS evidence
+                 FROM cbl_source_entries se
+                 WHERE se.list_id = $1
+                   AND se.external_issue_identity_id IS NULL
+                   AND NOT EXISTS (
+                       SELECT 1 FROM global_cbl_definition_unresolved_references ur
+                       WHERE ur.definition_id = $2
+                         AND ur."position" = se."position"
+                         AND ur.series_name IS NOT DISTINCT FROM se.series_name
+                         AND ur.issue_number IS NOT DISTINCT FROM se.issue_number
+                         AND ur.external_series_identity_id IS NOT DISTINCT FROM se.external_series_identity_id
+                   )
+               ), inserted AS (
+                 INSERT INTO global_cbl_definition_unresolved_references
+                   (id, definition_id, custom_cbl_list_id, "position",
+                    external_issue_identity_id, external_series_identity_id,
+                    series_name, issue_number, volume_year, publication_year,
+                    created_at)
+                 SELECT id, $2, NULL, "position", NULL, external_series_identity_id,
+                        series_name, issue_number, volume_year, publication_year, NOW()
+                 FROM pending
+                 RETURNING id
+               )
+               SELECT pending.id, pending.evidence
+               FROM pending JOIN inserted USING (id)"#,
+            next_id = unresolved_evidence::NEXT_REFERENCE_ID,
+        );
+        let rows = tx
+            .query(&sql, &[&source_list_id, &definition_id])
+            .await
+            .map_err(db::query_error)?;
+        let ids: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
+        let documents: Vec<String> = rows.iter().map(|row| row.get(1)).collect();
+        unresolved_evidence::record(tx, &ids, &documents).await?;
     }
 
     tx.execute(

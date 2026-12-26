@@ -206,9 +206,11 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
 
     let unresolved = conn
         .query_one(
-            "SELECT series_name, issue_number, evidence_json->>'reason' \
-             FROM public.global_cbl_definition_unresolved_references \
-             WHERE definition_id = (SELECT id FROM public.global_cbl_definitions \
+            "SELECT ur.series_name, ur.issue_number, \
+                    public.mapping_evidence_as_json(me.id)->>'reason' \
+             FROM public.global_cbl_definition_unresolved_references ur \
+             JOIN public.mapping_evidence me ON me.unresolved_reference_id = ur.id \
+             WHERE ur.definition_id = (SELECT id FROM public.global_cbl_definitions \
                                     WHERE authority_custom_cbl_list_id=629001)",
             &[],
         )

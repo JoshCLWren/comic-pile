@@ -1042,10 +1042,10 @@ mod tests {
                    (9401, 9401, '1', 'unread', NOW(), 1, NULL),
                    (9402, 9402, '1', 'unread', NOW(), 1, NULL);
             INSERT INTO issue_external_identity_mappings
-                (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+                (id, issue_id, external_identity_id, status, evidence_source, 
                  created_at, updated_at)
-            VALUES (9301, 9401, 8002, 'confirmed', 'test', '{}'::json, NOW(), NOW()),
-                   (9302, 9402, 8103, 'confirmed', 'test', '{}'::json, NOW(), NOW());
+            VALUES (9301, 9401, 8002, 'confirmed', 'test', NOW(), NOW()),
+                   (9302, 9402, 8103, 'confirmed', 'test', NOW(), NOW());
             INSERT INTO custom_cbl_lists
                 (id, user_id, name, created_at, updated_at, mode)
             VALUES (9301, 9101, 'A strict', NOW(), NOW(), 'strict'),
@@ -1287,11 +1287,11 @@ mod tests {
             -- legitimate cross-owner shared reference, not a duplicate.
             -- A's final issue has neither mapping nor catalog evidence.
             INSERT INTO issue_external_identity_mappings
-                (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+                (id, issue_id, external_identity_id, status, evidence_source, 
                  created_at, updated_at)
-            VALUES (9701, 9203, 8103, 'confirmed', 'rehearsal', '{}'::json, NOW(), NOW()),
-                   (9702, 9402, 8103, 'confirmed', 'rehearsal', '{}'::json, NOW(), NOW()),
-                   (9703, 9403, 8104, 'confirmed', 'rehearsal', '{}'::json, NOW(), NOW());
+            VALUES (9701, 9203, 8103, 'confirmed', 'rehearsal', NOW(), NOW()),
+                   (9702, 9402, 8103, 'confirmed', 'rehearsal', NOW(), NOW()),
+                   (9703, 9403, 8104, 'confirmed', 'rehearsal', NOW(), NOW());
 
             INSERT INTO events (id, type, "timestamp", thread_id, issue_id, rating, user_id)
             VALUES (9801, 'rate', NOW(), 9201, 9201, 4.0, 9101),

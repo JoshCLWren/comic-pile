@@ -1286,9 +1286,8 @@ mod tests {
         connection
             .execute(
                 "INSERT INTO issue_external_identity_mappings \
-                   (issue_id, external_identity_id, status, evidence_source, confidence, \
-                    evidence_json, created_at, updated_at) \
-                 VALUES (1, $1, 'confirmed', 'user_confirmed', 1.0, '{}'::json, now(), now())",
+                   (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+                 VALUES (1, $1, 'confirmed', 'user_confirmed', 1.0, now(), now())",
                 &[&identity_id],
             )
             .await
@@ -1628,9 +1627,8 @@ mod tests {
                     (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
                  VALUES ('comicvine', 'issue', '4000-555', '{\"marker\": \"B\"}'::json, now(), now()); \
                  INSERT INTO issue_external_identity_mappings \
-                    (issue_id, external_identity_id, status, evidence_source, confidence, \
-                     evidence_json, created_at, updated_at) \
-                 SELECT 1, id, 'confirmed', 'user_confirmed', 1.0, '{}'::json, now(), now() \
+                    (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+                 SELECT 1, id, 'confirmed', 'user_confirmed', 1.0, now(), now() \
                  FROM external_identities WHERE external_id = '4000-555';",
             )
             .await
@@ -1740,9 +1738,8 @@ mod tests {
                            (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
                          VALUES ('comicvine', 'issue', '4000-555', '{\"marker\": \"B\"}'::json, now(), now()); \
                          INSERT INTO issue_external_identity_mappings \
-                           (issue_id, external_identity_id, status, evidence_source, confidence, \
-                            evidence_json, created_at, updated_at) \
-                         SELECT 1, id, 'confirmed', 'user_confirmed', 1.0, '{}'::json, now(), now() \
+                           (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+                         SELECT 1, id, 'confirmed', 'user_confirmed', 1.0, now(), now() \
                          FROM external_identities WHERE external_id = '4000-555';",
                     )
                     .await

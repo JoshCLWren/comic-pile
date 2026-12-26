@@ -14,8 +14,8 @@ pub(crate) async fn seed_cross_reader_volume_cycle(client: &tokio_postgres::Clie
          INSERT INTO external_identities (id,provider,entity_type,external_id,metadata_json,created_at,updated_at)
             VALUES (111,'comicvine','issue','2021','{\"volume\":{\"id\":9001}}'::json,NOW(),NOW());
          INSERT INTO issue_external_identity_mappings
-            (issue_id,external_identity_id,status,confidence,created_at,updated_at,evidence_json)
-            VALUES (102,111,'confirmed',1.0,NOW(),NOW(),'{}'::json);
+            (issue_id,external_identity_id,status,confidence,created_at,updated_at)
+            VALUES (102,111,'confirmed',1.0,NOW(),NOW());
          INSERT INTO collection_exclusions (user_id,provider,external_volume_id,created_at)
             VALUES (1,'comicvine','9001',NOW());
          INSERT INTO custom_cbl_lists (id,user_id,name,mode,created_at,updated_at)

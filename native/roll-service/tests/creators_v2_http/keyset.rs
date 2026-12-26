@@ -63,8 +63,8 @@ async fn every_creator_sort_pages_matching_rows_once() {
                 &[&external_id,&metadata],
             ).await.unwrap().get(0);
             conn.execute(
-                "INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,created_at,updated_at,evidence_json)
-                 VALUES($1,$2,'confirmed',now(),now(),'{}'::json)", &[&issue,&identity],
+                "INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,created_at,updated_at)
+                 VALUES($1,$2,'confirmed',now(),now())", &[&issue,&identity],
             ).await.unwrap();
             conn.execute(
                 "INSERT INTO events(type,timestamp,thread_id,issue_id,rating,user_id)

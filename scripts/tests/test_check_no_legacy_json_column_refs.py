@@ -60,6 +60,34 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertIn("release sync failure parameters", hits[0])
 
+    def test_flags_mapping_evidence_json_write_7658(self) -> None:
+        """Each of the five mapping tables reports a retired evidence write."""
+        for table in (
+            "issue_external_identity_mappings",
+            "global_comicvine_issue_mappings",
+            "global_comicvine_mapping_conflicts",
+            "global_comicvine_series_mappings",
+            "global_cbl_definition_unresolved_references",
+        ):
+            with self.subTest(table=table):
+                hits = self.hits(
+                    f'let sql = "INSERT INTO {table} \\\n'
+                    "     (id, status, evidence_json) \\\n"
+                    "     VALUES ($1, $2, '{}'::jsonb)\";"
+                )
+                self.assertEqual(len(hits), 1)
+                self.assertIn(f"{table}.evidence_json", hits[0])
+
+    def test_allows_typed_mapping_evidence_reads_7658(self) -> None:
+        """Typed evidence reads and other tables' evidence columns pass."""
+        hits = self.hits(
+            'let sql = "SELECT mapping_evidence_as_json(me.id) '
+            "FROM global_cbl_definition_unresolved_references ur "
+            'JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id";\n'
+            'let other = "SELECT evidence_json FROM catalog_review_items";'
+        )
+        self.assertEqual(hits, [])
+
     def test_flags_qualified_columns_in_sql_files(self) -> None:
         """Non-Rust files are checked by proximity."""
         hits = self.hits(

@@ -41,9 +41,9 @@ async fn dedupe_elects_one_issue_per_confirmed_comicvine_identity() {
             VALUES (201, 21, '1', 'unread', NOW(), 1);
             UPDATE issues SET merged_into_issue_id = 101 WHERE id = 108;
             INSERT INTO issue_external_identity_mappings
-                (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+                (id, issue_id, external_identity_id, status, evidence_source, 
                  created_at, updated_at)
-            SELECT id, issue_id, identity_id, status, 'test', '{}'::json, NOW(), NOW()
+            SELECT id, issue_id, identity_id, status, 'test', NOW(), NOW()
             FROM (VALUES (1, 101, 8101, 'confirmed'), (2, 105, 8102, 'candidate'),
                          (3, 106, 8201, 'confirmed'), (4, 107, 8301, 'confirmed'),
                          (5, 108, 8101, 'confirmed'), (6, 109, 8101, 'confirmed'),

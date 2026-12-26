@@ -113,8 +113,8 @@ async fn map_thread_series(conn: &Conn, thread_id: i32, identity_id: i32) {
 async fn map_issue(conn: &Conn, issue_id: i32, identity_id: i32) {
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-         (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 0.9, '{}'::json, NOW(), NOW())",
+         (issue_id, external_identity_id, status, confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 0.9, NOW(), NOW())",
         &[&issue_id, &identity_id],
     )
     .await

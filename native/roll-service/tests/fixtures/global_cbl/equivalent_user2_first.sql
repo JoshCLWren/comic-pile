@@ -36,17 +36,17 @@ VALUES
   (628963, 'comicvine', 'series', 'fixture-series', '{}'::json, NOW(), NOW());
 
 INSERT INTO public.issue_external_identity_mappings
-  (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+  (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
 VALUES
-  (628970, 628930, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628971, 628931, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628972, 628932, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628973, 628940, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628974, 628941, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628975, 628942, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628976, 628950, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628977, 628951, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628978, 628952, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json);
+  (628970, 628930, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628971, 628931, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628972, 628932, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628973, 628940, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628974, 628941, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628975, 628942, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628976, 628950, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628977, 628951, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628978, 628952, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW());
 
 INSERT INTO public.cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
 VALUES (628980, 'fixture/global-cbl', 'fixture-source-revision-2', NOW(), NOW(), NOW());
