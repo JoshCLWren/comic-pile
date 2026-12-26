@@ -50,7 +50,6 @@ function positionFixture() {
       series_name: index === 49 ? 'Ultimate Wolverine' : index === 57 ? 'Black Panther' : 'Other Series',
       issue_number: index === 49 ? '1' : index === 57 ? '13' : String(index + 1),
       status,
-      is_checkpoint: false,
       gate: 'none' as const,
       skipped,
     }
