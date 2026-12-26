@@ -71,6 +71,37 @@ LIMIT $3::bigint
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn cover_pool_uses_index_path_with_seqscan_off() {
+        let state = crate::test_support::test_state(1)
+            .await
+            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let mut conn = crate::db::checkout(&state).await.expect("guard connection");
+
+        let sql = &*COVER_POOL_SQL;
+        let owner = 1i32;
+        let after_id: i64 = 0;
+        let fetch_limit: i64 = 25;
+        let seed = "0";
+
+        crate::test_support::index_path::assert_index_path(
+            &mut conn,
+            sql,
+            &[&owner, &after_id, &fetch_limit, &seed],
+            &[
+                "threads",
+                "issues",
+                "events",
+                "issue_external_identity_mappings",
+                "external_identities",
+                "comicvine_issues",
+            ],
+        )
+        .await
+        .expect("cover pool must use index paths with enable_seqscan = off");
+    }
+
     #[test]
     fn sql_is_owner_scoped_read_only_and_bounded() {
         let sql = &*COVER_POOL_SQL;
