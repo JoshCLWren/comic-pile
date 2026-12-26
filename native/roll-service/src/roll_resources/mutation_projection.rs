@@ -28,45 +28,11 @@ pub(crate) async fn eligible_projection(state: &AppState, claims: &VerifiedAcces
 }
 
 pub(crate) async fn die_projection(state: &AppState, claims: &VerifiedAccessClaims) -> Result<RollDieStateResponse, ApiError> {
-    die_response(load_die_payload(state, claims).await?)
-}
-
-/// [`die_projection`] on a connection the caller already holds, so a write
-/// handler can project after its commit without a second pool checkout.
-pub(crate) async fn die_projection_on(
-    state: &AppState,
-    claims: &VerifiedAccessClaims,
-    connection: deadpool_postgres::Object,
-) -> Result<RollDieStateResponse, ApiError> {
-    die_response(load_die_payload_on(state, claims, connection).await?)
-}
-
-fn die_response(payload: DiePayload) -> Result<RollDieStateResponse, ApiError> {
+    let payload = load_die_payload(state, claims).await?;
     Ok(RollDieStateResponse {
         die: dice_state::projected_die(payload.die_after),
         ladder: dice_state::DICE_LADDER.to_vec(),
         default_die: dice_state::DEFAULT_DIE,
         last_roll: payload.last_roll.map(RollLastRoll::from),
     })
-}
-
-/// The eligible pool that a Roll write already holds (#7513). It composes the
-/// `GET /api/v2/roll/eligible-issue-ids` body from the write's own snapshot,
-/// candidates, bounded pool and ranked targets, so a write-through response
-/// adds no second snapshot load (#7814).
-pub(crate) fn eligible_from_snapshot(
-    validated: &crate::reading_constraints::ValidatedReadingInputs,
-    candidates: &[crate::reading_constraints::EligibleFrontier],
-    pool: Vec<crate::reading_constraints::EligibleFrontier>,
-    die: i32,
-    targets: (Option<crate::roll_faces::ActionTarget>, Option<crate::roll_faces::ActionTarget>),
-    pool_version: i64,
-) -> RollEligibleIssueIdsResponse {
-    let selection = EligibleSelection {
-        die,
-        pool,
-        pool_reason: crate::reading_constraints::pool_reason(validated.inputs(), candidates),
-        graph_status: crate::reading_graph::ReadingGraphStatus::of(validated.inputs(), Some(validated)),
-    };
-    eligible_response(selection, targets.0, targets.1, pool_version)
 }

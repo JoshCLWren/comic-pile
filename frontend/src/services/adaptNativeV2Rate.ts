@@ -11,24 +11,20 @@ export function adaptNativeV2Rate(native: IssueReadRateResponse): RateResponsePa
   const thread = native.thread
   const issue = native.issue
 
-  // Prefer the server-authored last-read record (#7512). Only an older or
-  // partial response falls back to building one from the updated card.
-  const lastRead = native.last_read ?? (native.read_event_created ? {
-    issue_id: issue.issue_id,
-    issue_number: issue.issue_number,
-    thread_id: thread.thread_id,
-    thread_title: issue.thread_title,
-    read_at: issue.read_at ?? new Date().toISOString(),
-  } : undefined)
-  const rollReconciliation = lastRead ? { last_read: lastRead } : undefined
+  // Build roll_reconciliation from the native response
+  const rollReconciliation = native.read_event_created ? {
+    last_read: {
+      issue_id: issue.issue_id,
+      issue_number: issue.issue_number,
+      thread_id: thread.thread_id,
+      thread_title: issue.thread_title,
+      read_at: issue.read_at ?? new Date().toISOString(),
+    },
+  } : undefined
 
   return {
     rated_issue_read_at: issue.read_at ?? null,
     die_after: native.die_after,
-    issue: native.issue ?? null,
-    die_state: native.die_state ?? null,
-    pool_version: native.pool_version ?? null,
-    last_read: lastRead ?? null,
     // ThreadResponse fields from native thread progress
     id: thread.thread_id,
     title: issue.thread_title,

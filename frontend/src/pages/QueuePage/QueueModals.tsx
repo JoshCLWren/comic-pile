@@ -652,7 +652,7 @@ export function QueueModals({
 
       <Modal
         isOpen={openModal === 'reactivate'}
-        title="Add Back to My Comics"
+        title="Add Back to Queue"
         onClose={onCloseReactivate}
       >
         <form className="space-y-4" onSubmit={onReactivateSubmit}>
@@ -692,7 +692,7 @@ export function QueueModals({
             disabled={isPendingReactivate}
             className="w-full py-3 rounded-xl bg-[var(--theme-primary-action)] font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-60"
           >
-            {isPendingReactivate ? 'Adding to My Comics...' : 'Add to My Comics'}
+            {isPendingReactivate ? 'Adding to queue...' : 'Add to Queue'}
           </button>
         </form>
       </Modal>

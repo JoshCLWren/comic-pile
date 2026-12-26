@@ -10,12 +10,6 @@ import {
   type CBLSourceComparisonResponse,
 } from './api-cbl-sources-compare'
 
-/**
- * The shared catalog reads are public and identical for every reader (#7518).
- * They go out without the session header so the edge CDN can store them.
- */
-const PUBLIC_READ = { anonymous: true } as const
-
 export type CBLSourceListDiscoveryItem = components['schemas']['CblSourceListDiscoveryItem']
 
 /**
@@ -197,7 +191,6 @@ export function createCblSourcesApi(client: HttpClient) {
           order_by: 'name',
           page_size: String(limit),
         },
-        config: PUBLIC_READ,
       })
       // `CBLCatalogListItem` is the List projection of the same discovery
       // contract, so the picker receives its array without a cast.
@@ -226,16 +219,12 @@ export function createCblSourcesApi(client: HttpClient) {
       if (options.pageToken) {
         return typedOperation(client, 'get', '/api/v2/cblSources', {
           query: { ...query, page_token: options.pageToken },
-          config: PUBLIC_READ,
         })
       }
-      if (page <= 1) {
-        return typedOperation(client, 'get', '/api/v2/cblSources', { query, config: PUBLIC_READ })
-      }
+      if (page <= 1) return typedOperation(client, 'get', '/api/v2/cblSources', { query })
       const pageToken = encodeSourcePageToken(page, filter, 'name', pageSize)
       return typedOperation(client, 'get', '/api/v2/cblSources', {
         query: { ...query, page_token: pageToken },
-        config: PUBLIC_READ,
       })
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
@@ -246,13 +235,12 @@ export function createCblSourcesApi(client: HttpClient) {
           offset: options.offset === undefined ? undefined : String(options.offset),
           limit: options.limit === undefined ? undefined : String(options.limit),
         },
-        config: PUBLIC_READ,
       }),
     /** Find every shared source occurrence that holds one exact Comic Vine issue ID. */
     findByComicvineIssue: (comicvineIssueId: string, options?: { limit?: number }) => {
       const query: CblOccurrenceQuery = { filter: `comicvine_issue_id:${comicvineIssueId}` }
       if (options?.limit !== undefined) query.limit = String(options.limit)
-      return typedOperation(client, 'get', '/api/v2/cblOccurrences', { query, config: PUBLIC_READ })
+      return typedOperation(client, 'get', '/api/v2/cblOccurrences', { query })
     },
     /** Rank shared sources by distinct coverage and relative order. */
     compare: async (comicvineIssueIds: string[], limit = 50) => {

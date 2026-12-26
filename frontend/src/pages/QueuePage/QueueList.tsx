@@ -190,7 +190,7 @@ export function QueueList({
             Nothing to roll yet
           </p>
           <p className="text-xs text-[var(--theme-text-dim)]">
-            My Comics is empty — add some comic series to get started.
+            Your reading queue is empty — add some comic series to get started.
           </p>
         </div>
       </div>

@@ -18,8 +18,7 @@ test('audit ingress preserves production method/path routing and native priority
   // The Rust service stamps x-comicpile-api-runtime itself; the ingress must
   // not duplicate it or browsers observe "rust, rust".
   assert(!nginx.includes('add_header X-ComicPile-API-Runtime'));
-  // #6765: readiness probes use /api/v2/health through the /api/ block.
-  assert.doesNotMatch(nginx, /location = \/health/);
+  assert.match(nginx, /location = \/health/);
   assert.match(nginx, /root \/usr\/share\/nginx\/html;/);
 });
 

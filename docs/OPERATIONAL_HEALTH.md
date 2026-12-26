@@ -21,10 +21,9 @@ checked-in generated contracts
 
 ## Local development
 
-The native service serves `GET /api/v2/health` locally on `:8010`. It does not
-touch the database, and the bare `/health` route is retired locally just as it
-is in production. There is no local Swagger/ReDoc surface; the checked-in
-OpenAPI contracts are the reference.
+The native service serves `GET /health` and `GET /api/v2/health` locally on
+`:8010`. Neither touches the database. There is no local Swagger/ReDoc surface;
+the checked-in OpenAPI contracts are the reference.
 
 The former Python `/api/v1/health/*` probes (dependency, warmup, cache-quota,
 keepalive) were retired with the Python API. There is no cache dependency in the
@@ -69,13 +68,6 @@ error kinds without credential values. The Python-era request middleware
 metrics (`Server-Timing`, performance-to-GitHub filing) no longer exist in the
 runtime; `PERF_ALARM_*` variables are retained only for older deployment
 configuration and have no effect on the native service.
-
-To see where a slow request spent its time, find its `request completed` line by
-`request_id`. `db_acquire_ms` (waiting for a connection), `db_probe_ms`,
-`db_lock_ms`, `db_snapshot_ms`, `db_sql_ms` and `db_commit_ms` do not overlap,
-and `evaluate_ms` is service CPU. A phase the request never entered is absent.
-The rating save reports all of them; other routes report the shared phases
-they use. A request that hits the deadline still reports its phases.
 
 ## Regression thresholds
 

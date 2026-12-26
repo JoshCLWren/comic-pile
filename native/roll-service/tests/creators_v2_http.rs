@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! PostgreSQL-backed HTTP regressions for the native `/api/v2/creators` reads
 //! (#4836). Seeds real `integer` rows (issues, threads, events, external
-//! identities, mappings) to exercise column decoding, SQL scoping and coverage. Requires
+//! identities, mappings) so the library loader's column decoding, SQL scoping
+//! and set-based coverage are exercised against the canonical schema. Requires
 //! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 use axum::{
@@ -20,10 +21,9 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-#[path = "creators_v2_http/keyset.rs"]
-mod keyset;
 #[path = "creators_v2_http/support.rs"]
 mod support;
+
 use support::{register_extra_user, setup_user};
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
@@ -90,7 +90,7 @@ async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits:
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
+         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
         &[&issue_id, &identity],
     )
     .await
@@ -367,8 +367,8 @@ async fn two_reader_shared_identity_creator_projection_is_owner_isolated() {
     for issue_id in [a1, b1] {
         conn.execute(
             "INSERT INTO issue_external_identity_mappings \
-             (issue_id, external_identity_id, status, created_at, updated_at) \
-             VALUES ($1, $2, 'confirmed', NOW(), NOW())",
+             (issue_id, external_identity_id, status, created_at, updated_at, evidence_json) \
+             VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
             &[&issue_id, &shared],
         )
         .await
@@ -472,8 +472,8 @@ async fn compare_coverage_numerators_never_exceed_denominators_with_duplicate_jo
     let b_unread = issue(&conn, thread_b, "1", 1, "unread").await;
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at) \
-         SELECT $1, e.id, 'confirmed', NOW(), NOW() \
+         created_at, updated_at, evidence_json) \
+         SELECT $1, e.id, 'confirmed', NOW(), NOW(), '{}'::json \
          FROM external_identities e WHERE e.external_id = '910025'",
         &[&b_unread],
     )

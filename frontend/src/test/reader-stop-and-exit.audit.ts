@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test } from './fixtures'
 import { authHeaders, createThread } from './helpers'
 import { openRollManualRead } from './directReadRunSupport'
@@ -6,8 +7,12 @@ for (const viewport of [{ width: 390, height: 700 }, { width: 1440, height: 900 
   test(`#7712 direct reader exits and stops one exact series at ${viewport.width}px`, async ({ authenticatedPage: page }) => {
     await page.setViewportSize(viewport)
     let offers = 0
-    page.on('request', request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/roll/offer') offers++
+    await page.route('**/api/v2/roll/offer', async route => {
+      if (route.request().method() === 'POST') {
+        offers++
+        await delay(2000)
+      }
+      await route.fallback()
     })
     const title = 'Exiles'
     const target = await createThread(page, { title, issues_remaining: 3, total_issues: 3 })
@@ -40,7 +45,7 @@ for (const viewport of [{ width: 390, height: 700 }, { width: 1440, height: 900 
     await expect(save).toHaveAccessibleDescription('Pick a rating first.')
     await reader.getByRole('slider').press('ArrowRight')
     await expect(save).toBeEnabled()
-    await expect(page.getByRole('button', { name: /^(Cancel reading|Go to My Comics)$/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^(Cancel reading|Go to queue)$/ })).toHaveCount(0)
     const back = reader.getByRole('button', { name: 'Back', exact: true })
     await expect(back).toHaveCount(1)
     await back.click()

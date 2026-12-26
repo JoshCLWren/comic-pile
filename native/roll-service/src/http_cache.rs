@@ -10,8 +10,6 @@ use axum::{
 use sha2::{Digest, Sha256};
 
 mod library_version;
-#[cfg(test)]
-mod public_tests;
 
 const MAX_VALIDATED_BYTES: usize = 2 * 1024 * 1024;
 
@@ -20,13 +18,7 @@ enum Policy {
     NoStore,
     Revalidate,
     ProviderSearch,
-    /// Identical for every reader (#7518): the edge CDN may store it.
-    Public,
 }
-
-/// Edge freshness for public reads. The CDN serves a stored copy for a day
-/// and refreshes it in the background for a week after that.
-const PUBLIC_CACHE_CONTROL: &str = "public, s-maxage=86400, stale-while-revalidate=604800";
 
 fn policy(method: &Method, path: &str) -> Policy {
     if method != Method::GET {
@@ -38,9 +30,6 @@ fn policy(method: &Method, path: &str) -> Policy {
     let numeric = |id: &str| id.parse::<i32>().is_ok_and(|id| id > 0);
     let segments: Vec<_> = path.trim_start_matches('/').split('/').collect();
     match segments.as_slice() {
-        // #7518: the shared CBL catalog reads take no session.
-        ["api", "v2", "cblSources" | "cblOccurrences"] => Policy::Public,
-        ["api", "v2", "cblSources", id] if numeric(id) => Policy::Public,
         ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
             Policy::Revalidate
         }
@@ -216,23 +205,17 @@ async fn apply_response(
     parts.headers.insert(
         header::CACHE_CONTROL,
         handler_cache_control.unwrap_or_else(|| {
-            HeaderValue::from_static(if selected == Policy::Public {
-                PUBLIC_CACHE_CONTROL
-            } else if fresh {
+            HeaderValue::from_static(if fresh {
                 "private, max-age=300, must-revalidate"
             } else {
                 "private, no-cache"
             })
         }),
     );
-    // A public body never depends on the credential. Vercel stores no response
-    // that varies on Cookie, so a public read sends no Vary at all (#7518).
-    if selected != Policy::Public {
-        parts.headers.append(
-            header::VARY,
-            HeaderValue::from_static("Authorization, Cookie"),
-        );
-    }
+    parts.headers.append(
+        header::VARY,
+        HeaderValue::from_static("Authorization, Cookie"),
+    );
     parts.headers.insert(header::ETAG, header_value);
 
     if matches_validator(request_headers, &etag) {

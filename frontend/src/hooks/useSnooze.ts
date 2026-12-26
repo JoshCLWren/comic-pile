@@ -6,9 +6,7 @@ import {
   applyRecoveredRollOffer,
   invalidateRollResourcesAfterSnooze,
 } from '../query/rollCacheEffects'
-import { seedRollWriteThrough } from '../query/rollWriteThroughCacheEffects'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
-import type { SnoozeSessionResponse } from '../types'
 import {
   isAmbiguousNetworkFailure,
   isAuthenticationMutationFailure,
@@ -71,19 +69,6 @@ export function useSnooze(deps: RollMutationDeps = {}) {
     }
   }, [invalidateRollResources, queryClient])
 
-  /** Apply a committed snooze; seed its reply or fall back to a refresh (#7513). */
-  const settleCommittedSnooze = useCallback(
-    async (result: SnoozeSessionResponse): Promise<RefreshOutcome> => {
-      applyCommittedRollDie(queryClient, result.current_die)
-      if (result.write_through && await seedRollWriteThrough(queryClient, result.write_through)) {
-        setRefreshError(null)
-        return { refreshed: true, error: null }
-      }
-      return refreshAuthoritativeState()
-    },
-    [queryClient, refreshAuthoritativeState],
-  )
-
   const retryRefresh = useCallback(async (): Promise<boolean> => {
     setIsPending(true)
     try {
@@ -108,7 +93,8 @@ export function useSnooze(deps: RollMutationDeps = {}) {
     const request: Promise<SnoozeMutationOutcome> = (async () => {
       try {
         const result = await protectedRollApi.snooze(expectedPendingThreadId)
-        const refresh = await settleCommittedSnooze(result)
+        applyCommittedRollDie(queryClient, result.current_die)
+        const refresh = await refreshAuthoritativeState()
         return { response: result, refreshed: refresh.refreshed, refreshError: refresh.error }
       } catch (error: unknown) {
         if (expectedPendingThreadId !== undefined && isAuthenticationMutationFailure(error)) {
@@ -118,7 +104,8 @@ export function useSnooze(deps: RollMutationDeps = {}) {
               { queryClient },
             )
             if (recovery.status === 'retried') {
-              const refresh = await settleCommittedSnooze(recovery.value)
+              applyCommittedRollDie(queryClient, recovery.value.current_die)
+              const refresh = await refreshAuthoritativeState()
               return {
                 response: recovery.value,
                 refreshed: refresh.refreshed,
@@ -133,7 +120,8 @@ export function useSnooze(deps: RollMutationDeps = {}) {
         if (isAmbiguousNetworkFailure(error)) {
           try {
             const replayed = await protectedRollApi.snooze(expectedPendingThreadId)
-            const refresh = await settleCommittedSnooze(replayed)
+            applyCommittedRollDie(queryClient, replayed.current_die)
+            const refresh = await refreshAuthoritativeState()
             return { response: replayed, refreshed: refresh.refreshed, refreshError: refresh.error }
           } catch (replayError: unknown) {
             if (expectedPendingThreadId !== undefined && isAmbiguousNetworkFailure(replayError)) {
