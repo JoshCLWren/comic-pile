@@ -30,6 +30,7 @@ const PUB_CRATE_MODULES: &[&str] = &[
     "pool_reason",
     "python_text",
     "reading_preview_eval",
+    "reading_snapshot_sql",
     "roll_tag_filter_query",
 ];
 
