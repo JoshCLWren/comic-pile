@@ -109,6 +109,9 @@ pub struct ListCblOccurrencesQuery {
 
 
 /// `GET /api/v2/cblSources` — AIP-132 List over discovery and folder browse.
+///
+/// Public (#7518): the shared catalog is the same for every reader, so this
+/// read takes no session and the edge CDN caches it.
 #[utoipa::path(
     get,
     path = "/api/v2/cblSources",
@@ -122,14 +125,11 @@ pub struct ListCblOccurrencesQuery {
     responses(
         (status = 200, description = "One bounded page of shared CBL sources", body = ListCblSourcesResponse),
         (status = 400, description = "Invalid filter, ordering or token"),
-        (status = 401, description = "Not authenticated"),
         (status = 404, description = "Folder not found"),
         (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
+    )
 )]
 pub async fn list_cbl_sources(
-    _user: AuthenticatedUser,
     State(state): State<Arc<AppState>>,
     Query(query): Query<ListCblSourcesQuery>,
 ) -> Result<Json<ListCblSourcesResponse>, ApiError> {
@@ -246,7 +246,7 @@ pub async fn list_cbl_sources(
     }))
 }
 
-/// `GET /api/v2/cblSources/{source_id}` — AIP-121 standard Get.
+/// `GET /api/v2/cblSources/{source_id}` — AIP-121 standard Get. Public (#7518).
 #[utoipa::path(
     get,
     path = "/api/v2/cblSources/{source_id}",
@@ -259,14 +259,11 @@ pub async fn list_cbl_sources(
     responses(
         (status = 200, description = "One read-only shared source list", body = issue_identity::CblSourceListDetail),
         (status = 400, description = "Invalid paging parameter"),
-        (status = 401, description = "Not authenticated"),
         (status = 404, description = "Source not found"),
         (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
+    )
 )]
 pub async fn get_cbl_source(
-    _user: AuthenticatedUser,
     State(state): State<Arc<AppState>>,
     Path(source_id): Path<i32>,
     Query(query): Query<GetCblSourceQuery>,
@@ -284,7 +281,7 @@ pub async fn get_cbl_source(
     ))
 }
 
-/// `GET /api/v2/cblOccurrences` — bounded exact Comic Vine issue lookup.
+/// `GET /api/v2/cblOccurrences` — bounded exact Comic Vine issue lookup. Public (#7518).
 #[utoipa::path(
     get,
     path = "/api/v2/cblOccurrences",
@@ -299,14 +296,11 @@ pub async fn get_cbl_source(
     responses(
         (status = 200, description = "Exact Comic Vine issue occurrences", body = ListCblOccurrencesResponse),
         (status = 400, description = "Invalid filter or token"),
-        (status = 401, description = "Not authenticated"),
         (status = 422, description = "Missing Comic Vine issue id"),
         (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
+    )
 )]
 pub async fn list_cbl_occurrences(
-    _user: AuthenticatedUser,
     State(state): State<Arc<AppState>>,
     Query(query): Query<ListCblOccurrencesQuery>,
 ) -> Result<Json<ListCblOccurrencesResponse>, ApiError> {

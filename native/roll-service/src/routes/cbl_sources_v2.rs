@@ -67,11 +67,17 @@ mod tests {
                 let Some(operation) = item.get(method) else {
                     continue;
                 };
-                assert_eq!(
-                    operation["security"],
-                    serde_json::json!([{"HTTPBearer": []}]),
-                    "{method} {path} security"
-                );
+                // #7518: the shared catalog reads are public; compare stays
+                // tied to the reader's own lists.
+                if method == "get" {
+                    assert!(operation.get("security").is_none(), "{path} is public");
+                } else {
+                    assert_eq!(
+                        operation["security"],
+                        serde_json::json!([{"HTTPBearer": []}]),
+                        "{method} {path} security"
+                    );
+                }
                 assert!(
                     operation["responses"]["200"].is_object(),
                     "{method} {path} has no 200 response"
