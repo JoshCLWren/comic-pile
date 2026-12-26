@@ -128,8 +128,8 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         VALUES (650911, 650910, '1', 'unread', NOW(), 1);
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
         VALUES (650910, 650902, 'confirmed', 'test', NOW(), NOW());
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (650911, 650901, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (650911, 650901, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await

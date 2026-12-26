@@ -5,8 +5,9 @@ import type { IssueMutationSnapshot } from '../pages/thread-detail/issueMutation
 import { queryKeys } from './queryKeys'
 import { isObject } from '../utils/runtimeChecks'
 import { applyEditedThreadToQueuePages } from './creatorsCacheEffects'
-import { invalidateIssueCards } from './issueCardsCacheEffects'
+import { hydrateIssueCards, invalidateIssueCards } from './issueCardsCacheEffects'
 import { invalidateAfterReaderProgress } from './readingProgressCacheEffects'
+import { hydrateRollDieState, hydrateRollLastRead, isRollPoolCurrent } from './rollCacheEffects'
 
 /**
  * Thread cache effects (#7422). Moved out of the central cacheEffects.ts so
@@ -70,13 +71,22 @@ export async function applyRatedThreadCache(
   client.setQueryData<Thread>(queryKeys.thread.detail(thread.id), mergeProgress)
   client.setQueryData<Thread>(queryKeys.thread.summary(thread.id), mergeProgress)
 
-  // #2720: seed the session last-read projection from the committed rate
-  // response. Only write when the server actually sent a record, so a response
-  // without reconciliation data cannot clobber a newer last read in the cache.
+  // #7512: write the updated card, die state and last-read record from the
+  // committed response into the cache. Only skip the matching invalidations
+  // for projections the response actually carried; a partial response keeps
+  // today's invalidation fallback.
+  const issue = thread.issue ?? null
+  const dieState = thread.die_state ?? null
+  if (issue) await hydrateIssueCards(client, issue)
+  if (dieState) await hydrateRollDieState(client, dieState)
+
+  // #2720/#7512: seed the session last-read projection from the committed
+  // rate response. Compare read_at so an older record cannot replace a newer
+  // one in the cache. A response without a record keeps the invalidation
+  // fallback.
   const lastRead = thread.roll_reconciliation?.last_read
-  if (lastRead) {
-    client.setQueryData(queryKeys.roll.lastRead(), thread)
-  }
+  const lastReadHydrated = lastRead ? await hydrateRollLastRead(client, thread) : false
+  const poolIsCurrent = isRollPoolCurrent(client, thread.pool_version)
 
   await Promise.all([
     // A rating writes a new "After rating" snapshot (#3468), so the undo
@@ -96,7 +106,15 @@ export async function applyRatedThreadCache(
     // Rating reorders the Queue, so the paginated loader is reset (not just
     // invalidated) to avoid refetching loaded pages through stale cursors
     // (#933). Other read/progress flows keep ordinary invalidation semantics.
-    invalidateAfterReaderProgress(client, { resetQueue: true }),
+    invalidateAfterReaderProgress(client, {
+      resetQueue: true,
+      hydrated: {
+        issueCards: issue != null,
+        dieState: dieState != null,
+        lastRead: lastReadHydrated,
+        eligibleIssueIds: poolIsCurrent,
+      },
+    }),
     // Creator ratings, averages, showcase scenes and the per-issue
     // read/rated projection are derived from saved ratings. Without this a
     // rated issue could keep rendering as "read, not rated" and the showcase

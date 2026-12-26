@@ -20,7 +20,7 @@ export default function LandingPage() {
         <div className="space-y-4 text-center md:text-left">
           <p className="text-sm leading-relaxed text-[var(--theme-text-muted)]">
             Add your series, set how many issues remain, and roll. Comic Pile picks the next thread
-            from your queue — respecting what you&apos;re actively reading, your continuity plans,
+            from My Comics — respecting what you&apos;re actively reading, your continuity plans,
             and the series you&apos;ve rated highest. Choice paralysis solved; your stack stays
             yours.
           </p>
@@ -36,7 +36,7 @@ export default function LandingPage() {
               to="/register"
               className="inline-flex h-11 items-center rounded-xl bg-[var(--theme-primary-action)] px-5 text-sm font-bold text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-primary-action-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
             >
-              Create your queue
+              Create your library
             </Link>
           </div>
           <p className="text-sm text-[var(--theme-text-muted)]">
@@ -59,7 +59,7 @@ export default function LandingPage() {
         </h2>
         <ol className="mx-auto max-w-3xl list-decimal space-y-4 pl-6 text-sm leading-relaxed text-[var(--theme-text-muted)] marker:font-bold marker:text-[var(--theme-text-primary)]">
           <li className="space-y-1 pl-1">
-            <p className="font-bold text-[var(--theme-text-primary)]">Build your queue</p>
+            <p className="font-bold text-[var(--theme-text-primary)]">Build your library</p>
             <p>
               Add each series you want to read. Set how many issues remain and leave yourself
               notes. Every thread keeps its own position, ratings, and progress.
@@ -68,9 +68,9 @@ export default function LandingPage() {
           <li className="space-y-1 pl-1">
             <p className="font-bold text-[var(--theme-text-primary)]">Roll for your next read</p>
             <p>
-              Hit Roll and the die draws from the top of your queue — the die size is the pool, so a
+              Hit Roll and the die draws from the top of My Comics — the die size is the pool, so a
               smaller die means fewer, more deliberate picks. Rating a series 4.0 or higher moves it
-              to the front of the queue and steps the die down; rating it lower slides it past the
+              to the front of My Comics and steps the die down; rating it lower slides it past the
               next roll and steps the die up. Ask for a light issue or a deep one and the draw is
               biased to match.
             </p>
@@ -98,7 +98,7 @@ export default function LandingPage() {
           <div className="space-y-1">
             <dt className="text-sm font-bold text-[var(--theme-text-primary)]">Weighted by your history</dt>
             <dd className="text-sm text-[var(--theme-text-muted)]">
-              A thread you rated 4.0 or higher climbs to the front of the queue and shrinks your die,
+              A thread you rated 4.0 or higher climbs to the front of My Comics and shrinks your die,
               so the good stuff comes around more often. Rate it lower and it moves past the next
               roll. No popularity feed, no trending list — just what you already rated.
             </dd>
@@ -121,8 +121,7 @@ export default function LandingPage() {
           <div className="space-y-1">
             <dt className="text-sm font-bold text-[var(--theme-text-primary)]">Built for the long stack</dt>
             <dd className="text-sm text-[var(--theme-text-muted)]">
-              Big collections and multi-year runs are the normal case, not the demo case. Queue
-              position, issues remaining, per-issue progress, dependencies, and session history are
+              Big collections and multi-year runs are the normal case, not the demo case. Position in My Comics, issues remaining, per-issue progress, dependencies, and session history are
               all tracked per thread.
             </dd>
           </div>

@@ -237,10 +237,10 @@ export function summarizeWaitConfirmation(input: WaitConfirmationInput): WaitCon
 
   const cautionLines: string[] = []
   if (newlySkipped.length > 0) {
-    cautionLines.push('Skipping only affects this Reading List; it does not remove issues from your queue or collection.')
+    cautionLines.push('Skipping only affects this Reading List; it does not remove issues from My Comics or your collection.')
   }
   if (restored.length > 0) {
-    cautionLines.push('Restoring only affects this Reading List; it does not add issues to your queue or collection.')
+    cautionLines.push('Restoring only affects this Reading List; it does not add issues to My Comics or your collection.')
   }
   cautionLines.push('Read history and ratings are not changed.')
   if (input.changes.length > 0) {

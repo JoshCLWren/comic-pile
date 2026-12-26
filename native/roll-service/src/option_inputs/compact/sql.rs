@@ -37,12 +37,12 @@ pub(crate) fn compact_snapshot_ctes() -> String {
     SELECT (now() AT TIME ZONE 'America/Chicago')::date AS today
 ),
 owned_threads AS MATERIALIZED (
-    SELECT id, status, queue_position, catalog_series_id
+    SELECT id, status, queue_position
     FROM threads WHERE user_id = (SELECT user_id FROM me)
     LIMIT {threads_probe}
 ),
 owned_issues AS MATERIALIZED (
-    SELECT i.id, i.thread_id, i.position, i.status, i.on_sale_date, i.catalog_issue_id
+    SELECT i.id, i.thread_id, i.position, i.status, i.on_sale_date
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
@@ -100,7 +100,8 @@ volume_evidence AS MATERIALIZED (
         UNION ALL
         SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
         FROM owned_threads t
-        JOIN catalog_series s ON s.id = t.catalog_series_id
+        JOIN threads th ON th.id = t.id
+        JOIN catalog_series s ON s.id = th.catalog_series_id
         JOIN external_identities e ON e.id = s.canonical_external_identity_id
     ) v
     LIMIT {evidence_probe}
@@ -115,16 +116,18 @@ issue_volume_rows AS MATERIALIZED (
         JOIN issue_external_identity_mappings m
           ON m.issue_id = i.id AND m.status = 'confirmed'
         JOIN external_identities ei ON ei.id = m.external_identity_id
+        -- #7578: same typed volume read as the full snapshot.
+        LEFT JOIN comicvine_issues cvi ON cvi.external_identity_id = ei.id
         CROSS JOIN LATERAL (VALUES
             (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-            (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
-                      NULLIF(ei.metadata_json->'volume'->>'id', '')))
+            (cvi.volume_comicvine_id::text)
         ) evidence(external_id)
         WHERE EXISTS (SELECT 1 FROM excluded_volume_keys)
         UNION
         SELECT i.id AS issue_id, e.provider, e.external_id
         FROM owned_issues i
-        JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
+        JOIN issues ii ON ii.id = i.id
+        JOIN catalog_issues ci ON ci.id = ii.catalog_issue_id
         JOIN catalog_series s ON s.id = ci.catalog_series_id
         JOIN external_identities e ON e.id = s.canonical_external_identity_id
         WHERE EXISTS (SELECT 1 FROM excluded_volume_keys)
@@ -194,18 +197,40 @@ release_dates AS (
                     AND left(btrim(k.provider_date), 10)
                         < to_char((SELECT today FROM release_day) - 1, 'YYYY-MM-DD')))
 ),
+-- #7896: read filter tag ids from the join table and assignment targets from
+-- the exclusive arc, projecting the same synthetic target_type/target_id wire
+-- values the Rust assembly expects.
 roll_tag_filter_row AS MATERIALIZED (
-    SELECT include_mode, include_tag_ids, exclude_tag_ids
-    FROM roll_tag_filters WHERE user_id = (SELECT user_id FROM me)
+    SELECT f.include_mode,
+           ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
+                 WHERE t.user_id = f.user_id AND t.mode = 'include'
+                 ORDER BY t.tag_id) AS include_ids,
+           ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
+                 WHERE t.user_id = f.user_id AND t.mode = 'exclude'
+                 ORDER BY t.tag_id) AS exclude_ids
+    FROM roll_tag_filters f WHERE f.user_id = (SELECT user_id FROM me)
 ),
 visible_filter_tags AS MATERIALIZED (
     SELECT t.id AS tag_id FROM tags t
-    WHERE t.id IN (SELECT unnest(include_tag_ids || exclude_tag_ids) FROM roll_tag_filter_row)
+    WHERE t.id IN (SELECT tag_id FROM roll_tag_filter_tags
+                   WHERE user_id = (SELECT user_id FROM me))
       AND (t.scope = 'global' OR t.owner_user_id = (SELECT user_id FROM me))
 ),
 filter_assignments AS MATERIALIZED (
-    SELECT ta.target_type, ta.target_id, ta.tag_id
-    FROM tag_assignments ta JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
+    SELECT 'Issue'::text AS target_type, ta.issue_id AS target_id, ta.tag_id
+    FROM tag_assignments_arc ta
+    JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
+    WHERE ta.issue_id IS NOT NULL
+    UNION ALL
+    SELECT 'Thread'::text, ta.thread_id, ta.tag_id
+    FROM tag_assignments_arc ta
+    JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
+    WHERE ta.thread_id IS NOT NULL
+    UNION ALL
+    SELECT 'ReadingList'::text, ta.custom_cbl_list_id, ta.tag_id
+    FROM tag_assignments_arc ta
+    JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
+    WHERE ta.custom_cbl_list_id IS NOT NULL
 ),
 -- Counted for each issue, as in the full snapshot, so both refuse the same reads.
 issue_tag_hits AS MATERIALIZED (
@@ -262,14 +287,14 @@ snapshot AS (
                 SELECT i.thread_id FROM overlap_rows o
                 JOIN owned_entries e ON e.list_id = o.list_id
                 JOIN owned_issues i ON i.id = e.issue_id)), '[]'::jsonb),
-        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o)) FROM overlap_rows o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x)) FROM exclusion_rows x),
+        'overlaps', COALESCE((SELECT jsonb_agg(jsonb_build_array(o.list_id, o.continuing_provider, o.continuing_external_id, o.waiting_provider, o.waiting_external_id)) FROM overlap_rows o), '[]'::jsonb),
+        'exclusions', COALESCE((SELECT jsonb_agg(jsonb_build_array(x.issue_id, x.thread_id, x.provider, x.external_volume_id)) FROM exclusion_rows x),
             '[]'::jsonb),
         'issue_volumes', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 issue_id, provider, external_id)) FROM issue_volume_rows), '[]'::jsonb),
         'release_dates', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 id, reader_date, provider_date)) FROM release_dates), '[]'::jsonb),
-        'roll_tag_filter', (SELECT to_jsonb(f) FROM roll_tag_filter_row f),
+        'roll_tag_filter', (SELECT jsonb_build_array(f.include_mode, f.include_ids, f.exclude_ids) FROM roll_tag_filter_row f),
         'tag_hits', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 target_type, target_id, tag_id)) FROM tag_hits), '[]'::jsonb),
         'snapshot_counts', jsonb_build_object(
