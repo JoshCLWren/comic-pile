@@ -96,8 +96,10 @@ pub(crate) const MAX_ISSUES_TO_ADD: i64 = 10_000;
 
 /// One manual creator credit as carried on a thread response.
 ///
-/// Readers rebuild this shape from `thread_manual_credits`, which the trigger
-/// dual-writes from `threads.manual_creator_credits` (#7586). The published
+/// Readers rebuild this shape from `thread_manual_credits`, which writers
+/// populate directly (`thread_lifecycle` no longer writes the JSON column;
+/// #7776 dropped `threads.manual_creator_credits` and its dual-write
+/// trigger). The published contract pins `name` and `roles` instead of an
 /// contract pins `name` and `roles` instead of an arbitrary value.
 #[derive(Debug, Clone, utoipa::ToSchema)]
 pub struct ManualCreatorCredit {
@@ -817,9 +819,9 @@ async fn create_once(
             .query_one(
                 "INSERT INTO threads
                (title, issues_remaining, total_issues, queue_position, user_id,
-                notes, manual_creator_credits, is_test, status, is_blocked,
+                notes, is_test, status, is_blocked,
                 queue_position_is_manual, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', false, false, NOW())
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', false, false, NOW())
              RETURNING id",
                 &[
                     &input.title,
@@ -828,13 +830,32 @@ async fn create_once(
                     &(max_position + 1),
                     &user.id(),
                     &notes,
-                    &input.credits,
                     &input.is_test,
                 ],
             )
             .await
             .map_err(db::tx_error)?;
         let id: i32 = row.get(0);
+
+        // Manual creator credits are written to the typed table directly. They
+        // no longer flow through `threads.manual_creator_credits`, which #7776
+        // drops; the dual-write trigger that mirrored it is gone too.
+        tx.execute(
+            "DELETE FROM public.thread_manual_credits WHERE thread_id = $1",
+            &[&id],
+        )
+        .await
+        .map_err(db::tx_error)?;
+        tx.execute(
+            "INSERT INTO public.thread_manual_credits
+               (thread_id, name, role, person_comicvine_id, \"position\")
+             SELECT $1, parsed.name, parsed.role, NULL, parsed.\"position\"
+             FROM public.thread_manual_credits_parse($2) AS parsed",
+            &[&id, &input.credits],
+        )
+        .await
+        .map_err(db::tx_error)?;
+
         Ok(id)
     })
 }
@@ -1297,8 +1318,19 @@ async fn update_once(
             .map_err(db::tx_error)?;
         }
         if let Some(credits) = &input.credits {
+            // Manual creator credits are written to the typed table directly.
+            // `threads.manual_creator_credits` no longer exists (#7776).
             tx.execute(
-                "UPDATE threads SET manual_creator_credits = $2 WHERE id = $1",
+                "DELETE FROM public.thread_manual_credits WHERE thread_id = $1",
+                &[&thread.id],
+            )
+            .await
+            .map_err(db::tx_error)?;
+            tx.execute(
+                "INSERT INTO public.thread_manual_credits
+                   (thread_id, name, role, person_comicvine_id, \"position\")
+                 SELECT $1, parsed.name, parsed.role, NULL, parsed.\"position\"
+                 FROM public.thread_manual_credits_parse($2) AS parsed",
                 &[&thread.id, credits],
             )
             .await

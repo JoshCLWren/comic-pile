@@ -185,10 +185,10 @@ async fn seed_parents(client: &Client) {
             INSERT INTO public.users (id, username) VALUES (765400, 'reconciliation-owner');
             INSERT INTO public.threads
               (id, user_id, title, issues_remaining, queue_position, status,
-               manual_creator_credits, is_test, is_blocked, queue_position_is_manual,
+               is_test, is_blocked, queue_position_is_manual,
                created_at)
             VALUES (765401, 765400, 'Normalized', 3, 1, 'active',
-                    '[]'::json, false, false, false, NOW());
+                    false, false, false, NOW());
             INSERT INTO public.issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (765410, 765401, '1', 'read', NOW(), 0),
                    (765411, 765401, '2', 'unread', NOW(), 1),
