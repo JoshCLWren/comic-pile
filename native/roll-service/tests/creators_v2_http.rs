@@ -79,7 +79,7 @@ async fn thread(conn: &Conn, user_id: i32, title: &str, manual: Option<Value>) -
             _ => vec![None],
         };
         for role in roles {
-            conn.execute("INSERT INTO thread_manual_credits (thread_id, name, role, person_comicvine_id, \"position\") VALUES ($1, $2, $3, NULL, $4)", &[&thread_id, &name.to_owned(), &role, &position]).await.unwrap();
+            conn.execute("INSERT INTO thread_manual_credits (thread_id, name, role, person_comicvine_id, \"position\") VALUES ($1, $2, $3, NULL, $4)", &[&id, &name.to_owned(), &role, &position]).await.unwrap();
             position += 1;
         }
     }
