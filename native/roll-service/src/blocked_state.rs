@@ -6,7 +6,10 @@
 //! removed prerequisite with nothing upstream no longer blocks.
 
 use crate::{
-    auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
+    auth::AuthenticatedUser,
+    db, option_inputs,
+    reading_constraints::ValidatedReadingInputs,
+    request_phase::{evaluated, timed, Phase},
     ApiError,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -48,24 +51,29 @@ async fn canonical_blocked_thread_ids(
     tx: &Transaction<'_>,
     user_id: i32,
 ) -> Result<Vec<i32>, ApiError> {
-    let row = tx
-        .query_one(blocking_statement(), &[&user_id])
-        .await
-        .map_err(db::query_error)?;
-    let encoded = db::snapshot_cost::read_projection(&row)?;
-    // With only natural series edges, every predecessor of the first unread
-    // issue is read. There are no cycles and no blocked frontiers. The caller
-    // still clears stale flags in the same transaction.
-    if encoded == "natural-order" {
+    let validated = load_validated(tx, user_id).await?;
+    let Some(validated) = validated else {
         return Ok(Vec::new());
-    }
-    let snapshot: option_inputs::SnapshotRows =
-        serde_json::from_str(&encoded).map_err(|error| {
-            tracing::error!(%error, "Invalid blocking snapshot response");
-            ApiError::Internal("Invalid reading snapshot".to_string())
-        })?;
-    let inputs = option_inputs::assemble_snapshot(snapshot)?;
-    blocked_thread_ids(&validate_blocking_inputs(inputs)?)
+    };
+    evaluated(|| blocked_thread_ids(&validated))
+}
+
+/// Load and validate the blocking inputs, or `None` when the statement proved
+/// that only natural series edges apply (see
+/// [`load_blocking_inputs_in_transaction`]).
+async fn load_validated(
+    tx: &Transaction<'_>,
+    user_id: i32,
+) -> Result<Option<ValidatedReadingInputs>, ApiError> {
+    let user = AuthenticatedUser::from_id(user_id);
+    // Only the datasets that feed the blocked answer: no roll tags, release
+    // gates, or per-issue provider-date lookup on every read-state write.
+    let snapshot = load_blocking_inputs_in_transaction(tx, user);
+    let inputs = timed(Phase::Snapshot, snapshot).await?;
+    let Some(inputs) = inputs else {
+        return Ok(None);
+    };
+    Ok(Some(evaluated(|| validate_blocking_inputs(inputs))?))
 }
 
 fn validate_blocking_inputs(
@@ -293,6 +301,33 @@ END"#
     })
 }
 
+/// Load only the blocking inputs inside an existing write transaction.
+///
+/// `None` means the statement proved only natural series edges apply: no
+/// strict or gated list entries, prerequisites, exclusions or overlaps, and
+/// no truncated input. Every predecessor of the first unread issue is then
+/// read, so there are no cycles and no blocked frontiers. The caller still
+/// clears stale flags in the same transaction.
+pub(crate) async fn load_blocking_inputs_in_transaction(
+    transaction: &Transaction<'_>,
+    user: AuthenticatedUser,
+) -> Result<Option<option_inputs::OptionInputs>, ApiError> {
+    let row = transaction
+        .query_one(blocking_statement(), &[&user.id()])
+        .await
+        .map_err(db::query_error)?;
+    let encoded = db::snapshot_cost::read_projection(&row)?;
+    if encoded == "natural-order" {
+        return Ok(None);
+    }
+    let snapshot: option_inputs::SnapshotRows =
+        serde_json::from_str(&encoded).map_err(|error| {
+            tracing::error!(%error, "Invalid blocking snapshot response");
+            ApiError::Internal("Invalid reading snapshot".to_string())
+        })?;
+    Ok(Some(option_inputs::assemble_snapshot(snapshot)?))
+}
+
 /// Placement loaded the graph after the issue write, but before its thread's
 /// tracking update. Project the exact fields returned by that UPDATE before
 /// applying the same strict-then-contained blocking validation as a fresh read.
@@ -328,7 +363,8 @@ pub(crate) async fn refresh_blocked_from(
     user_id: i32,
     validated: &ValidatedReadingInputs,
 ) -> Result<(), ApiError> {
-    write_blocked_threads(tx, user_id, &blocked_thread_ids(validated)?).await
+    let blocked = evaluated(|| blocked_thread_ids(validated))?;
+    write_blocked_threads(tx, user_id, &blocked).await
 }
 
 async fn write_blocked_threads(

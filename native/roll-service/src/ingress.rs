@@ -8,7 +8,12 @@
 //! (#6754) and the ingress cache layer — is the production ingress, so
 //! service-tree tests exercise the same stack the deployed function serves.
 
-use crate::{auth::BackgroundTasks, demo, http_cache, metrics, AppState};
+use crate::{
+    auth::BackgroundTasks,
+    demo, http_cache, metrics,
+    request_phase::{self, Phase},
+    AppState,
+};
 use axum::{
     extract::Request,
     http::{HeaderValue, Method, StatusCode},
@@ -75,7 +80,8 @@ pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response
     // extensions are not copied onto the response, so the slot is the handoff.
     let session_wait = crate::auth::SessionWait::default();
     request.extensions_mut().insert(session_wait.clone());
-    let (response, snapshot) = crate::db::snapshot_cost::measure(next.run(request)).await;
+    let work = crate::db::snapshot_cost::measure(next.run(request));
+    let ((response, snapshot), phases) = request_phase::measure(work).await;
     // Only a duration leaves the session guard: never a token, cookie or user.
     let session_ms = session_wait.elapsed().map(|wait| wait.as_millis() as u64);
     tracing::info!(
@@ -87,6 +93,13 @@ pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response
         db_snapshot_result_bytes = snapshot.result_bytes,
         db_snapshot_queries = snapshot.queries,
         session_ms,
+        db_acquire_ms = phases.ms(Phase::Acquire),
+        db_probe_ms = phases.ms(Phase::Probe),
+        db_lock_ms = phases.ms(Phase::Lock),
+        db_snapshot_ms = phases.ms(Phase::Snapshot),
+        evaluate_ms = phases.ms(Phase::Evaluate),
+        db_sql_ms = phases.ms(Phase::Sql),
+        db_commit_ms = phases.ms(Phase::Commit),
         "request completed"
     );
     if snapshot.result_bytes > SNAPSHOT_BYTE_BUDGET {

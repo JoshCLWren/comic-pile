@@ -102,12 +102,11 @@ pub async fn setup() -> Fixture {
           ({TARGET_LIST_ID}, {user_id}, 'Alpha Flight', 'target', 'loose', NOW(), NOW(), NOW()),
           ({OTHER_LIST_ID}, {user_id}, 'Alpha Flight', 'other', 'loose', NOW(), NOW(), NOW());
         INSERT INTO custom_cbl_entries
-          (id, list_id, issue_id, position, created_at, is_checkpoint,
-           checkpoint_target_issue_ids, gate, skipped)
+          (id, list_id, issue_id, position, created_at, gate, skipped)
         VALUES
-          (4026400, {TARGET_LIST_ID}, {ISSUE_MANUAL}, 0, NOW(), true, '[]'::json, 'hold', true),
-          (4026401, {TARGET_LIST_ID}, {ISSUE_B}, 1, NOW(), false, '[]'::json, 'none', false),
-          (4026402, {OTHER_LIST_ID}, {ISSUE_A}, 0, NOW(), false, '[]'::json, 'none', false);
+          (4026400, {TARGET_LIST_ID}, {ISSUE_MANUAL}, 0, NOW(), 'hold', true),
+          (4026401, {TARGET_LIST_ID}, {ISSUE_B}, 1, NOW(), 'none', false),
+          (4026402, {OTHER_LIST_ID}, {ISSUE_A}, 0, NOW(), 'none', false);
         INSERT INTO custom_cbl_overlap_decisions
           (id, user_id, list_id, continuing_external_identity_id,
            waiting_external_identity_id, created_at, updated_at)
