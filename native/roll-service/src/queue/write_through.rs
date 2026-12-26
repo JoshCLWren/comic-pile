@@ -10,11 +10,13 @@
 use super::{create_queue_order, update_queue_entry, QueueEntryPatch, QueueOrderRequest};
 use crate::{
     auth::{AuthenticatedUser, VerifiedAccessClaims},
+    db,
     roll_offer::write_through::RollWriteThrough,
     roll_resources::{
         mutation_projection::{die_projection, eligible_projection},
-        EligibleIssueIdsQuery,
+        EligibleIssueIdsQuery, RollEligibleIssueIdsResponse,
     },
+    thread_snoozes,
     threads::{list_threads, ThreadListQuery, ThreadListResponse},
     ApiError, AppState,
 };
@@ -73,6 +75,22 @@ pub struct QueueOrderResponse {
     pub write_through: QueueWriteThrough,
 }
 
+/// The pool the eligible-issue GET returns: without the browser's snoozes and
+/// without the reader's active saved ones. The reply still names only the
+/// browser's list, because the browser compares it with its own.
+async fn pool_without_snoozes(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    browser: &HashSet<i32>,
+) -> Result<RollEligibleIssueIdsResponse, ApiError> {
+    let mut excluded = browser.clone();
+    {
+        let connection = db::checkout(state).await?;
+        thread_snoozes::include_active(&connection, claims.username(), &mut excluded).await?;
+    }
+    Ok(eligible_projection(state, claims, &excluded).await?.0)
+}
+
 /// Read the Roll resources after a committed queue write. It runs the same
 /// reads as the die-state and eligible-pool GETs. A failed read returns an
 /// empty value so it never fails the committed write.
@@ -81,8 +99,8 @@ async fn read_after_commit(
     claims: &VerifiedAccessClaims,
     snoozed: HashSet<i32>,
 ) -> RollWriteThrough {
-    let pool = match eligible_projection(state, claims, &snoozed).await {
-        Ok((pool, _etag)) => pool,
+    let pool = match pool_without_snoozes(state, claims, &snoozed).await {
+        Ok(pool) => pool,
         Err(error) => {
             tracing::warn!(
                 ?error,
@@ -121,7 +139,7 @@ pub(super) async fn read(
     claims: VerifiedAccessClaims,
     snoozed: Option<&str>,
 ) -> QueueWriteThrough {
-    let roll = match crate::roll_resources::parse_snoozed(snoozed) {
+    let roll = match thread_snoozes::parse_snoozed(snoozed) {
         Ok(snoozed) => read_after_commit(state, &claims, snoozed).await,
         Err(_) => RollWriteThrough::default(),
     };
