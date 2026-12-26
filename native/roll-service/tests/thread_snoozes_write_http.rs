@@ -175,9 +175,18 @@ async fn send(
 #[tokio::test]
 async fn named_roll_again_writes_one_snooze_row_and_purges_expired() {
     let (reader, threads) = reader_with_series(6).await;
+    // Fresh Roll names nothing: no snooze row is written.
+    let (status, first) = reader.offer(None, Some("America/Chicago")).await;
+    assert_eq!(status, StatusCode::OK, "fresh offer: {first}");
+    let pending = first["thread_id"].as_i64().unwrap() as i32;
+    assert_eq!(reader.snooze_count(pending).await, 0);
+
     let client = reader.state.pool.get().await.unwrap();
     // An expired row for this reader and one for another reader: only the
-    // writer's own expired rows are purged, in the same transaction.
+    // writer's own expired rows are purged, in the same transaction. The
+    // expired row goes on a thread other than the random pending offer, so
+    // the offer cannot land on it.
+    let expired = *threads.iter().find(|thread| **thread != pending).unwrap();
     let other_user: i32 = client
         .query_one(
             "INSERT INTO users (username, email, password_hash, is_admin, created_at)
@@ -198,7 +207,7 @@ async fn named_roll_again_writes_one_snooze_row_and_purges_expired() {
         .await
         .unwrap()
         .get(0);
-    for (user, thread) in [(reader.user_id, threads[5]), (other_user, other_thread)] {
+    for (user, thread) in [(reader.user_id, expired), (other_user, other_thread)] {
         client
             .execute(
                 "INSERT INTO thread_snoozes (user_id, thread_id, snoozed_at, snoozed_until)
@@ -210,12 +219,6 @@ async fn named_roll_again_writes_one_snooze_row_and_purges_expired() {
     }
     drop(client);
 
-    // Fresh Roll names nothing: no snooze row is written.
-    let (status, first) = reader.offer(None, Some("America/Chicago")).await;
-    assert_eq!(status, StatusCode::OK, "fresh offer: {first}");
-    let pending = first["thread_id"].as_i64().unwrap() as i32;
-    assert_eq!(reader.snooze_count(pending).await, 0);
-
     // Roll Again naming the pending offer writes one row expiring at the
     // next America/Chicago midnight, and purges this reader's expired row.
     let (status, second) = reader.offer(Some(pending), Some("America/Chicago")).await;
@@ -225,7 +228,7 @@ async fn named_roll_again_writes_one_snooze_row_and_purges_expired() {
     let (span, midnight_delta) = reader.snooze_row(pending).await.unwrap();
     assert!(span > 0.0 && span <= 25.0 * 3600.0, "span {span}");
     assert_eq!(midnight_delta, 0.0, "expiry is next local midnight");
-    assert_eq!(reader.snooze_count(threads[5]).await, 0, "expired purged");
+    assert_eq!(reader.snooze_count(expired).await, 0, "expired purged");
     let other_kept: i64 = reader
         .state
         .pool
