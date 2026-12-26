@@ -382,7 +382,7 @@ async fn tag_insights_lists_effective_comics_and_rating_spread() {
     let (status, first) = read(
         &state,
         &token,
-        &format!("/api/v2/tags/{tag_id}/insights?limit=2&offset=0"),
+        &format!("/api/v2/tags/{tag_id}/insights?limit=2"),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{first:?}");
@@ -401,6 +401,11 @@ async fn tag_insights_lists_effective_comics_and_rating_spread() {
     assert_eq!(first["ratings"]["maximum"], 5.0);
     assert_eq!(first["comics"].as_array().unwrap().len(), 2);
     assert_eq!(first["has_more"], true);
+    assert!(first.get("offset").is_none(), "{first:?}");
+    let next = first["next_cursor"]
+        .as_str()
+        .expect("next cursor")
+        .to_string();
     let direct = first["comics"]
         .as_array()
         .unwrap()
@@ -417,13 +422,32 @@ async fn tag_insights_lists_effective_comics_and_rating_spread() {
     let (status, second) = read(
         &state,
         &token,
-        &format!("/api/v2/tags/{tag_id}/insights?limit=2&offset=2"),
+        &format!("/api/v2/tags/{tag_id}/insights?limit=2&cursor={next}"),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{second:?}");
     assert_eq!(second["comics"].as_array().unwrap().len(), 1);
     assert_eq!(second["has_more"], false);
     assert_eq!(second["comics"][0]["issue_id"], 103);
+    assert_eq!(second["next_cursor"], serde_json::Value::Null);
+    let first_ids: Vec<_> = first["comics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|comic| comic["issue_id"].clone())
+        .collect();
+    assert!(
+        !first_ids.contains(&second["comics"][0]["issue_id"]),
+        "pages must not repeat a comic"
+    );
+
+    let (status, bad) = read(
+        &state,
+        &token,
+        &format!("/api/v2/tags/{tag_id}/insights?cursor=not-a-cursor"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad:?}");
 
     let (status, invalid) = read(
         &state,
