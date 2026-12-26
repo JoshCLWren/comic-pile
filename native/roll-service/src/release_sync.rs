@@ -910,12 +910,12 @@ async fn extend_adopted_issues_to_subscribed_lists(
                         .await?;
                     }
                 }
-                // Append only. Existing positions, gates, checkpoints, skips and
-                // reading progress are never rewritten.
+                // Append only. Existing positions, gates, skips and reading
+                // progress are never rewritten.
                 tx.execute(
                     "INSERT INTO custom_cbl_entries \
-                       (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped) \
-                     SELECT list_id, issue_id, position, NOW(), FALSE, 'none', FALSE \
+                       (list_id, issue_id, position, created_at, gate, skipped) \
+                     SELECT list_id, issue_id, position, NOW(), 'none', FALSE \
                      FROM jsonb_to_recordset($1::jsonb) AS appended(\
                        list_id integer, issue_id integer, position integer)",
                     &[&Value::Array(appended)],
@@ -1919,6 +1919,7 @@ async fn run_scheduled_release_sync(
             checked = catchup.checked,
             filled = catchup.filled,
             failed = catchup.failed,
+            skipped = catchup.skipped,
             rate_limited = catchup.rate_limited,
             "comicvine detail catch-up"
         ),
@@ -2156,8 +2157,8 @@ mod tests {
                  VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_USER_ID}, 'Authoritative list', NULL,
                          'strict', NOW(), NOW());
                  INSERT INTO custom_cbl_entries
-                   (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped)
-                 VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_FIRST_ISSUE_ID}, 7, NOW(), FALSE,
+                   (list_id, issue_id, position, created_at, gate, skipped)
+                 VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_FIRST_ISSUE_ID}, 7, NOW(),
                          '{first_gate}', {first_skipped});
                  INSERT INTO external_identities
                    (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
