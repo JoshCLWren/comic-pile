@@ -73,7 +73,7 @@ for (const viewport of VIEWPORTS) {
     // 2. Tapping Resume reading shows a toast and lands at Queue #1 and in Candidates.
     await page.getByRole('button', { name: 'Resume reading East of West' }).click()
     await expect(page.getByTestId('toast-notification')).toContainText(
-      'Resumed "East of West" at the top of the queue.',
+      'Resumed "East of West" at the top of My Comics.',
     )
     await expect(page.getByRole('button', { name: 'Stop reading East of West' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Resume reading East of West' })).toHaveCount(0)
@@ -95,13 +95,13 @@ for (const viewport of VIEWPORTS) {
     const removedJump = page.getByRole('menuitem', { name: 'Removed (1)' })
     await expect(removedJump).toBeVisible()
     await removedJump.click()
-    const restore = page.getByRole('button', { name: 'Restore Paper Girls to queue' })
+    const restore = page.getByRole('button', { name: 'Restore Paper Girls to My Comics' })
     await expect(restore).toBeVisible()
 
     // 4. Restore to Queue behaves the same: toast, Queue #1 and Candidates.
     await restore.click()
     await expect(page.getByTestId('toast-notification')).toContainText(
-      'Restored "Paper Girls" at the top of the queue.',
+      'Restored "Paper Girls" at the top of My Comics.',
     )
     await expectFirstInQueue(page, 'Paper Girls')
     await expectInRollCandidates(page, 'Paper Girls')
