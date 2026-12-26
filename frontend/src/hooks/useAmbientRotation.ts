@@ -11,10 +11,9 @@ const subscribe = (notify: () => void) => subscribeMediaQuery(motion, notify)
 interface Tour {
   order: AmbientCoverReference[]
   offset: number
-  demand: number
 }
 
-const start: Tour = { order: [], offset: 0, demand: 0 }
+const start: Tour = { order: [], offset: 0 }
 
 // Keep a bounded deck: the visible prefix stays in place, untouched new
 // references come next, and displaced covers return only after exhaustion.
@@ -34,17 +33,15 @@ export function useAmbientRotation(pool: AmbientCoverReference[], count: number,
     return [...repaired, ...reserve]
   }, [count, pool, tour])
   const batch = Math.min(3, Math.floor(count / 2))
-  const need = rotating && canPage ? tour.demand : 0
+  // The cover pool is fetched once on demand by the caller; rotation only
+  // reshuffles the existing pool client-side. It never triggers server
+  // refetches, so an open page asks for covers once and then reuses them.
+  const need = 0
 
   useEffect(() => {
     if (!rotating || !batch || deck.length < count || (!canPage && deck.length === count)) return
-    if (canPage && tour.demand > pool.length) return
     const timer = window.setTimeout(() => {
       if (document.hidden || reduced()) return
-      if (canPage && !tour.demand) {
-        setTour({ ...tour, order: deck, demand: pool.length + batch })
-        return
-      }
       const next = deck.slice()
       const replacements = next.splice(count, batch)
       for (const [index, cover] of replacements.entries()) {
@@ -52,8 +49,8 @@ export function useAmbientRotation(pool: AmbientCoverReference[], count: number,
         next.push(next[slot])
         next[slot] = cover
       }
-      setTour({ order: next, offset: (tour.offset + 1) % count, demand: 0 })
-    }, tour.demand ? 0 : 12000)
+      setTour({ order: next, offset: (tour.offset + 1) % count })
+    }, 12000)
     return () => window.clearTimeout(timer)
   }, [batch, canPage, count, deck, pool.length, rotating, tour])
 
