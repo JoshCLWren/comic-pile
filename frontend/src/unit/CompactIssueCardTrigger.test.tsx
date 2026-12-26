@@ -179,7 +179,7 @@ describe('compact shared issue entry across dense lists', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(patchIssue).not.toHaveBeenCalled()
-    expect(screen.getByText('Direct read only — no die or queue change.')).toBeVisible()
+    expect(screen.getByText('Direct read only — does not change the die or My Comics.')).toBeVisible()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '3.5' } })
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
     await waitFor(() => expect(patchIssue).toHaveBeenCalledWith(37, expect.objectContaining({ status: 'read', rating: 3.5 })))

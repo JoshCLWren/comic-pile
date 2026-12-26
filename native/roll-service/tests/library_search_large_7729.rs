@@ -161,8 +161,8 @@ SELECT 'comicvine', 'issue', (772900000000 + i.id)::text,
 FROM issues i JOIN threads t ON t.id = i.thread_id
 WHERE t.user_id IN ({owner}, {stranger}) AND i.position % 2 = 0;
 INSERT INTO issue_external_identity_mappings
-    (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-SELECT i.id, e.id, 'confirmed', 0.9, '{{}}'::json, now(), now()
+    (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+SELECT i.id, e.id, 'confirmed', 0.9, now(), now()
 FROM issues i JOIN external_identities e ON e.external_id = (772900000000 + i.id)::text;
 "#,
         owner = owner,

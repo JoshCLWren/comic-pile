@@ -548,7 +548,7 @@ export function ComicIssueCard({
               Cancel
             </button>
           </div>
-          <p className="text-xs text-[var(--theme-text-dim)]">Direct read only — no die or queue change.</p>
+          <p className="text-xs text-[var(--theme-text-dim)]">Direct read only — does not change the die or My Comics.</p>
           {editor.draftRating === null && (
             <p id={ratingReasonId} className="text-xs font-bold text-[var(--theme-text-muted)]">Pick a rating first.</p>
           )}
