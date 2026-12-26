@@ -332,8 +332,8 @@ async fn load_full_inputs(state: &AppState, user_id: i32) -> Result<SummaryInput
         issue_thread_ids.insert(id, thread_id);
         thread_ids.insert(thread_id);
     }
-    // 2. manual creator credits from the typed table (dual-written from
-    //    threads.manual_creator_credits)
+    // 2. manual creator credits from the typed table (written by
+    //    thread_lifecycle; no longer via threads.manual_creator_credits)
     let mut thread_manual: HashMap<i32, Vec<(String, Option<String>)>> = HashMap::new();
     if !thread_ids.is_empty() {
         let rows = conn

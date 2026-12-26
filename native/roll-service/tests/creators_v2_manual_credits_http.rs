@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Creator reads must come from the typed `thread_manual_credits` table, not
-//! the dual-written `threads.manual_creator_credits` JSON column (#7586).
+//! Creator reads come from the typed `thread_manual_credits` table (#7586).
+//! After #7776 drops `threads.manual_creator_credits`, writers populate the
+//! typed table directly and every reader consumes it.
 
 use axum::{
     body::{to_bytes, Body},
@@ -79,11 +80,11 @@ fn get(path: &str, token: &str, csrf: &str) -> Request<Body> {
 
 type Conn = deadpool_postgres::Object;
 
-async fn thread(conn: &Conn, user_id: i32, title: &str, manual: Value) -> i32 {
+async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
     conn.query_one(
-        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, \
-         manual_creator_credits) VALUES ($1, 0, 1, 'active', $2, $3) RETURNING id",
-        &[&title, &user_id, &manual],
+        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+         VALUES ($1, 0, 1, 'active', $2) RETURNING id",
+        &[&title, &user_id],
     )
     .await
     .unwrap()
@@ -112,21 +113,41 @@ async fn rate(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rating: 
 }
 
 #[tokio::test]
-async fn creator_reads_come_from_thread_manual_credits_not_the_json_column() {
+async fn creator_reads_come_from_thread_manual_credits() {
     let (state, token, csrf, user_id, _guard) = setup_user("crv2-manual").await;
     let conn = state.pool.get().await.unwrap();
-    let thread_b = thread(
-        &conn,
-        user_id,
-        "Series B",
-        json!([{"name": "Manual Maker", "roles": ["writer"]}]),
-    )
-    .await;
+    let thread_b = thread(&conn, user_id, "Series B").await;
     let b1 = issue(&conn, thread_b, "1", 1, "read").await;
     rate(&conn, user_id, thread_b, b1, 3.0).await;
 
-    // Clearing the typed rows while the JSON column still carries the credits
-    // removes the manual creator from the creator list.
+    // A typed row alone (no JSON column writes exist) is visible to creators.
+    conn.execute(
+        "INSERT INTO thread_manual_credits (thread_id, name, role, \"position\") \
+         VALUES ($1, 'Manual Maker', 'writer', 0)",
+        &[&thread_b],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    let (status, list) = send(&state, get("/api/v2/creators", &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{list:?}");
+    assert_eq!(
+        list["total"], 1,
+        "typed manual credit is listed: {list:?}"
+    );
+    let key = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["display_name"] == "Manual Maker")
+        .expect("Manual Maker creator listed")["canonical_creator_key"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Removing the typed row removes the credit: reads come from the typed
+    // table alone.
+    let conn = state.pool.get().await.unwrap();
     conn.execute(
         "DELETE FROM thread_manual_credits WHERE thread_id = $1",
         &[&thread_b],
@@ -136,39 +157,7 @@ async fn creator_reads_come_from_thread_manual_credits_not_the_json_column() {
     drop(conn);
     let (status, list) = send(&state, get("/api/v2/creators", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{list:?}");
-    assert_eq!(
-        list["total"], 0,
-        "manual credits must come from thread_manual_credits: {list:?}"
-    );
-
-    // A typed row alone (the JSON column is empty) is visible to creators.
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "UPDATE threads SET manual_creator_credits = '[]'::json WHERE id = $1",
-        &[&thread_b],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO thread_manual_credits (thread_id, name, role, \"position\") \
-         VALUES ($1, 'Typed Only', 'writer', 0)",
-        &[&thread_b],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-    let (status, list) = send(&state, get("/api/v2/creators", &token, &csrf)).await;
-    assert_eq!(status, StatusCode::OK, "{list:?}");
-    assert_eq!(list["total"], 1, "typed manual credit is listed: {list:?}");
-    let key = list["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["display_name"] == "Typed Only")
-        .expect("Typed Only creator listed")["canonical_creator_key"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    assert_eq!(list["total"], 0, "credits must come from thread_manual_credits: {list:?}");
 
     // The scoped read (candidate threads + SQL coverage) agrees.
     let (status, summaries) = send(
@@ -181,5 +170,5 @@ async fn creator_reads_come_from_thread_manual_credits_not_the_json_column() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
-    assert_eq!(summaries["summaries"][&key]["average_rating"], 3.0);
+    assert_eq!(summaries["summaries"][&key]["average_rating"], 0.0);
 }
