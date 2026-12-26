@@ -72,8 +72,12 @@ impl Scratch {
     }
 }
 
-/// The repository's real migrations, sorted the way the runner applies them,
-/// as `(version, filename stem, SQL)`.
+/// The #7660 drop of `candidate_factors`. These tests seed that column, so they
+/// run only the migrations before the drop.
+const DROP_JSON: i32 = 1798248160;
+
+/// The repository's real migrations before the #7660 drop, sorted the way the
+/// runner applies them, as `(version, filename stem, SQL)`.
 fn real_migrations() -> Vec<(i32, String, String)> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     let mut migrations: Vec<(i32, String, String)> = std::fs::read_dir(&dir)
@@ -92,6 +96,7 @@ fn real_migrations() -> Vec<(i32, String, String)> {
                 .unwrap_or_else(|_| panic!("invalid migration version: {}", path.display()));
             (version, stem, std::fs::read_to_string(&path).unwrap())
         })
+        .filter(|(version, _, _)| *version < DROP_JSON)
         .collect();
     migrations.sort_by_key(|(version, _, _)| *version);
     migrations
