@@ -21,6 +21,7 @@ type BugReportSubmit = (
 
 interface NavigationProps {
   onBugReportSubmit: BugReportSubmit
+  preserveDegradedShell?: boolean
 }
 
 type NavItem = DerivedNavItem
@@ -140,7 +141,7 @@ function NavIcon({ name }: { name: NavIconName }) {
   )
 }
 
-export default function Navigation({ onBugReportSubmit }: NavigationProps) {
+export default function Navigation({ onBugReportSubmit, preserveDegradedShell = false }: NavigationProps) {
   const location = useLocation()
   const { authState, logout } = useAuth()
   const { collapsed, toggleCollapsed } = useNavCollapse()
@@ -184,10 +185,8 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   }, [logout, navigate])
 
   if (!authState || authState.status === 'unauthenticated') return null
-  // Transient bootstrap/validation failures keep the signed-in shell mounted so
-  // the desktop grid never collapses; only a definitive unauthenticated state
-  // removes navigation (issue #7944).
-
+  const degraded = authState.status === 'service_unavailable' || authState.status === 'network_error'
+  if (degraded && !authState.user && !preserveDegradedShell) return null
 
   const effectiveCollapsed = isTablet ? true : collapsed
 

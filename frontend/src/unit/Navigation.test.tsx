@@ -414,7 +414,7 @@ test('keeps navigation mounted during transient auth degradation when the sessio
         >
           <BugReportRestoreProvider>
             <NavCollapseProvider>
-              <Navigation onBugReportSubmit={vi.fn()} />
+              <Navigation onBugReportSubmit={vi.fn()} preserveDegradedShell />
             </NavCollapseProvider>
           </BugReportRestoreProvider>
         </AuthContext.Provider>
