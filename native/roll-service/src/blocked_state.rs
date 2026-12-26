@@ -418,7 +418,7 @@ fn blocking_snapshot_rows(encoded: &str) -> Result<option_inputs::SnapshotRows, 
     convert_rows(
         &mut value,
         "entries",
-        &["id", "list_id", "issue_id", "gate", "skipped", "position"],
+        &["id", "list_id", "issue_id", "gate", "skipped"],
     );
     convert_rows(
         &mut value,
