@@ -77,19 +77,36 @@ function QueueControlsInner({
 }: QueueControlsProps) {
   const [localValue, setLocalValue] = useState(searchQuery)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastCommittedRef = useRef(searchQuery)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  const clearSearch = () => {
+  const clearPendingSearch = () => {
     if (debounceRef.current) {
       clearTimeout(debounceRef.current)
       debounceRef.current = null
     }
+  }
+
+  const commitSearch = (value: string) => {
+    clearPendingSearch()
+    lastCommittedRef.current = value
+    onSearchChange(value)
+  }
+
+  const clearSearch = () => {
+    clearPendingSearch()
+    lastCommittedRef.current = ''
     setLocalValue('')
     onSearchChange('')
     searchInputRef.current?.focus()
   }
 
+  // Sync only external search changes (for example a parent reset). The echo
+  // of this input's own debounced commit must not overwrite characters typed
+  // after the timer fired (issue #8100).
   useEffect(() => {
+    if (searchQuery === lastCommittedRef.current) return
+    lastCommittedRef.current = searchQuery
     setLocalValue(searchQuery)
   }, [searchQuery])
 
@@ -104,7 +121,7 @@ function QueueControlsInner({
       key: 'match-series',
       label: 'Match series to ComicVine',
       ariaLabel: 'Match series to ComicVine',
-      description: 'Link queued series to their ComicVine volumes',
+      description: 'Link series in My Comics to their ComicVine volumes',
       onSelect: onBulkMapSeries,
       disabled: bulkMapDisabled,
     },
@@ -112,7 +129,7 @@ function QueueControlsInner({
       key: 'shuffle',
       label: 'Shuffle',
       ariaLabel: 'Shuffle',
-      description: 'Randomize the queue order',
+      description: 'Randomize the order of My Comics',
       onSelect: onShuffle,
       disabled: shuffleDisabled || shufflePending,
     },
@@ -122,7 +139,7 @@ function QueueControlsInner({
       key: 'removed',
       label: `Removed (${removedCount})`,
       ariaLabel: `Removed (${removedCount})`,
-      description: 'Open series removed from the queue',
+      description: 'Open series removed from My Comics',
       onSelect: onOpenRemoved,
     })
   }
@@ -132,7 +149,7 @@ function QueueControlsInner({
       <div className="flex flex-wrap justify-between items-start gap-2 md:gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-black leading-tight text-[var(--theme-text-primary)] mb-1">
-            Queue
+            My Comics
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-muted)]">
             Your upcoming comics
@@ -208,14 +225,16 @@ function QueueControlsInner({
             onChange={(e) => {
               const next = e.target.value
               setLocalValue(next)
-              if (debounceRef.current) clearTimeout(debounceRef.current)
-              debounceRef.current = setTimeout(() => onSearchChange(next), SEARCH_DEBOUNCE_MS)
+              clearPendingSearch()
+              debounceRef.current = setTimeout(() => {
+                debounceRef.current = null
+                lastCommittedRef.current = next
+                onSearchChange(next)
+              }, SEARCH_DEBOUNCE_MS)
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                // SAFETY: clearTimeout tolerates an undefined/number timer handle; the cast unifies the ref's null initial value.
-                clearTimeout(debounceRef.current as ReturnType<typeof setTimeout> | undefined)
-                onSearchChange(localValue)
+                commitSearch(localValue)
               } else if (e.key === 'Escape' && (localValue !== '' || searchQuery !== '')) {
                 // #3539: Escape belongs to the search field while focus is in
                 // it. Clear immediately (no debounce) and keep focus here so
@@ -227,9 +246,9 @@ function QueueControlsInner({
             }}
             onBlur={() => {
               if (localValue !== searchQuery) {
-                // SAFETY: clearTimeout tolerates an undefined/number timer handle; the cast unifies the ref's null initial value.
-                clearTimeout(debounceRef.current as ReturnType<typeof setTimeout> | undefined)
-                onSearchChange(localValue)
+                commitSearch(localValue)
+              } else {
+                clearPendingSearch()
               }
             }}
             placeholder="Search..."

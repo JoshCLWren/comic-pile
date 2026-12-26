@@ -104,17 +104,17 @@ async fn fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
 
         INSERT INTO issue_external_identity_mappings
             (id, issue_id, external_identity_id, status, evidence_source, confidence,
-             evidence_json, created_at, updated_at)
+             created_at, updated_at)
         VALUES
-            (9901, 9721, 9801, 'confirmed', 'provider-gate-test', 1.0, '{}'::json, NOW(), NOW()),
-            (9902, 9722, 9802, 'confirmed', 'provider-gate-test', 1.0, '{}'::json, NOW(), NOW()),
-            (9903, 9723, 9803, 'confirmed', 'provider-gate-test', 1.0, '{}'::json, NOW(), NOW()),
-            (9904, 9724, 9804, 'confirmed', 'provider-gate-test', 1.0, '{}'::json, NOW(), NOW()),
-            (9905, 9725, 9805, 'candidate', 'provider-gate-test', 1.0, '{}'::json, NOW(), NOW()),
-            (9906, 9726, 9806, 'confirmed', 'provider-gate-test', 0.5, '{}'::json, NOW(), NOW()),
-            (9907, 9726, 9807, 'confirmed', 'provider-gate-test', 1.0, '{}'::json, NOW(), NOW()),
-            (9908, 9728, 9808, 'confirmed', 'provider-gate-test', 1.0, '{}'::json, NOW(), NOW()),
-            (9909, 9730, 9809, 'confirmed', 'provider-gate-test', 1.0, '{}'::json, NOW(), NOW());
+            (9901, 9721, 9801, 'confirmed', 'provider-gate-test', 1.0, NOW(), NOW()),
+            (9902, 9722, 9802, 'confirmed', 'provider-gate-test', 1.0, NOW(), NOW()),
+            (9903, 9723, 9803, 'confirmed', 'provider-gate-test', 1.0, NOW(), NOW()),
+            (9904, 9724, 9804, 'confirmed', 'provider-gate-test', 1.0, NOW(), NOW()),
+            (9905, 9725, 9805, 'candidate', 'provider-gate-test', 1.0, NOW(), NOW()),
+            (9906, 9726, 9806, 'confirmed', 'provider-gate-test', 0.5, NOW(), NOW()),
+            (9907, 9726, 9807, 'confirmed', 'provider-gate-test', 1.0, NOW(), NOW()),
+            (9908, 9728, 9808, 'confirmed', 'provider-gate-test', 1.0, NOW(), NOW()),
+            (9909, 9730, 9809, 'confirmed', 'provider-gate-test', 1.0, NOW(), NOW());
         "#,
     )
     .await

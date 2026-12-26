@@ -47,7 +47,7 @@ export default function SeriesDetailHero({
 }: SeriesDetailHeroProps) {
   return (
     <header data-testid="series-detail-hero" className="px-2">
-      <Breadcrumbs items={[{ label: 'Queue', to: '/queue' }, { label: 'Thread' }]} />
+      <Breadcrumbs items={[{ label: 'My Comics', to: '/queue' }, { label: 'Thread' }]} />
       <div className="mt-3 flex flex-col gap-4 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4 sm:flex-row sm:items-start sm:gap-6 sm:p-6">
         <ComicIssueCover
           coverImageUrl={coverImageUrl}

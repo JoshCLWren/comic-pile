@@ -206,7 +206,7 @@ export default function MigrationDialog({ thread, onComplete, onSkip, onClose }:
             <div className="migration-dialog__confirm" role="group" aria-label="Confirm skip">
               <p className="migration-dialog__confirm-title">Skip migration?</p>
               <p className="migration-dialog__confirm-message">
-                You can migrate this thread later from the queue page.
+                You can migrate this thread later from My Comics.
               </p>
               <div className="migration-dialog__confirm-actions">
                 <button
