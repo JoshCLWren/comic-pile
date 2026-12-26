@@ -1,6 +1,98 @@
 //! Creator insights, detail and series issue views.
 
+use super::page_cursor::{encode_issue_cursor, DetailCursor, SeriesCursor, UpcomingCursor};
 use super::*;
+
+/// Legacy deployed clients still send offsets. New clients explicitly send a
+/// cursor (empty on their first page), so both can work during one release.
+pub(super) enum DetailPage {
+    Legacy(usize),
+    Seek(Option<DetailCursor>),
+}
+
+pub(super) enum IssuePage {
+    Legacy(usize),
+    Seek(Option<i64>),
+}
+
+fn series_key(aggregate: &SeriesAggregate) -> SeriesCursor {
+    SeriesCursor {
+        rated_issue_count: aggregate.rated_issue_count(),
+        lower_title: aggregate.thread_title.to_lowercase(),
+        title: aggregate.thread_title.clone(),
+        thread_id: aggregate.thread_id,
+    }
+}
+
+fn series_before(left: &SeriesCursor, right: &SeriesCursor) -> bool {
+    right
+        .rated_issue_count
+        .cmp(&left.rated_issue_count)
+        .then(left.lower_title.cmp(&right.lower_title))
+        .then(left.title.cmp(&right.title))
+        .then(left.thread_id.cmp(&right.thread_id))
+        != Ordering::Greater
+}
+
+fn upcoming_key(issue: &OwnedIssue) -> (i64, i64, i64) {
+    (issue.queue_position, issue.position, issue.id)
+}
+
+fn page_slice<T>(rows: &[T], start: usize, limit: usize) -> (&[T], bool) {
+    let tail = rows.get(start..).unwrap_or_default();
+    (&tail[..tail.len().min(limit)], tail.len() > limit)
+}
+
+/// Use the sorted identifier set directly, rather than building and skipping
+/// the old complete vector. A missing continuation after page one is exhausted.
+fn issue_page(
+    library: &CreatorLibrary,
+    creator_id: i64,
+    ids: &BTreeSet<i64>,
+    page: &IssuePage,
+    limit: usize,
+) -> (Vec<CreatorIssueRow>, Option<i64>) {
+    let mut ids: Box<dyn Iterator<Item = &i64> + '_> = match page {
+        // not-pagination: legacy offset only for clients older than keyset paging (#8058); remove with that rollout
+        IssuePage::Legacy(offset) => Box::new(ids.iter().rev().skip(*offset)),
+        IssuePage::Seek(None) => Box::new(ids.iter().rev()),
+        IssuePage::Seek(Some(last)) => Box::new(ids.range(..*last).rev()),
+    };
+    let mut rows: Vec<_> = ids
+        .by_ref()
+        .filter_map(|id| library.issue(*id))
+        .filter(|issue| library.credits.contains_key(&issue.id))
+        .take(limit + 1)
+        .map(|issue| issue_row(library, creator_id, issue, IssueRowOrder::Recent))
+        .collect();
+    let more = rows.len() > limit;
+    rows.truncate(limit);
+    let next = if more {
+        rows.last().map(|row| row.issue_id)
+    } else {
+        None
+    };
+    (rows, next)
+}
+
+fn collection_page(
+    library: &CreatorLibrary,
+    creator_id: i64,
+    ids: &BTreeSet<i64>,
+    page: &DetailPage,
+    last: impl Fn(&DetailCursor) -> Option<i64>,
+    limit: usize,
+) -> (Vec<CreatorIssueRow>, Option<i64>) {
+    let issue_page_key = match page {
+        DetailPage::Legacy(offset) => IssuePage::Legacy(*offset),
+        DetailPage::Seek(None) => IssuePage::Seek(None),
+        DetailPage::Seek(Some(cursor)) => match last(cursor) {
+            Some(last_id) => IssuePage::Seek(Some(last_id)),
+            None => return (Vec::new(), None),
+        },
+    };
+    issue_page(library, creator_id, ids, &issue_page_key, limit)
+}
 
 pub(super) fn compute_insights(
     library: &CreatorLibrary,
@@ -130,7 +222,7 @@ pub(super) fn build_detail(
     creator_id: i64,
     attribution: &Attribution,
     limit: usize,
-    offset: usize,
+    page: DetailPage,
 ) -> CreatorDetailResponse {
     let mut headline_rated: BTreeSet<i64> = BTreeSet::new();
     let mut read_unrated: BTreeSet<i64> = BTreeSet::new();
@@ -205,17 +297,37 @@ pub(super) fn build_detail(
 
     let aggregates = aggregate_series(library, creator_id, attribution);
     let series_groups_total = aggregates.len();
-    let series_groups: Vec<CreatorSeriesGroup> = aggregates
-        .iter()
-        // Keyset conversion is owned by #7606 (creator detail paging).
-        .skip(offset)
-        .take(limit)
-        .map(build_series_group)
-        .collect();
-    let series_groups_complete = offset + series_groups.len() >= series_groups_total;
-
-    let rated_rows = recent_rows(library, creator_id, &headline_rated, offset, limit);
-    let read_unrated_rows = recent_rows(library, creator_id, &read_unrated, offset, limit);
+    let start = match &page {
+        DetailPage::Legacy(offset) => *offset,
+        DetailPage::Seek(None) => 0,
+        DetailPage::Seek(Some(cursor)) => cursor.series.as_ref().map_or(aggregates.len(), |key| {
+            aggregates.partition_point(|row| series_before(&series_key(row), key))
+        }),
+    };
+    let (groups, has_more_series) = page_slice(&aggregates, start, limit);
+    let series_next = if has_more_series {
+        groups.last().map(series_key)
+    } else {
+        None
+    };
+    let series_groups = groups.iter().map(build_series_group).collect();
+    let series_groups_complete = !has_more_series;
+    let (rated_rows, rated_next) = collection_page(
+        library,
+        creator_id,
+        &headline_rated,
+        &page,
+        |c| c.rated,
+        limit,
+    );
+    let (read_unrated_rows, read_next) = collection_page(
+        library,
+        creator_id,
+        &read_unrated,
+        &page,
+        |c| c.read_unrated,
+        limit,
+    );
     let mut upcoming_issues: Vec<&OwnedIssue> = upcoming
         .iter()
         .copied()
@@ -228,19 +340,52 @@ pub(super) fn build_detail(
             .then(a.position.cmp(&b.position))
             .then(a.id.cmp(&b.id))
     });
-    let upcoming_rows: Vec<CreatorIssueRow> = upcoming_issues
-        .into_iter()
-        // Keyset conversion is owned by #7606 (creator detail paging).
-        .skip(offset)
-        .take(limit)
+    let start = match &page {
+        DetailPage::Legacy(offset) => *offset,
+        DetailPage::Seek(None) => 0,
+        DetailPage::Seek(Some(cursor)) => {
+            cursor
+                .upcoming
+                .as_ref()
+                .map_or(upcoming_issues.len(), |key| {
+                    upcoming_issues.partition_point(|issue| {
+                        upcoming_key(issue) <= (key.queue_position, key.position, key.issue_id)
+                    })
+                })
+        }
+    };
+    let (upcoming_page, has_more_upcoming) = page_slice(&upcoming_issues, start, limit);
+    let upcoming_next = if has_more_upcoming {
+        upcoming_page.last().map(|issue| UpcomingCursor {
+            queue_position: issue.queue_position,
+            position: issue.position,
+            issue_id: issue.id,
+        })
+    } else {
+        None
+    };
+    let upcoming_rows = upcoming_page
+        .iter()
         .map(|issue| issue_row(library, creator_id, issue, IssueRowOrder::Upcoming))
         .collect();
-
-    let has_next = headline_rated.len() > offset + rated_rows.len()
-        || read_unrated.len() > offset + read_unrated_rows.len()
-        || upcoming.len() > offset + upcoming_rows.len()
-        || series_groups_total > offset + series_groups.len();
-    let next_cursor = has_next.then(|| (offset + limit).to_string());
+    let has_next = series_next.is_some()
+        || rated_next.is_some()
+        || read_next.is_some()
+        || upcoming_next.is_some();
+    let next_cursor = if has_next {
+        Some(match page {
+            DetailPage::Legacy(offset) => offset.saturating_add(limit).to_string(),
+            DetailPage::Seek(_) => DetailCursor {
+                series: series_next,
+                rated: rated_next,
+                read_unrated: read_next,
+                upcoming: upcoming_next,
+            }
+            .encode(),
+        })
+    } else {
+        None
+    };
 
     CreatorDetailResponse {
         summary,
@@ -276,7 +421,7 @@ pub(super) fn build_series_issues(
     creator_id: i64,
     thread_id: i64,
     limit: usize,
-    offset: usize,
+    page: IssuePage,
 ) -> Option<CreatorSeriesIssueListResponse> {
     let attribution = attribution(library, creator_id)?;
     let aggregates = aggregate_series(library, creator_id, &attribution);
@@ -284,7 +429,15 @@ pub(super) fn build_series_issues(
         .iter()
         .find(|aggregate| aggregate.thread_id == thread_id)?;
     let group_ids: BTreeSet<i64> = aggregate.rated_issue_ids.iter().copied().collect();
-    let rows = recent_rows(library, creator_id, &group_ids, offset, limit);
+    let (rows, next) = issue_page(library, creator_id, &group_ids, &page, limit);
+    let offset = match page {
+        IssuePage::Legacy(offset) => offset,
+        IssuePage::Seek(_) => 0,
+    };
+    let next_cursor = next.map(|last| match page {
+        IssuePage::Legacy(offset) => offset.saturating_add(limit).to_string(),
+        IssuePage::Seek(_) => encode_issue_cursor(last),
+    });
     let group = build_series_group(aggregate);
     let total = group.rated_issue_count;
     Some(CreatorSeriesIssueListResponse {
@@ -301,8 +454,7 @@ pub(super) fn build_series_issues(
         total,
         limit: limit as i64,
         offset: offset as i64,
-        issues: rows.clone(),
-        next_cursor: (total > offset as i64 + rows.len() as i64)
-            .then(|| (offset + limit).to_string()),
+        issues: rows,
+        next_cursor,
     })
 }
