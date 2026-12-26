@@ -35,7 +35,7 @@ Patterns (matched on comment-stripped lines):
   (``page.clock.runFor``). ``test.setTimeout(`` (the Playwright test time
   limit) is not a hit.
 
-Scopes: ``native/*/tests/**``, the ``#[cfg(test)]`` modules at the end of
+Scopes: ``native/**/tests/**``, the ``#[cfg(test)]`` modules at the end of
 ``native/roll-service/src/db.rs``, every ``*.test``, ``*.spec`` and
 ``*.audit`` file under ``frontend/src``, and every shared helper under
 ``frontend/src/test``. Production code is out of scope: backoff and deadline
@@ -278,7 +278,7 @@ def read_lines(path: Path) -> list[str] | None:
 def collect_hits(root: Path) -> list[Hit]:
     """Scan every in-scope test file under ``root`` and return all hits."""
     hits: list[Hit] = []
-    for path in sorted((root / NATIVE_DIR).glob("*/tests/**/*.rs")):
+    for path in sorted((root / NATIVE_DIR).glob("**/tests/**/*.rs")):
         lines = read_lines(path)
         if lines is not None:
             hits.extend(scan_lines(path.relative_to(root).as_posix(), lines, RUST_PATTERNS))
