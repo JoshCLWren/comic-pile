@@ -52,12 +52,6 @@ impl Pending {
     pub(crate) fn release(&mut self) {
         drop(self.0.take());
     }
-
-    /// Keep a completed connection for more reads instead of returning it.
-    #[allow(clippy::expect_used)]
-    pub(crate) fn into_connection(mut self) -> Object {
-        self.0.take().expect("checked-out PostgreSQL client")
-    }
 }
 
 #[utoipa::path(
