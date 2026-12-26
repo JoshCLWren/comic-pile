@@ -53,7 +53,6 @@ pub struct CreatorListResponse {
     pub total: i64,
     pub limit: i64,
     pub offset: i64,
-    pub next_cursor: Option<String>,
     pub coverage: CreatorSummaryCoverage,
 }
 
