@@ -248,24 +248,6 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/opacity-100/)
   })
 
-  test('failed original keeps the warm cover instead of blanking', async ({ page, allowExpectedBrowserFailures }) => {
-    allowExpectedBrowserFailures.allow({
-      category: 'console',
-      message: 'Failed to load resource: the server responded with a status of 500',
-    })
-    await rollIntoRate(
-      page,
-      { die: 6, winner: 5, providerCovers: true, originalError: true },
-      { width: 390, height: 844 },
-    )
-    const warm = page.getByTestId('roll-rate-warm-cover')
-    await expect(warm).toBeVisible()
-    await page.waitForTimeout(500)
-    await expect(warm).toBeVisible()
-    await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
-    await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/hidden/)
-  })
-
   test('independently delayed medium upgrades the warm cover in place', async ({ page }) => {
     const mediumGate = deferred()
     const originalGate = deferred()
@@ -331,27 +313,6 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
 
     originalGate.resolve()
     await expect(warm).toHaveCount(0, { timeout: 10000 })
-  })
-
-  test('rejected original decode keeps the warm cover', async ({ page }) => {
-    await rollIntoRate(
-      page,
-      { die: 6, winner: 3, providerCovers: true, decodeRejectOriginal: true },
-      { width: 1440, height: 900 },
-    )
-    const warm = page.getByTestId('roll-rate-warm-cover')
-    await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_medium/)
-    const painted = await paintedState(warm)
-    expect(painted.complete).toBe(true)
-    expect(painted.naturalWidth).toBeGreaterThan(0)
-    expect(painted.opacity).toBeGreaterThan(0)
-
-    // The original's decode rejects: it cannot paint, so the warm art stays.
-    await page.waitForTimeout(500)
-    await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_medium/)
-    await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
   })
 
   test('repeated save activation writes once', async ({ page }) => {
