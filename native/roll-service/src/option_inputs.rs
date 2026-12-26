@@ -975,6 +975,34 @@ mod tests {
         assert!(inputs.core.issues.is_empty());
     }
 
+    /// The blocking projection emits fixed-order value arrays
+    /// (`jsonb_build_array`), not named objects. Serde decodes each row
+    /// struct positionally in field declaration order, so every array's
+    /// length and order must match its Row type, and `assemble_snapshot`
+    /// must succeed on the array-encoded rows (#7944).
+    #[test]
+    fn blocking_snapshot_decodes_positional_value_arrays() {
+        let snapshot: SnapshotRows = serde_json::from_value(serde_json::json!({
+            "threads": [[1, "active", "Alpha", 10, true, 1]],
+            "issues": [[10, 1, 1, "unread", "1", null, null]],
+            "lists": [[50, "loose", "L"]],
+            "entries": [[100, 50, 10, "none", false]],
+            "prerequisites": [],
+            "evidence": [],
+            "overlaps": [],
+            "exclusions": [],
+            "issue_volumes": []
+        }))
+        .unwrap();
+        assert_eq!(snapshot.threads.len(), 1);
+        assert_eq!(snapshot.issues.len(), 1);
+        assert_eq!(snapshot.entries.len(), 1);
+        let inputs = assemble_snapshot(snapshot).unwrap();
+        assert!(inputs.require_resolved().is_ok());
+        assert_eq!(inputs.core.issues.len(), 1);
+        assert_eq!(inputs.lists[0].entries[0].issue_id, 10);
+    }
+
     #[test]
     fn legacy_dependency_rows_decode_from_the_diagnostics_projection() {
         let rows: Vec<LegacyDependencyRow> = serde_json::from_value(serde_json::json!([
