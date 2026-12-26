@@ -16,12 +16,12 @@
  * - "show × only in Edit tags mode" -> no Remove tag in the read section,
  *   Remove tag inside the editor dialog.
  * - "390 px and 1440 px with 2 s injected on roll/offer" -> VIEWPORTS and
- *   delayOffer; "timings measured inside the page" -> installTimeline.
+ *   a held offer on the fake page clock; "timings measured inside the page" -> installTimeline.
  * - "truncated even on desktop" -> every group list wraps inside its width.
  */
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { gateRollOffers, rollThroughHeldOffer } from './gatedRollOffers'
 import { openRollPage } from './rollStageFixtures'
 import type { EffectiveTagsResponse, Tag } from '../services/api-tags'
 
@@ -98,20 +98,6 @@ function tagPayload(): EffectiveTagsResponse {
   }
 }
 
-/** Hold every POST offer for 2 s, then answer from the shared fixtures. */
-async function delayOffer(page: Page): Promise<{ offers: number }> {
-  const state = { offers: 0 }
-  await page.route('**/api/v2/roll/offer', async (route) => {
-    if (route.request().method() === 'POST') {
-      state.offers += 1
-      // Simulate service latency on this mocked response only.
-      await delayResponse(OFFER_DELAY_MS)
-    }
-    return route.fallback()
-  })
-  return state
-}
-
 /** Answer the rolled issue's effective-tags read with the grouped fixture tags. */
 async function installTagFixture(page: Page): Promise<void> {
   await page.route(`**/api/v2/tags/effective/issues/${FIXTURE_ISSUE_ID}`, (route) =>
@@ -147,14 +133,17 @@ async function installTimeline(page: Page): Promise<void> {
 
 for (const viewport of VIEWPORTS) {
   test(`#7540 groups roll-result tags under headings at ${viewport.name}`, async ({ page }) => {
+    await page.clock.install()
     await installTimeline(page)
     await openRollPage(page, viewport)
     await installTagFixture(page)
-    const offer = await delayOffer(page)
+    const offers = await gateRollOffers(page)
 
     const die = page.locator('#main-die-3d')
     await expect(die).toBeEnabled({ timeout: 15_000 })
-    await die.click()
+    await rollThroughHeldOffer(page, offers[0], OFFER_DELAY_MS, () => die.click(), async () => {
+      await expect(page.getByTestId('rolled-issue-tags')).toHaveCount(0)
+    })
 
     const tags = page.getByTestId('rolled-issue-tags')
     await expect(tags).toBeVisible({ timeout: OFFER_DELAY_MS + 20_000 })
@@ -235,6 +224,6 @@ for (const viewport of VIEWPORTS) {
     const tagsAt = timeline.tagsAt ?? 0
     expect(offerDoneAt - tapAt).toBeGreaterThanOrEqual(OFFER_DELAY_MS - 50)
     expect(tagsAt).toBeGreaterThanOrEqual(offerDoneAt)
-    expect(offer.offers).toBe(1)
+    expect(offers.posts()).toBe(1)
   })
 }
