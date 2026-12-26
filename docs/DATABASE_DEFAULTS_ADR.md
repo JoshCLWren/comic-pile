@@ -399,16 +399,16 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 13 | `events.rolling_recommendation_context` | json | Payload | No relational reader found |
 | 14 | `external_identities.metadata_json` | json | **Violation** | Key-extracted in hot SQL: `reading_snapshot_sql.rs:36-37,76-77,161-162`; `native/roll-service/src/library_search/sql.rs:23,121-124`; `native/roll-service/src/threads_maintenance/sql.rs:118-120`; `native/roll-service/src/series_publication/sql.rs:21`; `reading_boundary.rs:655` - #7575 |
 | 15 | `global_cbl_definition_entries.checkpoint_target_issue_ids` | json | **Violation** | Unnested and joined to `issues` (`native/roll-service/src/global_cbl/participation.rs:82`) - #7596 |
-| 16 | `global_cbl_definition_unresolved_references.evidence_json` | jsonb | **Violation** | Filtered by `->> 'scope'` (`native/roll-service/src/global_cbl/adoption.rs:69`; `domain.rs:159,370,384`) |
+| 16 | `global_cbl_definition_unresolved_references.evidence_json` | jsonb | **Violation** | Filtered by `->> 'scope'` (`native/roll-service/src/global_cbl/adoption.rs:69`; `domain.rs:159,370,384`) #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
 | 17 | `global_cbl_migration_snapshots.snapshot_json` | jsonb | Payload | Read whole (`native/roll-service/src/global_cbl/reconciliation_loader.rs:40,52`) |
 | 18 | `global_cbl_personal_state_snapshots.definition_identity_sequence` | jsonb | Payload | Snapshot payload |
 | 19 | `global_cbl_personal_state_snapshots.personal_state_json` | jsonb | Payload | Read whole into a struct (`reconciliation_loader.rs:155`) |
-| 20 | `global_comicvine_issue_mappings.evidence_json` | jsonb | Payload | Written/read as evidence, no key predicate |
-| 21 | `global_comicvine_mapping_conflicts.evidence_json` | jsonb | Payload | Evidence payload |
-| 22 | `global_comicvine_series_mappings.evidence_json` | jsonb | Payload | Evidence payload |
+| 20 | `global_comicvine_issue_mappings.evidence_json` | jsonb | Payload | Written/read as evidence, no key predicate #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
+| 21 | `global_comicvine_mapping_conflicts.evidence_json` | jsonb | Payload | Evidence payload #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
+| 22 | `global_comicvine_series_mappings.evidence_json` | jsonb | Payload | Evidence payload #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
 | 23 | `issue_duplicate_reconciliations.details` | jsonb | Payload | Undo details |
 | 24 | `issue_duplicate_reconciliations.undo_snapshot` | jsonb | Payload | Undo payload |
-| 25 | `issue_external_identity_mappings.evidence_json` | json | Payload | Written as evidence (`release_sync.rs:407`), no key predicate |
+| 25 | `issue_external_identity_mappings.evidence_json` | json | Payload | Written as evidence (`release_sync.rs:407`), no key predicate #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
 | 26 | `reader_history_records.row_data` | jsonb | Payload | Archive copy of a row, read whole by the history view |
 | 27 | `reading_abandonment_operations.preview` | json | Payload | Normalized into `reading_abandonment_preview_*` (#7652); dual-written until #7662 |
 | 28 | `recommendation_contexts.candidate_factors` | json | Payload | Normalized into `recommendation_candidates` / `recommendation_candidate_factors` (#7646, #7670); no current Rust reader or writer; JSON rollback copy stays until drop issue #7660 |

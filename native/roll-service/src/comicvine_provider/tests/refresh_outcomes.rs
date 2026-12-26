@@ -88,6 +88,7 @@ async fn inline_hydration_failure_classes_are_distinct_and_preserve_state() {
                 outcome: MetadataHydrationOutcome::RateLimited,
                 retry_after_seconds: Some(120),
                 provider_status: Some(429),
+                refused: false,
             },
         ),
         (
@@ -96,6 +97,7 @@ async fn inline_hydration_failure_classes_are_distinct_and_preserve_state() {
                 outcome: MetadataHydrationOutcome::ProviderUnavailable,
                 retry_after_seconds: None,
                 provider_status: Some(403),
+                refused: false,
             },
         ),
         (

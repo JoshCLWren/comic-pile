@@ -159,8 +159,8 @@ fn write_library(sql: &mut String, user: i32, rng: &mut StdRng) {
                 let _ = writeln!(
                     sql,
                     "INSERT INTO issue_external_identity_mappings
-                       (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-                     VALUES ({id}, {}, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());",
+                       (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+                     VALUES ({id}, {}, 'confirmed', 'test', NOW(), NOW());",
                     rng.random_range(21..26)
                 );
             }

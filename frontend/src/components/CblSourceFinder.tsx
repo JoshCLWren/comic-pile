@@ -14,7 +14,7 @@ import type { CBLSourceComparisonMatch } from '../services/api-cbl-sources'
 import { displayCblSourceTitle } from '../utils/cblSourceDisplay'
 
 /** Plain reader-facing label when a source has no readable title or path. */
-const FALLBACK_SOURCE_TITLE = 'CBL source'
+const FALLBACK_SOURCE_TITLE = 'Shared reading list'
 
 interface FinderSurfaceProps {
   /** Router location to return to when the reader opens a source detail. */
@@ -123,7 +123,7 @@ function CblComparisonResults({
  * detail the reader can open next.
  *
  * @param props - Issue identity, reader-facing label, and navigation context.
- * @returns The "Find CBLs" action and its result dialog.
+ * @returns The "Find shared reading lists" action and its result dialog.
  */
 export function CblComicFinder({
   issueId,
@@ -157,7 +157,7 @@ export function CblComicFinder({
     if (identityQuery.isPending) {
       return (
         <p className="text-sm text-[var(--theme-text-muted)]">
-          Checking this comic&apos;s Comic Vine identity…
+          Checking this comic&apos;s ComicVine match…
         </p>
       )
     }
@@ -166,7 +166,7 @@ export function CblComicFinder({
         <LookupError
           error={identityQuery.error}
           retry={() => void identityQuery.refetch()}
-          message="Unable to read this comic's Comic Vine identity."
+          message="Unable to check this comic's ComicVine match."
         />
       )
     }
@@ -174,28 +174,28 @@ export function CblComicFinder({
     if (confirmed === 0) {
       return (
         <p className="text-sm text-[var(--theme-text-muted)]" data-testid={`${testIdPrefix}-identity-gap`}>
-          ComicPile has no confirmed Comic Vine ID for {comicLabel}, so no CBL can be matched
-          to this comic yet.
+          ComicPile has no confirmed ComicVine match for {comicLabel}, so it cannot look for
+          this comic in shared reading lists yet.
         </p>
       )
     }
     if (confirmed > 1) {
       return (
         <p className="text-sm text-[var(--theme-text-muted)]" data-testid={`${testIdPrefix}-identity-conflict`}>
-          ComicPile has {confirmed} conflicting confirmed Comic Vine IDs for {comicLabel}.
-          Resolve the identity before matching CBLs.
+          ComicPile has {confirmed} conflicting confirmed ComicVine matches for {comicLabel}.
+          Fix the ComicVine match before searching shared reading lists.
         </p>
       )
     }
     if (comparisonQuery.isPending) {
-      return <p className="text-sm text-[var(--theme-text-muted)]">Searching CBL sources…</p>
+      return <p className="text-sm text-[var(--theme-text-muted)]">Searching shared reading lists…</p>
     }
     if (comparisonQuery.isError) {
       return (
         <LookupError
           error={comparisonQuery.error}
           retry={() => void comparisonQuery.refetch()}
-          message="Unable to compare CBL sources for this comic."
+          message="Unable to search shared reading lists for this comic."
         />
       )
     }
@@ -204,7 +204,7 @@ export function CblComicFinder({
       <CblComparisonResults
         candidates={candidates}
         inputTotal={comparisonQuery.data?.input_total ?? 1}
-        emptyMessage="No CBL source contains this comic's exact Comic Vine ID."
+        emptyMessage="No shared reading list contains an issue with this comic's confirmed ComicVine ID."
         backTo={backTo}
         backLabel={backLabel}
         testIdPrefix={testIdPrefix}
@@ -212,11 +212,10 @@ export function CblComicFinder({
           occurrences.length > 0 ? (
             <section className="space-y-1" data-testid={`${testIdPrefix}-occurrences`}>
               <p className="text-xs text-[var(--theme-text-muted)]">
-                {occurrenceQuery.data?.occurrences_total ?? occurrences.length} source position
+                This issue appears in {occurrenceQuery.data?.occurrences_total ?? occurrences.length} position
                 {(occurrenceQuery.data?.occurrences_total ?? occurrences.length) === 1 ? '' : 's'}{' '}
-                in {occurrenceQuery.data?.lists_total ?? occurrences.length} source list
-                {(occurrenceQuery.data?.lists_total ?? occurrences.length) === 1 ? '' : 's'} hold
-                this exact issue.
+                across {occurrenceQuery.data?.lists_total ?? occurrences.length} shared reading list
+                {(occurrenceQuery.data?.lists_total ?? occurrences.length) === 1 ? '' : 's'}.
               </p>
               <ul className="space-y-1 text-xs text-[var(--theme-text-dim)]">
                 {occurrences.map((occurrence) => (
@@ -248,11 +247,11 @@ export function CblComicFinder({
         data-testid={`${testIdPrefix}-open`}
         className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
       >
-        Find CBLs
+        Find shared reading lists
       </button>
       <Modal
         isOpen={open}
-        title={`CBLs containing ${comicLabel}`}
+        title={`Shared reading lists containing ${comicLabel}`}
         onClose={() => setOpen(false)}
         size="large"
       >
@@ -292,7 +291,7 @@ export function CblComicFinder({
  * covers this list" verdict.
  *
  * @param props - Reading List identity, name, and navigation context.
- * @returns The "Find CBLs" action and its results.
+ * @returns The "Find shared reading lists" action and its results.
  */
 export function CblReadingListFinder({
   listId,
@@ -313,7 +312,7 @@ export function CblReadingListFinder({
         <LookupError
           error={candidatesQuery.error}
           retry={() => void candidatesQuery.refetch()}
-          message="Unable to compare this Reading List with CBL sources."
+          message="Unable to compare this reading list with shared reading lists."
         />
       )
     }
@@ -325,8 +324,8 @@ export function CblReadingListFinder({
       return (
         <p className="text-sm text-[var(--theme-text-muted)]" data-testid={`${testIdPrefix}-identity-gaps`}>
           None of {listName}&apos;s {result?.input_entry_count ?? 0} entries has exactly one
-          confirmed Comic Vine ID ({missingCount} missing, {conflictCount} conflicting), so
-          ComicPile cannot claim that no CBL covers this list.
+          confirmed ComicVine match ({missingCount} missing, {conflictCount} conflicting), so
+          ComicPile cannot tell whether a shared reading list covers this list.
         </p>
       )
     }
@@ -336,17 +335,17 @@ export function CblReadingListFinder({
           className="text-xs text-[var(--theme-text-muted)]"
           data-testid={`${testIdPrefix}-gap-summary`}
         >
-          Coverage uses the {confirmedTotal} confirmed Comic Vine issue
+          Coverage uses the {confirmedTotal} confirmed ComicVine issue
           {confirmedTotal === 1 ? '' : 's'}. {missingCount} entr
-          {missingCount === 1 ? 'y has' : 'ies have'} no confirmed ID and {conflictCount} entr
-          {conflictCount === 1 ? 'y has' : 'ies have'} conflicting IDs.
+          {missingCount === 1 ? 'y has' : 'ies have'} no confirmed ComicVine match and {conflictCount} entr
+          {conflictCount === 1 ? 'y has' : 'ies have'} conflicting matches.
         </p>
       ) : null
     return (
       <CblComparisonResults
         candidates={result?.candidates ?? []}
         inputTotal={confirmedTotal}
-        emptyMessage="No CBL source covers this list's confirmed comics."
+        emptyMessage="No shared reading list covers this list's confirmed comics."
         backTo={backTo}
         backLabel={backLabel}
         testIdPrefix={testIdPrefix}
@@ -364,7 +363,7 @@ export function CblReadingListFinder({
         data-testid={`${testIdPrefix}-open`}
         className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
       >
-        Find CBLs
+        Find shared reading lists
       </button>
       {open && <div data-testid={`${testIdPrefix}-results`}>{renderResults()}</div>}
     </div>
