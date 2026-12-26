@@ -388,3 +388,111 @@ async fn existing_catalog_key_is_never_duplicated() {
     drop(client);
     scratch.drop_database().await;
 }
+
+#[tokio::test]
+async fn rekey_waits_for_an_in_flight_canonical_adoption() {
+    let scratch = Scratch::create().await;
+    let mut observer = scratch.client().await;
+    run_through(&mut observer, REKEY - 1).await;
+    seed(&observer).await;
+    let before = entries_of(&observer, 779801).await;
+    let canonical: String = observer
+        .query_one(CATALOG_KEY, &[&779701_i32])
+        .await
+        .unwrap()
+        .get(0);
+
+    let mut writer = scratch.client().await;
+    let adoption = writer.transaction().await.unwrap();
+    adoption
+        .execute(
+            "INSERT INTO public.global_cbl_definitions
+                 (id, definition_key, name, mode, authority_user_id, source_cbl_source_list_id)
+             VALUES (779803, $1, 'New', 'strict', 779501, 779701)",
+            &[&canonical],
+        )
+        .await
+        .unwrap();
+
+    let migrator = scratch.client().await;
+    migrator
+        .batch_execute("SET lock_timeout = '15s'")
+        .await
+        .unwrap();
+    let pid: i32 = migrator
+        .query_one("SELECT pg_backend_pid()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let rekey = tokio::spawn(async move { migrator.batch_execute(MIGRATION_SQL).await });
+    let waiting_mode: String = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            if let Some(row) = observer
+                .query_opt(
+                    "SELECT mode FROM pg_locks WHERE pid = $1 AND NOT granted LIMIT 1",
+                    &[&pid],
+                )
+                .await
+                .unwrap()
+            {
+                break row.get(0);
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the migration must reach a real lock wait before the test releases the writer");
+    adoption.commit().await.unwrap();
+    let result = rekey.await.unwrap();
+    assert_eq!(waiting_mode, "ExclusiveLock", "{result:?}");
+    result.unwrap();
+    assert_ne!(key_of(&observer, 779801).await, canonical);
+    assert_eq!(key_of(&observer, 779803).await, canonical);
+    assert_eq!(entries_of(&observer, 779801).await, before);
+
+    drop(observer);
+    scratch.drop_database().await;
+}
+
+#[tokio::test]
+async fn rekey_keeps_the_catalog_key_and_positions_from_one_snapshot() {
+    let scratch = Scratch::create().await;
+    let mut client = scratch.client().await;
+    run_through(&mut client, REKEY - 1).await;
+    seed(&client).await;
+    let selected_key: String = client
+        .query_one(CATALOG_KEY, &[&779701_i32])
+        .await
+        .unwrap()
+        .get(0);
+    // Deterministically replace the authored positions after the candidate
+    // temp table is built, before any subsequent statement can read the catalog.
+    client.batch_execute(
+        "CREATE FUNCTION public.test_advance_rekey_catalog() RETURNS event_trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             IF to_regclass('pg_temp.tmp_rekey_7111') IS NOT NULL THEN
+                 UPDATE public.cbl_source_entries SET position = position + 100
+                 WHERE list_id = 779701 AND position < 100;
+             END IF;
+         END $$;
+         CREATE EVENT TRIGGER test_advance_rekey_catalog ON ddl_command_end
+         WHEN TAG IN ('CREATE TABLE AS') EXECUTE FUNCTION public.test_advance_rekey_catalog();",
+    ).await.unwrap();
+
+    client.batch_execute(MIGRATION_SQL).await.unwrap();
+    let revised_key: String = client
+        .query_one(CATALOG_KEY, &[&779701_i32])
+        .await
+        .unwrap()
+        .get(0);
+    assert_ne!(selected_key, revised_key, "the revision was injected");
+    assert_eq!(key_of(&client, 779801).await, selected_key);
+    assert_eq!(
+        entries_of(&client, 779801).await,
+        vec![(779811, 10, None), (779812, 20, None), (779813, 30, None)],
+        "the old key must keep the old catalog positions"
+    );
+
+    drop(client);
+    scratch.drop_database().await;
+}

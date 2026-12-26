@@ -18,6 +18,10 @@
 
 DO $$
 BEGIN
+    -- Exclude inserts and SELECT FOR UPDATE before deciding which keys are
+    -- available. Ordinary readers can still read the definitions.
+    LOCK TABLE public.global_cbl_definitions IN EXCLUSIVE MODE;
+
     CREATE TEMP TABLE tmp_rekey_7111 ON COMMIT DROP AS
     WITH catalog AS (
         SELECT
@@ -56,51 +60,51 @@ BEGIN
         FROM public.global_cbl_definitions d
         WHERE d.definition_key LIKE 'source_list:%'
           AND d.source_cbl_source_list_id IS NOT NULL
+    ), candidates AS (
+        SELECT DISTINCT ON (c.catalog_key) c.definition_id, c.source_list_id, c.catalog_key
+        FROM catalog c
+        WHERE c.definition_key <> c.catalog_key
+          AND NOT EXISTS (
+              SELECT 1 FROM public.global_cbl_definitions other
+              WHERE other.definition_key = c.catalog_key
+          )
+          AND EXISTS (SELECT 1 FROM public.cbl_source_entries se WHERE se.list_id = c.source_list_id)
+          AND NOT EXISTS (
+              SELECT 1 FROM public.cbl_source_entries se
+              WHERE se.list_id = c.source_list_id AND se.external_issue_identity_id IS NULL
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM public.global_cbl_definition_entries e
+              WHERE e.definition_id = c.definition_id AND e.external_issue_identity_id IS NULL
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM public.global_cbl_definition_unresolved_references u
+              WHERE u.definition_id = c.definition_id
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM public.global_cbl_definition_entries e
+              WHERE e.definition_id = c.definition_id
+                AND (
+                    e.gate <> 'none'
+                    OR e.is_checkpoint
+                    OR e.checkpoint_target_issue_ids::jsonb <> '[]'::jsonb
+                )
+          )
+          AND (
+              SELECT array_agg(e.external_issue_identity_id ORDER BY e."position", e.id)
+              FROM public.global_cbl_definition_entries e
+              WHERE e.definition_id = c.definition_id
+          ) = (
+              SELECT array_agg(se.external_issue_identity_id ORDER BY se."position", se.id)
+              FROM public.cbl_source_entries se
+              WHERE se.list_id = c.source_list_id
+          )
+        ORDER BY c.catalog_key, c.definition_id
     )
-    SELECT DISTINCT ON (c.catalog_key) c.definition_id, c.source_list_id, c.catalog_key
-    FROM catalog c
-    WHERE c.definition_key <> c.catalog_key
-      AND NOT EXISTS (
-          SELECT 1 FROM public.global_cbl_definitions other
-          WHERE other.definition_key = c.catalog_key
-      )
-      AND EXISTS (SELECT 1 FROM public.cbl_source_entries se WHERE se.list_id = c.source_list_id)
-      AND NOT EXISTS (
-          SELECT 1 FROM public.cbl_source_entries se
-          WHERE se.list_id = c.source_list_id AND se.external_issue_identity_id IS NULL
-      )
-      AND NOT EXISTS (
-          SELECT 1 FROM public.global_cbl_definition_entries e
-          WHERE e.definition_id = c.definition_id AND e.external_issue_identity_id IS NULL
-      )
-      AND NOT EXISTS (
-          SELECT 1 FROM public.global_cbl_definition_unresolved_references u
-          WHERE u.definition_id = c.definition_id
-      )
-      AND NOT EXISTS (
-          SELECT 1 FROM public.global_cbl_definition_entries e
-          WHERE e.definition_id = c.definition_id
-            AND (
-                e.gate <> 'none'
-                OR e.is_checkpoint
-                OR e.checkpoint_target_issue_ids::jsonb <> '[]'::jsonb
-            )
-      )
-      AND (
-          SELECT array_agg(e.external_issue_identity_id ORDER BY e."position", e.id)
-          FROM public.global_cbl_definition_entries e
-          WHERE e.definition_id = c.definition_id
-      ) = (
-          SELECT array_agg(se.external_issue_identity_id ORDER BY se."position", se.id)
-          FROM public.cbl_source_entries se
-          WHERE se.list_id = c.source_list_id
-      )
-    ORDER BY c.catalog_key, c.definition_id;
-
-    -- Pair each entry with the catalog entry of the same rank.
-    CREATE TEMP TABLE tmp_rekey_7111_positions ON COMMIT DROP AS
-    SELECT e.id AS entry_id, se."position" AS catalog_position
-    FROM tmp_rekey_7111 r
+    -- The key, identity comparison and rank pairing share this snapshot.
+    SELECT r.definition_id, r.catalog_key, e.id AS entry_id,
+           se."position" AS catalog_position
+    FROM candidates r
     JOIN LATERAL (
         SELECT e.id, row_number() OVER (ORDER BY e."position", e.id) AS rank
         FROM public.global_cbl_definition_entries e
@@ -115,16 +119,16 @@ BEGIN
     -- Two steps, because (definition_id, position) is unique at every row.
     UPDATE public.global_cbl_definition_entries e
     SET "position" = -1 - p.catalog_position
-    FROM tmp_rekey_7111_positions p
+    FROM tmp_rekey_7111 p
     WHERE e.id = p.entry_id;
 
     UPDATE public.global_cbl_definition_entries e
     SET "position" = p.catalog_position, issue_id = NULL
-    FROM tmp_rekey_7111_positions p
+    FROM tmp_rekey_7111 p
     WHERE e.id = p.entry_id;
 
     UPDATE public.global_cbl_definitions d
     SET definition_key = r.catalog_key, mode = 'strict', updated_at = NOW()
-    FROM tmp_rekey_7111 r
+    FROM (SELECT DISTINCT definition_id, catalog_key FROM tmp_rekey_7111) r
     WHERE d.id = r.definition_id;
 END $$;
