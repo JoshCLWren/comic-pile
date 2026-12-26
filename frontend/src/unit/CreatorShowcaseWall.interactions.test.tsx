@@ -333,6 +333,25 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
   })
 
+  it('keeps staging a browsed creator when one cover fails and six remain', async () => {
+    const sceneB = makeScene('creator:b', 'Creator B', 7, 200)
+    renderWall(makeShowcase([SCENE_A, sceneB]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    const failed = screen.getByTestId('creator-exhibit-staging').querySelector('img')
+    expect(failed).not.toBeNull()
+    fireEvent.error(failed!)
+
+    // Creator B lost one cover but still has six usable covers, so the browse
+    // stays staged and commits from the remaining covers.
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Creator A' })).toBeNull()
+  })
+
   it('resets the wall and staged art on account switch', async () => {
     const { rerender } = renderWall(makeShowcase([SCENE_A]))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))

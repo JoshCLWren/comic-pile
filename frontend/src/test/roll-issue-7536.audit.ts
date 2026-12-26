@@ -132,10 +132,17 @@ for (const viewport of viewports) {
     expect(defaultUrls.some((src) => src.includes('/covers/'))).toBe(false)
 
     // Release the stale creator decode; default wall must remain.
+    const staleCoverResponse = page.waitForResponse((response) =>
+      response.url().includes('/covers/1-'),
+    )
     releaseSecondCreator()
-    await page.waitForTimeout(200)
-    const afterStale = await paintedUrls(page)
-    expect(afterStale.every((src) => src.includes('/default/'))).toBe(true)
+    await staleCoverResponse
+    await expect(meta).toHaveCount(0)
+    await expect(page.getByTestId('creator-exhibit-staging')).toHaveCount(0)
+    await expect.poll(async () => {
+      const urls = await paintedUrls(page)
+      return urls.length > 0 && urls.every((src) => src.includes('/default/'))
+    }).toBe(true)
 
     // Restore creator art, but delay the decode: reader wall stays until ready.
     holdFirstCreatorRestore = true
