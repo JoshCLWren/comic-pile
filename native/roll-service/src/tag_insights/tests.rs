@@ -133,11 +133,17 @@ async fn worst_plan_work(state: &AppState, sql: &str, comics: i32) -> f64 {
 
 /// A tag on 4,106 comics timed out because its work grew with the square of the
 /// tag's size. Twice the comics must cost about twice the rows, not four times.
+/// Every query the insights read issues is held to that bound: the summary, the
+/// comic page and the assignment counts.
 #[tokio::test]
 async fn work_grows_in_step_with_the_tag_under_the_worst_plan() {
     let state = test_support::test_state(2).await.expect("test database");
     let _guard = test_support::reset_for_test(&state).await;
-    for (name, sql) in [("summary", summary_sql()), ("page", page_sql())] {
+    for (name, sql) in [
+        ("summary", summary_sql()),
+        ("page", page_sql()),
+        ("assignments", ASSIGNMENTS_SQL.to_string()),
+    ] {
         let small = worst_plan_work(&state, &sql, 200).await;
         let large = worst_plan_work(&state, &sql, 400).await;
         assert!(small > 200.0, "{name} must read the tagged comics: {small}");
