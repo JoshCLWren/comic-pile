@@ -1305,6 +1305,13 @@
           "name": {
             "type": "string"
           },
+          "preview_covers": {
+            "description": "Up to three distinct catalog covers in source order (#7359).",
+            "items": {
+              "$ref": "#/components/schemas/CBLPreviewCover"
+            },
+            "type": "array"
+          },
           "revision_sha": {
             "type": "string"
           },
@@ -1313,6 +1320,22 @@
           },
           "source_repository": {
             "type": "string"
+          },
+          "year_end": {
+            "description": "Latest declared publication year, when known.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "year_start": {
+            "description": "Earliest declared publication year, when known.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1384,6 +1407,35 @@
           "folders",
           "direct_list_count",
           "total_list_count"
+        ],
+        "type": "object"
+      },
+      "CBLPreviewCover": {
+        "description": "One shared-catalog cover for a source list row.",
+        "properties": {
+          "cover_image_url": {
+            "description": "Stored provider cover. Only safe URLs reach the response.",
+            "type": "string"
+          },
+          "issue_number": {
+            "description": "Issue number the source list declares for that entry.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Zero-based position of the first catalog entry with this image.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "series_name": {
+            "description": "Series name the source list declares for that entry.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "series_name",
+          "issue_number",
+          "cover_image_url"
         ],
         "type": "object"
       },

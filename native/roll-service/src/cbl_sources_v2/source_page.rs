@@ -190,7 +190,7 @@ pub(super) async fn query_source_page(
         .query(&sql, &bindings)
         .await
         .map_err(db::query_error)?;
-    let mut items: Vec<CBLCatalogListItem> = rows.iter().map(cbl_catalog::map_item).collect();
+    let mut items: Vec<CBLCatalogListItem> = rows.iter().map(crate::cbl_catalog_preview::map_item).collect();
     if backwards {
         items.reverse();
     }
