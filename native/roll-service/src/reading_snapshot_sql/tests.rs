@@ -422,3 +422,48 @@ async fn issue_volume_evidence_keeps_canonical_eligibility_candidates() {
         );
     }
 }
+
+/// #7578: a `4050-` prefixed metadata volume is not a bare ComicVine number.
+/// The typed import leaves `volume_comicvine_id` empty, so the issue gets no
+/// metadata volume evidence. This pins that choice: a writer that stores the
+/// prefixed form must fail this test instead of silently losing exclusions.
+#[tokio::test]
+async fn prefixed_metadata_volume_gives_no_volume_evidence() {
+    let (state, _guard) = parity_fixture().await;
+    let conn = db::checkout(&state).await.expect("prefix connection");
+    conn.batch_execute(
+        r#"
+        INSERT INTO external_identities
+            (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+            (8030, 'comicvine', 'issue', '4000-8030', '{"volume_id":"4050-9300"}'::json, NOW(), NOW());
+        INSERT INTO issues
+            (id, thread_id, issue_number, status, created_at, position, catalog_issue_id)
+        VALUES (9230, 9201, '30', 'unread', NOW(), 30, NULL);
+        INSERT INTO issue_external_identity_mappings
+            (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+             created_at, updated_at)
+        VALUES (9330, 9230, 8030, 'confirmed', 'parity', '{}'::json, NOW(), NOW());
+        "#,
+    )
+    .await
+    .expect("seed prefixed volume");
+
+    let typed: Option<i64> = conn
+        .query_opt(
+            "SELECT volume_comicvine_id FROM comicvine_issues WHERE external_identity_id = 8030",
+            &[],
+        )
+        .await
+        .expect("typed volume")
+        .and_then(|row| row.get(0));
+    assert_eq!(typed, None, "a prefixed volume must not become a typed volume");
+
+    let new: SnapshotIssueVolumes =
+        serde_json::from_str(&snapshot_json(&conn, 9101).await).expect("decode issue volumes");
+    assert_eq!(
+        volume_map(&new.issue_volumes).get(&9230),
+        None,
+        "a prefixed metadata volume must give no volume evidence"
+    );
+}
