@@ -1,1 +1,1 @@
-143:   if (authState?.status === 'unauthenticated') return null
+143:   if (authState && authState.status === 'unauthenticated' && authState.user === null) return null
