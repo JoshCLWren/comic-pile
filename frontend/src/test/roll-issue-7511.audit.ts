@@ -161,8 +161,12 @@ for (const viewport of VIEWPORTS) {
     const tapAt = timeline.tapAt ?? 0
     const resultAt = timeline.resultAt ?? 0
     const offerDoneAt = timeline.offerDoneAt ?? 0
-    // Exactly one request between the tap and the rendered result.
-    const between = timeline.requests.filter((request) => request.at >= tapAt && request.at <= resultAt)
+    // Exactly one roll request between the tap and the rendered result.
+    // The ambient cover wall is background decoration and may refetch; it
+    // is hung by this test and must not be required for the result.
+    const between = timeline.requests
+      .filter((request) => request.at >= tapAt && request.at <= resultAt)
+      .filter((request) => !/\/ambientCovers(\?|$)/.test(request.url))
     expect(between.map((request) => request.url.replace(/^(\w+) .*?(\/api\/.*?)(\?.*)?$/, '$1 $2'))).toEqual([
       'POST /api/v2/roll/offer',
     ])
