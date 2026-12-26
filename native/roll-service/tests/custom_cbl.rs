@@ -72,7 +72,7 @@ async fn setup() -> Fixture {
                 ({other_thread_id}, {OTHER_USER_ID}, 'Saga', 1, 1, 'active',
                  false, false, false, NOW()),
                 ({exiles_thread_id}, {user_id}, 'Exiles', 1, 2, 'active',
-                 '[]'::json, false, false, false, NOW());
+                 false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES ({own_issue_id}, {own_thread_id}, '7', 'unread', NOW(), 1),
                 ({other_issue_id}, {other_thread_id}, '7', 'unread', NOW(), 1),
@@ -478,7 +478,7 @@ async fn overlap_decisions_accept_non_numeric_comicvine_volume_keys() {
          VALUES (930101, {}, 'Alpha Series', 0, 930101, 'active',
                  false, false, false, NOW()),
                 (930102, {}, 'Beta Series', 0, 930102, 'active',
-                 '[]'::json, false, false, false, NOW());
+                 false, false, false, NOW());
          INSERT INTO external_identities
            (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
          VALUES (930201, 'comicvine', 'series', 'alpha-vol', '{{}}'::json, NOW(), NOW()),
@@ -560,7 +560,7 @@ async fn issue_search_returns_each_issue_once_and_keeps_same_titled_series_disti
          VALUES (910301, {user_id}, 'Mutant X', 2, 2, 'active',
                  false, false, false, NOW()),
                 (910302, {user_id}, 'Mutant X', 1, 3, 'active',
-                 '[]'::json, false, false, false, NOW());
+                 false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES (910311, 910301, '1', 'unread', NOW(), 1),
                 (910313, 910301, '2', 'unread', NOW(), 3),
