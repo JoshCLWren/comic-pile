@@ -70,7 +70,7 @@ describe('quiet secondary actions (#6043)', () => {
     expect(unselectedSort.className).toContain('action-quiet')
   })
 
-  it('keeps Shuffle queue out of the Roll pool row (#6939)', () => {
+  it('keeps Shuffle My Comics out of the Roll pool row (#6939)', () => {
     render(
       <MemoryRouter>
         <ThreadPool
@@ -88,8 +88,8 @@ describe('quiet secondary actions (#6043)', () => {
       </MemoryRouter>,
     )
 
-    // Shuffle queue now lives in the Roll header's More Roll actions menu.
-    expect(screen.queryByRole('button', { name: /shuffle queue/i })).not.toBeInTheDocument()
+    // Shuffle My Comics now lives in the Roll header's More Roll actions menu.
+    expect(screen.queryByRole('button', { name: /shuffle my comics/i })).not.toBeInTheDocument()
   })
 
   it('confirms a shuffle with comic emphasis instead of danger styling', () => {
@@ -106,7 +106,7 @@ describe('quiet secondary actions (#6043)', () => {
     )
 
     const confirm = screen.getByTestId('confirm-shuffle-queue')
-    expect(confirm).toHaveAccessibleName('Shuffle Queue')
+    expect(confirm).toHaveAccessibleName('Shuffle My Comics')
     expect(confirm.className).toContain('action-quiet')
     expect(confirm.className).toContain('action-quiet-emphasis')
     expect(confirm.className).not.toContain('bg-[var(--theme-danger)]')
