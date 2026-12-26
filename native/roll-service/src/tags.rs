@@ -1036,9 +1036,10 @@ pub async fn assign_tag(
     // insert if not exists
     let existing = tx
         .query_opt(
-            "SELECT id, created_at::text FROM tag_assignments_arc WHERE tag_id=$1 AND issue_id IS NOT NULL AND target_type='Issue' AND target_id=$3
-              OR tag_id=$1 AND thread_id IS NOT NULL AND target_type='Thread' AND target_id=$3
-              OR tag_id=$1 AND custom_cbl_list_id IS NOT NULL AND target_type='ReadingList' AND target_id=$3",
+            "SELECT id, created_at::text FROM tag_assignments_arc WHERE tag_id = $1 AND
+             (($2 = 'Issue' AND issue_id = $3) OR
+              ($2 = 'Thread' AND thread_id = $3) OR
+              ($2 = 'ReadingList' AND custom_cbl_list_id = $3))",
             &[&tag_id, &req.target_type, &req.target_id],
         )
         .await
@@ -1241,7 +1242,10 @@ pub async fn bulk_assign_tag(
     for tid in &requested_ids {
         let ex = tx
             .query_opt(
-                "SELECT id FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
+                "SELECT id FROM tag_assignments_arc WHERE tag_id = $1 AND
+                 (($2 = 'Issue' AND issue_id = $3) OR
+                  ($2 = 'Thread' AND thread_id = $3) OR
+                  ($2 = 'ReadingList' AND custom_cbl_list_id = $3))",
                 &[&tag_id, &req.target_type, tid],
             )
             .await
@@ -1346,7 +1350,10 @@ pub async fn bulk_unassign_tag(
     for tid in &requested_ids {
         let ex = tx
             .query_opt(
-                "SELECT id FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
+                "SELECT id FROM tag_assignments_arc WHERE tag_id = $1 AND
+                 (($2 = 'Issue' AND issue_id = $3) OR
+                  ($2 = 'Thread' AND thread_id = $3) OR
+                  ($2 = 'ReadingList' AND custom_cbl_list_id = $3))",
                 &[&tag_id, &req.target_type, tid],
             )
             .await
