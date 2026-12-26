@@ -1,14 +1,10 @@
-import {
-  createNativeV2Client,
-  type IssueCardsResponse,
-} from '../generated/nativeV2Client'
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 
 export type DieStateResponse = components['schemas']['RollDieStateResponse']
 export type EligibleIssueIdsResponse = components['schemas']['RollEligibleIssueIdsResponse']
-export type { IssueCardsResponse }
+export type IssueCardsResponse = components['schemas']['IssueCardsResponse']
 
 /** One physical face of the authoritative die plan (#6791/#6793). */
 export type RollFace = components['schemas']['RollFace']
@@ -24,18 +20,15 @@ export type RollPrerequisiteSwitchResponse = components['schemas']['RollPrerequi
  *
  * The Rust handlers own the Roll contract (#6758): `typedOperation` infers the
  * body, query and response of `GET /v2/roll/die-state`,
- * `GET /v2/roll/eligible-issue-ids` and `POST /v2/roll/switch-prerequisite`
- * from that contract. `POST /v2/issues/cards` belongs to the issue contract
- * and still uses the generated client. This adapter keeps reader-facing
- * argument shapes: browser-owned temporary snoozes as thread ids, and a
- * bounded batch of visible issue ids.
+ * `GET /v2/roll/eligible-issue-ids`, `POST /v2/issues/cards` and
+ * `POST /v2/roll/switch-prerequisite` from that contract. This adapter keeps
+ * reader-facing argument shapes: browser-owned temporary snoozes as thread ids,
+ * and a bounded batch of visible issue ids.
  *
  * @param client - HTTP transport used for every Roll resource request.
  * @returns The Roll resources service bound to `client`.
  */
 export function createRollResourcesApi(client: HttpClient) {
-  const nativeV2 = createNativeV2Client(client)
-
   return {
     dieState: (): Promise<DieStateResponse> =>
       typedOperation(client, 'get', '/api/v2/roll/die-state', {}),
@@ -47,7 +40,7 @@ export function createRollResourcesApi(client: HttpClient) {
         snoozedThreadIds.length > 0 ? { query: { snoozed: snoozedThreadIds.join(',') } } : {},
       ),
     issueCards: (issueIds: readonly number[]): Promise<IssueCardsResponse> =>
-      nativeV2.issueCards({ body: { issue_ids: [...issueIds] } }),
+      typedOperation(client, 'post', '/api/v2/issues/cards', { body: { issue_ids: [...issueIds] } }),
     switchPrerequisite: (
       request: RollPrerequisiteSwitchRequest,
     ): Promise<RollPrerequisiteSwitchResponse> =>

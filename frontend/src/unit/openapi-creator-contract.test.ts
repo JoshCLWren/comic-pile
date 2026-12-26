@@ -2,12 +2,12 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import type {
-  CreatorsListResponse as NativeCreatorsListResponse,
-  CreatorsDetailResponse as NativeCreatorDetailResponse,
-  CreatorsSeriesIssuesResponse as NativeCreatorSeriesIssuesResponse,
-  CreatorsSummariesResponse as NativeCreatorSummariesResponse,
-} from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
+
+type NativeCreatorsListResponse = components['schemas']['CreatorListResponse']
+type NativeCreatorDetailResponse = components['schemas']['CreatorDetailResponse']
+type NativeCreatorSeriesIssuesResponse = components['schemas']['CreatorSeriesIssueListResponse']
+type NativeCreatorSummariesResponse = components['schemas']['CreatorSummariesResponse']
 import type {
   CreatorSummaryItem,
   CreatorRoleStat,
@@ -97,8 +97,8 @@ describe('creator OpenAPI contract adoption', () => {
 
   it('keeps the migrated creator service exports as generated aliases, not handwritten DTOs', () => {
     const source = readFileSync(join(import.meta.dirname, '../services/api-creators.ts'), 'utf-8')
-    expect(source).toContain("from '../generated/nativeV2Client'")
-    expect(source).not.toContain("components['schemas']")
+    expect(source).toContain("from '../generated/openapi'")
+    expect(source).not.toContain("from '../generated/nativeV2Client'")
     for (const schema of migratedSchemas) {
       expect(source).toContain(`export type ${schema} = `)
       expect(source).not.toMatch(new RegExp(`\\binterface\\s+${schema}\\b`))

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { createNativeV2Client, type CoverPoolResponse } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
 import { defaultHttpClient } from '../services/httpClient'
+import { typedOperation } from '../services/typedOperation'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { queryKeys } from '../query/queryKeys'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
@@ -10,7 +11,9 @@ import { AMBIENT_CANVAS_MAX_TILES, type AmbientCoverReference } from '../compone
 import { useAmbientRotation } from './useAmbientRotation'
 import { useSameItems } from './useSameItems'
 
-const client = createNativeV2Client(defaultHttpClient())
+type CoverPoolResponse = components['schemas']['CoverPoolResponse']
+
+const client = defaultHttpClient()
 // Eight normal pages would fill three maximum-size walls. Allow extra pages
 // for individual failed loads, but stop even on a stream of bad cursors/art.
 const MAX_PAGES = 16
@@ -103,7 +106,7 @@ export function useAmbientCovers(
     queryFn: async ({ pageParam }) => {
       const pages = cache.getQueryData<InfiniteData<CoverPoolResponse>>(queryKey)?.pages
       const count = pageParam && pages ? usable(pages, failed).length : 0
-      const page = await client.coverPool({
+      const page = await typedOperation(client, 'get', '/api/v2/ambientCovers', {
         query: {
           limit: Math.min(PAGE_SIZE, Math.max(1, target - count)),
           page_token: pageParam ?? undefined,

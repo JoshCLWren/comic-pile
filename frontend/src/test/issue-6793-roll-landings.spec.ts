@@ -1,6 +1,10 @@
 /** #6793: real Roll route, renderer and generated API client, no reader data. */
 import { expect, type Page } from '@playwright/test'
-import type { EligibleIssueIdsResponse, GetTagFiltersResponse, OfferResponse } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
+
+type EligibleIssueIdsResponse = components['schemas']['RollEligibleIssueIdsResponse']
+type GetTagFiltersResponse = components['schemas']['RollTagFiltersResponse']
+type OfferResponse = components['schemas']['RollOfferResponse']
 import type { Tag } from '../services/api-tags'
 import type { RollFace } from '../services/rollResourcesApi'
 import { test } from './fixtures'

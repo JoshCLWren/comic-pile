@@ -2,11 +2,13 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import type { RefreshMetadataResponse } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
 import type {
   ComicVineHydrationOutcome,
   MetadataRefreshResponse,
 } from '../services/api-comicvine'
+
+type RefreshMetadataResponse = components['schemas']['MetadataRefreshResponse']
 
 interface HydrationSchema {
   enum?: string[]

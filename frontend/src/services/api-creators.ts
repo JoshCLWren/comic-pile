@@ -1,18 +1,14 @@
+import type { components } from '../generated/openapi'
 import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
 import { readerLocalTimeZone } from './api-reader-stats'
-import type {
-  CreatorsListResponse as NativeCreatorsListResponse,
-  CreatorsDetailResponse as NativeCreatorDetailResponse,
-  CreatorsSeriesIssuesResponse as NativeCreatorSeriesIssuesResponse,
-} from '../generated/nativeV2Client'
 
 const RECOVERY_CONFIG = { skipAuthRedirect: true }
 
-// Resolve response types through the generated v2 operations, not component
-// names that can collide with frozen legacy schemas during contract merging.
-export type CreatorDetailResponse = NativeCreatorDetailResponse
-export type CreatorListResponse = NativeCreatorsListResponse
-export type CreatorSeriesIssueListResponse = NativeCreatorSeriesIssuesResponse
+// Resolve response types through the committed OpenAPI snapshot component
+// schemas (no generated SDK client).
+export type CreatorDetailResponse = components['schemas']['CreatorDetailResponse']
+export type CreatorListResponse = components['schemas']['CreatorListResponse']
+export type CreatorSeriesIssueListResponse = components['schemas']['CreatorSeriesIssueListResponse']
 
 /** Headline personal summary for one stable creator identity (issue #2028). */
 export type CreatorSummaryItem = CreatorDetailResponse['summary']
