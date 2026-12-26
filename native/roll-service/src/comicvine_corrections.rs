@@ -177,8 +177,8 @@ pub(super) async fn upsert_global_issue_confirmed_sql(
             "INSERT INTO global_comicvine_issue_mappings \
                 (identity_key, external_identity_id, edition_key, series_mapping_id, \
                  publisher_key, volume_key, issue_number_key, status, provenance_source, \
-                 confidence, evidence_json, decided_by_user_id, decided_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'confirmed', $8, 1.0, '{}'::jsonb, $9, now(), now(), now()) \
+                 confidence, decided_by_user_id, decided_at, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'confirmed', $8, 1.0, $9, now(), now(), now()) \
              ON CONFLICT (identity_key) DO UPDATE SET \
                series_mapping_id = COALESCE(EXCLUDED.series_mapping_id, global_comicvine_issue_mappings.series_mapping_id), \
                status = 'confirmed', \
@@ -339,8 +339,8 @@ pub async fn unlink_issue_identity(
             "INSERT INTO global_comicvine_issue_mappings \
                 (identity_key, external_identity_id, edition_key, series_mapping_id, \
                  publisher_key, volume_key, issue_number_key, status, provenance_source, \
-                 confidence, evidence_json, decided_by_user_id, decided_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'unresolved', 'manual_unlink', 1.0, '{}'::jsonb, $8, now(), now(), now())",
+                 confidence, decided_by_user_id, decided_at, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'unresolved', 'manual_unlink', 1.0, $8, now(), now(), now())",
             &[
                 &identity_key,
                 &identity_id,

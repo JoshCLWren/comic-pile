@@ -195,8 +195,8 @@ async fn comicvine_remap_and_remove_cannot_unhide_conflicting_orders() {
     ).await.unwrap().get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-          (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at)
-         VALUES ($1,$2,'confirmed','test','{}'::json,NOW(),NOW())",
+          (issue_id,external_identity_id,status,evidence_source,created_at,updated_at)
+         VALUES ($1,$2,'confirmed','test',NOW(),NOW())",
         &[&fx.issue_b, &identity],
     )
     .await
@@ -279,8 +279,8 @@ async fn identity_removal_without_a_new_cycle_keeps_seeded_order() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-          (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at)
-         VALUES ($1,$2,'confirmed','test','{}'::json,NOW(),NOW())",
+          (issue_id,external_identity_id,status,evidence_source,created_at,updated_at)
+         VALUES ($1,$2,'confirmed','test',NOW(),NOW())",
         &[&fx.issue_b, &identity],
     )
     .await
