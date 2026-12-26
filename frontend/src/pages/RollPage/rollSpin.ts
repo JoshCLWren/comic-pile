@@ -4,7 +4,7 @@ import {
 } from '../../components/diceFaceArt'
 import type { DiceFaceArt } from '../../components/diceTypes'
 import type { DiceSpecialFace } from '../../components/diceSpecialFaces'
-import { isNumber } from '../../utils/runtimeChecks'
+import { isNonEmptyString, isNumber } from '../../utils/runtimeChecks'
 import { getDiceFaceCount } from '../../components/diceFaceArt'
 
 /** The response fields B3 needs; nullable to cover rejected/recovered offers. */
@@ -19,9 +19,12 @@ export interface RollOfferIdentity {
  * callers (unsnooze-shaped responses, recovered selections) predate them.
  */
 export interface RollOfferSequence extends RollOfferIdentity {
+  title?: string | null
+  issue_number?: string | null
   face_landings?: number[] | null
   resolving_face?: number | null
   direct_face?: number | null
+  result_view?: { cover_url?: string | null; series_title?: string | null; issue_number?: string | null } | null
 }
 
 /**
@@ -226,6 +229,36 @@ export function resolveRollLandingSequence(
   }
 }
 
+/** The reader-facing identity of the comic the server saved for an offer. */
+function responseIdentityLabel(response: RollOfferSequence): string | null {
+  const title = isNonEmptyString(response.title) ? response.title : response.result_view?.series_title
+  if (!isNonEmptyString(title)) return null
+  const issueNumber = response.issue_number ?? response.result_view?.issue_number ?? null
+  return issueNumber ? `${title} #${issueNumber}` : title
+}
+
+/**
+ * Replace the resolving face with the comic the server saved (#8106). A stale
+ * pre-command mapping can put another comic on that physical face; the result
+ * shown as rolled must still be the response's comic and cover.
+ */
+function withAuthoritativeRerollFace(
+  faces: readonly DiceFaceArt[] | null | undefined,
+  response: RollOfferSequence,
+  face: number,
+): DiceFaceArt[] | null {
+  if (faces == null || !isPositiveInteger(face)) return null
+  const authoritative: DiceFaceArt = {
+    face,
+    issueId: response.issue_id ?? null,
+    threadId: response.thread_id ?? null,
+    coverUrl: response.result_view?.cover_url ?? null,
+    identityLabel: responseIdentityLabel(response) ?? undefined,
+    action: null,
+  }
+  return [...faces.filter((entry) => entry.face !== face), authoritative]
+}
+
 /**
  * Last-resort landing for a committed Roll Again (#7387). A reroll steps the
  * die on the server and may expose faces the pre-command mapping never had.
@@ -237,7 +270,7 @@ export function resolveRollLandingSequence(
  * always the authoritative response, never this numeric face. A plain Roll
  * never uses this path: it fails safe instead.
  */
-export function resolveCommittedRerollLanding(
+function resolveCommittedRerollLanding(
   snapshot: RollFaceSnapshot,
   response: RollOfferSequence,
 ): RollLandingSequence | null {
@@ -248,8 +281,18 @@ export function resolveCommittedRerollLanding(
       ? Math.min(response.result, count)
       : null
   if (face == null) return null
+  const step = stepFromFace(snapshot, face, true)
+  const label = responseIdentityLabel(response)
   return {
-    steps: [stepFromFace(snapshot, face, true)],
+    // The fallback never lets a stale face's identity, action or cover speak
+    // for the server's response (#8106).
+    steps: [{
+      ...step,
+      action: null,
+      threadId: response.thread_id ?? step.threadId,
+      issueId: response.issue_id ?? step.issueId,
+      identityLabel: label ?? step.identityLabel,
+    }],
     resolvingFace: face,
     directFace: isPositiveInteger(response.direct_face)
       ? Math.min(response.direct_face, count)
@@ -312,4 +355,27 @@ export function passedComicLabel(
   if (face?.identityLabel) return face.identityLabel
   if (previous?.id !== passedId) return 'Series'
   return previous.title + (previous.issue_number != null ? ` #${previous.issue_number}` : '')
+}
+
+/**
+ * Resolve a Roll Again landing. When the captured mapping cannot present the
+ * response, put the server's saved comic on the resolving face before the die
+ * lands, because another comic can sit on that face (#8106).
+ */
+export function resolveRerollLanding<P extends { faceArt: readonly DiceFaceArt[] | null | undefined; sides: number }>(
+  presentation: P,
+  snapshot: RollFaceSnapshot,
+  response: RollOfferSequence,
+) {
+  const sequence = resolveRollLandingSequence(snapshot, response)
+  if (sequence != null) return { presentation, snapshot, sequence }
+  const fallback = resolveCommittedRerollLanding(snapshot, response)
+  const faceArt = fallback && withAuthoritativeRerollFace(presentation.faceArt, response, fallback.resolvingFace)
+  if (faceArt == null) return { presentation, snapshot, sequence: fallback }
+  const rebuilt = snapshotRollFaces(faceArt, presentation.sides)
+  return {
+    presentation: { ...presentation, faceArt },
+    snapshot: rebuilt,
+    sequence: resolveCommittedRerollLanding(rebuilt, response),
+  }
 }
