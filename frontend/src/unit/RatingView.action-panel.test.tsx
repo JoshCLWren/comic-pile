@@ -190,7 +190,7 @@ describe('RatingView action panel (issue #1406)', () => {
   })
 
   it.each([
-    [4.5, 6, 4, 'Moves this series to the front of the queue. Your next die gets smaller.'],
+    [4.5, 6, 4, 'Moves this series to the front of My Comics. Your next die gets smaller.'],
     [2, 6, 8, 'Moves this series beyond the next roll range. Your next die gets bigger.'],
     [2, 20, 20, 'Moves this series beyond the next roll range. Your next die stays the same size.'],
   ] as const)('describes the exact rated issue and next roll for a %s rating', (value, current, predicted, consequence) => {

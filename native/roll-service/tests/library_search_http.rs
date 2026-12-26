@@ -129,8 +129,8 @@ async fn identity(conn: &Client, label: &str, metadata: Value) -> i32 {
 async fn mapping(conn: &Client, issue_id: i32, identity_id: i32, status: &str) {
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, $3, 0.9, '{}'::json, now(), now())",
+            (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES ($1, $2, $3, 0.9, now(), now())",
         &[&issue_id, &identity_id, &status],
     )
     .await

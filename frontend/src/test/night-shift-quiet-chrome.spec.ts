@@ -273,7 +273,7 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await page.getByTestId('queue-more-actions').click()
     await page.getByRole('menuitem', { name: 'Shuffle', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Shuffle Queue' })
+    const dialog = page.getByRole('dialog', { name: 'Shuffle My Comics' })
     await expect(dialog).toBeVisible()
     await settle(page)
 
