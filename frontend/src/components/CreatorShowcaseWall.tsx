@@ -167,6 +167,17 @@ function CreatorShowcaseWallInner({
     if (committed && !committedExhibit) setCommitted(null)
   }, [committed, committedExhibit])
 
+  // Keep the slideshow's current scene pointing at the committed creator while
+  // the creator wall is showing. A reader who browsed to another creator and
+  // then returned to their own covers via "Show my covers" must not be
+  // immediately overridden by a stale slideshow index left behind by browsing.
+  useEffect(() => {
+    if (!showDefaultArt && committedExhibit) {
+      const at = eligible.indexOf(committedExhibit)
+      if (at >= 0) activeSlideshow.setIndex(at)
+    }
+  }, [committedExhibit, showDefaultArt, eligible])
+
   useEffect(() => {
     if (pendingCreatorRestore && eligible.length === 0) {
       setPendingCreatorRestore(false)
@@ -334,7 +345,7 @@ function CreatorShowcaseWallInner({
     : undefined
 
   const controls = browse || defaultArtToggle ? (
-    <div className="roll-showcase-controls flex flex-col items-end gap-1 md:flex-row md:items-center md:gap-2">
+    <div className="roll-showcase-controls flex flex-row items-center gap-1 md:flex-row md:items-center md:gap-2">
       {[browse, defaultArtToggle].filter(Boolean)}
     </div>
   ) : null
