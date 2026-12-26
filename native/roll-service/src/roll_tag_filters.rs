@@ -317,9 +317,9 @@ pub async fn put_tag_filters(
     .map_err(db::query_error)?;
     tx.execute(
         "INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode)
-         SELECT $1, tag_id, 'include' FROM unnest($2::int[]) AS tag_id
+         SELECT $1::int4, tag_id, 'include' FROM unnest($2::int[]) AS tag_id
          UNION ALL
-         SELECT $1, tag_id, 'exclude' FROM unnest($3::int[]) AS tag_id
+         SELECT $1::int4, tag_id, 'exclude' FROM unnest($3::int[]) AS tag_id
          ON CONFLICT DO NOTHING",
         &[
             &user_id,
