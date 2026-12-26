@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // The generated client is produced by the API contract generator; mock it so
@@ -54,7 +54,7 @@ it('fetches covers once on mount and does not refetch on a timer', async () => {
     { initialProps: { tileCount, ownerId } }
   )
 
-  await waitFor(() => {
+  await vi.waitFor(() => {
     expect(mockCoverPool).toHaveBeenCalledTimes(1)
   })
 
