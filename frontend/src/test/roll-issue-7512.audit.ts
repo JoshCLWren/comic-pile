@@ -4,12 +4,13 @@
  * or issue cards. The pool version rises in a real save, so the one pool GET
  * that follows is allowed and expected.
  *
- * Runs at phone and desktop widths on deterministic fixtures. The offer is
- * held for 2 s through `page.route`, element sizes and clickability are read
- * from the real DOM, and timings come from `performance.now()` inside the page.
+ * Runs at phone and desktop widths on deterministic fixtures. The test holds
+ * the offer and moves the fake page clock 2 s, element sizes and clickability
+ * are read from the real DOM, and timings come from `performance.now()` inside
+ * the page.
  */
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test } from './fixtures'
+import { gateRollOffers } from './gatedRollOffers'
 import { installFixtures } from './rollStageFixtures'
 import { waitForQuietState } from './waitForState'
 
@@ -112,15 +113,9 @@ for (const viewport of VIEWPORTS) {
         await route.fulfill({ json: RATE_RESPONSE })
       })
 
-      let offers = 0
-      await page.route('**/api/v2/roll/offer', async route => {
-        if (route.request().method() === 'POST') {
-          offers += 1
-          await delay(OFFER_DELAY_MS)
-        }
-        await route.fallback()
-      })
+      const offers = await gateRollOffers(page)
 
+      await page.clock.install()
       await page.goto('/', { waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('roll-stage')).toBeVisible()
 
@@ -145,8 +140,15 @@ for (const viewport of VIEWPORTS) {
         }, { capture: true, once: true })
       })
 
-      if (phone) await die.tap()
-      else await die.click()
+      try {
+        if (phone) await die.tap()
+        else await die.click()
+        await offers[0].requested
+        await page.clock.runFor(OFFER_DELAY_MS)
+        await expect(die).toHaveAttribute('aria-busy', 'true')
+      } finally {
+        offers[0].release()
+      }
 
       await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
         timeout: OFFER_DELAY_MS + 15_000,
@@ -156,7 +158,7 @@ for (const viewport of VIEWPORTS) {
       )
       expect(elapsed, 'page-measured activation includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
-      expect(offers).toBe(1)
+      expect(offers.posts()).toBe(1)
 
       // Enter the rating stage for the offered issue and check the controls.
       await page.getByRole('button', { name: 'Read it', exact: true }).click()

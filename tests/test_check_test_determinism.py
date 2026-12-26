@@ -248,6 +248,32 @@ class TestDeterminismGuardTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn("non-allowlisted fe-waitfortimeout", failures[0])
 
+    def test_audit_real_sleep_caught(self) -> None:
+        """A real sleep in a screen test fails the guard; the test time limit does not (#7759)."""
+        root = self.temporary_root()
+        relative = "frontend/src/test/held.audit.ts"
+        write(
+            root / relative,
+            "import { setTimeout as delay } from 'node:timers/promises'\n"
+            "await new Promise((resolve) => setTimeout(resolve, 2000))\n"
+            "test.setTimeout(60_000)\n"
+            "await page.clock.runFor(2000)\n"
+            "import { setInterval } from \"timers\"\n"
+            "// setTimeout( in prose is not a hit\n",
+        )
+        hits = guard.collect_hits(root)
+        self.assertEqual(
+            [(hit.line, hit.pattern) for hit in hits],
+            [
+                (1, guard.FE_AUDIT_REAL_SLEEP),
+                (2, guard.FE_AUDIT_REAL_SLEEP),
+                (5, guard.FE_AUDIT_REAL_SLEEP),
+            ],
+        )
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 3)
+        self.assertIn("non-allowlisted fe-audit-real-sleep", failures[0])
+
     def test_comment_mentions_pass(self) -> None:
         """Prose mentioning a banned call is not a hit."""
         root = self.temporary_root()

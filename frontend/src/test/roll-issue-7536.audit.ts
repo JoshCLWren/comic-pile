@@ -1,8 +1,8 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test, type Locator } from '@playwright/test'
+import { gateRollOffers } from './gatedRollOffers'
 import { openRollPage } from './rollStageFixtures'
 
-const OFFER = '**/api/v2/roll/offer'
+/** The test holds the offer and moves the fake page clock this far. */
 const OFFER_DELAY_MS = 2_000
 const viewports = [{ width: 390, height: 844 }, { width: 1440, height: 900 }]
 
@@ -36,6 +36,7 @@ for (const viewport of viewports) {
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#334455"/></svg>',
     }))
+    await page.clock.install()
     await openRollPage(page, viewport, { value: 20 }, { showcase: { scenes, fallback: { issues: [] } } })
     const wall = page.getByTestId('creator-showcase-wall')
     const meta = wall.getByTestId('creator-showcase-meta')
@@ -57,47 +58,47 @@ for (const viewport of viewports) {
     expect(browseBounds.x).toBeGreaterThanOrEqual(0)
     expect(browseBounds.x + browseBounds.width).toBeLessThanOrEqual(viewport.width)
 
-    let offers = 0
-    let releaseOffer!: () => void
-    const holdOffer = new Promise<void>((resolve) => { releaseOffer = resolve })
-    await page.route(OFFER, async (route) => {
-      if (route.request().method() === 'POST') {
-        offers += 1
-        // Model network latency, not browser/CI performance. The additional
-        // barrier keeps the offer pending until the DOM is inspected.
-        await Promise.all([delay(OFFER_DELAY_MS), holdOffer])
-      }
-      await route.fallback()
-    })
+    // The offer stays pending until the test has inspected the DOM.
+    const offers = await gateRollOffers(page)
 
     try {
       await browse.click()
       await expect(meta).toContainText('Second Creator')
       expect(await documentBounds(browse)).toEqual(browseBounds)
       expect(await documentBounds(die)).toEqual(dieBounds)
-      expect(offers).toBe(0)
+      expect(offers.posts()).toBe(0)
 
-      const request = page.waitForRequest((value) =>
-        value.method() === 'POST' && new URL(value.url()).pathname === '/api/v2/roll/offer',
-      )
+      // Measure activation to the offer on the page's own (fake) clock.
+      await die.evaluate((button) => {
+        button.addEventListener('click', () => {
+          const start = performance.now()
+          const observer = new MutationObserver(() => {
+            const offer = document.querySelector('[data-testid="read-offer"]')
+            if (!offer || offer.getBoundingClientRect().height === 0) return
+            performance.measure('roll-7536:activation-to-offer', { start, end: performance.now() })
+            observer.disconnect()
+          })
+          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+        }, { capture: true, once: true })
+      })
       await die.click()
-      const offer = await request
+      await offers[0].requested
+      await page.clock.runFor(OFFER_DELAY_MS)
       await expect(wall).toBeVisible()
       await expect(browse).toBeVisible()
       await expect(page.getByTestId('read-offer')).toBeHidden()
 
-      releaseOffer()
+      offers[0].release()
       await expect(page.getByTestId('read-offer')).toBeVisible()
       await expect(wall).toBeHidden()
-      expect(offers).toBe(1)
-      // Measure the fetch from the page's clock; runner polling and render time
-      // do not count toward the injected offer latency.
-      await expect.poll(() => page.evaluate((url) => {
-        const entry = performance.getEntriesByName(url, 'resource').at(-1)
-        return entry instanceof PerformanceResourceTiming ? entry.responseEnd - entry.startTime : 0
-      }, offer.url())).toBeGreaterThanOrEqual(OFFER_DELAY_MS)
+      expect(offers.posts()).toBe(1)
+      const elapsed = await page.evaluate(() =>
+        performance.getEntriesByName('roll-7536:activation-to-offer')[0]?.duration,
+      )
+      expect(elapsed, 'page-measured activation-to-offer includes the 2 s offer hold')
+        .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
     } finally {
-      releaseOffer()
+      offers[0].release()
     }
   })
 }

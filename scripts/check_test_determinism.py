@@ -30,16 +30,21 @@ Patterns (matched on comment-stripped lines):
 * ``fe-waitfortimeout``: a ``waitForTimeout(`` call in ``*.audit.ts``
   (#7759). Screen tests wait for the state itself (``waitForState`` /
   ``waitForQuietState``) or release a gated mocked response; a fixed
-  sleep fails on slow runners when the app is correct. Audit files are
-  scanned for these two patterns; their remaining real sleeps (mocked
-  route delays) stay tracked by the #7759 burn-down.
+  sleep fails on slow runners when the app is correct.
+* ``fe-audit-real-sleep``: a real sleep in ``*.audit.ts`` (#7759): a bare
+  ``setTimeout(`` call or an import from ``timers`` /
+  ``timers/promises``. A mocked response is held with a gate that the
+  test releases (``gateRollOffers`` / ``rollThroughHeldOffer``), and
+  waiting time moves on the fake page clock (``page.clock.runFor``).
+  ``test.setTimeout(`` (the Playwright test time limit) is not a hit.
 
 Scopes: ``native/roll-service/tests/**`` plus the ``#[cfg(test)]`` test
 modules in ``native/roll-service/src/db.rs`` (both test modules run to
 end-of-file there today, so the region starts at the first ``mod tests``
 boundary; production sleeps at ``db.rs`` backoff sites stay unscanned),
 and ``frontend/src/**/*.test.{ts,tsx}``, plus ``frontend/src/**/*.audit.ts``
-for ``fe-pauseat-running-clock`` and ``fe-waitfortimeout``. Production ``src/**`` is out of
+for ``fe-pauseat-running-clock``, ``fe-waitfortimeout`` and
+``fe-audit-real-sleep``. Production ``src/**`` is out of
 scope: backoff, deadline and logging code legitimately sleeps and reads
 elapsed time. Other inline ``#[cfg(test)]`` modules under ``src/`` are a
 documented v1 limitation, not scanned. String literals are not parsed,
@@ -92,6 +97,14 @@ FRONTEND_PATTERNS = (
 FE_PAUSEAT_RUNNING_CLOCK = "fe-pauseat-running-clock"
 FE_WAITFORTIMEOUT = "fe-waitfortimeout"
 FE_WAITFORTIMEOUT_RE = re.compile(r"\bwaitForTimeout\s*\(")
+FE_AUDIT_REAL_SLEEP = "fe-audit-real-sleep"
+FE_AUDIT_REAL_SLEEP_RE = re.compile(
+    r"(?<![.\w$])setTimeout\s*\(|['\"](?:node:)?timers(?:/promises)?['\"]"
+)
+AUDIT_PATTERNS = (
+    (FE_WAITFORTIMEOUT, FE_WAITFORTIMEOUT_RE),
+    (FE_AUDIT_REAL_SLEEP, FE_AUDIT_REAL_SLEEP_RE),
+)
 PAUSE_AT_CALL_RE = re.compile(r"\bpauseAt\s*\(")
 RUNNING_CLOCK_RE = re.compile(
     r"(?:\bDate|\bperformance)\.now\s*\(|\bnew\s+Date\s*\(\s*\)"
@@ -290,9 +303,7 @@ def collect_hits(root: Path) -> list[Hit]:
             if lines is not None:
                 rel = path.relative_to(root).as_posix()
                 hits.extend(scan_pause_at_calls(rel, lines))
-                hits.extend(
-                    scan_lines(rel, lines, ((FE_WAITFORTIMEOUT, FE_WAITFORTIMEOUT_RE),))
-                )
+                hits.extend(scan_lines(rel, lines, AUDIT_PATTERNS))
     return hits
 
 
