@@ -1316,31 +1316,22 @@ mod tests {
         )
         .await;
         let owner = AuthenticatedUser::for_test(1);
-        let Json(first) = offer(
-            State(state.clone()),
-            owner,
-            Json(RollOfferRequest {
+        let roll = |key: &str, expected_pending_thread_id| {
+            let claims = crate::auth::VerifiedAccessClaims::for_test("reader-1", "test-jti", 0);
+            let request = RollOfferRequest {
                 timezone: None,
                 snoozed_thread_ids: vec![],
-                idempotency_key: "activity-first-offer".into(),
-                expected_pending_thread_id: None,
-            }),
-        )
-        .await
-        .expect("first roll");
+                idempotency_key: key.into(),
+                expected_pending_thread_id,
+            };
+            offer(State(state.clone()), owner, claims, Json(request))
+        };
+        let Json(first) = roll("activity-first-offer", None).await.expect("first roll");
         assert_eq!(first.die_size, 6);
-        let Json(second) = offer(
-            State(state.clone()),
-            owner,
-            Json(RollOfferRequest {
-                timezone: None,
-                snoozed_thread_ids: vec![],
-                idempotency_key: "activity-second-offer".into(),
-                expected_pending_thread_id: Some(first.thread_id),
-            }),
-        )
-        .await
-        .expect("reroll");
+
+        let Json(second) = roll("activity-second-offer", Some(first.thread_id))
+            .await
+            .expect("reroll");
         assert_eq!(second.snoozed_thread_id, Some(first.thread_id));
         assert_ne!(first.thread_id, second.thread_id);
         assert_eq!(second.die_size, 8);

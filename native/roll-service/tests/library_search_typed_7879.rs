@@ -116,8 +116,8 @@ async fn confirmed(conn: &Client, issue_id: i32, external_id: &str, entity: &str
     if issue_id > 0 {
         conn.execute(
             "INSERT INTO issue_external_identity_mappings
-                (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-             VALUES ($1, $2, 'confirmed', 0.9, '{}'::json, now(), now())",
+                (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', 0.9, now(), now())",
             &[&issue_id, &identity_id],
         )
         .await
