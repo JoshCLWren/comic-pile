@@ -168,22 +168,22 @@ async fn parity_fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
             (9402, 9401, '2', 'unread', NOW(), 2, NULL);
 
         INSERT INTO issue_external_identity_mappings
-            (id, issue_id, external_identity_id, status, evidence_source, 
+            (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
              created_at, updated_at)
         VALUES
-            (9301, 9201, 8001, 'confirmed', 'parity', NOW(), NOW()),
-            (9302, 9202, 8002, 'confirmed', 'parity', NOW(), NOW()),
-            (9303, 9203, 8003, 'confirmed', 'parity', NOW(), NOW()),
-            (9304, 9204, 8004, 'confirmed', 'parity', NOW(), NOW()),
-            (9305, 9205, 8005, 'confirmed', 'parity', NOW(), NOW()),
-            (9306, 9205, 8006, 'confirmed', 'parity', NOW(), NOW()),
-            (9307, 9206, 8007, 'confirmed', 'parity', NOW(), NOW()),
-            (9308, 9207, 8008, 'candidate', 'parity', NOW(), NOW()),
-            (9309, 9209, 8011, 'confirmed', 'parity', NOW(), NOW()),
-            (9310, 9210, 8012, 'confirmed', 'parity', NOW(), NOW()),
-            (9311, 9211, 8013, 'confirmed', 'parity', NOW(), NOW()),
-            (9312, 9401, 8020, 'confirmed', 'parity', NOW(), NOW()),
-            (9313, 9402, 8001, 'confirmed', 'parity', NOW(), NOW());
+            (9301, 9201, 8001, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9302, 9202, 8002, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9303, 9203, 8003, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9304, 9204, 8004, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9305, 9205, 8005, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9306, 9205, 8006, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9307, 9206, 8007, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9308, 9207, 8008, 'candidate', 'parity', '{}'::json, NOW(), NOW()),
+            (9309, 9209, 8011, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9310, 9210, 8012, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9311, 9211, 8013, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9312, 9401, 8020, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
+            (9313, 9402, 8001, 'confirmed', 'parity', '{}'::json, NOW(), NOW());
 
         INSERT INTO thread_external_series_mappings
             (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
@@ -371,14 +371,8 @@ async fn issue_volume_evidence_keeps_canonical_eligibility_candidates() {
             serde_json::from_str(&encoded).expect("decode new snapshot");
         let mut value: serde_json::Value =
             serde_json::from_str(&encoded).expect("decode snapshot json");
-        // The pre-change rows ride the current array wire format (#7783):
-        // the parity claim is about the evidence values, not the encoding.
-        value["issue_volumes"] = serde_json::Value::Array(
-            old_rows
-                .iter()
-                .map(|row| serde_json::json!([row.issue_id, row.provider, row.external_id]))
-                .collect(),
-        );
+        value["issue_volumes"] =
+            serde_json::to_value(&old_rows).expect("encode pre-change volumes");
         let old_snapshot: SnapshotRows =
             serde_json::from_value(value).expect("decode old snapshot");
 
@@ -428,47 +422,4 @@ async fn issue_volume_evidence_keeps_canonical_eligibility_candidates() {
             "reader {user_id} fixture must exercise a frontier"
         );
     }
-}
-
-/// #7783 ships every snapshot row as a fixed-order value array. A tag hit is
-/// one of those rows, and it has its own decoder, so decode the real SQL
-/// output end to end instead of trusting the projection text alone.
-#[tokio::test]
-async fn snapshot_tag_hits_decode_from_the_fixed_order_wire_array() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
-    let conn = db::checkout(&state).await.expect("tag hit connection");
-    conn.batch_execute(
-        r#"
-        INSERT INTO users (id, username, created_at) VALUES (9901, 'tag-hit', NOW());
-        INSERT INTO threads
-            (id, user_id, title, issues_remaining, queue_position, status, created_at)
-        VALUES (9902, 9901, 'Tagged', 1, 1, 'active', NOW());
-        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-        VALUES (9903, 9902, '1', 'unread', NOW(), 1);
-        INSERT INTO tags
-            (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-        VALUES (9904, 'tag', 'tag', 'global', NULL, '#000000', NOW(), NOW());
-        INSERT INTO tag_assignments (id, tag_id, target_type, target_id, created_at)
-        VALUES (9905, 9904, 'Issue', 9903, NOW());
-        INSERT INTO roll_tag_filters
-            (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
-        VALUES (9901, 'any', ARRAY[9904], ARRAY[]::integer[], NOW());
-        "#,
-    )
-    .await
-    .expect("seed tag hit fixture");
-
-    let encoded = snapshot_json(&conn, 9901).await;
-    let snapshot: SnapshotRows =
-        serde_json::from_str(&encoded).expect("decode snapshot with tag hits");
-    let inputs = option_inputs::assemble_snapshot(snapshot).expect("assemble snapshot");
-
-    assert_eq!(inputs.roll_tag_filter.as_ref().map(|row| row.include_mode.as_str()), Some("any"));
-    assert_eq!(
-        inputs.roll_filter_issue_tag_hits.get(&9903),
-        Some(&BTreeSet::from([9904]))
-    );
 }

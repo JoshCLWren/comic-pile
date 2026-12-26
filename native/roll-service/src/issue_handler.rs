@@ -1,7 +1,7 @@
 //! Native, authenticated PATCH /api/v2/issues/{issue_id}.
 //! Manual completion validates ownership, not Reading List eligibility.
 use crate::{
-    auth::{AuthenticatedUser, VerifiedAccessClaims},
+    auth::AuthenticatedUser,
     db,
     dice_api::Pending,
     issue_service::{
@@ -21,13 +21,12 @@ use tokio_postgres::IsolationLevel;
 pub async fn read_rate_issue(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
-    claims: VerifiedAccessClaims,
     Path(issue_id): Path<i32>,
     Json(request): Json<IssueReadRateRequest>,
 ) -> Result<Json<IssueReadRateResponse>, ApiError> {
     issue_service::validate(&request)?;
     let mut pending = Pending::new(db::checkout(&state).await?);
-    let (mut result, committed_version) = {
+    let result = {
         let begin = pending
             .connection()
             .build_transaction()
@@ -36,43 +35,12 @@ pub async fn read_rate_issue(
         let tx = timed(Phase::Sql, begin).await.map_err(db::query_error)?;
         let write = issue_service::persist(&tx, user, issue_id, &request);
         let receipt = timed(Phase::Sql, write).await?;
-        // The rating/read triggers bump the pool version while the issue row is
-        // locked. Pair it with this commit before releasing the transaction.
-        let committed_version =
-            crate::roll_resources::pool_version::roll_pool_version_in_transaction(&tx, user.id())
-                .await?;
         timed(Phase::Commit, tx.commit())
             .await
             .map_err(db::query_error)?;
-        (receipt, committed_version)
+        receipt
     };
-    issue_service::attach_last_read(&mut result);
-    // The write has committed. Project on the same connection, so the save
-    // needs no second pool checkout. A failed projection must not fail the
-    // save; a partial response leaves the client to use its GET fallback.
-    let connection = pending.into_connection();
-    let projection = async {
-        let version =
-            crate::roll_resources::pool_version::roll_pool_version(&connection, user.id()).await?;
-        let die = crate::roll_resources::mutation_projection::die_projection_on(
-            &state, &claims, connection,
-        )
-        .await?;
-        Ok::<_, ApiError>((die, version))
-    };
-    match projection.await {
-        Ok((die, version)) if version == committed_version => {
-            result.die_state = Some(die);
-            result.pool_version = Some(version);
-        }
-        Ok(_) => {}
-        Err(error) => {
-            tracing::warn!(
-                ?error,
-                "Issue action committed but Roll projection unavailable"
-            )
-        }
-    }
+    pending.release();
     Ok(Json(result))
 }
 

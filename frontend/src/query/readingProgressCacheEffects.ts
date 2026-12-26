@@ -24,16 +24,6 @@ interface ReadingEligibilityInvalidationOptions {
    * takes precedence.
    */
   resetQueuePages?: boolean
-  /**
-   * Projections already written from the mutation response (#7512). Their
-   * invalidations are skipped so a complete response issues no follow-up GETs.
-   */
-  hydrated?: {
-    issueCards?: boolean
-    dieState?: boolean
-    lastRead?: boolean
-    eligibleIssueIds?: boolean
-  }
 }
 
 /**
@@ -67,24 +57,19 @@ export async function invalidateReadingEligibility(
   client: QueryClient,
   options: ReadingEligibilityInvalidationOptions = {},
 ): Promise<void> {
-  const {
-    includeAuthoringLists = false,
-    resetQueue = false,
-    resetQueuePages = false,
-    hydrated = {},
-  } = options
+  const { includeAuthoringLists = false, resetQueue = false, resetQueuePages = false } = options
   // An initial request with no cached data is not restarted by invalidateQueries.
   // It may have started before the committed read and return stale blockers or
   // progress. Cancel those requests before refetching the same projections.
   const refreshPrefixes = [
     queryKeys.thread.all,
-    ...(hydrated.issueCards ? [] : [queryKeys.issueCards.all]),
+    queryKeys.issueCards.all,
     queryKeys.queue.all,
     queryKeys.completed.pages(),
-    ...(hydrated.eligibleIssueIds ? [] : [queryKeys.roll.eligibleIssueIdsAll()]),
-    ...(hydrated.issueCards ? [] : [queryKeys.roll.issueCardsAll()]),
-    ...(hydrated.dieState ? [] : [queryKeys.roll.dieState()]),
-    ...(hydrated.lastRead ? [] : [queryKeys.roll.lastRead()]),
+    queryKeys.roll.eligibleIssueIdsAll(),
+    queryKeys.roll.issueCardsAll(),
+    queryKeys.roll.dieState(),
+    queryKeys.roll.lastRead(),
     queryKeys.dependencies.all,
     queryKeys.readerContext.all,
     includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers(),
@@ -99,18 +84,13 @@ export async function invalidateReadingEligibility(
         prefix.every((part, index) => query.queryKey[index] === part),
       ),
   })
-  if (hydrated.eligibleIssueIds) {
-    // The response's pool version matches the cached pool; drop any in-flight
-    // read so a pre-write list cannot overwrite the current projection (#7512).
-    await client.cancelQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
-  }
   // Affinity estimates refit on the reader's changed rating history (#7023);
   // refresh them without holding up this invalidation pass.
   void refreshIssueAffinity(client)
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
     // Legacy read/unread and direct v2 writes change the shared card status too.
-    ...(hydrated.issueCards ? [] : [client.invalidateQueries({ queryKey: queryKeys.issueCards.all })]),
+    client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
     // Rating reorders the Queue; resetting drops loaded pages so they are not
     // refetched through stale cursors (#933). Other read/progress mutations
     // keep plain invalidation and its isInvalidated semantics.
@@ -120,10 +100,10 @@ export async function invalidateReadingEligibility(
     // Rating keeps its own conditional reset when it marks a series completed.
     client.invalidateQueries({ queryKey: queryKeys.completed.pages() }),
     // Keep every Roll surface actively refreshed after the write.
-    ...(hydrated.eligibleIssueIds ? [] : [client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })]),
-    ...(hydrated.issueCards ? [] : [client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() })]),
-    ...(hydrated.dieState ? [] : [client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true })]),
-    ...(hydrated.lastRead ? [] : [client.invalidateQueries({ queryKey: queryKeys.roll.lastRead(), exact: true })]),
+    client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.dieState(), exact: true }),
+    client.invalidateQueries({ queryKey: queryKeys.roll.lastRead(), exact: true }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     // Reader context includes neighboring issues' statuses and rating counts.
     client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
@@ -138,16 +118,11 @@ export async function invalidateReadingEligibility(
 
 export async function invalidateAfterReaderProgress(
   client: QueryClient,
-  options: {
-    resetQueue?: boolean
-    resetQueuePages?: boolean
-    hydrated?: ReadingEligibilityInvalidationOptions['hydrated']
-  } = {},
+  options: { resetQueue?: boolean; resetQueuePages?: boolean } = {},
 ): Promise<void> {
   await invalidateReadingEligibility(client, {
     includeAuthoringLists: true,
     resetQueue: options.resetQueue,
     resetQueuePages: options.resetQueuePages,
-    hydrated: options.hydrated,
   })
 }

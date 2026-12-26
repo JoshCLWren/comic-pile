@@ -33,13 +33,13 @@ export default function ShuffleQueueDialog({
   return (
     <Modal
       isOpen={isOpen}
-      title="Shuffle My Comics"
+      title="Shuffle Queue"
       onClose={onCancel}
       data-testid="shuffle-queue-dialog"
     >
       <div className="space-y-4">
         <p className="text-sm text-[var(--theme-text-muted)]">
-          Shuffle all of My Comics? This reorders{' '}
+          Shuffle the entire queue? This reorders{' '}
           {seriesCount === null ? 'every active series' : `all ${seriesCount} series`}, including
           any manual order you set. This cannot be undone.
         </p>
@@ -68,7 +68,7 @@ export default function ShuffleQueueDialog({
             data-testid="confirm-shuffle-queue"
             className="action-quiet action-quiet-emphasis min-h-11 sm:min-h-9 rounded-lg px-4 py-2 text-sm font-black"
           >
-            {isPending ? 'Shuffling...' : 'Shuffle My Comics'}
+            {isPending ? 'Shuffling...' : 'Shuffle Queue'}
           </button>
         </div>
       </div>

@@ -2,7 +2,6 @@ import { EligibilityExplanation } from '../../components/EligibilityExplanation'
 import { Bars3Icon, LockClosedIcon } from '@heroicons/react/24/outline'
 import { ReadingBoundaryExplanation } from '../../components/ReadingBoundaryExplanation'
 import { RecoveryActionLinks } from '../../components/RecoveryActionLinks'
-import type { IssueCard } from '../../services/issueCardsApi'
 import type { RecoveryLink } from '../../utils/recoveryActions'
 import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../services/api-reading-boundaries'
 import { Link } from 'react-router-dom'
@@ -35,8 +34,6 @@ interface QueueThreadCardProps {
   blockingDependencies: BlockingDependency[]
   readingBoundary?: BoundaryExplanation
   boundaryPending?: boolean
-  boundaryCardsByIssue?: ReadonlyMap<number, IssueCard>
-  boundaryCoversSettled?: boolean
   isDragOver: boolean
   snoozeLabel: string
   snoozeDisabled: boolean
@@ -81,8 +78,6 @@ export default function QueueThreadCard({
   blockingDependencies,
   readingBoundary,
   boundaryPending,
-  boundaryCardsByIssue,
-  boundaryCoversSettled,
   isDragOver,
   snoozeLabel,
   snoozeDisabled,
@@ -243,7 +238,7 @@ export default function QueueThreadCard({
           )}
         </div>
         {positionActionsAvailable && sortBy === 'position' && (
-          <Tooltip content="Drag to reorder within My Comics.">
+          <Tooltip content="Drag to reorder within the queue.">
             <button
               type="button"
               className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
@@ -403,9 +398,6 @@ export default function QueueThreadCard({
                 showNext={false}
                 explanation={readingBoundary}
                 isPending={boundaryPending}
-                cardsByIssue={boundaryCardsByIssue}
-                coversFromBatch={boundaryCardsByIssue !== undefined}
-                coversSettled={boundaryCoversSettled}
                 fallback={
                   <>
                     {blockingDependencies[0] ? (
