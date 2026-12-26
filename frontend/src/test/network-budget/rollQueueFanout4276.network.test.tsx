@@ -364,8 +364,8 @@ describe('#4276 Roll and Queue request budget', () => {
     )
 
     // Removed series keep their history note and restore actions.
-    expect(screen.getByText('Removed from Queue')).toBeInTheDocument()
-    expect(screen.getByText('1 series kept out of the queue with history intact')).toBeInTheDocument()
+    expect(screen.getByText('Removed from My Comics')).toBeInTheDocument()
+    expect(screen.getByText('1 series kept out of My Comics with history intact')).toBeInTheDocument()
     await app.perform('expand removed series', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Show Removed (1)' }))
     })
@@ -374,7 +374,7 @@ describe('#4276 Roll and Queue request budget', () => {
     expect(screen.getByText(/shown here \(Restore All restores the whole group\)/)).toBeInTheDocument()
     expect(screen.getByText('Excluded Saga')).toBeInTheDocument()
     expect(screen.getByText('4 unread preserved')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Restore Excluded Saga to queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore Excluded Saga to My Comics' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Restore all series removed with Fixture Reading List' })).toBeInTheDocument()
 
     const backToRoll = app.ledger.mark()

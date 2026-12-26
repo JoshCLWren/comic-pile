@@ -51,7 +51,7 @@ export default function ReadingListSkippedManager({
       </button>
       <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
         Skipped issues keep their saved positions, reading history and ratings. No per-issue removal is needed.
-        Skipping is list-local: it does not remove issues from your collection, other lists, or the reading queue.
+        Skipping is list-local: it does not remove issues from your collection, other lists, or My Comics.
       </p>
       {open && (
         <div id={panelId} className="mt-3 space-y-3 border-t border-[var(--theme-border)] pt-3">

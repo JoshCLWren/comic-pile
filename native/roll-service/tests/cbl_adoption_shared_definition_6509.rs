@@ -147,8 +147,8 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
         VALUES (650972, 650971, '1', 'unread', NOW(), 1);
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
         VALUES (650971, 650962, 'confirmed', 'test', NOW(), NOW());
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (650972, 650961, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (650972, 650961, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await

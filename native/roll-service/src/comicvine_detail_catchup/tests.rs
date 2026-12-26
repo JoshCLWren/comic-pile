@@ -55,8 +55,8 @@ async fn seed_roster_only_issue(state: &AppState) {
            (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
          VALUES (1, 'comicvine', 'issue', '501', '{}'::json, now(), now()); \
          INSERT INTO issue_external_identity_mappings \
-           (issue_id, external_identity_id, status, confidence, created_at, updated_at, evidence_json) \
-         VALUES (1, 1, 'confirmed', 1.0, now(), now(), '{}'::json);",
+           (issue_id, external_identity_id, status, confidence, created_at, updated_at) \
+         VALUES (1, 1, 'confirmed', 1.0, now(), now());",
     )
     .await
     .expect("seed owned roster-only issue");
@@ -200,9 +200,9 @@ async fn shared_identity_uses_one_batch_slot_without_starving_the_next_identity(
            (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
          VALUES (2, 'comicvine', 'issue', '502', '{}'::json, now(), now()); \
          INSERT INTO issue_external_identity_mappings \
-           (issue_id, external_identity_id, status, confidence, created_at, updated_at, evidence_json) \
-         VALUES (2, 1, 'confirmed', 1.0, now(), now(), '{}'::json), \
-                (3, 2, 'confirmed', 1.0, now(), now(), '{}'::json);",
+           (issue_id, external_identity_id, status, confidence, created_at, updated_at) \
+         VALUES (2, 1, 'confirmed', 1.0, now(), now()), \
+                (3, 2, 'confirmed', 1.0, now(), now());",
     )
     .await
     .expect("seed a shared identity and the next distinct identity");
@@ -244,10 +244,10 @@ async fn a_guard_refused_save_is_skipped_not_retried_every_night() {
                    (1, 21, '1', 1, 'unread', NOW()); \
          INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
             VALUES (111, 'comicvine', 'issue', '2021', '{\"volume\":{\"id\":9001}}'::json, NOW(), NOW()); \
-         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, created_at, updated_at, evidence_json) \
-            VALUES (101, 111, 'confirmed', 1.0, NOW(), NOW(), '{}'::json), \
-                   (102, 111, 'confirmed', 1.0, NOW(), NOW(), '{}'::json), \
-                   (1, 111, 'confirmed', 1.0, NOW(), NOW(), '{}'::json); \
+         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, created_at, updated_at) \
+            VALUES (101, 111, 'confirmed', 1.0, NOW(), NOW()), \
+                   (102, 111, 'confirmed', 1.0, NOW(), NOW()), \
+                   (1, 111, 'confirmed', 1.0, NOW(), NOW()); \
          INSERT INTO collection_exclusions (user_id, provider, external_volume_id, created_at) \
             VALUES (1, 'comicvine', '9001', NOW()); \
          INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at) \

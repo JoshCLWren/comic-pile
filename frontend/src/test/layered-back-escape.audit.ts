@@ -18,9 +18,9 @@ async function openRollWithQueueBehind(page: Page, viewport: { width: number; he
   await openRollPage(page, { width: viewport.width, height: viewport.height })
   // Leave a real same-origin entry behind Roll so Back leaving Roll lands on
   // the Queue route instead of the initial about:blank document.
-  await page.getByRole('link', { name: 'Queue page' }).first().click()
+  await page.getByRole('link', { name: 'My Comics page' }).first().click()
   await expect(page).toHaveURL('/queue')
-  await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'My Comics', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Roll page' }).first().click()
   await expect(page).toHaveURL('/')
   await expect(page.getByTestId('roll-stage')).toBeVisible()

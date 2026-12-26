@@ -17,7 +17,7 @@ const BUILT_INDEX_HTML = `<!doctype html>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ComicPile — A dice-driven reading queue for your comic collection</title>
+    <title>ComicPile — A dice-driven reading stack for your comic collection</title>
     <meta
       name="description"
       content="Built default description that must be replaced per route."
@@ -103,20 +103,20 @@ describe('SEO HTML generation', () => {
   test('Queue page has correct title and metadata', () => {
     const route: RouteSeoEntryInput = {
       pattern: '/queue',
-      title: 'Queue — Comic Pile',
-      description: 'ComicPile personal comic reading queue. Sign in to roll for your next read.',
+      title: 'My Comics — Comic Pile',
+      description: 'ComicPile personal comic reading stack. Sign in to roll for your next read.',
       canonicalPath: '/queue',
       visibility: 'public-indexable',
     }
 
     const html = generateRouteHtml(route, BUILT_INDEX_HTML)
 
-    expect(html).toContain('<title>Queue — Comic Pile</title>')
-    expect(html).toContain('ComicPile personal comic reading queue. Sign in to roll for your next read.')
+    expect(html).toContain('<title>My Comics — Comic Pile</title>')
+    expect(html).toContain('ComicPile personal comic reading stack. Sign in to roll for your next read.')
     expect(html).toContain('<meta name="robots" content="index, follow" />')
     expect(html).toContain('<link rel="canonical" href="https://comic-pile.vercel.app/queue" />')
-    expect(html).toContain('<meta property="og:title" content="Queue — Comic Pile" />')
-    expect(html).toContain('<meta property="og:description" content="ComicPile personal comic reading queue. Sign in to roll for your next read." />')
+    expect(html).toContain('<meta property="og:title" content="My Comics — Comic Pile" />')
+    expect(html).toContain('<meta property="og:description" content="ComicPile personal comic reading stack. Sign in to roll for your next read." />')
     expect(html).toContain('<meta property="og:url" content="https://comic-pile.vercel.app/queue" />')
     expect(html).toContain('<script id="comic-pile-structured-data" type="application/ld+json">')
     // The built landing JSON-LD is replaced, not duplicated.
@@ -129,7 +129,7 @@ describe('SEO HTML generation', () => {
     const route: RouteSeoEntryInput = {
       pattern: '/',
       title: 'ComicPile',
-      description: 'A dice-driven reading queue for your comic collection.',
+      description: 'A dice-driven reading stack for your comic collection.',
       canonicalPath: '/',
       visibility: 'public-indexable',
     }
@@ -137,11 +137,11 @@ describe('SEO HTML generation', () => {
     const html = generateRouteHtml(route, BUILT_INDEX_HTML)
 
     expect(html).toContain('<title>ComicPile</title>')
-    expect(html).toContain('A dice-driven reading queue for your comic collection.')
+    expect(html).toContain('A dice-driven reading stack for your comic collection.')
     expect(html).toContain('<link rel="canonical" href="https://comic-pile.vercel.app/" />')
     expect(html).toContain('<meta name="robots" content="index, follow" />')
     expect(html).toContain('<meta property="og:title" content="ComicPile" />')
-    expect(html).toContain('<meta property="og:description" content="A dice-driven reading queue for your comic collection." />')
+    expect(html).toContain('<meta property="og:description" content="A dice-driven reading stack for your comic collection." />')
     expect(html).toContain('<meta property="og:url" content="https://comic-pile.vercel.app/" />')
     expect(html).toContain('<script id="comic-pile-structured-data" type="application/ld+json">')
     expect(countOccurrences(html, 'comic-pile-structured-data')).toBe(1)
