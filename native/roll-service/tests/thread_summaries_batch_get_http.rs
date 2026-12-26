@@ -196,7 +196,7 @@ async fn seed_confirmed_cover(
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await
