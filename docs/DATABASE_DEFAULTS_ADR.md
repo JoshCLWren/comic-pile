@@ -209,6 +209,11 @@ and `threads.next_unread_issue_id` (`thread_issues.rs:597`).
    reader-history journal is owner-maintenance-only by design
    (`V24__reader_history_protection.sql`): it is permanent archive, not
    disposable state.
+5. Retention policy for `reader_history_records` (#7618): the journal keeps
+   the rows of every live account with no time limit. A row leaves the
+   journal only when `purge_account` removes its account. `account_purges`
+   records each purge (account id, reason, time and removed history rows)
+   and holds no reader data. It has no time limit.
 
 **Why.** `snapshots` grew to 193 MB with 18,679 expired rows because nothing
 deleted them (#7588). `revoked_tokens`, `issue_read_operations` and
@@ -241,6 +246,22 @@ authorized production QA, use a named QA account such as `torque`, not a
 generated user. [The cleanup receipt](https://github.com/JoshCLWren/comic-pile/issues/7589)
 records 21,476 generated accounts removed. Check the target database before
 running a fixture or cleanup; #7589 tracks the production-data safeguard.
+
+To remove a whole account, call `public.purge_account(user_id, reason)` from
+the migration role (#7618). It is the one sanctioned path past the
+reader-history and CBL snapshot guards:
+
+1. It refuses an empty reason, a missing account, and an account that authors
+   a reading-order definition that other readers adopted.
+2. It writes an `account_purges` row for its own transaction, then sets the
+   transaction-local `comic_pile.account_purge` setting.
+3. The guards accept the setting only when that audit row exists. The setting
+   alone opens nothing, and PUBLIC cannot run the function or write the audit
+   table.
+4. It deletes the account and its private rows without an archive copy, then
+   deletes the account's earlier journal rows.
+
+Do not disable the triggers for a cleanup.
 
 ### R7 - Page with keysets, not offsets
 
