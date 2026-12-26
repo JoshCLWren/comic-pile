@@ -16,7 +16,6 @@ use axum::{
     extract::{Path, Query, State},
     Json,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -25,53 +24,31 @@ use utoipa_axum::router::OpenApiRouter;
 const DEFAULT_LIMIT: i64 = 50;
 const MAX_LIMIT: i64 = 200;
 
-/// Bounded keyset paging for the tagged-comic list (#7608).
+/// Bounded paging for the tagged-comic list.
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct TagInsightsQuery {
     /// Maximum comics to return (1-200, default 50).
     pub limit: Option<i64>,
-    /// Opaque `next_cursor` from the previous page. Omit for the first page.
-    pub cursor: Option<String>,
-}
-
-/// The sort key of the last comic on a page: series title, position, issue id.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct ComicCursor {
-    t: String,
-    p: i32,
-    i: i32,
-}
-
-impl ComicCursor {
-    fn encode(&self) -> String {
-        #[allow(clippy::expect_used)]
-        let bytes = serde_json::to_vec(self).expect("comic cursor is serializable");
-        URL_SAFE_NO_PAD.encode(bytes)
-    }
-
-    fn decode(token: &str) -> Result<Self, ApiError> {
-        URL_SAFE_NO_PAD
-            .decode(token)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .ok_or_else(|| ApiError::BadRequest("cursor is not valid".to_string()))
-    }
+    /// Comics to skip before the page (default 0).
+    pub offset: Option<i64>,
 }
 
 impl TagInsightsQuery {
-    fn bounded(&self) -> Result<(i64, Option<ComicCursor>), ApiError> {
+    fn bounded(&self) -> Result<(i64, i64), ApiError> {
         let limit = self.limit.unwrap_or(DEFAULT_LIMIT);
         if !(1..=MAX_LIMIT).contains(&limit) {
             return Err(ApiError::BadRequest(format!(
                 "limit must be between 1 and {MAX_LIMIT}"
             )));
         }
-        let cursor = match self.cursor.as_deref().filter(|token| !token.is_empty()) {
-            Some(token) => Some(ComicCursor::decode(token)?),
-            None => None,
-        };
-        Ok((limit, cursor))
+        let offset = self.offset.unwrap_or(0);
+        if offset < 0 {
+            return Err(ApiError::BadRequest(
+                "offset must be zero or greater".to_string(),
+            ));
+        }
+        Ok((limit, offset))
     }
 }
 
@@ -120,10 +97,8 @@ pub struct TagInsightsResponse {
     pub ratings: TagRatingStats,
     pub comics: Vec<TagInsightsComic>,
     pub limit: i64,
+    pub offset: i64,
     pub has_more: bool,
-    /// Pass as `cursor` to read the next page; null on the last page.
-    #[schema(required)]
-    pub next_cursor: Option<String>,
 }
 
 /// The reader's comics carrying the tag, each with its assignment kinds, and
@@ -195,9 +170,7 @@ SELECT COUNT(*)::bigint,
     )
 }
 
-/// One page of tagged comics after the cursor's sort key; ratings are read for
-/// that page only. `$3` is the page size plus one, so the extra row only says
-/// whether another page exists.
+/// One page of tagged comics; ratings are read for that page only.
 fn page_sql() -> String {
     format!(
         "{TAGGED_COMICS_CTES},
@@ -208,13 +181,11 @@ page AS MATERIALIZED (
       FROM tagged tg
       JOIN issues i ON i.id = tg.issue_id
       JOIN threads t ON t.id = i.thread_id
-     WHERE $4::text IS NULL
-        OR (t.title, i.position, i.id) > ($4::text, $5::integer, $6::integer)
      ORDER BY t.title, i.position, i.id
-     LIMIT $3
+     LIMIT $3 OFFSET $4
 )
 SELECT i.id, i.thread_id, i.thread_title, i.issue_number, i.status,
-       i.read_at, lr.rating, i.sources, i.position
+       i.read_at, lr.rating, i.sources
   FROM page i{LATEST_RATING_JOIN}
  ORDER BY i.thread_title, i.position, i.id"
     )
@@ -263,7 +234,7 @@ pub async fn get_tag_insights(
     Path(tag_id): Path<i32>,
     Query(query): Query<TagInsightsQuery>,
 ) -> Result<Json<TagInsightsResponse>, ApiError> {
-    let (limit, cursor) = query.bounded()?;
+    let (limit, offset) = query.bounded()?;
     let user_id = user.id();
     let conn = db::checkout(&state).await?;
     let tag = match load_tag_conn(&conn, tag_id).await? {
@@ -299,27 +270,11 @@ pub async fn get_tag_insights(
         maximum: summary.get(7),
     };
 
-    let (after_title, after_position, after_id) = match &cursor {
-        Some(cursor) => (Some(cursor.t.as_str()), Some(cursor.p), Some(cursor.i)),
-        None => (None, None, None),
-    };
-    let fetch = limit + 1;
     let rows = conn
-        .query(
-            &page_sql(),
-            &[
-                &user_id,
-                &tag_id,
-                &fetch,
-                &after_title,
-                &after_position,
-                &after_id,
-            ],
-        )
+        .query(&page_sql(), &[&user_id, &tag_id, &limit, &offset])
         .await
         .map_err(db::query_error)?;
-    let has_more = rows.len() as i64 > limit;
-    let mut comics: Vec<TagInsightsComic> = rows
+    let comics: Vec<TagInsightsComic> = rows
         .iter()
         .map(|row| TagInsightsComic {
             issue_id: row.get(0),
@@ -332,19 +287,7 @@ pub async fn get_tag_insights(
             sources: row.get(7),
         })
         .collect();
-    comics.truncate(limit as usize);
-    // The cursor is the sort key of the last comic shown, never a count.
-    let next_cursor = has_more
-        .then(|| rows.get(comics.len().wrapping_sub(1)))
-        .flatten()
-        .map(|row| {
-            ComicCursor {
-                t: row.get(2),
-                p: row.get(8),
-                i: row.get(0),
-            }
-            .encode()
-        });
+    let has_more = offset.saturating_add(comics.len() as i64) < comic_count;
 
     Ok(Json(TagInsightsResponse {
         tag,
@@ -356,8 +299,8 @@ pub async fn get_tag_insights(
         ratings,
         comics,
         limit,
+        offset,
         has_more,
-        next_cursor,
     }))
 }
 
