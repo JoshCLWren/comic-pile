@@ -212,8 +212,8 @@ and `threads.next_unread_issue_id` (`thread_issues.rs:597`).
 5. Retention policy for `reader_history_records` (#7618): the journal keeps
    the rows of every live account with no time limit. A row leaves the
    journal only when `purge_account` removes its account. `account_purges`
-   records each purge (account id, reason, time and removed history rows)
-   and holds no reader data. It has no time limit.
+   records each purge (reason, time and removed history rows). It holds no
+   account id and no reader data. It has no time limit.
 
 **Why.** `snapshots` grew to 193 MB with 18,679 expired rows because nothing
 deleted them (#7588). `revoked_tokens`, `issue_read_operations` and
@@ -254,7 +254,8 @@ reader-history and CBL snapshot guards:
 1. It refuses an empty reason, a missing account, and an account that authors
    a reading-order definition that other readers adopted.
 2. It writes an `account_purges` row for its own transaction, then sets the
-   transaction-local `comic_pile.account_purge` setting.
+   transaction-local `comic_pile.account_purge` setting. The row does not keep
+   the account id. Do not write an account id or name in the reason.
 3. The guards accept the setting only when that audit row exists. The setting
    alone opens nothing, and PUBLIC cannot run the function or write the audit
    table.

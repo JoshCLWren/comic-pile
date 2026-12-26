@@ -6,11 +6,11 @@
 -- an audit row for its own transaction and sets a transaction-local setting.
 -- The guards trust the setting only when that audit row exists. The audit
 -- table and the function are closed to PUBLIC, so the setting alone opens
--- nothing. Retention rules: docs/DATABASE_DEFAULTS_ADR.md, R5 and R6.
+-- nothing. The audit row does not keep the id of the removed account.
+-- Retention rules: docs/DATABASE_DEFAULTS_ADR.md, R5 and R6.
 
 CREATE TABLE public.account_purges (
     id bigserial PRIMARY KEY,
-    user_id integer NOT NULL,
     reason text NOT NULL CHECK (btrim(reason) <> ''),
     transaction_id xid8 NOT NULL DEFAULT pg_current_xact_id(),
     history_rows_removed integer NOT NULL DEFAULT 0,
@@ -18,30 +18,27 @@ CREATE TABLE public.account_purges (
 );
 
 COMMENT ON TABLE public.account_purges IS
-    'Audit of purge_account calls. Holds no reader data. Kept indefinitely (R5).';
+    'Audit of purge_account calls. Holds no account id and no reader data. Kept indefinitely (R5).';
 
 REVOKE ALL ON TABLE public.account_purges FROM PUBLIC;
 REVOKE ALL ON SEQUENCE public.account_purges_id_seq FROM PUBLIC;
 
--- True only inside purge_account: the setting names a user and this
--- transaction holds the audit row for that user.
+-- True only inside purge_account: the setting is on and this transaction
+-- holds an audit row.
 CREATE FUNCTION public.account_purge_active()
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
-DECLARE
-    v_setting text := current_setting('comic_pile.account_purge', true);
 BEGIN
-    IF v_setting IS NULL OR v_setting !~ '^[0-9]+$' THEN
+    IF current_setting('comic_pile.account_purge', true) IS DISTINCT FROM 'on' THEN
         RETURN false;
     END IF;
     RETURN EXISTS (
         SELECT 1
         FROM public.account_purges p
-        WHERE p.user_id = v_setting::integer
-          AND p.transaction_id = pg_current_xact_id()
+        WHERE p.transaction_id = pg_current_xact_id()
     );
 END;
 $$;
@@ -223,6 +220,7 @@ DECLARE
     v_issue_ids integer[];
     v_threads integer;
     v_history integer;
+    v_purge_id bigint;
 BEGIN
     IF p_reason IS NULL OR btrim(p_reason) = '' THEN
         RAISE EXCEPTION 'purge_account needs a reason' USING ERRCODE = 'invalid_parameter_value';
@@ -242,8 +240,9 @@ BEGIN
             USING ERRCODE = 'restrict_violation';
     END IF;
 
-    INSERT INTO public.account_purges (user_id, reason) VALUES (p_user_id, p_reason);
-    PERFORM set_config('comic_pile.account_purge', p_user_id::text, true);
+    INSERT INTO public.account_purges (reason) VALUES (p_reason)
+    RETURNING id INTO v_purge_id;
+    PERFORM set_config('comic_pile.account_purge', 'on', true);
 
     SELECT COALESCE(array_agg(t.id), '{}') INTO v_thread_ids
     FROM public.threads t WHERE t.user_id = p_user_id;
@@ -267,7 +266,7 @@ BEGIN
 
     UPDATE public.account_purges
     SET history_rows_removed = v_history
-    WHERE user_id = p_user_id AND transaction_id = pg_current_xact_id();
+    WHERE id = v_purge_id;
     PERFORM set_config('comic_pile.account_purge', '', true);
 
     RETURN jsonb_build_object(

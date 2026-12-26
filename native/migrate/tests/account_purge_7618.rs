@@ -215,14 +215,27 @@ async fn purge_removes_account_without_archive_and_keeps_other_rows() {
 
     let audit = client
         .query_one(
-            "SELECT user_id, reason, history_rows_removed FROM public.account_purges",
+            "SELECT reason, history_rows_removed FROM public.account_purges",
             &[],
         )
         .await
         .unwrap();
-    assert_eq!(audit.get::<_, i32>(0), 7781002);
-    assert_eq!(audit.get::<_, String>(1), "generated test account");
-    assert_eq!(audit.get::<_, i32>(2), 1);
+    assert_eq!(audit.get::<_, String>(0), "generated test account");
+    assert_eq!(audit.get::<_, i32>(1), 1);
+    let columns: String = client
+        .query_one(
+            "SELECT string_agg(column_name::text, ',' ORDER BY ordinal_position)
+             FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'account_purges'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        columns, "id,reason,transaction_id,history_rows_removed,purged_at",
+        "the audit row keeps no account id"
+    );
 
     // After the purge, the guards are closed again.
     for sql in [
@@ -232,6 +245,17 @@ async fn purge_removes_account_without_archive_and_keeps_other_rows() {
         let error = client.batch_execute(sql).await.unwrap_err();
         assert_eq!(sqlstate(&error), "23001", "{sql}");
     }
+    // An audit row from an earlier transaction opens nothing.
+    let error = client
+        .batch_execute(
+            "BEGIN;
+             SET LOCAL comic_pile.account_purge = 'on';
+             DELETE FROM public.reader_history_records;",
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(sqlstate(&error), "23001");
+    client.batch_execute("ROLLBACK").await.unwrap();
 
     drop(client);
     scratch.drop_database().await;
@@ -243,7 +267,7 @@ async fn setting_alone_opens_no_guard() {
     let error = client
         .batch_execute(
             "BEGIN;
-             SET LOCAL comic_pile.account_purge = '7781002';
+             SET LOCAL comic_pile.account_purge = 'on';
              DELETE FROM public.reader_history_records WHERE user_id = 7781002;",
         )
         .await
@@ -254,7 +278,7 @@ async fn setting_alone_opens_no_guard() {
     let error = client
         .batch_execute(
             "BEGIN;
-             SET LOCAL comic_pile.account_purge = '7781002';
+             SET LOCAL comic_pile.account_purge = 'on';
              DELETE FROM public.global_cbl_personal_state_snapshots WHERE user_id = 7781002;",
         )
         .await
