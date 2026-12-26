@@ -428,6 +428,8 @@ pub(crate) fn snapshot_projection() -> String {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod arc_read_tests;
 
 #[cfg(test)]
 mod provider_release_gate_tests;
