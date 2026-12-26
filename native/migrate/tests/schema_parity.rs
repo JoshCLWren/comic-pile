@@ -315,9 +315,8 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
 
     // (2) Intended schema + behavior, per recent migration.
 
-    // V22 created roll_tag_filters; head keeps the owner row and mode while
-    // U1797996003 drops the legacy array columns after roll_tag_filter_tags
-    // became canonical. Historical V22 migration SQL is unchanged.
+    // V22 created roll_tag_filters; head keeps owner row+mode while U1797996003
+    // drops legacy array columns after roll_tag_filter_tags became canonical.
     assert!(
         has_object(&client, "public.roll_tag_filters").await,
         "roll_tag_filters must exist at head"
@@ -367,7 +366,7 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
         client
             .execute(
                 "INSERT INTO public.roll_tag_filters (user_id) VALUES (999999)",
-                &[],
+                &[]
             )
             .await
             .is_err(),
