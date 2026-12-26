@@ -116,10 +116,11 @@ issue_volume_rows AS MATERIALIZED (
         JOIN issue_external_identity_mappings m
           ON m.issue_id = i.id AND m.status = 'confirmed'
         JOIN external_identities ei ON ei.id = m.external_identity_id
+        -- #7578: same typed volume read as the full snapshot.
+        LEFT JOIN comicvine_issues cvi ON cvi.external_identity_id = ei.id
         CROSS JOIN LATERAL (VALUES
             (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-            (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
-                      NULLIF(ei.metadata_json->'volume'->>'id', '')))
+            (cvi.volume_comicvine_id::text)
         ) evidence(external_id)
         WHERE EXISTS (SELECT 1 FROM excluded_volume_keys)
         UNION
