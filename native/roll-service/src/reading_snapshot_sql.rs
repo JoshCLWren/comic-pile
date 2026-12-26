@@ -190,15 +190,24 @@ issue_volume_rows AS (
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
     LIMIT {issue_volumes_probe}
 ),
+-- #7896: read tag ids from the join storage, in canonical ascending order,
+-- and assignment targets from the exclusive arc columns. The legacy arrays
+-- and target columns stay written for rollback but are never read here.
 roll_tag_filter_row AS (
-    SELECT include_mode, include_tag_ids, exclude_tag_ids
-    FROM roll_tag_filters
-    WHERE user_id = (SELECT user_id FROM me)
+    SELECT f.include_mode,
+           ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
+                 WHERE t.user_id = f.user_id AND t.mode = 'include'
+                 ORDER BY t.tag_id) AS include_ids,
+           ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
+                 WHERE t.user_id = f.user_id AND t.mode = 'exclude'
+                 ORDER BY t.tag_id) AS exclude_ids
+    FROM roll_tag_filters f
+    WHERE f.user_id = (SELECT user_id FROM me)
 ),
 roll_filter_tag_ids AS (
     SELECT DISTINCT tag_id
-    FROM roll_tag_filter_row,
-         LATERAL unnest(include_tag_ids || exclude_tag_ids) AS tag_id
+    FROM roll_tag_filter_tags
+    WHERE user_id = (SELECT user_id FROM me)
 ),
 visible_roll_filter_tag_ids AS (
     SELECT t.id AS tag_id
@@ -207,26 +216,26 @@ visible_roll_filter_tag_ids AS (
     WHERE t.scope = 'global' OR t.owner_user_id = (SELECT user_id FROM me)
 ),
 roll_filter_issue_tag_hits AS (
-    SELECT ta.target_id AS issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN owned_issues oi ON oi.id = ta.target_id
+    SELECT ta.issue_id, ta.tag_id
+    FROM tag_assignments_arc ta
+    JOIN owned_issues oi ON oi.id = ta.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'Issue'
+    WHERE ta.issue_id IS NOT NULL
     UNION
     SELECT oi.id AS issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN owned_threads ot ON ot.id = ta.target_id
+    FROM tag_assignments_arc ta
+    JOIN owned_threads ot ON ot.id = ta.thread_id
     JOIN owned_issues oi ON oi.thread_id = ot.id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'Thread'
+    WHERE ta.thread_id IS NOT NULL
     UNION
     SELECT e.issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN custom_cbl_lists l ON l.id = ta.target_id AND l.user_id = (SELECT user_id FROM me)
+    FROM tag_assignments_arc ta
+    JOIN custom_cbl_lists l ON l.id = ta.custom_cbl_list_id AND l.user_id = (SELECT user_id FROM me)
     JOIN custom_cbl_entries e ON e.list_id = l.id
     JOIN owned_issues oi ON oi.id = e.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'ReadingList'
+    WHERE ta.custom_cbl_list_id IS NOT NULL
     LIMIT {tag_hits_probe}
 ),
 -- Deterministic release-day clock: date-only comparison in the documented
@@ -383,8 +392,8 @@ pub(crate) fn snapshot_projection() -> String {
                                FROM (SELECT * FROM exclusion_rows ORDER BY issue_id, thread_id, provider, external_volume_id LIMIT {exclusions_cap}) x), '[]'::jsonb),
         'issue_volumes', COALESCE((SELECT jsonb_agg(jsonb_build_array(v.issue_id, v.provider, v.external_id) ORDER BY v.issue_id, v.provider, v.external_id)
                                   FROM (SELECT * FROM issue_volume_rows ORDER BY issue_id, provider, external_id LIMIT {issue_volumes_cap}) v), '[]'::jsonb),
-        'roll_tag_filter', (SELECT jsonb_build_array(r.include_mode, r.include_tag_ids, r.exclude_tag_ids) FROM (
-            SELECT include_mode, include_tag_ids, exclude_tag_ids
+        'roll_tag_filter', (SELECT jsonb_build_array(r.include_mode, r.include_ids, r.exclude_ids) FROM (
+            SELECT include_mode, include_ids, exclude_ids
             FROM roll_tag_filter_row
         ) r),
         'roll_filter_issue_tag_hits', COALESCE((SELECT jsonb_agg(jsonb_build_array(h.issue_id, h.tag_id) ORDER BY h.issue_id, h.tag_id)
