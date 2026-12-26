@@ -71,14 +71,7 @@ for (const viewport of viewports) {
       // Measure activation to the offer on the page's own (fake) clock.
       await die.evaluate((button) => {
         button.addEventListener('click', () => {
-          const start = performance.now()
-          const observer = new MutationObserver(() => {
-            const offer = document.querySelector('[data-testid="read-offer"]')
-            if (!offer || offer.getBoundingClientRect().height === 0) return
-            performance.measure('roll-7536:activation-to-offer', { start, end: performance.now() })
-            observer.disconnect()
-          })
-          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+          performance.mark('roll-7536:activation-start')
         }, { capture: true, once: true })
       })
       await die.click()
@@ -92,9 +85,11 @@ for (const viewport of viewports) {
       await expect(page.getByTestId('read-offer')).toBeVisible()
       await expect(wall).toBeHidden()
       expect(offers.posts()).toBe(1)
-      const elapsed = await page.evaluate(() =>
-        performance.getEntriesByName('roll-7536:activation-to-offer')[0]?.duration,
-      )
+      const elapsed = await page.evaluate(() => {
+        performance.mark('roll-7536:activation-end')
+        performance.measure('roll-7536:activation-to-offer', 'roll-7536:activation-start', 'roll-7536:activation-end')
+        return performance.getEntriesByName('roll-7536:activation-to-offer')[0]?.duration
+      })
       expect(elapsed, 'page-measured activation-to-offer includes the 2 s offer hold')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
     } finally {

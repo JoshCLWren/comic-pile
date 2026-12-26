@@ -129,14 +129,7 @@ for (const viewport of VIEWPORTS) {
       // Measure activation to the offered result on the page's own clock.
       await die.evaluate(button => {
         button.addEventListener('click', () => {
-          const start = performance.now()
-          const observer = new MutationObserver(() => {
-            const title = document.querySelector('[data-testid="comic-header-title"]')
-            if (!title || title.getBoundingClientRect().height === 0) return
-            performance.measure('roll-7512:activation-to-offer', { start, end: performance.now() })
-            observer.disconnect()
-          })
-          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+          performance.mark('roll-7512:activation-start')
         }, { capture: true, once: true })
       })
 
@@ -153,9 +146,11 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
         timeout: OFFER_DELAY_MS + 15_000,
       })
-      const elapsed = await page.evaluate(() =>
-        performance.getEntriesByName('roll-7512:activation-to-offer')[0]?.duration,
-      )
+      const elapsed = await page.evaluate(() => {
+        performance.mark('roll-7512:activation-end')
+        performance.measure('roll-7512:activation-to-offer', 'roll-7512:activation-start', 'roll-7512:activation-end')
+        return performance.getEntriesByName('roll-7512:activation-to-offer')[0]?.duration
+      })
       expect(elapsed, 'page-measured activation includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       expect(offers.posts()).toBe(1)

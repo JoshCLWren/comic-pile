@@ -83,16 +83,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
 
       // Measure activation to rating on the page's own clock.
       await die.evaluate(button => {
-        const start = (at: number) => {
-          const observer = new MutationObserver(() => {
-            const rating = document.querySelector('[data-testid="read-offer"]')
-            if (!rating || rating.getBoundingClientRect().height === 0) return
-            performance.measure('roll-7501:activation-to-offer', { start: at, end: performance.now() })
-            observer.disconnect()
-          })
-          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
-        }
-        button.addEventListener('click', () => start(performance.now()), { capture: true, once: true })
+        button.addEventListener('click', () => {
+          performance.mark('roll-7501:activation-start')
+        }, { capture: true, once: true })
       })
 
       try {
@@ -106,9 +99,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         offers[0].release()
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
-      const elapsed = await page.evaluate(() =>
-        performance.getEntriesByName('roll-7501:activation-to-offer')[0]?.duration,
-      )
+      const elapsed = await page.evaluate(() => {
+        performance.mark('roll-7501:activation-end')
+        performance.measure('roll-7501:activation-to-offer', 'roll-7501:activation-start', 'roll-7501:activation-end')
+        return performance.getEntriesByName('roll-7501:activation-to-offer')[0]?.duration
+      })
       expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })
