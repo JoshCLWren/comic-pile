@@ -673,12 +673,11 @@ pub(crate) fn failure_status(sqlstate: Option<&str>, transport: bool) -> StatusC
     }
 }
 
-/// Map a database-layer failure using only an operation label and SQLSTATE.
-///
-/// Never log SQL text, bind parameters, user identity, credentials or the
-/// server's message: the label plus the SQLSTATE is enough to attribute a
-/// failure without exposing reader data. The public body keeps its generic
-/// redacted contract.
+/// Map a database-layer failure using only an operation label, the SQLSTATE
+/// and the constraint name. Never log SQL text, bind parameters, user
+/// identity, credentials or the server's message: these are enough to
+/// attribute a failure without exposing reader data. The public body keeps
+/// its generic redacted contract.
 pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Error) -> ApiError {
     let sqlstate = error.as_db_error().map(|e| e.code().code());
     let transport = is_transport_failure(&error);
@@ -699,6 +698,7 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
             tracing::error!(
                 operation,
                 sqlstate = sqlstate.unwrap_or("none"),
+                constraint = error.as_db_error().and_then(|e| e.constraint()).unwrap_or("none"),
                 "database statement failed"
             );
             ApiError::Internal("Internal Server Error".to_string())
