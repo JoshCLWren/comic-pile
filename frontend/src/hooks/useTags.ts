@@ -96,11 +96,11 @@ export function useTagUsage(id?: number | null) {
 export function useTagInsights(
   id?: number | null,
   limit = 50,
-  offset = 0,
+  cursor: string | null = null,
 ) {
   return useQuery({
-    queryKey: id ? queryKeys.tags.insights(id, limit, offset) : [],
-    queryFn: () => tagsApi.insights(id!, { limit, offset }),
+    queryKey: id ? queryKeys.tags.insights(id, limit, cursor) : [],
+    queryFn: () => tagsApi.insights(id!, cursor ? { limit, cursor } : { limit }),
     enabled: !!id,
   })
 }
