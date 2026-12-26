@@ -1,5 +1,4 @@
 use super::{insert_entry, insert_issue, insert_list, insert_thread, Ctx};
-use serde_json::Value;
 
 pub struct AdoptionSeed {
     pub list_id: i32,
