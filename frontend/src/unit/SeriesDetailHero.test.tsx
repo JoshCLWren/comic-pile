@@ -61,7 +61,7 @@ describe('SeriesDetailHero', () => {
   it('keeps the existing Queue breadcrumb and Edit affordance', () => {
     const { onEdit } = renderHero()
 
-    expect(screen.getByRole('link', { name: /queue/i })).toHaveAttribute('href', '/queue')
+    expect(screen.getByRole('link', { name: /my comics/i })).toHaveAttribute('href', '/queue')
     screen.getByRole('button', { name: 'Edit' }).click()
     expect(onEdit).toHaveBeenCalledTimes(1)
   })
@@ -133,7 +133,7 @@ describe('series Resume reading (#7726)', () => {
 
     await waitFor(() => expect(resume).toHaveBeenCalledWith({ thread_id: 42 }))
     expect(await screen.findByTestId('toast-notification')).toHaveTextContent(
-      'Resumed "Saga" at the top of the queue.',
+      'Resumed "Saga" at the top of My Comics.',
     )
   })
 })
