@@ -102,6 +102,23 @@ async fn queue_moves_and_shuffles_return_what_they_changed() {
     assert_eq!(replayed.status, StatusCode::OK, "{}", replayed.body);
     assert_eq!(replayed.body["replayed"], true);
     assert_equals_fresh_reads(&library, &replayed.body, "").await;
+
+    let offered = &replayed.body["eligible_issue_ids"]["thread_ids"];
+    let saved = offered[0].as_i64().expect("an eligible series");
+    library.snooze(i32::try_from(saved).unwrap()).await;
+    let after_saved = library
+        .send(library.request(
+            "PATCH",
+            &format!("/api/v2/queue-entries/{moved}"),
+            Some(&json!({"position": 2})),
+        ))
+        .await;
+    assert_eq!(after_saved.status, StatusCode::OK, "{}", after_saved.body);
+    let pool = after_saved.body["eligible_issue_ids"]["thread_ids"]
+        .as_array()
+        .expect("the reply carries the pool");
+    assert!(!pool.contains(&json!(saved)), "a saved snooze stays out");
+    assert_equals_fresh_reads(&library, &after_saved.body, "").await;
 }
 
 #[tokio::test]
