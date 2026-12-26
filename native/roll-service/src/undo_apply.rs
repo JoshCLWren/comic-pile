@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 pub(crate) mod sessionless;
 
-const SNAPSHOT_SQL: &str = "SELECT id, event_id, public.snapshot_thread_states_json(id) AS thread_states, public.snapshot_session_state_json(id) AS session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
+const SNAPSHOT_SQL: &str = "SELECT id, event_id, public.snapshot_thread_states_json(id) AS thread_state_doc, public.snapshot_session_state_json(id) AS session_state_doc, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
 const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW() ORDER BY created_at DESC, id DESC LIMIT 1";
 
 const SNAPSHOT_VERSION: i32 = 2;
