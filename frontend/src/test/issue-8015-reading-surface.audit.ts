@@ -90,7 +90,44 @@ const PAGES = [
   { path: '/settings', text: 'Appearance' },
   { path: '/creators/creator%3A7', text: 'Ana Reyes' },
   { path: '/reading-lists/not-a-list', text: 'Reading List not found.' },
+  { path: '/reading-lists', text: 'Reading Lists' },
 ] as const
+
+/** One reading surface behind the whole column, not a backing per line. */
+async function expectOneReadingSurface(page: Page, state: string): Promise<void> {
+  const surface = await page.getByRole('main').evaluate(main => {
+    const painted = Array.from(main.querySelectorAll<HTMLElement>('.cover-wall-reading-surface'))
+      .filter(element => element.getBoundingClientRect().height > 1)
+    const first = painted[0]
+    const pageColor = document.createElement('div')
+    pageColor.style.color = 'var(--theme-bg-page)'
+    document.body.append(pageColor)
+    const page = getComputedStyle(pageColor).color
+    pageColor.remove()
+    const bounds = first?.getBoundingClientRect() ?? { left: 0, right: 0 }
+    return {
+      count: painted.length,
+      // Chromium serialises the page colour and its mix as one painted colour.
+      surface: first ? getComputedStyle(first).backgroundColor : '',
+      page,
+      bounds: { left: bounds.left, right: bounds.right },
+    }
+  })
+  expect(surface.count, `${state}: one reading surface`).toBe(1)
+  const channels = (surface.surface.match(/[\d.]+/g) ?? []).map(Number)
+  const [surfaceRed, surfaceGreen, surfaceBlue] = channels
+  const [pageRed, pageGreen, pageBlue] = (surface.page.match(/[\d.]+/g) ?? []).map(Number)
+  // The covers may show faintly through a heavier page colour, never past a
+  // see-through surface that lets the art's lettering compete with the words.
+  expect(channels[3] ?? 1, `${state}: reading surface is not transparent`).toBeGreaterThanOrEqual(0.9)
+  expect(
+    Math.abs(surfaceRed - pageRed) + Math.abs(surfaceGreen - pageGreen) + Math.abs(surfaceBlue - pageBlue),
+    `${state}: reading surface keeps the page colour`,
+  ).toBeLessThan(40)
+  const viewport = page.viewportSize()?.width ?? 0
+  expect(surface.bounds.left, `${state}: surface starts inside the viewport`).toBeGreaterThanOrEqual(0)
+  expect(surface.bounds.right, `${state}: surface ends inside the viewport`).toBeLessThanOrEqual(viewport)
+}
 
 for (const look of LOOKS) {
   test(`#8015 text-heavy pages read clearly in ${look.palette} ${look.mode}`, async ({ page }) => {
@@ -104,6 +141,7 @@ for (const look of LOOKS) {
       await expect(page.getByRole('main').getByText(text, { exact: true }).first()).toBeVisible()
       await expect(page.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
       await expectReadable(page, `${path} at ${width}px`)
+      await expectOneReadingSurface(page, `${path} at ${width}px`)
       if (path === '/whats-new' && width < 768) {
         await page.setViewportSize({ width: 320, height })
         await expectReadable(page, `${path} at 320px`)
@@ -136,6 +174,7 @@ for (const look of LOOKS) {
         images.length > 0 && images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
       )).toBe(true)
       await expectReadable(page, `rating over a ${cover} cover`, '[data-testid="rating-region-comic"]')
+      await expectOneReadingSurface(page, `rating over a ${cover} cover`)
       await page.evaluate(() => window.scrollTo(0, 0))
       const back = await measureTextContrast(page, '[data-testid="roll-rate-back-to-queue"], [data-testid="roll-back-to-queue"]')
       expect(back.length, `${cover}: way back is on screen`).toBeGreaterThan(0)
