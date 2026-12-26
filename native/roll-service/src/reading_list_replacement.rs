@@ -105,10 +105,6 @@ pub struct ReplacementCommitRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReplacementEntryIntent {
-    #[serde(default)]
-    pub is_checkpoint: bool,
-    #[serde(default)]
-    pub checkpoint_target_issue_ids: Vec<i32>,
     #[serde(default = "default_gate")]
     pub gate: String,
     #[serde(default)]
@@ -181,8 +177,6 @@ struct EntryRow {
     position: i32,
     series_name: String,
     issue_number: String,
-    is_checkpoint: bool,
-    checkpoint_target_issue_ids: Vec<i32>,
     gate: String,
     skipped: bool,
 }
@@ -195,8 +189,6 @@ impl EntryRow {
             position: self.position,
             series_name: self.series_name.clone(),
             issue_number: self.issue_number.clone(),
-            is_checkpoint: self.is_checkpoint,
-            checkpoint_target_issue_ids: self.checkpoint_target_issue_ids.clone(),
             gate: self.gate.clone(),
             skipped: self.skipped,
             saved,
@@ -212,7 +204,6 @@ async fn load_entries(
     let rows = tx
         .query(
             "SELECT e.issue_id, e.position, t.title, i.issue_number,
-                    e.is_checkpoint, e.checkpoint_target_issue_ids::text,
                     e.gate, e.skipped
              FROM custom_cbl_entries e
              JOIN issues i ON i.id = e.issue_id
@@ -223,22 +214,17 @@ async fn load_entries(
         )
         .await
         .map_err(db::query_error)?;
-    rows.into_iter()
-        .map(|row| {
-            let targets: Vec<i32> =
-                serde_json::from_str(&row.get::<_, String>(5)).unwrap_or_default();
-            Ok(EntryRow {
-                issue_id: row.get(0),
-                position: row.get(1),
-                series_name: row.get(2),
-                issue_number: row.get(3),
-                is_checkpoint: row.get(4),
-                checkpoint_target_issue_ids: targets,
-                gate: row.get(6),
-                skipped: row.get(7),
-            })
+    Ok(rows
+        .into_iter()
+        .map(|row| EntryRow {
+            issue_id: row.get(0),
+            position: row.get(1),
+            series_name: row.get(2),
+            issue_number: row.get(3),
+            gate: row.get(4),
+            skipped: row.get(5),
         })
-        .collect()
+        .collect())
 }
 
 async fn load_overlap_decisions(
@@ -276,8 +262,6 @@ fn intent_json(
         map.insert(
             entry.issue_id.to_string(),
             json!({
-                "is_checkpoint": entry.is_checkpoint,
-                "checkpoint_target_issue_ids": entry.checkpoint_target_issue_ids,
                 "gate": entry.gate,
                 "skipped": entry.skipped,
             }),
@@ -288,8 +272,6 @@ fn intent_json(
             map.insert(
                 issue_id.to_string(),
                 json!({
-                    "is_checkpoint": intent.is_checkpoint,
-                    "checkpoint_target_issue_ids": intent.checkpoint_target_issue_ids,
                     "gate": intent.gate,
                     "skipped": intent.skipped,
                 }),
@@ -316,8 +298,6 @@ fn state_json(
                 "position": entry.position,
                 "series_name": entry.series_name,
                 "issue_number": entry.issue_number,
-                "is_checkpoint": entry.is_checkpoint,
-                "checkpoint_target_issue_ids": entry.checkpoint_target_issue_ids,
                 "gate": entry.gate,
                 "skipped": entry.skipped,
             })
@@ -350,19 +330,14 @@ async fn write_entries(
     tx.execute(
         r#"
         INSERT INTO custom_cbl_entries
-          (list_id, issue_id, position, created_at, is_checkpoint,
-           checkpoint_target_issue_ids, gate, skipped)
+          (list_id, issue_id, position, created_at, gate, skipped)
         SELECT $1, ids.issue_id, (ids.ord - 1)::int, NOW(),
-               COALESCE((intent ->> 'is_checkpoint')::bool, false),
-               COALESCE(intent -> 'checkpoint_target_issue_ids', '[]'::jsonb)::json,
                COALESCE(intent ->> 'gate', 'none'),
                COALESCE((intent ->> 'skipped')::bool, false)
         FROM unnest($2::int[]) WITH ORDINALITY AS ids(issue_id, ord)
         CROSS JOIN LATERAL (SELECT $3::jsonb -> ids.issue_id::text AS intent) AS chosen
         ON CONFLICT (list_id, issue_id) DO UPDATE SET
           position = EXCLUDED.position,
-          is_checkpoint = EXCLUDED.is_checkpoint,
-          checkpoint_target_issue_ids = EXCLUDED.checkpoint_target_issue_ids,
           gate = EXCLUDED.gate,
           skipped = EXCLUDED.skipped
         "#,
@@ -451,14 +426,6 @@ fn project_after(
                 position: index as i32,
                 series_name,
                 issue_number,
-                is_checkpoint: intent
-                    .map(|value| value.is_checkpoint)
-                    .or_else(|| old_entry.map(|entry| entry.is_checkpoint))
-                    .unwrap_or(false),
-                checkpoint_target_issue_ids: intent
-                    .map(|value| value.checkpoint_target_issue_ids.clone())
-                    .or_else(|| old_entry.map(|entry| entry.checkpoint_target_issue_ids.clone()))
-                    .unwrap_or_default(),
                 gate: intent
                     .map(|value| value.gate.clone())
                     .or_else(|| old_entry.map(|entry| entry.gate.clone()))
@@ -1189,8 +1156,6 @@ mod tests {
                 position: 0,
                 series_name: "A".into(),
                 issue_number: "1".into(),
-                is_checkpoint: false,
-                checkpoint_target_issue_ids: vec![],
                 gate: "none".into(),
                 skipped: false,
             },
@@ -1199,8 +1164,6 @@ mod tests {
                 position: 1,
                 series_name: "B".into(),
                 issue_number: "1".into(),
-                is_checkpoint: false,
-                checkpoint_target_issue_ids: vec![],
                 gate: "none".into(),
                 skipped: false,
             },
