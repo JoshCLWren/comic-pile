@@ -40,7 +40,7 @@ pub struct BuildInfo {
 }
 
 /// Preserve the ingress runtime header without wrapping the probe handler.
-async fn mark_ingress_probe(mut request: Request, next: Next) -> Response {
+async fn mark_ingress_probe(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     if response.status() == StatusCode::OK {
         response
@@ -75,15 +75,9 @@ pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response
     // extensions are not copied onto the response, so the slot is the handoff.
     let session_wait = crate::auth::SessionWait::default();
     request.extensions_mut().insert(session_wait.clone());
-    let (mut response, snapshot) = crate::db::snapshot_cost::measure(next.run(request)).await;
-    // Copy the SessionWait from request to response extensions so it survives dispatch.
-    response.extensions_mut().insert(session_wait);
+    let (response, snapshot) = crate::db::snapshot_cost::measure(next.run(request)).await;
     // Only a duration leaves the session guard: never a token, cookie or user.
-    let session_ms = response
-        .extensions()
-        .get::<crate::auth::SessionWait>()
-        .and_then(|sw| sw.elapsed())
-        .map(|wait| wait.as_millis() as u64);
+    let session_ms = session_wait.elapsed().map(|wait| wait.as_millis() as u64);
     tracing::info!(
         %request_id,
         %method,

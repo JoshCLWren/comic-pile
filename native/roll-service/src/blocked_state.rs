@@ -9,7 +9,6 @@ use crate::{
     auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
     ApiError,
 };
-use serde_json;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use tokio_postgres::Transaction;
 
@@ -61,7 +60,7 @@ async fn canonical_blocked_thread_ids(
         return Ok(Vec::new());
     }
     let snapshot: option_inputs::SnapshotRows =
-        blocking_snapshot_rows(&encoded).map_err(|error| {
+        serde_json::from_str(&encoded).map_err(|error| {
             tracing::error!(%error, "Invalid blocking snapshot response");
             ApiError::Internal("Invalid reading snapshot".to_string())
         })?;
@@ -365,118 +364,6 @@ pub(crate) async fn refresh_blocked_threads(
 ) -> Result<(), ApiError> {
     let blocked = canonical_blocked_thread_ids(tx, user_id).await?;
     write_blocked_threads(tx, user_id, &blocked).await
-}
-
-/// Blocking rows use fixed-order value arrays (#7944).
-///
-/// This projection drops fields a blocking answer never reads and keeps rows
-/// ordered, so one read-state write ships far less than the whole-library
-/// snapshot. Accept both array rows (this projection) and object rows (the
-/// full snapshot shape) so either encoding decodes.
-fn blocking_snapshot_rows(encoded: &str) -> Result<option_inputs::SnapshotRows, serde_json::Error> {
-    fn object_row(keys: &[&str], row: serde_json::Value) -> serde_json::Value {
-        match row {
-            serde_json::Value::Array(values) => {
-                let mut map = serde_json::Map::with_capacity(keys.len());
-                for (key, value) in keys.iter().zip(values) {
-                    map.insert((*key).to_string(), value);
-                }
-                serde_json::Value::Object(map)
-            }
-            other => other,
-        }
-    }
-    fn convert_rows(value: &mut serde_json::Value, key: &str, keys: &[&str]) {
-        if let Some(rows) = value.get_mut(key).and_then(|v| v.as_array_mut()) {
-            for row in rows {
-                let taken = std::mem::take(row);
-                *row = object_row(keys, taken);
-            }
-        }
-    }
-
-    let mut value: serde_json::Value = serde_json::from_str(encoded)?;
-    convert_rows(
-        &mut value,
-        "threads",
-        &["id", "status", "title", "next_unread_issue_id", "is_blocked", "queue_position"],
-    );
-    convert_rows(
-        &mut value,
-        "issues",
-        &[
-            "id",
-            "thread_id",
-            "position",
-            "status",
-            "issue_number",
-            "on_sale_date",
-            "provider_on_sale_date",
-        ],
-    );
-    convert_rows(&mut value, "lists", &["id", "mode", "name"]);
-    convert_rows(
-        &mut value,
-        "entries",
-        &["id", "list_id", "issue_id", "gate", "skipped"],
-    );
-    convert_rows(
-        &mut value,
-        "prerequisites",
-        &[
-            "id",
-            "source_issue_id",
-            "target_issue_id",
-            "origin",
-            "classification",
-            "provenance",
-        ],
-    );
-    convert_rows(
-        &mut value,
-        "evidence",
-        &["thread_id", "provider", "external_id", "entity_type"],
-    );
-    convert_rows(
-        &mut value,
-        "overlaps",
-        &[
-            "list_id",
-            "continuing_provider",
-            "continuing_external_id",
-            "waiting_provider",
-            "waiting_external_id",
-        ],
-    );
-    convert_rows(
-        &mut value,
-        "exclusions",
-        &["issue_id", "thread_id", "provider", "external_volume_id"],
-    );
-    convert_rows(
-        &mut value,
-        "issue_volumes",
-        &["issue_id", "provider", "external_id"],
-    );
-    serde_json::from_value(value)
-}
-
-/// Load only the blocking inputs inside an existing write transaction.
-pub(crate) async fn load_blocking_inputs_in_transaction(
-    transaction: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<option_inputs::OptionInputs, ApiError> {
-    let row = transaction
-        .query_one(blocking_statement(), &[&user.id()])
-        .await
-        .map_err(db::query_error)?;
-    let encoded = db::snapshot_cost::read_projection(&row)?;
-    let snapshot: option_inputs::SnapshotRows =
-        blocking_snapshot_rows(&encoded).map_err(|error| {
-            tracing::error!(%error, "Invalid blocking snapshot response");
-            ApiError::Internal("Invalid reading snapshot".to_string())
-        })?;
-    option_inputs::assemble_snapshot(snapshot)
 }
 
 /// Refresh the flags and return the eligible Thread ids from the same load.
