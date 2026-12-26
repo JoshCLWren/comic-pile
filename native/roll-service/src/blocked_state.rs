@@ -48,19 +48,24 @@ async fn canonical_blocked_thread_ids(
     tx: &Transaction<'_>,
     user_id: i32,
 ) -> Result<Vec<i32>, ApiError> {
-    let validated = load_validated(tx, user_id).await?;
-    blocked_thread_ids(&validated)
-}
-
-async fn load_validated(
-    tx: &Transaction<'_>,
-    user_id: i32,
-) -> Result<ValidatedReadingInputs, ApiError> {
-    let user = AuthenticatedUser::from_id(user_id);
-    // Only the datasets that feed the blocked answer: no roll tags, release
-    // gates, or per-issue provider-date lookup on every read-state write.
-    let inputs = load_blocking_inputs_in_transaction(tx, user).await?;
-    validate_blocking_inputs(inputs)
+    let row = tx
+        .query_one(blocking_statement(), &[&user_id])
+        .await
+        .map_err(db::query_error)?;
+    let encoded = db::snapshot_cost::read_projection(&row)?;
+    // With only natural series edges, every predecessor of the first unread
+    // issue is read. There are no cycles and no blocked frontiers. The caller
+    // still clears stale flags in the same transaction.
+    if encoded == "natural-order" {
+        return Ok(Vec::new());
+    }
+    let snapshot: option_inputs::SnapshotRows =
+        serde_json::from_str(&encoded).map_err(|error| {
+            tracing::error!(%error, "Invalid blocking snapshot response");
+            ApiError::Internal("Invalid reading snapshot".to_string())
+        })?;
+    let inputs = option_inputs::assemble_snapshot(snapshot)?;
+    blocked_thread_ids(&validate_blocking_inputs(inputs)?)
 }
 
 fn validate_blocking_inputs(
@@ -241,6 +246,8 @@ issue_volume_rows AS (
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
     LIMIT {issue_volumes_probe}
 ),
+-- Serde decodes sequences in SnapshotRows field order. Entry position
+-- controls aggregation order only and is not part of EntryRow.
 blocking AS (
     SELECT jsonb_build_object(
         'threads', COALESCE((SELECT jsonb_agg(jsonb_build_array(t.id, t.status, t.title, t.next_unread_issue_id, t.is_blocked, t.queue_position) ORDER BY t.id)
@@ -249,7 +256,7 @@ blocking AS (
                             FROM owned_issues i), '[]'::jsonb),
         'lists', COALESCE((SELECT jsonb_agg(jsonb_build_array(l.id, l.mode, l.name) ORDER BY l.id)
                            FROM owned_lists l), '[]'::jsonb),
-        'entries', COALESCE((SELECT jsonb_agg(jsonb_build_array(e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position) ORDER BY e.list_id, e.position, e.id)
+        'entries', COALESCE((SELECT jsonb_agg(jsonb_build_array(e.id, e.list_id, e.issue_id, e.gate, e.skipped) ORDER BY e.list_id, e.position, e.id)
                              FROM owned_entries e), '[]'::jsonb),
         'prerequisites', COALESCE((SELECT jsonb_agg(jsonb_build_array(p.id, p.source_issue_id, p.target_issue_id, p.origin, p.classification, p.provenance) ORDER BY p.id)
                                   FROM enforced_prerequisites p), '[]'::jsonb),
@@ -263,121 +270,27 @@ blocking AS (
                                   FROM issue_volume_rows v), '[]'::jsonb)
     ) AS value
 )
-SELECT value::text FROM blocking"#
+-- Keep the proof and fallback in one statement so they see the same rows.
+-- Never infer independence from a truncated input or an orphan list entry.
+SELECT CASE WHEN
+    (SELECT count(*) FROM owned_threads) < {threads_probe}
+    AND (SELECT count(*) FROM owned_issues) < {issues_probe}
+    AND (SELECT count(*) FROM owned_lists) < {lists_probe}
+    AND (SELECT count(*) FROM owned_entries) < {entries_probe}
+    AND NOT EXISTS (SELECT FROM owned_lists WHERE mode <> 'loose')
+    AND NOT EXISTS (SELECT FROM owned_entries e LEFT JOIN owned_issues i ON i.id = e.issue_id
+                    WHERE e.gate <> 'none' OR i.id IS NULL)
+    AND NOT EXISTS (SELECT FROM owned_issues WHERE status NOT IN ('read', 'unread'))
+    AND NOT EXISTS (SELECT FROM enforced_prerequisites)
+    AND NOT EXISTS (SELECT FROM exclusion_rows)
+    AND NOT EXISTS (SELECT FROM overlap_rows)
+    AND (SELECT count(*) FROM volume_evidence) < {evidence_probe}
+    AND (SELECT count(*) FROM issue_volume_rows) < {issue_volumes_probe}
+    THEN 'natural-order'
+    ELSE (SELECT value::text FROM blocking)
+END"#
         )
     })
-}
-
-/// Blocking rows use fixed-order value arrays (#7944).
-///
-/// This projection drops fields a blocking answer never reads and keeps rows
-/// ordered, so one read-state write ships far less than the whole-library
-/// snapshot. Accept both array rows (this projection) and object rows (the
-/// full snapshot shape) so either encoding decodes.
-fn blocking_snapshot_rows(encoded: &str) -> Result<option_inputs::SnapshotRows, serde_json::Error> {
-    fn object_row(keys: &[&str], row: serde_json::Value) -> serde_json::Value {
-        match row {
-            serde_json::Value::Array(values) => {
-                let mut map = serde_json::Map::with_capacity(keys.len());
-                for (key, value) in keys.iter().zip(values) {
-                    map.insert((*key).to_string(), value);
-                }
-                serde_json::Value::Object(map)
-            }
-            other => other,
-        }
-    }
-    fn convert_rows(value: &mut serde_json::Value, key: &str, keys: &[&str]) {
-        if let Some(rows) = value.get_mut(key).and_then(|v| v.as_array_mut()) {
-            for row in rows {
-                let taken = std::mem::take(row);
-                *row = object_row(keys, taken);
-            }
-        }
-    }
-
-    let mut value: serde_json::Value = serde_json::from_str(encoded)?;
-    convert_rows(
-        &mut value,
-        "threads",
-        &["id", "status", "title", "next_unread_issue_id", "is_blocked", "queue_position"],
-    );
-    convert_rows(
-        &mut value,
-        "issues",
-        &[
-            "id",
-            "thread_id",
-            "position",
-            "status",
-            "issue_number",
-            "on_sale_date",
-            "provider_on_sale_date",
-        ],
-    );
-    convert_rows(&mut value, "lists", &["id", "mode", "name"]);
-    convert_rows(
-        &mut value,
-        "entries",
-        &["id", "list_id", "issue_id", "gate", "skipped", "position"],
-    );
-    convert_rows(
-        &mut value,
-        "prerequisites",
-        &[
-            "id",
-            "source_issue_id",
-            "target_issue_id",
-            "origin",
-            "classification",
-            "provenance",
-        ],
-    );
-    convert_rows(
-        &mut value,
-        "evidence",
-        &["thread_id", "provider", "external_id", "entity_type"],
-    );
-    convert_rows(
-        &mut value,
-        "overlaps",
-        &[
-            "list_id",
-            "continuing_provider",
-            "continuing_external_id",
-            "waiting_provider",
-            "waiting_external_id",
-        ],
-    );
-    convert_rows(
-        &mut value,
-        "exclusions",
-        &["issue_id", "thread_id", "provider", "external_volume_id"],
-    );
-    convert_rows(
-        &mut value,
-        "issue_volumes",
-        &["issue_id", "provider", "external_id"],
-    );
-    serde_json::from_value(value)
-}
-
-/// Load only the blocking inputs inside an existing write transaction.
-pub(crate) async fn load_blocking_inputs_in_transaction(
-    transaction: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<option_inputs::OptionInputs, ApiError> {
-    let row = transaction
-        .query_one(blocking_statement(), &[&user.id()])
-        .await
-        .map_err(db::query_error)?;
-    let encoded = db::snapshot_cost::read_projection(&row)?;
-    let snapshot: option_inputs::SnapshotRows =
-        blocking_snapshot_rows(&encoded).map_err(|error| {
-            tracing::error!(%error, "Invalid blocking snapshot response");
-            ApiError::Internal("Invalid reading snapshot".to_string())
-        })?;
-    option_inputs::assemble_snapshot(snapshot)
 }
 
 /// Placement loaded the graph after the issue write, but before its thread's
@@ -392,7 +305,12 @@ pub(crate) fn placement_blockers(
     if let Some(thread) = inputs.core.threads.iter_mut().find(|t| t.id == thread_id) {
         thread.status = updated.try_get(0).map_err(db::query_error)?;
     }
-    if let Some(stored) = inputs.core.stored.iter_mut().find(|t| t.thread_id == thread_id) {
+    if let Some(stored) = inputs
+        .core
+        .stored
+        .iter_mut()
+        .find(|t| t.thread_id == thread_id)
+    {
         stored.next_issue_id = updated.try_get(1).map_err(db::query_error)?;
     }
     validate_blocking_inputs(inputs)
