@@ -272,6 +272,17 @@ impl Rating {
     }
 }
 
+/// #7512 attaches additive read-through projections to the HTTP body; they are
+/// not part of the durable idempotency receipt. Compare every durable receipt
+/// field exactly, and require the projections on the response.
+fn assert_response_matches_receipt(mut body: Value, receipt: Option<&Value>) {
+    for key in ["die_state", "pool_version", "last_read"] {
+        assert!(body.get(key).is_some(), "missing #7512 projection {key}");
+        body.as_object_mut().unwrap().remove(key);
+    }
+    assert_eq!(Some(body), receipt.cloned());
+}
+
 #[tokio::test]
 async fn a_save_that_fails_before_commit_is_saved_once_by_the_retry() {
     let rating = Rating::start(30, 4.5, 10_000).await;
@@ -288,7 +299,7 @@ async fn a_save_that_fails_before_commit_is_saved_once_by_the_retry() {
     assert_eq!(body["replayed"], false, "the retry is the first real save");
     let after = rating.saved().await;
     rating.assert_saved_once(&before, &after);
-    assert_eq!(Some(body), after.receipt);
+    assert_response_matches_receipt(body, after.receipt.as_ref());
 }
 
 #[tokio::test]
@@ -308,7 +319,7 @@ async fn a_save_whose_answer_is_lost_after_commit_is_not_applied_twice() {
     assert_eq!(body["replayed"], true, "the retry gets the first receipt");
     assert_eq!(rating.saved().await, after, "the retry changed nothing");
     body["replayed"] = false.into();
-    assert_eq!(Some(body), after.receipt);
+    assert_response_matches_receipt(body, after.receipt.as_ref());
 }
 
 /// The incident's open question was where the 10 s went. Hold the series row
