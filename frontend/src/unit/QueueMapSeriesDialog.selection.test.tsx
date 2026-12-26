@@ -252,7 +252,7 @@ describe('unselected exact-match rows', () => {
     const approve = await screen.findByTestId('queue-map-series-approve')
     // Nothing is pre-selected on a mismatched volume, so the commit stays
     // opt-in: the reader must check a row before anything can be committed.
-    expect(approve).toHaveTextContent('Map 0 issues')
+    expect(approve).toHaveTextContent('Match 0 issues')
     expect(approve).toBeDisabled()
 
     const rows = await screen.findAllByTestId('queue-map-series-row')
@@ -265,7 +265,7 @@ describe('unselected exact-match rows', () => {
     await user.click(screen.getAllByRole('checkbox')[0])
 
     expect(screen.getAllByRole('checkbox')[0]).toBeChecked()
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 1 issue')
     expect(screen.getByTestId('queue-map-series-approve')).toBeEnabled()
 
     await user.click(screen.getByTestId('queue-map-series-approve'))
@@ -297,7 +297,7 @@ describe('unselected exact-match rows', () => {
 
     await user.click(screen.getByRole('checkbox', { name: /#2/ }))
     expect(checkboxes[1]).toBeChecked()
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 1 issue')
 
     checkboxes[1].focus()
     await user.keyboard(' ')
@@ -306,7 +306,7 @@ describe('unselected exact-match rows', () => {
 
     await user.keyboard(' ')
     expect(checkboxes[1]).toBeChecked()
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 1 issue')
   })
 
   it('keeps mixing checked and unchecked rows in one approval', async () => {
@@ -320,7 +320,7 @@ describe('unselected exact-match rows', () => {
     await user.click(checkboxes[0])
     await user.click(checkboxes[2])
 
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 2 issues')
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 2 issues')
     await user.click(screen.getByTestId('queue-map-series-approve'))
 
     await waitFor(() => expect(transport.calls('POST /api/v2/series-mapping-commits')).toHaveLength(1))
@@ -338,7 +338,7 @@ describe('unselected exact-match rows', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
 
     await screen.findByTestId('queue-map-series-preview')
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 0 issues')
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 0 issues')
     expect(screen.getByRole('checkbox')).not.toBeChecked()
   })
 })

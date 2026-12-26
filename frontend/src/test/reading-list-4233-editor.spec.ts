@@ -19,21 +19,21 @@ test.describe('Reading List editor 4233', () => {
     }
     await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await page.getByLabel('New custom CBL name').fill(`RL4233 List ${suffix}`)
+    await page.getByLabel('New custom list name').fill(`RL4233 List ${suffix}`)
     await page.getByRole('button', { name: 'Create' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
 
     for (const [i, title] of names.entries()) {
       await page.setViewportSize(i % 2 === 0 ? { width: 390, height: 844 } : { width: 820, height: 1180 })
-      await page.getByLabel('Search issues for custom CBL').fill(title)
+      await page.getByLabel('Search issues for this custom list').fill(title)
       await page.getByRole('button', { name: 'Find issues' }).click()
       const result = page.getByRole('button', { name: new RegExp(`${title} #1`) })
       await expect(result).toBeVisible()
       await result.click()
-      await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(`${title} #1`)
+      await expect(builder.getByRole('list', { name: 'Custom list ordered issues' })).toContainText(`${title} #1`)
     }
 
-    const orderedList = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const orderedList = builder.getByRole('list', { name: 'Custom list ordered issues' })
     const titles = orderedList.getByTestId('reading-list-entry-title')
     const originalOrder = names.map((title) => `${title} #1`)
     await expect(titles).toHaveCount(originalOrder.length)
@@ -41,7 +41,7 @@ test.describe('Reading List editor 4233', () => {
 
     // Save a nonempty baseline so Undo must restore the actual previous order.
     await builder.getByTestId('reading-list-save-bar').getByRole('button', { name: 'Save changes' }).click()
-    await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
+    await expect(builder.getByRole('status')).toContainText('Custom list saved.')
 
     await page.setViewportSize({ width: 1280, height: 900 })
     const gammaCard = builder.getByTestId('reading-list-entry').filter({ hasText: `RL4233 Gamma ${suffix} #1` })
@@ -51,10 +51,10 @@ test.describe('Reading List editor 4233', () => {
 
     const insertTitle = `RL4233 Inserted ${suffix}`
     await createThread(page, { title: insertTitle, issues_remaining: 1, total_issues: 1 })
-    await page.getByLabel('Search issues for custom CBL').fill(insertTitle)
+    await page.getByLabel('Search issues for this custom list').fill(insertTitle)
     await page.getByRole('button', { name: 'Find issues' }).click()
     await page.getByRole('button', { name: new RegExp(`${insertTitle} #1`) }).click()
-    await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(insertTitle)
+    await expect(builder.getByRole('list', { name: 'Custom list ordered issues' })).toContainText(insertTitle)
 
     // Collapsed rows are compact enough that five ordinary rows fit the list
     // viewport at desktop sizes (#6736), once the inserted row's editor
@@ -85,14 +85,14 @@ test.describe('Reading List editor 4233', () => {
     await expect(titles).toContainText(editedOrder)
 
     await page.getByTestId('reading-list-save-bar').getByRole('button', { name: 'Save changes' }).click()
-    await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
+    await expect(builder.getByRole('status')).toContainText('Custom list saved.')
     await expect(builder.getByRole('button', { name: 'Undo last save' })).toBeVisible()
 
     // Undo is scoped to the active editor session. Reopen the same editor
     // without destroying its snapshot or changing the selected list.
-    await builder.getByRole('button', { name: 'Close custom CBLs' }).click()
+    await builder.getByRole('button', { name: 'Close custom lists' }).click()
     await expect(orderedList).toBeHidden()
-    await builder.getByRole('button', { name: 'Create or edit custom CBL' }).click()
+    await builder.getByRole('button', { name: 'Create or edit custom list' }).click()
     await expect(titles).toHaveCount(editedOrder.length)
     await expect(titles).toContainText(editedOrder)
 

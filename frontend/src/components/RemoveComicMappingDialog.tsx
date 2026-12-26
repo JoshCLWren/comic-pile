@@ -5,13 +5,13 @@ export function RemoveComicMappingDialog({ mapping, issueLabel }: { mapping: Use
   return (
     <Modal
       isOpen={mapping.isRemoveDialogOpen}
-      title="Remove ComicVine mapping?"
+      title="Remove ComicVine match?"
       onClose={mapping.closeRemoveDialog}
       data-testid="remove-comicvine-mapping-dialog"
     >
       <div className="space-y-4">
         <p className="text-sm text-[var(--theme-text-muted)]">
-          This returns {issueLabel} to the &quot;Not mapped&quot; state. You can map it again
+          This returns {issueLabel} to the &quot;Not matched&quot; state. You can match it again
           later.
         </p>
         {mapping.removeMappingError && (
@@ -34,7 +34,7 @@ export function RemoveComicMappingDialog({ mapping, issueLabel }: { mapping: Use
             disabled={mapping.isRemovingMapping}
             className="min-h-11 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-xs font-black text-[var(--theme-primary-action-text)] transition-colors hover:bg-[var(--theme-danger-hover)] disabled:opacity-50 sm:min-h-9"
           >
-            {mapping.isRemovingMapping ? 'Removing…' : 'Remove mapping'}
+            {mapping.isRemovingMapping ? 'Removing…' : 'Remove match'}
           </button>
         </div>
       </div>

@@ -45,14 +45,14 @@ export async function openReadingListEditor(page: Page): Promise<void> {
   await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: /^Reading Lists$/ })).toBeVisible()
   await page.getByRole('button', { name: 'Create custom list' }).click()
-  await expect(page.getByLabel('New custom CBL name')).toBeVisible()
+  await expect(page.getByLabel('New custom list name')).toBeVisible()
 }
 
 /** Open the canonical editor for one existing Reading List by its exact ID. */
 export async function openReadingListDetail(page: Page, listId: number): Promise<void> {
   await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
-  await expect(page.getByLabel('Search issues for custom CBL')).toBeVisible()
+  await expect(page.getByLabel('Search issues for this custom list')).toBeVisible()
 }
 
 export type ReadingListResponse = {

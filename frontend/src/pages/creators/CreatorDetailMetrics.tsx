@@ -58,7 +58,7 @@ function IssueInsightCard({
         {insight.roles.length > 0 && <span className="break-words">{insight.roles.join(', ')}</span>}
         <Link
           to={threadIssueRoutePath(insight.thread_id, insight.issue_id)}
-          aria-label={`Open ${insight.thread_title} #${insight.issue_number} in its thread`}
+          aria-label={`Open ${insight.thread_title} #${insight.issue_number} in its series`}
           className="underline"
         >{insight.thread_title} #{insight.issue_number}</Link>
       </div>

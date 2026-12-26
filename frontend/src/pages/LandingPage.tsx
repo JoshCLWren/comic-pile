@@ -19,8 +19,8 @@ export default function LandingPage() {
       >
         <div className="space-y-4 text-center md:text-left">
           <p className="text-sm leading-relaxed text-[var(--theme-text-muted)]">
-            Add your series, set how many issues remain, and roll. Comic Pile picks the next thread
-            from My Comics — respecting what you&apos;re actively reading, your continuity plans,
+            Add your series, set how many issues remain, and roll. Comic Pile picks the next series
+            from My Comics — respecting what you&apos;re actively reading, your reading order plans,
             and the series you&apos;ve rated highest. Choice paralysis solved; your stack stays
             yours.
           </p>
@@ -62,14 +62,14 @@ export default function LandingPage() {
             <p className="font-bold text-[var(--theme-text-primary)]">Build your library</p>
             <p>
               Add each series you want to read. Set how many issues remain and leave yourself
-              notes. Every thread keeps its own position, ratings, and progress.
+              notes. Every series keeps its own position, ratings, and progress.
             </p>
           </li>
           <li className="space-y-1 pl-1">
             <p className="font-bold text-[var(--theme-text-primary)]">Roll for your next read</p>
             <p>
-              Hit Roll and the die draws from the top of My Comics — the die size is the pool, so a
-              smaller die means fewer, more deliberate picks. Rating a series 4.0 or higher moves it
+              Hit Roll and the die draws from the top of My Comics — the die size is how many comics
+              can be rolled, so a smaller die means fewer, more deliberate picks. Rating a series 4.0 or higher moves it
               to the front of My Comics and steps the die down; rating it lower slides it past the
               next roll and steps the die up. Ask for a light issue or a deep one and the draw is
               biased to match.
@@ -78,9 +78,9 @@ export default function LandingPage() {
           <li className="space-y-1 pl-1">
             <p className="font-bold text-[var(--theme-text-primary)]">Read, rate, repeat</p>
             <p>
-              The roll lands on a thread with its reading progress and the next issue already loaded.
-              Read it, then rate it 0.5–5.0. Your rating changes where the thread sits tomorrow, and
-              every session, rating, and continuity link stays stored — your place is never lost.
+              The roll lands on a series with its reading progress and the next issue already loaded.
+              Read it, then rate it 0.5–5.0. Your rating changes where the series sits tomorrow, and
+              every session, rating, and reading order link stays stored — your place is never lost.
             </p>
           </li>
         </ol>
@@ -98,21 +98,21 @@ export default function LandingPage() {
           <div className="space-y-1">
             <dt className="text-sm font-bold text-[var(--theme-text-primary)]">Weighted by your history</dt>
             <dd className="text-sm text-[var(--theme-text-muted)]">
-              A thread you rated 4.0 or higher climbs to the front of My Comics and shrinks your die,
+              A series you rated 4.0 or higher climbs to the front of My Comics and shrinks your die,
               so the good stuff comes around more often. Rate it lower and it moves past the next
               roll. No popularity feed, no trending list — just what you already rated.
             </dd>
           </div>
           <div className="space-y-1">
-            <dt className="text-sm font-bold text-[var(--theme-text-primary)]">Continuity-aware</dt>
+            <dt className="text-sm font-bold text-[var(--theme-text-primary)]">Reading-order aware</dt>
             <dd className="text-sm text-[var(--theme-text-muted)]">
-              Mark the issue a thread depends on, or link a crossover event and its reading order.
-              Until you have read what comes first, the dependent thread is held out of the pool
-              entirely — story order beats the dice.
+              Mark what to read first for an issue, or link a crossover event and its reading order.
+              Until you have read what comes first, the series that needs it is held out of this
+              roll entirely — story order beats the dice.
             </dd>
           </div>
           <div className="space-y-1">
-            <dt className="text-sm font-bold text-[var(--theme-text-primary)]">No external dependencies</dt>
+            <dt className="text-sm font-bold text-[var(--theme-text-primary)]">Self-hosted by design</dt>
             <dd className="text-sm text-[var(--theme-text-muted)]">
               Self-hosted, MIT-licensed, PostgreSQL-backed. Your collection lives on your own
               hardware, with no cloud sync and no account on someone else&apos;s server.
@@ -121,8 +121,8 @@ export default function LandingPage() {
           <div className="space-y-1">
             <dt className="text-sm font-bold text-[var(--theme-text-primary)]">Built for the long stack</dt>
             <dd className="text-sm text-[var(--theme-text-muted)]">
-              Big collections and multi-year runs are the normal case, not the demo case. Position in My Comics, issues remaining, per-issue progress, dependencies, and session history are
-              all tracked per thread.
+              Big collections and multi-year runs are the normal case, not the demo case. Position in My Comics, issues remaining, per-issue progress, what to read first, and session history are
+              all tracked for each series.
             </dd>
           </div>
         </dl>

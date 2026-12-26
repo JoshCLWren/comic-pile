@@ -57,7 +57,7 @@ export function ReadingRouteExplanation({
         Why this issue is next
       </h2>
       <p className="mt-2 text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
-        Roll already selected this issue. The context below describes recorded reading-order and dependency relationships without running a second verification request.
+        Roll already selected this issue. The context below describes recorded reading-order and read-first relationships without running a second verification request.
       </p>
 
       {canonicalIssueId != null && (
@@ -74,8 +74,8 @@ export function ReadingRouteExplanation({
 
       {upstreamThreads.length > 0 ? (
         <section className="mt-4 rounded-2xl border border-[var(--theme-continuity-accent)]/30 bg-[var(--theme-continuity-accent)]/15 p-3" aria-labelledby="upstream-heading">
-          <h3 id="upstream-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">Recorded prerequisites</h3>
-          <ul className="mt-2 flex flex-wrap gap-2" aria-label="Recorded prerequisite series">
+          <h3 id="upstream-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">Recorded read-first comics</h3>
+          <ul className="mt-2 flex flex-wrap gap-2" aria-label="Recorded read-first series">
             {upstreamThreads.map((thread) => (
               <li key={`${thread.thread_id}-${thread.dependency_id}`} className="rounded-full border border-[var(--theme-continuity-accent)]/40 px-3 py-1 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
                 {thread.title}

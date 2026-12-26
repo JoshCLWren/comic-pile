@@ -440,16 +440,16 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     await expectSearchParam(page, 'q', fallbackSearch)
     const fallbackResults = page.getByTestId('cbl-browse-results')
     await expect(fallbackResults).toBeVisible()
-    const fallbackButton = fallbackResults.getByRole('button', { name: /CBL source/ })
+    const fallbackButton = fallbackResults.getByRole('button', { name: /Shared reading list/ })
     await expect(fallbackButton).toBeVisible()
-    await expect(fallbackButton).toContainText('CBL source')
+    await expect(fallbackButton).toContainText('Shared reading list')
     for (const leaked of ['/mnt/bigdata', fallbackSearch, 'CBL-ReadingLists', '[DC]', '[2025]', '.cbl']) {
       await expect(fallbackResults).not.toContainText(leaked)
     }
     await fallbackButton.click()
     await expectSearchParam(page, 'list', String(fallbackId))
     const fallbackDetail = page.getByTestId('cbl-source-detail')
-    await expect(fallbackDetail.getByRole('heading', { name: 'CBL source', exact: true })).toBeVisible()
+    await expect(fallbackDetail.getByRole('heading', { name: 'Shared reading list', exact: true })).toBeVisible()
     for (const leaked of ['/mnt/bigdata', fallbackSearch, 'CBL-ReadingLists', '[DC]', '[2025]', '.cbl']) {
       await expect(fallbackDetail).not.toContainText(leaked)
     }

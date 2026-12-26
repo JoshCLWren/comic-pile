@@ -96,7 +96,7 @@ describe('HelpPage', () => {
     expect(
       screen.getByText(/hard “read this first” requirement/),
     ).toBeInTheDocument()
-    expect(screen.getByText('Dependency Builder')).toBeInTheDocument()
+    expect(screen.getByText('Read first builder')).toBeInTheDocument()
   })
 
   it('defines the reader-facing continuity and roll vocabulary', () => {
@@ -104,7 +104,7 @@ describe('HelpPage', () => {
     for (const term of [
       'Crossover',
       'Reading List',
-      'Prerequisite',
+      'Read first',
       'Reading Order',
       'Blocked',
       'Die size',

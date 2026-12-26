@@ -188,11 +188,11 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     renderPillar()
 
     const controls = await screen.findByTestId('comic-header-controls')
-    await waitFor(() => expect(controls.textContent).toContain('Mapped'))
+    await waitFor(() => expect(controls.textContent).toContain('Matched'))
 
     // Mapping is a first-class visible action (never ellipsis-only), while the
     // occasional correction tools stay behind the quiet overflow trigger.
-    expect(within(controls).getByRole('button', { name: /Change ComicVine mapping/i })).toBeInTheDocument()
+    expect(within(controls).getByRole('button', { name: /Change ComicVine match/i })).toBeInTheDocument()
     expect(within(controls).queryByRole('button', { name: 'Fix issue number' })).toBeNull()
     expect(within(controls).queryByRole('menuitem')).toBeNull()
 
@@ -255,7 +255,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     await waitFor(() =>
       expect(status).toHaveAttribute('data-mapping-status', 'linked'),
     )
-    expect(status).toHaveTextContent('Mapped')
+    expect(status).toHaveTextContent('Matched')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -272,7 +272,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
 
     const status = await screen.findByTestId('comic-mapping-status')
     expect(status).toHaveAttribute('data-mapping-status', 'unlinked')
-    expect(status).toHaveTextContent('Not mapped')
+    expect(status).toHaveTextContent('Not matched')
     expect(screen.queryByRole('button', { name: 'Find ComicVine match' })).toBeNull()
   })
 
@@ -290,14 +290,14 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     const menu = await openCorrections()
     expect(within(menu).getByRole('menuitem', { name: 'Fix issue number' })).toBeInTheDocument()
     expect(within(menu).getByRole('menuitem', { name: 'Wrong series?' })).toBeInTheDocument()
-    // A linked series still missing its story title keeps the direct Map series
+    // A linked series still missing its story title keeps the direct Match series
     // repair path instead of forcing readers to Queue or Wrong series?.
-    expect(within(menu).getByRole('menuitem', { name: 'Map series' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: 'Match series' })).toBeInTheDocument()
     // A confirmed mapping does not also offer the first-time match action.
     expect(within(menu).queryByRole('menuitem', { name: 'Find ComicVine match' })).toBeNull()
   })
 
-  it('hides Map series for a linked series whose story title is already known', async () => {
+  it('hides Match series for a linked series whose story title is already known', async () => {
     servedIdentity = ({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
@@ -332,7 +332,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     expect(within(menu).getByRole('menuitem', { name: 'Fix issue number' })).toBeInTheDocument()
     expect(within(menu).getByRole('menuitem', { name: 'Wrong series?' })).toBeInTheDocument()
     // A complete series offers no first-time mapping action.
-    expect(within(menu).queryByRole('menuitem', { name: 'Map series' })).toBeNull()
+    expect(within(menu).queryByRole('menuitem', { name: 'Match series' })).toBeNull()
     expect(within(menu).queryByRole('menuitem', { name: 'Find ComicVine match' })).toBeNull()
   })
 
@@ -345,12 +345,12 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
       expect(screen.getByTestId('comic-mapping-status')).toHaveAttribute('data-mapping-status', 'unlinked'),
     )
     const menu = await openCorrections()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Map series' }))
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Match series' }))
     const dialog = await screen.findByTestId('queue-map-series-dialog')
     expect(dialog).toHaveTextContent('Stormwatch Vol. 1')
     fireEvent.click(await within(dialog).findByRole('button', { name: /Stormwatch - WildStorm/ }))
     const previousCalls = transport.calls('GET /api/v2/comicvine/issues/77/identity').length
-    fireEvent.click(await within(dialog).findByRole('button', { name: /^(Map|Update) 1 issue$/ }))
+    fireEvent.click(await within(dialog).findByRole('button', { name: /^(Match|Update) 1 issue$/ }))
     await waitFor(() =>
       expect(transport.calls('GET /api/v2/comicvine/issues/77/identity').length).toBeGreaterThan(previousCalls),
     )

@@ -59,10 +59,10 @@ describe('LandingPage', () => {
     expect(howItWorks).toHaveTextContent(/4\.0 or higher/i)
   })
 
-  it('describes continuity as a pool gate rather than a boost', () => {
+  it('describes reading order as a hold rather than a boost', () => {
     renderLanding()
     const differentiators = screen.getByRole('region', { name: "Why it's not just a tracker" })
-    expect(differentiators).toHaveTextContent(/held out of the pool/i)
+    expect(differentiators).toHaveTextContent(/held out of this roll/i)
     expect(differentiators).not.toHaveTextContent(/get a boost/i)
   })
 

@@ -133,7 +133,7 @@ test.describe('Issue #2030: creator detail route', () => {
     expect(await ratedLink.getAttribute('href')).toBe('/thread/1?issue=11#issue-11')
     expect(
       await page
-        .getByRole('link', { name: 'Open Series C #4 in its thread' })
+        .getByRole('link', { name: 'Open Series C #4 in its series' })
         .getAttribute('href'),
     ).toBe('/thread/3?issue=14#issue-14')
 

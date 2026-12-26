@@ -146,7 +146,7 @@ describe('buildManualPickerOptions (#3704)', () => {
 
     expect(labelsOf(result.activeOptions)).toEqual([
       'Saga · 4 issues need review',
-      'Saga · 2 of 10 mapped',
+      'Saga · 2 of 10 matched',
     ])
   })
 

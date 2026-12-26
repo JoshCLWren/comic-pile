@@ -205,7 +205,7 @@ for (const viewport of [
     // Page 2 of the 130-entry list (five pages of 30): the first filler
     // entry on page 2 is The Ultimates #2, and page 1's UBP #1 is gone.
     await page.getByRole('button', { name: 'Next 30' }).last().click()
-    const ordered = page.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = page.getByRole('list', { name: 'Custom list ordered issues' })
     await expect(ordered).toContainText('The Ultimates #2')
     await expect(ordered).not.toContainText(`${UBP_SERIES} #1`)
 
@@ -309,7 +309,7 @@ for (const viewport of [
     const bar = page.getByTestId('reading-list-save-bar')
     await expect(bar.getByText('No unsaved changes')).toBeVisible()
     await page.getByRole('button', { name: 'Next 30' }).last().click()
-    await expect(page.getByRole('list', { name: 'Custom CBL ordered issues' }))
+    await expect(page.getByRole('list', { name: 'Custom list ordered issues' }))
       .toContainText('The Ultimates #2')
     await page.getByLabel(UBP_SKIP_LABEL).check()
     await expect(bar.getByText('Unsaved changes')).toBeVisible()

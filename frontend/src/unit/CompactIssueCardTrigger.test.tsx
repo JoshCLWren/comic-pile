@@ -99,7 +99,7 @@ describe('compact shared issue entry across dense lists', () => {
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
     // The shared mapping control treats the row as an owned, mapped issue.
     expect(screen.getByTestId('comic-mapping-action')).not.toHaveAttribute('data-mapping-scope')
-    expect(screen.getByRole('button', { name: 'Change ComicVine mapping for issue #9' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Change ComicVine match for issue #9' })).toBeVisible()
     expect(fetchCards).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
@@ -224,7 +224,7 @@ describe('compact shared issue entry across dense lists', () => {
     />)
     const trigger = screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #Winter Special' })
     expect(trigger).not.toHaveTextContent('Hellboy #Winter Special')
-    expect(trigger).toHaveTextContent('Read / Rate / Map')
+    expect(trigger).toHaveTextContent('Read / Rate / Match')
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveAttribute(
       'aria-label', 'No cover for Hellboy #Winter Special',
     )

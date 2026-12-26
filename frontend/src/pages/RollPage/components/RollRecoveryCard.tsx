@@ -13,9 +13,9 @@ interface RollRecoveryCardProps {
 }
 
 const diagnosticMessages = {
-  cycle_detected: 'This continuity plan contains a cycle, so ComicPile stopped before looping.',
-  depth_limit_exceeded: 'This dependency chain is deeper than ComicPile can safely traverse.',
-  node_limit_exceeded: 'This dependency graph is larger than ComicPile can safely traverse at once.',
+  cycle_detected: 'This reading order contains a loop, so ComicPile stopped before looping.',
+  depth_limit_exceeded: 'This read-first chain is deeper than ComicPile can safely follow.',
+  node_limit_exceeded: 'This read-first graph is larger than ComicPile can safely follow at once.',
 } as const
 
 /** Labels arrive as "Series #number"; split for a truthful identity hint. */
@@ -100,7 +100,7 @@ export function RollRecoveryCard({
       <p className="mt-2 text-sm text-[var(--theme-text-primary)]">
         Your original roll is still waiting. {primaryBlocker
           ? <><strong>{primaryBlocker.source_label}</strong> has to be read first.</>
-          : <>A continuity prerequisite has to be completed first.</>}
+          : <>A comic earlier in the reading order has to be read first.</>}
       </p>
 
       {chains.length > 0 && (
@@ -112,7 +112,7 @@ export function RollRecoveryCard({
             {chains.map((chain, chainIndex) => (
               <ol
                 key={chain.map((node) => `${node.node_type}-${node.node_id}`).join(':')}
-                aria-label={`Dependency path ${chainIndex + 1}`}
+                aria-label={`Read-first path ${chainIndex + 1}`}
                 className="space-y-1"
               >
                 <li className="text-xs font-bold text-[var(--theme-text-muted)]">{recovery.original_thread_title}</li>
@@ -145,7 +145,7 @@ export function RollRecoveryCard({
 
       {diagnostics.length > 0 && (
         <div role="alert" className="mt-3 rounded-xl border border-[var(--theme-warning)]/30 bg-[var(--theme-warning)]/20 px-3 py-2">
-          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-warning)]">Continuity warning</p>
+          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-warning)]">Reading order warning</p>
           <ul className="mt-1 space-y-1 text-xs text-[var(--theme-text-primary)]">
             {diagnostics.map((diagnostic) => (
               <li key={`${diagnostic.code}-${diagnostic.node_type}-${diagnostic.node_id}`}>
@@ -161,7 +161,7 @@ export function RollRecoveryCard({
           <p className="text-sm font-bold text-[var(--theme-text-primary)]">
             {primaryBlocker?.source_type === 'issue' || recommendations.length === 1
               ? 'Read this first'
-              : 'Readable prerequisites'}
+              : 'Comics to read first'}
           </p>
           {recommendations.map((prerequisite, index) => {
             const readable = prerequisite.is_readable !== false
@@ -232,7 +232,7 @@ export function RollRecoveryCard({
         </div>
       ) : (
         <p className="mt-4 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-page)]/20 px-3 py-2 text-xs text-[var(--theme-text-muted)]">
-          No readable prerequisite is available yet. Your original roll will stay preserved while the dependency is blocked.
+          No read-first comic is available to start yet. Your original roll will stay saved while this reading-order block remains.
         </p>
       )}
     </section>

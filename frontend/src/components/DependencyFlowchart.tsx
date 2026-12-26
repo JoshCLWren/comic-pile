@@ -287,7 +287,7 @@ export default function DependencyFlowchart({
   if (adjustedNodes.length === 0) {
     return (
       <div className="p-8 text-center text-[var(--theme-text-muted)] text-sm font-semibold" data-testid="flowchart-empty">
-        No dependency relationships to visualize
+        No read-first links to visualize
       </div>
     )
   }
@@ -307,9 +307,9 @@ export default function DependencyFlowchart({
         <div className="p-4 border border-[color-mix(in_srgb,var(--theme-warning)_30%,transparent)] rounded-lg bg-[color-mix(in_srgb,var(--theme-warning)_8%,transparent)] text-center" data-testid="flowchart-warning">
           <h3 className="m-0 mb-2 text-[var(--theme-warning)] text-sm font-bold flex items-center justify-center gap-2">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m0 3h.008v.008H12v-.008z" /><path strokeLinecap="round" strokeLinejoin="round" d="M10.29 3.86 1.82 18a1.5 1.5 0 0 0 1.29 2.25h17.78A1.5 1.5 0 0 0 22.18 18L13.71 3.86a1.5 1.5 0 0 0-2.42 0Z" /></svg>
-            Large dependency graph
+            Large reading-order graph
           </h3>
-          <p className="m-0 text-[var(--theme-text-muted)] text-xs">This view has {threads.length} related threads. Showing {PAGE_SIZE} threads per page for performance.</p>
+          <p className="m-0 text-[var(--theme-text-muted)] text-xs">This view has {threads.length} related series. Showing {PAGE_SIZE} series per page for performance.</p>
         </div>
       )}
       

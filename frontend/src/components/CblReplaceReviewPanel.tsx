@@ -161,7 +161,7 @@ export function CblReplaceReviewPanel({
     >
       <header className="space-y-1">
         <h3 id="cbl-replace-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">
-          Replace “{listName}” using this CBL
+          Replace “{listName}” using this shared reading list
         </h3>
         <p className="text-xs text-[var(--theme-text-muted)]">
           Confirmation targets {listName.trim() ? `“${listName.trim()}”` : 'your Reading List'}. Read
@@ -332,7 +332,7 @@ export function CblReplaceReviewPanel({
 
       {manualCount > 0 ? (
         <p className="text-xs text-[var(--theme-text-muted)]">
-          {manualCount} saved {manualCount === 1 ? 'entry is' : 'entries are'} not in this CBL.
+          {manualCount} saved {manualCount === 1 ? 'entry is' : 'entries are'} not in this shared reading list.
           Kept checked so the replacement never silently drops your own additions.
         </p>
       ) : null}

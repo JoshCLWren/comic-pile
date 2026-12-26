@@ -100,14 +100,14 @@ describe('QueueThreadCard recovery links (#6158)', () => {
       ctx: { ...baseContext, reasons: ['Reader prerequisite: waiting on Other #55'], blockers: [{ label: 'Reader prerequisite', threadId: 78, issueId: 90 }] },
       testId: 'recovery-edit-blocked-prerequisite',
       href: '/thread/78?prerequisites=1',
-      label: 'Edit blocked prerequisite',
+      label: 'Edit blocked reading step',
     },
     {
       name: 'map-exact-issue',
       ctx: { ...baseContext, mappingState: 'unmapped', hasConfirmedIdentity: false },
       testId: 'recovery-map-exact-issue',
       href: '/thread/34?issue=56#issue-56',
-      label: 'Map exact issue',
+      label: 'Match exact issue',
     },
     {
       name: 'fix-number-alias',

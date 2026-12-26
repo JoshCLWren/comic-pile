@@ -10,7 +10,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const hint = caption.getByText('Tap the die to roll', { exact: true })
     const preview = caption.locator('.roll-dice-caption-meta')
     const title = caption.locator('.roll-dice-caption-title')
-    await expect(preview).toContainText('In the pool')
+    await expect(preview).toContainText('In this roll')
     await expect(preview).toBeInViewport()
     await expect(title).toBeVisible()
     await expect(hint).toBeVisible()
@@ -27,7 +27,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(preview).toBeHidden()
     offerGate.release()
     await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1')
-    await expect(page.getByText('In the pool', { exact: true })).toBeHidden()
+    await expect(page.getByText('In this roll', { exact: true })).toBeHidden()
     // Exactly one offer opened the comic; a second POST would fail the gate.
     expect(offerGates.posts()).toBe(1)
   })

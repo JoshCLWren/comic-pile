@@ -355,9 +355,9 @@ export default function PositionMenu({
       },
     }] : []),
     {
-      label: 'Dependencies',
+      label: 'Read first',
       icon: LinkIcon,
-      ariaLabel: 'Manage dependencies',
+      ariaLabel: 'Manage reading order',
       action: () => {
         onDependencies(thread)
         // The dependencies modal should manage focus restoration.

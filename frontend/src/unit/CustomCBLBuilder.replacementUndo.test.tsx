@@ -148,7 +148,7 @@ describe('CustomCBLBuilder replacement undo', () => {
 
     serveSnapshot(9, false)
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete custom CBL' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete custom list' }))
 
     await waitFor(() => expect(transport.calls('DELETE /api/v2/reading-lists/9')).toHaveLength(1))
     expect(client.getQueryData(queryKeys.customCBLs.replacementUndo(9))).toBeNull()

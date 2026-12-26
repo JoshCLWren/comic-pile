@@ -51,7 +51,7 @@ export function useCblReadingGraph(
       overlapChoices,
     ),
     queryFn: () => {
-      if (selectedSourceId === null) throw new Error('Choose a CBL source first.')
+      if (selectedSourceId === null) throw new Error('Choose a shared reading list first.')
       return readingGraphApi.preview(
         selectedSourceId,
         buildReadingGraphRequest(includedPositions, graphPreviewRef.current, overlapChoices),

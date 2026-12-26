@@ -138,7 +138,7 @@ export function ReadingListHero({ view, cardsByIssue, totalEntryCount, skippedUn
       {eligibleNow.length > 0 && (
         <div className="mt-4" data-testid="reading-list-loose-eligible">
           <p className="text-[11px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
-            Eligible now ({eligibleNow.length})
+            Can be read now ({eligibleNow.length})
           </p>
           <ul className="mt-2 flex flex-wrap gap-2">
             {eligibleNow.map((entry) => (
@@ -158,7 +158,7 @@ export function ReadingListHero({ view, cardsByIssue, totalEntryCount, skippedUn
       {!isEmpty && !isComplete && available.length === 0 && blocked && (
         <div className="mt-4 rounded-xl border border-[var(--theme-border)] p-3" data-testid="reading-list-no-eligible">
           <p className="text-sm font-bold text-[var(--theme-text-primary)]">
-            No issue is eligible right now.
+            No comic can be read right now.
           </p>
           <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
             {firstBlockedReason ?? 'Earlier required issues or holds are still open.'}

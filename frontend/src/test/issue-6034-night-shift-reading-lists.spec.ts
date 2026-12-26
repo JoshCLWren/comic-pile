@@ -385,7 +385,7 @@ test('strict and loose detail states keep canonical eligibility visible at every
 
     await page.goto('/reading-lists/8', { waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: 'Read this list' }).click()
-    await expect(page.getByText('Eligible now (2)')).toBeVisible()
+    await expect(page.getByText('Can be read now (2)')).toBeVisible()
     await expect(page.getByTestId('reading-list-next-required')).toHaveCount(0)
     await shot(page, `detail-loose-${viewport.name}`)
   }

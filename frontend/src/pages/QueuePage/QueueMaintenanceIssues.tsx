@@ -29,20 +29,20 @@ function describeRefresh(result: MetadataRefreshResponse): RefreshDescription {
     case 'complete':
       return {
         message: result.refreshed
-          ? 'ComicVine metadata refreshed. If this issue still shows no art, the provider has no usable cover and retrying will not add one.'
-          : 'ComicVine metadata was already current; no new cover was added.',
+          ? 'ComicVine comic details refreshed. If this issue still shows no art, the provider has no usable cover and retrying will not add one.'
+          : 'ComicVine comic details were already current; no new cover was added.',
         retryable: false,
       }
     case 'no_credits':
       return {
         message:
-          'ComicVine listed no creator credits for this issue. This does not tell us whether a cover exists; remap or inspect the issue before retrying.',
+          'ComicVine listed no creator credits for this issue. This does not tell us whether a cover exists; try a new ComicVine match or inspect the issue before retrying.',
         retryable: false,
       }
     case 'not_confirmed':
       return {
         message:
-          'This issue no longer has a confirmed ComicVine identity. Remap it instead of retrying the cover.',
+          'This issue no longer has a confirmed ComicVine match. Match it again instead of retrying the cover.',
         retryable: false,
       }
     case 'provider_not_configured':
@@ -69,17 +69,17 @@ function describeRefresh(result: MetadataRefreshResponse): RefreshDescription {
       }
     case 'invalid_response':
       return {
-        message: 'ComicVine returned metadata we could not use. You can retry later.',
+        message: 'ComicVine returned comic details we could not use. You can retry later.',
         retryable: true,
       }
     case 'persist_failed':
       return {
-        message: 'ComicVine answered, but the metadata could not be saved. Retry to try again.',
+        message: 'ComicVine answered, but the comic details could not be saved. Retry to try again.',
         retryable: true,
       }
     default:
       return {
-        message: 'ComicVine returned no usable metadata; you can retry later.',
+        message: 'ComicVine returned no usable comic details; you can retry later.',
         retryable: true,
       }
   }
@@ -142,10 +142,10 @@ export default function QueueMaintenanceIssues({
           ? '1 matching issue'
           : `${maintenance.affected_issue_count} matching issues`}
         {maintenance.unmapped_issue_count > 0 && (
-          <span> · {maintenance.unmapped_issue_count} unmapped</span>
+          <span> · {maintenance.unmapped_issue_count} not matched</span>
         )}
         {maintenance.mapped_missing_cover_count > 0 && (
-          <span> · {maintenance.mapped_missing_cover_count} mapped without art</span>
+          <span> · {maintenance.mapped_missing_cover_count} matched without art</span>
         )}
       </p>
       <ul className="space-y-2">
@@ -168,8 +168,8 @@ export default function QueueMaintenanceIssues({
                   </p>
                   <p className="text-xs text-[var(--theme-text-dim)]">
                     {issue.has_confirmed_identity
-                      ? 'Mapped, but no usable cover is stored'
-                      : 'Not mapped to ComicVine yet'}
+                      ? 'Matched to ComicVine, but no usable cover is stored'
+                      : 'Not matched to ComicVine yet'}
                   </p>
                 </div>
                 {issue.has_confirmed_identity ? (

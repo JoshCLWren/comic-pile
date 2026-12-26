@@ -56,12 +56,12 @@ describe('QueueMapSeriesOutcome', () => {
     )
 
     const outcome = screen.getByTestId('queue-map-series-outcome')
-    expect(outcome).toHaveTextContent('2 issues mapped to Saga')
+    expect(outcome).toHaveTextContent('2 issues matched to Saga')
     expect(outcome).toHaveTextContent('1 already linked and left unchanged')
     expect(outcome).toHaveTextContent('1 unresolved and left for review')
     expect(outcome).toHaveTextContent('1 saved without a cover (ComicVine has no usable cover)')
     expect(outcome).toHaveTextContent(
-      '1 not applied (the provider identity changed after preview)',
+      '1 not applied (the ComicVine match changed after preview)',
     )
     expect(outcome).not.toHaveTextContent('Nothing was changed')
   })
@@ -85,9 +85,9 @@ describe('QueueMapSeriesOutcome', () => {
     )
 
     const outcome = screen.getByTestId('queue-map-series-outcome')
-    expect(outcome).toHaveTextContent('1 issue mapped to Saga')
+    expect(outcome).toHaveTextContent('1 issue matched to Saga')
     expect(outcome).toHaveTextContent('1 already linked and left unchanged')
-    expect(outcome).not.toHaveTextContent('2 issues mapped')
+    expect(outcome).not.toHaveTextContent('2 issues matched')
   })
 
   it('separates a conflicting confirmed mapping from other refusals', () => {
@@ -119,13 +119,13 @@ describe('QueueMapSeriesOutcome', () => {
     )
 
     const outcome = screen.getByTestId('queue-map-series-outcome')
-    expect(outcome).toHaveTextContent('1 issue mapped to Saga')
+    expect(outcome).toHaveTextContent('1 issue matched to Saga')
     expect(outcome).toHaveTextContent('1 unresolved and left for review')
     expect(outcome).toHaveTextContent(
-      '1 blocked by a conflicting confirmed mapping',
+      '1 blocked by a conflicting confirmed ComicVine match',
     )
     expect(outcome).toHaveTextContent(
-      '1 not applied (the provider identity changed after preview)',
+      '1 not applied (the ComicVine match changed after preview)',
     )
     expect(outcome).not.toHaveTextContent('Nothing was changed')
   })

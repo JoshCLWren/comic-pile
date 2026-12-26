@@ -51,7 +51,7 @@ for (const width of [390, 1280]) {
       } })
     })
     await page.goto('/queue')
-    await page.getByRole('button', { name: 'Map series', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Match series', exact: true }).first().click()
     await page.getByTestId('queue-map-series-result').click()
     await expect(page.getByText('Missing details', { exact: true })).toBeVisible()
     const approve = page.getByRole('button', { name: 'Update 1 issue', exact: true })
@@ -109,7 +109,7 @@ test('Queue series search carries the origin issue context for ranking', async (
     }),
   )
   await page.goto('/queue')
-  await page.getByRole('button', { name: 'Map series', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Match series', exact: true }).first().click()
 
   // The origin issue resolves after the first plain search, so the ranked
   // request must include it once it is known.

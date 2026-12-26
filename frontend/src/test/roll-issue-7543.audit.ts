@@ -44,7 +44,7 @@ const VIEWPORTS = [
  */
 async function rollOnce(page: Page, offer: Awaited<ReturnType<typeof gateRollOffers>>[number]): Promise<number> {
   await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
   const startedAt = await page.evaluate(() => performance.now())
   try {
     await page.getByTestId('main-die-3d').click()

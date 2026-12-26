@@ -14,7 +14,7 @@ for (const viewport of [{width:800,height:1094},{width:820,height:1180},{width:3
     }
     const id = await createReadingList(page, 'Responsive Reading List', 'Page scroll regression', issueIds)
     await page.goto(`/reading-lists/${id}`)
-    const list = page.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const list = page.getByRole('list', { name: 'Custom list ordered issues' })
     await expect(list).toContainText('Responsive Series 14')
     expect(await list.evaluate(element => {
       const style = getComputedStyle(element)

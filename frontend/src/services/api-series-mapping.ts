@@ -234,9 +234,9 @@ export function seriesMappingScopeMessage(basis: string | null): string {
       return 'This series has no tracked issues to map. Nothing was changed.'
     case 'origin_issue_not_found':
     case 'origin_issue_without_thread':
-      return 'The issue used to check this series is no longer available. Close this dialog and reopen Map series. Nothing was changed.'
+      return 'The issue used to check this series is no longer available. Close this dialog and reopen Match series. Nothing was changed.'
     default:
-      return 'ComicPile could not establish a safe mapping scope for this series, so there is no plan to approve. Nothing was changed.'
+      return 'ComicPile could not establish a safe ComicVine match for this series, so there is no plan to approve. Nothing was changed.'
   }
 }
 

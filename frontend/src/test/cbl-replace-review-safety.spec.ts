@@ -51,9 +51,9 @@ test.describe('CBL replacement review safety', () => {
 
     await openReadingListDetail(page, listId)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Optout')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Optout')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Optout/ }).click()
 
     const review = page.getByTestId('cbl-replace-review')
@@ -75,7 +75,7 @@ test.describe('CBL replacement review safety', () => {
     await expect(review.getByTestId('confirm-replace')).toBeEnabled()
     await review.getByTestId('confirm-replace').click()
 
-    const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = builder.getByRole('list', { name: 'Custom list ordered issues' })
     await expect(ordered).toContainText(keptTitle)
     await expect(ordered).not.toContainText(manualTitle)
     const committedList = await getReadingList(page, listId)
@@ -149,9 +149,9 @@ test.describe('CBL replacement review safety', () => {
       (response) =>
         response.request().method() === 'POST' && response.url().includes('/replacements:preview'),
     )
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Stale')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Stale/ }).click()
     await expect(page.getByTestId('confirm-replace')).toBeEnabled()
     // SAFETY: the test reads only the guard tokens from the preview response.

@@ -22,7 +22,7 @@ interface RefreshOutcome {
 
 const FAILED: RefreshDetails = {
   presentation: 'failed',
-  message: 'Could not refresh this comic. Your mapping is safe — try again.',
+  message: 'Could not refresh this comic. Your ComicVine match is safe — try again.',
   retryable: true,
 }
 
@@ -46,7 +46,7 @@ const OUTCOME_DETAILS: Record<ComicVineHydrationOutcome, RefreshDetails> = {
   },
   not_confirmed: {
     presentation: 'not_confirmed',
-    message: 'This comic has no confirmed ComicVine issue. Map it again to refresh.',
+    message: 'This comic has no confirmed ComicVine issue. Match it again to refresh.',
     retryable: false,
   },
   provider_not_configured: {
@@ -56,7 +56,7 @@ const OUTCOME_DETAILS: Record<ComicVineHydrationOutcome, RefreshDetails> = {
   },
   provider_unavailable: {
     presentation: 'unavailable',
-    message: 'ComicVine is unavailable right now. Your mapping is safe — try again.',
+    message: 'ComicVine is unavailable right now. Your ComicVine match is safe — try again.',
     retryable: true,
   },
   rate_limited: {
@@ -66,7 +66,7 @@ const OUTCOME_DETAILS: Record<ComicVineHydrationOutcome, RefreshDetails> = {
   },
   timeout: {
     presentation: 'timeout',
-    message: 'ComicVine did not answer in time. Your mapping is safe — try again.',
+    message: 'ComicVine did not answer in time. Your ComicVine match is safe — try again.',
     retryable: true,
   },
   invalid_response: {
@@ -76,7 +76,7 @@ const OUTCOME_DETAILS: Record<ComicVineHydrationOutcome, RefreshDetails> = {
   },
   persist_failed: {
     presentation: 'persist_failed',
-    message: 'The refreshed details could not be saved on this server. Your mapping is safe — try again.',
+    message: 'The refreshed details could not be saved on this server. Your ComicVine match is safe — try again.',
     retryable: true,
   },
 }

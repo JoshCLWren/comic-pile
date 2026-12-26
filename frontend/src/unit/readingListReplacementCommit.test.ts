@@ -87,7 +87,7 @@ describe('replacement idempotency key', () => {
 describe('replacement guard messages', () => {
   it.each([
     ['reading_list_replacement_stale', 'changed after you reviewed it'],
-    ['cbl_source_revision_stale', 'CBL source changed'],
+    ['cbl_source_revision_stale', 'shared reading list changed'],
     ['manual_entry_removal_requires_confirmation', 'manual comics would be dropped'],
     ['replacement_idempotency_conflict', 'already submitted'],
   ])('explains %s as a no-write rejection', (code, text) => {

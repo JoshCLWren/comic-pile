@@ -139,18 +139,18 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(screen.getByText('Your Reading Boundaries')).toBeInTheDocument(),
+      expect(screen.getByText('Your Reading Order')).toBeInTheDocument(),
     )
-    expect(within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByText('Blocked by Animal Man')).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Your Reading Order' })).getByText('Blocked by Animal Man')).toBeVisible()
   })
 
   it('suppresses empty panels when no edges exist', async () => {
     renderPillar(baseContext)
 
-    expect(screen.queryByText('Your Reading Boundaries')).not.toBeInTheDocument()
+    expect(screen.queryByText('Your Reading Order')).not.toBeInTheDocument()
   })
 
-  it('labels mixed-direction dependency edges as Prerequisites', async () => {
+  it('labels mixed-direction dependency edges as Read first', async () => {
     const context: ReaderContextResponse = {
       ...baseContext,
       local_chain: {
@@ -185,7 +185,7 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(screen.getByText('Prerequisites:')).toBeInTheDocument(),
+      expect(screen.getByText('Read first:')).toBeInTheDocument(),
     )
   })
 
@@ -224,9 +224,9 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(screen.getByText('Your Reading Boundaries')).toBeInTheDocument(),
+      expect(screen.getByText('Your Reading Order')).toBeInTheDocument(),
     )
-    const boundaries = within(screen.getByRole('region', { name: 'Your Reading Boundaries' }))
+    const boundaries = within(screen.getByRole('region', { name: 'Your Reading Order' }))
     expect(boundaries.getByText('Orphan A')).toBeVisible()
     expect(boundaries.getByText('Orphan B')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Open series for Orphan A' })).not.toBeInTheDocument()
@@ -267,7 +267,7 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByText('fallback note text')).toBeInTheDocument(),
+      expect(within(screen.getByRole('region', { name: 'Your Reading Order' })).getByText('fallback note text')).toBeInTheDocument(),
     )
   })
 })

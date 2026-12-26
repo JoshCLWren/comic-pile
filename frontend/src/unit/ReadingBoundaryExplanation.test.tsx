@@ -44,7 +44,7 @@ function renderExplanation(props: Parameters<typeof ReadingBoundaryExplanation>[
 describe('ReadingBoundaryExplanation', () => {
   it('shows a status while the canonical read is pending', () => {
     renderExplanation({ isPending: true })
-    expect(screen.getByRole('status')).toHaveTextContent('Loading reading boundaries…')
+    expect(screen.getByRole('status')).toHaveTextContent('Loading reading order…')
   })
 
   it('shows a recoverable error and calls the retry handler', async () => {
@@ -52,8 +52,8 @@ describe('ReadingBoundaryExplanation', () => {
     const user = userEvent.setup()
     renderExplanation({ isError: true, onRetry })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Reading boundaries could not be loaded.')
-    await user.click(screen.getByRole('button', { name: 'Retry reading boundaries' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Reading order could not be loaded.')
+    await user.click(screen.getByRole('button', { name: 'Retry reading order' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
@@ -69,7 +69,7 @@ describe('ReadingBoundaryExplanation', () => {
 
   it('renders the neutral unavailable copy without a fallback', () => {
     renderExplanation({ explanation: explanation({ state: 'unavailable' }) })
-    expect(screen.getByText('Reading boundaries are unavailable.')).toBeInTheDocument()
+    expect(screen.getByText('Reading order is unavailable.')).toBeInTheDocument()
   })
 
   it('renders multiple canonical blockers without legacy associations', () => {
@@ -175,7 +175,7 @@ describe('ReadingBoundaryExplanation', () => {
     })
 
     expect(screen.queryByRole('list', { name: 'Reading lists for the next comic' })).not.toBeInTheDocument()
-    const links = within(screen.getByRole('list', { name: 'Reading lists for prerequisite comics' })).getAllByRole('link')
+    const links = within(screen.getByRole('list', { name: 'Reading lists for comics to read first' })).getAllByRole('link')
     expect(links).toHaveLength(2)
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/reading-lists/12',

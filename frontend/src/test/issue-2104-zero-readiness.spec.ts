@@ -71,7 +71,7 @@ test.describe('Issue #2104 zero readiness network requests', () => {
     await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Zero Readiness List')
     await expect(
-      page.getByRole('list', { name: 'Custom CBL ordered issues' }),
+      page.getByRole('list', { name: 'Custom list ordered issues' }),
     ).toContainText('Zero Readiness Series')
 
     expect(hits, `deleted readiness paths were requested: ${hits.join(', ')}`).toEqual([])

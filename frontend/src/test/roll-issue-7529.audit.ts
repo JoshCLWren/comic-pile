@@ -42,7 +42,7 @@ test('turn special faces on and off in Settings, then roll the ordinary die', as
   await toggle.click()
   await expect(toggle).toBeChecked()
   await page.goto('/')
-  await page.getByText('Pool details', { exact: true }).click()
+  await page.getByText('Roll details', { exact: true }).click()
   await expect(page.getByText(/4 carry a special action/)).toBeVisible()
   await page.getByTestId('main-die-3d').click()
   await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-face', '4')
@@ -58,7 +58,7 @@ test('turn special faces on and off in Settings, then roll the ordinary die', as
   expect(patches).toEqual([true, false])
 
   await page.goto('/')
-  await page.getByText('Pool details', { exact: true }).click()
+  await page.getByText('Roll details', { exact: true }).click()
   await expect(page.getByText(/4 carry a special action/)).toBeVisible()
   await page.clock.install()
   const request = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/api/v2/roll/offer')

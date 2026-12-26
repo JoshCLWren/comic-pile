@@ -179,14 +179,14 @@ describe('DependencyBuilder issue selection', () => {
     renderBuilder(LIST_TARGET)
 
     expect(
-      await screen.findByRole('dialog', { name: /Dependencies: List Target Thread/i }),
+      await screen.findByRole('dialog', { name: /Read first: List Target Thread/i }),
     ).toBeInTheDocument()
     await userEvent.setup().click(
       await screen.findByRole('button', { name: /view reading order/i }),
     )
     expect(await screen.findByText(/Reading position/i)).toBeInTheDocument()
     await selectPrerequisiteThread()
-    expect(await screen.findByLabelText(/Prerequisite issue/i)).toBeInTheDocument()
+    expect(await screen.findByLabelText(/Issue to read first/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/Target issue/i)).toBeInTheDocument()
   })
 
@@ -232,7 +232,7 @@ describe('DependencyBuilder issue selection', () => {
     renderBuilder()
     await selectPrerequisiteThread()
 
-    const sourceSelect = await screen.findByLabelText(/Prerequisite issue/i)
+    const sourceSelect = await screen.findByLabelText(/Issue to read first/i)
     await waitFor(() => {
       // 3 unread issues + 1 "Select an issue" placeholder
       expect(sourceSelect.querySelectorAll('option').length).toBe(4)
@@ -262,7 +262,7 @@ describe('DependencyBuilder issue selection', () => {
     renderBuilder()
     await selectPrerequisiteThread()
 
-    const sourceSelect = await screen.findByLabelText(/Prerequisite issue/i)
+    const sourceSelect = await screen.findByLabelText(/Issue to read first/i)
     await waitFor(() => {
       expect(sourceSelect.querySelectorAll('option').length).toBeGreaterThan(1)
     })

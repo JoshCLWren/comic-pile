@@ -17,7 +17,7 @@ for (const width of [390, 1280]) {
       })
     })
     await page.goto('/queue')
-    const retry = page.getByRole('button', { name: 'Retry reading boundaries' })
+    const retry = page.getByRole('button', { name: 'Retry reading order' })
     await expect(retry).toBeVisible()
     await expect(page.getByRole('alert').filter({ hasText: 'Rows fall back' })).toHaveCount(1)
     failing = false

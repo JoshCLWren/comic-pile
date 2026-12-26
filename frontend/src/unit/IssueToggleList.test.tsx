@@ -668,12 +668,12 @@ describe('IssueToggleList', () => {
       ],
     })
     await renderIssueToggleList()
-    fireEvent.click(screen.getByRole('button', { name: 'View dependencies for issue #1' }))
-    expect(screen.getByText('Dependencies for Issue #1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'View comics to read first for issue #1' }))
+    expect(screen.getByText('Reading order for Issue #1')).toBeInTheDocument()
     expect(screen.getByText(/Before #2/)).toBeInTheDocument()
     expect(screen.getByText(/After #3/)).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Close modal'))
-    expect(screen.queryByText('Dependencies for Issue #1')).not.toBeInTheDocument()
+    expect(screen.queryByText('Reading order for Issue #1')).not.toBeInTheDocument()
   })
 
   it('handles empty and failed issue additions, including Enter submission', async () => {

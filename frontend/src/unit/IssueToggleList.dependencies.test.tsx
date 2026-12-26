@@ -98,10 +98,10 @@ describe('IssueToggleList dependency loading', () => {
     expect(mockedIssueDependenciesApi.listForThread).toHaveBeenCalledTimes(1)
     expect(mockedIssueDependenciesApi.listForThread).toHaveBeenCalledWith(99)
     expect(
-      screen.getByRole('button', { name: 'View dependencies for issue #1' }),
+      screen.getByRole('button', { name: 'View comics to read first for issue #1' }),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'View dependencies for issue #2' }),
+      screen.queryByRole('button', { name: 'View comics to read first for issue #2' }),
     ).not.toBeInTheDocument()
   })
 
@@ -190,7 +190,7 @@ describe('IssueToggleList dependency loading', () => {
     await waitFor(() => {
       expect(screen.getByTestId('issue-toggle-201')).toBeInTheDocument()
       expect(
-        screen.getByRole('button', { name: 'View dependencies for issue #1' }),
+        screen.getByRole('button', { name: 'View comics to read first for issue #1' }),
       ).toBeInTheDocument()
     })
 
@@ -219,7 +219,7 @@ describe('IssueToggleList dependency loading', () => {
     expect(screen.getByTestId('issue-toggle-201')).toBeInTheDocument()
     expect(screen.queryByTestId('issue-toggle-101')).not.toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'View dependencies for issue #1' }),
+      screen.getByRole('button', { name: 'View comics to read first for issue #1' }),
     ).toBeInTheDocument()
   })
 
@@ -235,7 +235,7 @@ describe('IssueToggleList dependency loading', () => {
     })
 
     // Click the dependency indicator for issue #1
-    const depButton = screen.getByRole('button', { name: 'View dependencies for issue #1' })
+    const depButton = screen.getByRole('button', { name: 'View comics to read first for issue #1' })
     await act(async () => {
       depButton.click()
     })
@@ -261,7 +261,7 @@ describe('IssueToggleList dependency loading', () => {
       expect(screen.getByRole('button', { name: 'Show all 40' })).toBeInTheDocument()
     })
 
-    const depButton = screen.getByRole('button', { name: 'View dependencies for issue #1' })
+    const depButton = screen.getByRole('button', { name: 'View comics to read first for issue #1' })
     await act(async () => {
       depButton.click()
     })

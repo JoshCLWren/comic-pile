@@ -41,19 +41,19 @@ describe('ThreadPool silent pool refresh (#6107)', () => {
   it('keeps the committed faces on screen while reads refresh', () => {
     renderPool({ poolStatus: 'updating' })
 
-    const rollPool = screen.getByLabelText('2 in play, 2 mapped results')
+    const rollPool = screen.getByLabelText('2 in play, 2 matched results')
     expect(rollPool).toHaveAttribute('aria-busy', 'true')
     expect(within(rollPool).queryByRole('status')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
     expect(screen.getAllByRole('button', { name: /die face/i })).toHaveLength(2)
-    expect(screen.getByText('2 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('2 comics in this roll')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Roll die' })).toBeInTheDocument()
   })
 
   it('keeps the die in place without an empty-state claim when the die changed', () => {
     renderPool({ pool: [], poolStatus: 'updating' })
 
-    const rollPool = screen.getByLabelText('0 in play, 0 mapped results')
+    const rollPool = screen.getByLabelText('0 in play, 0 matched results')
     expect(within(rollPool).queryByRole('status')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Roll die' })).toBeInTheDocument()
     expect(screen.queryByText(/nothing to roll yet/i)).not.toBeInTheDocument()

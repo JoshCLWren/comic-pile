@@ -56,7 +56,7 @@ function ownedIssueIdOf(resolvedIssueId: number | null | undefined): number | nu
  */
 function backDestination(state: JsonRecord | null): CblBackDestination {
   const path = isString(state?.from) && state.from ? state.from : '/cbl-sources'
-  const label = isString(state?.label) && state.label ? state.label : 'CBL sources'
+  const label = isString(state?.label) && state.label ? state.label : 'shared reading lists'
   return { path, label }
 }
 
@@ -84,7 +84,7 @@ export function CblSourceDetailPanel({
   const location = useLocation()
   const routerBack = backDestination(isObject(location.state) ? location.state : null)
   const back: CblBackDestination = backHref
-    ? { path: backHref, label: backLabel ?? 'CBL results' }
+    ? { path: backHref, label: backLabel ?? 'shared reading list results' }
     : routerBack
   const detailQuery = useInfiniteCollection<CBLSourceEntryDetail, CBLSourceListDetail, number>({
     queryKey: queryKeys.cblSources.detail(listId, CBL_SOURCE_PAGE_SIZE),
@@ -148,7 +148,7 @@ export function CblSourceDetailPanel({
     return (
       <section
         className="space-y-2 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
-        aria-label="CBL source detail"
+        aria-label="Shared reading list detail"
       >
         <p className="text-sm text-[var(--theme-text-muted)]">Loading source detail…</p>
       </section>
@@ -159,10 +159,10 @@ export function CblSourceDetailPanel({
     return (
       <section
         className="space-y-2 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
-        aria-label="CBL source detail"
+        aria-label="Shared reading list detail"
       >
         <p role="alert" className="text-sm text-[var(--theme-danger)]">
-          Unable to load this CBL source.
+          Unable to load this shared reading list.
         </p>
         <button
           type="button"
@@ -176,14 +176,14 @@ export function CblSourceDetailPanel({
   }
 
   const titleParts = catalogSourceTitle(detail?.name, detail?.source_path ?? '')
-  const title = titleParts.title || 'CBL source'
+  const title = titleParts.title || 'Shared reading list'
   const shown = entries.length
   const previewData = previewQuery.data ?? null
   const scope = previewData ? cblSourceScope(previewData) : null
   const participation = previewData ? cblSourceParticipation(previewData) : null
   const meta = [
     titleParts.context || null,
-    displayCblRepository(detail?.source_repository ?? '') ?? 'Shared CBL source',
+    displayCblRepository(detail?.source_repository ?? '') ?? 'Shared reading list',
     `${detail?.entries_total ?? 0} positions`,
     scope && scope.seriesCount > 0 ? `${scope.seriesCount} series` : null,
     scope?.years ?? null,
@@ -192,7 +192,7 @@ export function CblSourceDetailPanel({
   return (
     <section
       className="space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
-      aria-label="CBL source detail"
+      aria-label="Shared reading list detail"
       data-testid="cbl-source-detail"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">

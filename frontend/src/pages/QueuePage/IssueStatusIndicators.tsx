@@ -38,8 +38,8 @@ export function IssueDependencyIndicator({
           onViewDependencies()
         }}
         className="min-h-[36px] min-w-[28px] md:min-h-[44px] md:min-w-[44px] px-1 text-[var(--theme-continuity-accent)] hover:text-[var(--theme-text-primary)] cursor-help"
-        title="Has dependencies (click for details)"
-        aria-label={`View dependencies for issue #${issue.issue_number}`}
+        title="Has comics to read first (click for details)"
+        aria-label={`View comics to read first for issue #${issue.issue_number}`}
       >
         <LinkIcon className="h-3.5 w-3.5" aria-hidden="true" />
       </button>

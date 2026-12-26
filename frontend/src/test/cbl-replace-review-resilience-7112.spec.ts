@@ -43,9 +43,9 @@ async function prepareReplacementFixture(page: Page) {
 async function openReplacementReview(page: Page, listName: string): Promise<void> {
   const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
   await expect(builder).toBeVisible()
-  await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-  await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Basic')
-  await page.getByRole('button', { name: 'Find CBLs' }).click()
+  await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+  await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Basic')
+  await page.getByRole('button', { name: 'Find reading lists' }).click()
 }
 
 test.describe('CBL replacement review resilience (#7112)', () => {
@@ -97,7 +97,7 @@ test.describe('CBL replacement review resilience (#7112)', () => {
     await expect(builder.getByText('Preview temporarily unavailable')).toBeVisible()
     expect(previewAttempts).toBe(1)
     await expect(page.getByTestId('cbl-replace-review')).toHaveCount(0)
-    await expect(page.getByLabel('Search global CBL sources')).toHaveValue('E2E Replace Review Basic')
+    await expect(page.getByLabel('Search shared reading lists')).toHaveValue('E2E Replace Review Basic')
 
     await builder.getByRole('button', { name: 'Retry preview' }).click()
     const review = page.getByTestId('cbl-replace-review')
@@ -203,7 +203,7 @@ test.describe('CBL replacement review resilience (#7112)', () => {
     await confirmButton.click()
     await expect.poll(() => attempts).toBe(2)
     await expect(builder.getByRole('button', { name: 'Close replacement review' })).toBeDisabled()
-    await expect(page.getByLabel('Search global CBL sources')).toBeDisabled()
+    await expect(page.getByLabel('Search shared reading lists')).toBeDisabled()
     await expect(review).toBeVisible()
     await expect(keptToggle).toBeChecked()
     await expect(removedToggle).not.toBeChecked()
@@ -232,7 +232,7 @@ test.describe('CBL replacement review resilience (#7112)', () => {
     expect(replaced.entries.map((entry) => entry.issue_id).sort((a, b) => a - b)).toEqual(
       [fixture.keptIssueId, fixture.manualIssueId].sort((a, b) => a - b),
     )
-    const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = builder.getByRole('list', { name: 'Custom list ordered issues' })
     await expect(ordered).toContainText(fixture.keptTitle)
     await expect(ordered).toContainText(fixture.manualTitle)
     await expect(ordered).not.toContainText(fixture.removedTitle)

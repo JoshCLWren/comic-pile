@@ -229,7 +229,7 @@ it('renders the bounded scoped pool without Collections state', async () => {
   await openCandidates()
 
   expect(screen.getByText('Roll')).toBeInTheDocument()
-  expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/2 in play, 2 matched results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   expect(screen.queryByText(/collection/i)).not.toBeInTheDocument()
@@ -247,7 +247,7 @@ it('renders the scoped eligible order and passes browser snoozes to the resource
   await waitFor(() =>
     expect(eligibleRequests().some((r) => r.query.snoozed?.[0] === '99')).toBe(true),
   )
-  expect(screen.getByLabelText(/1 in play, 1 mapped result/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/1 in play, 1 matched result/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Die face \d+: Saga/i })).not.toBeInTheDocument()
 })
@@ -259,7 +259,7 @@ it('drives the pool cutoff and 3D die from scoped die-state when present (#4719)
   await openCandidates()
 
   // Scoped die 2 bounds the visible pool, and the header trigger names it.
-  expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/2 in play, 2 matched results/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Die face \d+: X-Men/i })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Die face \d+: Runaways/i })).not.toBeInTheDocument()
@@ -311,7 +311,7 @@ it('ignores retired diagnostic reports while retaining the active pool (#4441)',
   expect(screen.queryByText('23 series out of the roll pool')).not.toBeInTheDocument()
   expect(screen.queryByText('2 series waiting for earlier issues')).not.toBeInTheDocument()
   expect(screen.queryByText('1 series out of the roll pool')).not.toBeInTheDocument()
-  expect(screen.getByLabelText(/2 in play, 2 mapped results/i)).toBeInTheDocument()
+  expect(screen.getByLabelText(/2 in play, 2 matched results/i)).toBeInTheDocument()
 })
 
 it('opens the unified exact-issue action surface from a pool item', async () => {
@@ -444,7 +444,7 @@ it('recovers the real reset flow from browser-only snoozes at zero choice withou
   fireEvent.click(resetButton)
 
   await waitFor(() =>
-    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Candidates \(1\)/),
+    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Comics in this roll \(1\)/),
   )
   await openCandidates()
   await waitFor(() => expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument())
@@ -457,7 +457,7 @@ it('recovers the idle Roll reset action from the die modal with the real reset m
 
   renderRollPage()
   await waitFor(() =>
-    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Candidates \(1\)/),
+    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Comics in this roll \(1\)/),
   )
   await openCandidates()
   expect(screen.getByRole('button', { name: /Die face \d+: Saga/i })).toBeInTheDocument()

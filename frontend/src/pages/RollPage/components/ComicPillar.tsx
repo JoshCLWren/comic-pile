@@ -139,8 +139,8 @@ export function ComicPillar({
     if (activeRatingThread?.id && issueId && !seriesIsComplete) {
       entries.push({
         key: 'map-series',
-        label: 'Map series',
-        ariaLabel: 'Map series',
+        label: 'Match series',
+        ariaLabel: 'Match series',
         description: 'Check this series and update missing ComicVine details',
         onSelect: () => setIsSeriesMappingDialogOpen(true),
       })
@@ -161,7 +161,7 @@ export function ComicPillar({
         key: 'wrong-series',
         label: 'Wrong series?',
         ariaLabel: 'Wrong series?',
-        description: 'Map this issue to a different series',
+        description: 'Match this issue to a different series',
         onSelect: () => mapping.openMappingDialog('replace'),
       })
     }

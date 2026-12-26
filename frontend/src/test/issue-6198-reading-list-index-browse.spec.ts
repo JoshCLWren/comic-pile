@@ -326,7 +326,7 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await gallery.getByRole('link', { name: /Hellboy Omnibus/ }).click()
     await expect(page).toHaveURL(/\/reading-lists\/308$/)
     await page.getByRole('button', { name: 'Read this list' }).click()
-    await expect(page.getByText('Eligible now (1)')).toBeVisible()
+    await expect(page.getByText('Can be read now (1)')).toBeVisible()
     await expect(page.getByTestId('reading-list-night-shift-hero').getByRole('progressbar'))
       .toHaveAttribute('aria-valuenow', '1')
     await expect(page.getByRole('link', { name: /Read B\.P\.R\.D\.: Hollow Earth #1/ })).toBeVisible()

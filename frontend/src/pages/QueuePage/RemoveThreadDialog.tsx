@@ -36,7 +36,7 @@ export default function RemoveThreadDialog({
           </p>
           <p className="text-sm text-[var(--theme-text-muted)]">
             This keeps everything: unread and read issues, ratings, notes, tags, and
-            ComicVine mappings are untouched. You can restore it later from
+            ComicVine matches are untouched. You can restore it later from
             &ldquo;Removed from My Comics&rdquo; on the My Comics page.
           </p>
           {error && (

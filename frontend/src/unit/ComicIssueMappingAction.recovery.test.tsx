@@ -160,7 +160,7 @@ it('reconciles Roll, Queue, list reader and History after a committed removal', 
   )
 
   fireEvent.click(screen.getByTestId('comic-mapping-remove'))
-  fireEvent.click(await screen.findByText('Remove mapping'))
+  fireEvent.click(await screen.findByText('Remove match'))
 
   await waitFor(() => expect(writesSent()).toEqual([REMOVE]))
   for (const key of [

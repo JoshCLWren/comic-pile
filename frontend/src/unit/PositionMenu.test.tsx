@@ -345,7 +345,7 @@ describe('PositionMenu', () => {
 
     const trigger = screen.getByRole('button', { name: /series actions/i })
     await user.click(trigger)
-    await user.click(screen.getByText('Dependencies'))
+    await user.click(screen.getByText('Read first'))
 
     expect(onDependencies).toHaveBeenCalledWith(mockThread)
   })

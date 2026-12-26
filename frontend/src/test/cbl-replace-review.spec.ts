@@ -61,28 +61,28 @@ test.describe('CBL replacement review', () => {
 
     await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await page.getByLabel('New custom CBL name').fill(`Replace Review List ${suffix}`)
+    await page.getByLabel('New custom list name').fill(`Replace Review List ${suffix}`)
     await page.getByRole('button', { name: 'Create' }).click()
 
     for (const series of [firstTitle, removedTitle, manualTitle]) {
-      await page.getByLabel('Search issues for custom CBL').fill(series)
+      await page.getByLabel('Search issues for this custom list').fill(series)
       await page.getByRole('button', { name: 'Find issues' }).click()
       await page.getByRole('button', { name: new RegExp(`${series} #1`) }).click()
     }
-    await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(
+    await expect(builder.getByRole('list', { name: 'Custom list ordered issues' })).toContainText(
       manualTitle,
     )
     await page.getByTestId('reading-list-save-bar').getByRole('button', { name: 'Save changes' }).click()
-    await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
+    await expect(builder.getByRole('status')).toContainText('Custom list saved.')
 
     // The ingested fixture source (fixtures/cbl-mirror) names these issues by
     // ComicVine id; the real v2 replacement preview resolves them.
     await confirmComicVineIssue(page, firstIssueId, 99600101)
     await confirmComicVineIssue(page, removedIssueId, 99600102)
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Basic')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Basic')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Basic/ }).click()
 
     const review = page.getByTestId('cbl-replace-review')
@@ -96,7 +96,7 @@ test.describe('CBL replacement review', () => {
     await review.getByTestId(`toggle-${removedIssueId}`).uncheck()
     await review.getByRole('button', { name: 'Confirm replacement of this list' }).click()
 
-    const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = builder.getByRole('list', { name: 'Custom list ordered issues' })
     await expect(ordered).toContainText(firstTitle)
     await expect(ordered).toContainText(manualTitle)
     await expect(ordered).not.toContainText(removedTitle)
@@ -156,9 +156,9 @@ test.describe('CBL replacement review', () => {
     await openReadingListDetail(page, firstListId)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Same Name')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Same Name')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Same Name/ }).click()
     // The saved entry stays checked as a manual addition by default. Replace
     // this list's membership with only the CBL source, exactly as reviewed.
@@ -175,9 +175,9 @@ test.describe('CBL replacement review', () => {
     // Reopening the review targets the same owned list and shows the membership
     // that was actually saved. Canceling must not write again.
     const review = page.getByTestId('cbl-replace-review')
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Same Name')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Same Name')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Same Name/ }).click()
     await expect(review).toContainText(`Confirmation targets “${sharedName}”`)
     await expect(review).not.toContainText('Reading List #')
@@ -223,9 +223,9 @@ test.describe('CBL replacement review', () => {
     await openReadingListDetail(page, listId)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Stale')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Stale/ }).click()
     await page.getByTestId('cancel-replace').click()
     await expect(page.getByTestId('cbl-replace-review')).not.toBeVisible()
@@ -235,9 +235,9 @@ test.describe('CBL replacement review', () => {
     ])
 
     // Another save changes the list version while the review is open.
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Stale')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Stale')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Stale/ }).click()
     await expect(page.getByTestId('confirm-replace')).toBeEnabled()
     const headers = await authHeaders(page)
@@ -317,14 +317,14 @@ test.describe('CBL replacement review', () => {
     await openReadingListDetail(page, listId)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Rated')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Rated')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Rated/ }).click()
     await dropSavedEntryAndConfirm(page, manualIssueId)
     await page.getByTestId('confirm-replace').click()
     await expect(
-      builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
+      builder.getByRole('list', { name: 'Custom list ordered issues' }),
     ).not.toContainText(manualTitle)
 
     // Rate AFTER the replacement commits, so Undo runs against a rating and
@@ -344,7 +344,7 @@ test.describe('CBL replacement review', () => {
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(builder.getByRole('status')).toContainText('Read history and ratings were not changed')
     await expect(
-      builder.getByRole('list', { name: 'Custom CBL ordered issues' }),
+      builder.getByRole('list', { name: 'Custom list ordered issues' }),
     ).toContainText(manualTitle)
 
     // The post-commit rating, the ReadingSession history it created, and the
@@ -414,9 +414,9 @@ test.describe('CBL replacement review', () => {
       (response) =>
         response.request().method() === 'POST' && response.url().includes('/replacements:preview'),
     )
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Overlap')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Review Overlap')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Overlap/ }).click()
 
     // The replacement preview itself carries the saved overlap choice.

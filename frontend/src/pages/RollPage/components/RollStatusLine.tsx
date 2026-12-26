@@ -58,10 +58,10 @@ export function RollStatusLine({
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--theme-comic-accent)]" />
         <p className="text-sm font-semibold text-[var(--theme-text-primary)]">
           {unavailable
-            ? 'Pool not current'
+            ? 'Roll not current'
             : countKnown
-              ? `${inPlay} ${inPlay === 1 ? 'comic' : 'comics'} in the pool`
-              : 'Updating the pool…'}
+              ? `${inPlay} ${inPlay === 1 ? 'comic' : 'comics'} in this roll`
+              : 'Updating the roll…'}
         </p>
         {updating && countKnown ? (
           <span
@@ -74,7 +74,7 @@ export function RollStatusLine({
       </div>
       {!unavailable && (snoozedOffset > 0 || (atMaxDie && dieSize != null) || fewerThanDie) && (
         <details className="text-sm text-[var(--theme-text-muted)]">
-          <summary className="cursor-pointer">Pool details</summary>
+          <summary className="cursor-pointer">Roll details</summary>
           {snoozedOffset > 0 && (
             <Tooltip content="Snoozed series are skipped, so the die reaches further down My Comics.">
               <span
@@ -88,7 +88,7 @@ export function RollStatusLine({
           {atMaxDie && dieSize != null && (
             <div data-testid="roll-status-max-die">
               <p>Max die</p>
-              <p>The pool is at max size (d{dieSize}), so snoozing won&apos;t increase it further.</p>
+              <p>The roll is at max size (d{dieSize}), so snoozing won&apos;t increase it further.</p>
             </div>
           )}
           {fewerThanDie && (
@@ -99,7 +99,7 @@ export function RollStatusLine({
               <p>
                 {actionFaceCount > 0
                   ? `${inPlay} of d${dieSize} faces show an in-play series and ${actionFaceCount} carry a special action — the roll picks among all ${dieSize} faces.`
-                  : `Only ${inPlay} of d${dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.`}
+                  : `Only ${inPlay} of d${dieSize} faces show an in-play series — the roll picks among these visible faces.`}
               </p>
             </div>
           )}

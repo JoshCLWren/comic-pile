@@ -115,7 +115,7 @@ export default function CompactIssueCardTrigger({
           <span className="block text-[11px] text-[var(--theme-text-muted)]">
             {isRead ? 'Read' : 'Unread'}
             {(resolved?.rating ?? rating) != null ? ` · Rated ${resolved?.rating ?? rating}` : ''}
-            {' · '}{open ? 'Close actions' : actionLabel ?? 'Read / Rate / Map'}
+            {' · '}{open ? 'Close actions' : actionLabel ?? 'Read / Rate / Match'}
           </span>
         </span>
       </button>

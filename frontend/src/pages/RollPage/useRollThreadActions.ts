@@ -72,7 +72,8 @@ function poolRefreshSettledErrored(): boolean {
   )
 }
 
-const POOL_REFRESH_FAILED_REASON = 'the Roll pool did not refresh. Refresh the page to see the new order.'
+const POOL_REFRESH_FAILED_REASON =
+  'the comics in this roll did not refresh. Refresh the page to see the new order.'
 
 /**
  * Owns the thread action sheet handlers, die selection and the confirmed

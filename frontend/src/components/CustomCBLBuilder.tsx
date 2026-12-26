@@ -193,7 +193,7 @@ export default function CustomCBLBuilder({
   const detailQuery = useQuery({
     queryKey: selectedId ? queryKeys.customCBLs.detail(selectedId) : queryKeys.customCBLs.detail(0),
     queryFn: () => {
-      if (!selectedId) throw new Error('Choose a custom CBL first.')
+      if (!selectedId) throw new Error('Choose a custom list first.')
       return customCBLApi.get(selectedId)
     },
     enabled: selectedId !== null,
@@ -213,7 +213,7 @@ export default function CustomCBLBuilder({
       ? queryKeys.cblSources.preview(cblSource.id)
       : queryKeys.cblSources.preview(0),
     queryFn: () => {
-      if (!cblSource) throw new Error('Choose a CBL source first.')
+      if (!cblSource) throw new Error('Choose a shared reading list first.')
       return cblSourcesApi.preview(cblSource.id)
     },
     enabled: open && replaceOpen && cblSource !== null,
@@ -283,12 +283,12 @@ export default function CustomCBLBuilder({
       saveMutation.reset()
       setSelectedId(created.id)
       setNewName('')
-      setMessage('Custom CBL created.')
+      setMessage('Custom list created.')
     },
   })
   const saveMutation = useMutation({
     mutationFn: ({ confirmed }: { confirmed: ReadingListPredecessorChange[] | null; undo?: CustomCBL | null }) => {
-      if (!selectedId) throw new Error('Choose a custom CBL first.')
+      if (!selectedId) throw new Error('Choose a custom list first.')
       return customCBLApi.update(
         selectedId,
         buildWritePayload(name, description, mode, entries, confirmed, persisted?.updated_at ?? null),
@@ -314,7 +314,7 @@ export default function CustomCBLBuilder({
         setUndoList(null)
         setUndoBaseline(null)
       }
-      setMessage('Custom CBL saved.')
+      setMessage('Custom list saved.')
     },
   })
   const deleteMutation = useMutation({
@@ -336,7 +336,7 @@ export default function CustomCBLBuilder({
       setDescription('')
       setMode(preferredDefaultMode ?? DEFAULT_MODE)
       setEntries([])
-      setMessage('Custom CBL deleted.')
+      setMessage('Custom list deleted.')
     },
   })
   const replaceMutation = useReplacementCommit(
@@ -366,7 +366,7 @@ export default function CustomCBLBuilder({
     },
     (error) =>
       setReplaceError(
-        describeReplacementError(error, 'Unable to replace this Reading List from the chosen CBL.'),
+        describeReplacementError(error, 'Unable to replace this Reading List from the chosen shared reading list.'),
       ),
   )
   const undoReplacementMutation = useMutation({
@@ -379,7 +379,7 @@ export default function CustomCBLBuilder({
       payload?: CustomCBLWrite
       confirmed?: ReadingListPredecessorChange[] | null
     }) => {
-      if (!selectedId) throw new Error('Choose a custom CBL first.')
+      if (!selectedId) throw new Error('Choose a custom list first.')
       if (snapshot) {
         if (snapshot.listId !== selectedId) throw new StaleReadingListUndoError()
         // The server restores only this snapshot's entries, order, gating and
@@ -820,7 +820,7 @@ export default function CustomCBLBuilder({
       document.body.appendChild(anchor)
       anchor.click()
     } catch (caught) {
-      setExportError(caught instanceof Error ? caught : new Error('Custom CBL export failed.'))
+      setExportError(caught instanceof Error ? caught : new Error('Custom list export failed.'))
     } finally {
       anchor?.remove()
       if (url) URL.revokeObjectURL(url)
@@ -828,7 +828,7 @@ export default function CustomCBLBuilder({
   }
   // Save outcomes belong to the persistent save bar, beside the control that triggered them (#6924).
   const saveBarError = cycleError ?? staleWriteError
-    ?? (confirmationChanges === null && saveMutation.error ? messageFor(saveMutation.error, 'Custom CBL operation failed.') : null)
+    ?? (confirmationChanges === null && saveMutation.error ? messageFor(saveMutation.error, 'Custom list operation failed.') : null)
   const refreshLatestList = () => {
     // The reader moved on to Refresh: a page change's pending focus must not pull focus off the save bar (#6925).
     pendingNavigationFocusRef.current = null
@@ -847,7 +847,7 @@ export default function CustomCBLBuilder({
     deleteMutation.error ??
     detailQuery.error ??
     listsQuery.error
-  const errorText = error ? messageFor(error, 'Custom CBL operation failed.') : null
+  const errorText = error ? messageFor(error, 'Custom list operation failed.') : null
   const warnings = persisted?.warnings ?? []
   const replacement = useMemo(
     () =>
@@ -902,18 +902,18 @@ export default function CustomCBLBuilder({
     <section className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3" aria-labelledby="custom-cbl-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 id="custom-cbl-heading" ref={customCBLHeadingRef} tabIndex={-1} className="text-sm font-black text-[var(--theme-text-primary)]">{newListOnly ? 'New custom list' : 'Custom CBLs'}</h3>
+          <h3 id="custom-cbl-heading" ref={customCBLHeadingRef} tabIndex={-1} className="text-sm font-black text-[var(--theme-text-primary)]">{newListOnly ? 'New custom list' : 'Custom lists'}</h3>
           <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Build one personal list of real comics, choose strict, loose, or any-order reading, and add optional waits.</p>
         </div>
         {!newListOnly && <button type="button" onClick={() => setOpen((value) => !value)} disabled={disabled || isPending} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50" aria-expanded={open}>
-          {open ? 'Close custom CBLs' : 'Create or edit custom CBL'}
+          {open ? 'Close custom lists' : 'Create or edit custom list'}
         </button>}
       </div>
 
       {open && (
         <div className="mt-4 space-y-4 border-t border-[var(--theme-border)] pt-4">
           <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
-            <input autoFocus={newListOnly} aria-label="New custom CBL name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="New custom CBL name" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
+            <input autoFocus={newListOnly} aria-label="New custom list name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="New custom list name" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
             <button type="submit" disabled={!newName.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">Create</button>
             {newListOnly && <button type="button" onClick={onCancel} disabled={isPending} className="action-quiet min-h-11 rounded-lg px-4 text-sm font-bold">Cancel</button>}
           </form>
@@ -922,15 +922,15 @@ export default function CustomCBLBuilder({
 
           {!newListOnly && (listsQuery.data?.length ?? 0) > 0 && (
             <label className="block text-sm font-medium text-[var(--theme-text-primary)]">
-              Custom CBL
+              Custom list
               <select
-                aria-label="Custom CBL"
+                aria-label="Custom list"
                 value={selectedId ?? ''}
                 onChange={(event) => chooseList(event.target.value)}
                 disabled={disabled || isPending || (lockListSelection && !onListSelected)}
                 className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50"
               >
-                {!lockListSelection && <option value="">Choose a custom CBL</option>}
+                {!lockListSelection && <option value="">Choose a custom list</option>}
                 {(listsQuery.data ?? []).map((list) => <option key={list.id} value={list.id}>{list.name} · {list.issue_count} issues · {list.mode}{onListSelected ? ` · #${list.id}` : ''}</option>)}
               </select>
             </label>
@@ -938,7 +938,7 @@ export default function CustomCBLBuilder({
 
           {shared.summary && detailQuery.data && <SharedEditor key={shared.summary.id} shared={shared} list={detailQuery.data} disabled={disabled} />}
           {selectedId != null && !shared.summary && !dirty && <SharedDefinitionCheck lookup={sharedLookup} disabled={disabled || isPending} />}
-          {shared.summary && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => void exportList()}>Export .cbl (mapped issues)</button>}
+          {shared.summary && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3" disabled={disabled || isPending || !detailQuery.data?.entries.length} onClick={() => void exportList()}>Export .cbl (issues with a ComicVine match)</button>}
           {selectedId && persisted && !shared.summary && !shared.pending && (
             <div className="space-y-4 rounded-xl border border-[var(--theme-border)] p-3">
               {selectedId != null && (entries.length > 0 || persisted) && (
@@ -978,17 +978,17 @@ export default function CustomCBLBuilder({
                     <input type="radio" name="custom-cbl-mode" value="unordered" checked={mode === 'unordered'} onChange={() => setMode('unordered')} className="mt-1 h-4 w-4" />
                     <span>
                       <span className="font-bold">Any order</span>
-                      <span className="block text-xs text-[var(--theme-text-muted)]">A collection, not a sequence. Issues can be read in any order unless an explicit wait, prerequisite, exclusion, or release date applies.</span>
+                      <span className="block text-xs text-[var(--theme-text-muted)]">A collection, not a sequence. Issues can be read in any order unless an explicit wait, a rule to read another comic first, an exclusion, or a release date applies.</span>
                     </span>
                   </label>
                 </div>
                 {mode === 'strict' && (
-                  <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Strict lists warn when you leave out unread issues from a series you placed here; saving does not silently gate the omitted issues.</p>
+                  <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Strict lists warn when you leave out unread issues from a series you placed here; saving does not silently block the omitted issues.</p>
                 )}
                 {mode === 'unordered' && (
-                  <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Any order does not add list position or series-order waits. Explicit waits and reader prerequisites still apply.</p>
+                  <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Any order does not add list position or series-order waits. Explicit waits and rules for what to read first still apply.</p>
                 )}
-                {(mode === 'loose' || mode === 'unordered') && persisted && (persisted.mode ?? DEFAULT_MODE) === 'strict' && <p className="mt-2 text-xs font-bold text-[var(--theme-warning)]">Changing away from strict order removes continuity waits that keep spoilers behind earlier issues. Saving asks you to confirm every removed wait.</p>}
+                {(mode === 'loose' || mode === 'unordered') && persisted && (persisted.mode ?? DEFAULT_MODE) === 'strict' && <p className="mt-2 text-xs font-bold text-[var(--theme-warning)]">Changing away from strict order removes reading-order waits that keep spoilers behind earlier issues. Saving asks you to confirm every removed wait.</p>}
               </fieldset>
 
               <ReadingListOrderCorrection
@@ -1008,7 +1008,7 @@ export default function CustomCBLBuilder({
               />
 
               <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
-                <input ref={issueSearchInput} onKeyDown={(event) => focusSearchResult(event, true)} aria-describedby="custom-cbl-search-help" aria-label="Search issues for custom CBL" value={issueQuery} onChange={(event) => setIssueQuery(event.target.value)} placeholder="Search your issues, e.g. All-Star Comics" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
+                <input ref={issueSearchInput} onKeyDown={(event) => focusSearchResult(event, true)} aria-describedby="custom-cbl-search-help" aria-label="Search issues for this custom list" value={issueQuery} onChange={(event) => setIssueQuery(event.target.value)} placeholder="Search your issues, e.g. All-Star Comics" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
                 <button type="submit" disabled={!issueQuery.trim() || disabled || isPending || issueSearchQuery.isFetching} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">{issueSearchQuery.isFetching ? 'Searching…' : 'Find issues'}</button>
               </form>
 
@@ -1021,7 +1021,7 @@ export default function CustomCBLBuilder({
               )}
 
               {searchResults.length > 0 && (
-                <div ref={issueSearchResults} className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-[var(--theme-border)] p-2" aria-label="Custom CBL issue search results">
+                <div ref={issueSearchResults} className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-[var(--theme-border)] p-2" aria-label="Custom list issue search results">
                   {searchResults.map((candidate) => (
                     <button key={candidate.issue_id} onKeyDown={(event) => focusSearchResult(event)} type="button" onClick={() => addIssue(candidate)} disabled={disabled || isPending} aria-label={`${candidate.series_name} #${candidate.issue_number} Series ID ${candidate.thread_id} Add`} className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-2 text-left text-sm text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] disabled:opacity-50">
                       <ComicIssueCover
@@ -1084,7 +1084,7 @@ export default function CustomCBLBuilder({
                 onRestoreEntry={restoreEntry}
               />
 
-              <ol className="space-y-2" aria-label="Custom CBL ordered issues">
+              <ol className="space-y-2" aria-label="Custom list ordered issues">
                 {visibleEntries.map(({ entry, index }) => (
                   <ReadingListEntryCard
                     key={entry.issue_id}
@@ -1133,7 +1133,7 @@ export default function CustomCBLBuilder({
                   <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage >= pageCount - 1} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm disabled:opacity-40">Next 30</button>
                 </div>
               )}
-              {entries.length === 0 && <p className="text-sm text-[var(--theme-text-muted)]">This custom CBL is empty. Search for issues above to build it.</p>}
+              {entries.length === 0 && <p className="text-sm text-[var(--theme-text-muted)]">This custom list is empty. Search for issues above to build it.</p>}
               <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue hides it from this list only: it keeps its saved place, reading history and ratings, stays in your collection and other lists, and is distinct from a global exclusion from My Comics. Skipped issues never need a per-issue Remove; restore them from “Manage skipped issues” above. Use your collection exclusions to remove a comic everywhere.</p>
 
               <button
@@ -1162,9 +1162,9 @@ export default function CustomCBLBuilder({
               <div className="space-y-3 rounded-xl border border-[var(--theme-border)] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Replace using CBL</h4>
+                    <h4 className="text-sm font-bold text-[var(--theme-text-primary)]">Replace using a shared reading list</h4>
                     <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
-                      Choose a global CBL, review exact before/after Issue IDs, then replace only this Reading List.
+                      Choose a shared reading list, review exact before/after Issue IDs, then replace only this Reading List.
                     </p>
                   </div>
                   <button
@@ -1177,7 +1177,7 @@ export default function CustomCBLBuilder({
                     disabled={disabled || isPending || dirty}
                     className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
                   >
-                    {replaceOpen ? 'Close replacement review' : 'Replace using CBL'}
+                    {replaceOpen ? 'Close replacement review' : 'Replace using a shared reading list'}
                   </button>
                 </div>
 
@@ -1191,10 +1191,10 @@ export default function CustomCBLBuilder({
                   <div className="space-y-3 border-t border-[var(--theme-border)] pt-3">
                     <form onSubmit={searchCblSources} className="flex flex-col gap-2 sm:flex-row">
                       <input
-                        aria-label="Search global CBL sources"
+                        aria-label="Search shared reading lists"
                         value={cblQuery}
                         onChange={(event) => setCblQuery(event.target.value)}
-                        placeholder="Search global CBL sources"
+                        placeholder="Search shared reading lists"
                         maxLength={200}
                         disabled={disabled || isPending}
                         className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50"
@@ -1204,14 +1204,14 @@ export default function CustomCBLBuilder({
                         disabled={!cblQuery.trim() || disabled || isPending || cblSourcesQuery.isFetching}
                         className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
                       >
-                        {cblSourcesQuery.isFetching ? 'Searching…' : 'Find CBLs'}
+                        {cblSourcesQuery.isFetching ? 'Searching…' : 'Find reading lists'}
                       </button>
                     </form>
 
                     {cblSourcesQuery.isError && (
                       <div className="space-y-2 rounded-xl border border-[var(--theme-border)] p-3">
                         <p role="alert" className="text-sm text-[var(--theme-danger)]">
-                          {messageFor(cblSourcesQuery.error, 'Unable to search global CBL sources.')}
+                          {messageFor(cblSourcesQuery.error, 'Unable to search shared reading lists.')}
                         </p>
                         <button
                           type="button"
@@ -1226,12 +1226,12 @@ export default function CustomCBLBuilder({
 
                     {cblSourcesQuery.isSuccess && !cblSourcesQuery.isFetching && cblSourcesQuery.data.length === 0 && (
                       <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-                        No active global CBL sources match &ldquo;{cblSubmittedQuery}&rdquo;.
+                        No shared reading lists match &ldquo;{cblSubmittedQuery}&rdquo;.
                       </p>
                     )}
 
                     {(cblSourcesQuery.data?.length ?? 0) > 0 && (
-                      <div className="grid gap-2" aria-label="Global CBL source candidates">
+                      <div className="grid gap-2" aria-label="Shared reading list results">
                         {(cblSourcesQuery.data ?? []).map((source) => (
                           <button
                             key={source.id}
@@ -1259,14 +1259,14 @@ export default function CustomCBLBuilder({
 
                     {cblSource && (cblPreviewQuery.isPending || replacementPreview.isPending) && (
                       <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-                        Reconciling the chosen CBL against this list…
+                        Reconciling the chosen shared reading list with your list…
                       </p>
                     )}
 
                     {cblSource && (cblPreviewQuery.isError || replacementPreview.isError) && (
                       <div className="space-y-2 rounded-xl border border-[var(--theme-border)] p-3">
                         <p role="alert" className="text-sm text-[var(--theme-danger)]">
-                          {describeReplacementError(cblPreviewQuery.error ?? replacementPreview.error, 'Unable to preview the chosen CBL source.')}
+                          {describeReplacementError(cblPreviewQuery.error ?? replacementPreview.error, 'Unable to preview the chosen shared reading list.')}
                         </p>
                         <button
                           type="button"
@@ -1336,7 +1336,7 @@ export default function CustomCBLBuilder({
                 <button type="button" onClick={() => void exportList()} disabled={dirty || entries.length === 0 || disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50">Export .cbl</button>
                 <button type="button" onClick={() => { deleteMutation.reset(); deleteReturnFocusRef.current = null; setConfirmDeleteOpen(true) }} disabled={disabled || isPending} className="min-h-11 rounded-xl border border-[var(--theme-danger)] px-4 text-sm font-bold text-[var(--theme-danger)] disabled:opacity-50">Delete</button>
               </div>
-              {dirty && <p className="text-xs text-[var(--theme-warning)]">Save this custom CBL before applying or exporting it.</p>}
+              {dirty && <p className="text-xs text-[var(--theme-warning)]">Save this custom list before applying or exporting it.</p>}
               <ReadingListSaveBar
                 dirty={dirty} name={name} saving={saveMutation.isPending}
                 saveFailed={saveMutation.isError} saved={saveMutation.isSuccess} confirming={confirmationChanges !== null}
@@ -1359,7 +1359,7 @@ export default function CustomCBLBuilder({
               <p>{createCycleError}</p>
               {cycleEditorLinks.size > 0 && (
                 <ul className="space-y-1">
-                  {[...cycleEditorLinks].map(([threadId, issueName]) => (<li key={threadId}><Link className="text-[var(--theme-continuity-accent)] underline" to={`/thread/${threadId}?prerequisites=1`}>Review prerequisites for {issueName}</Link></li>))}
+                  {[...cycleEditorLinks].map(([threadId, issueName]) => (<li key={threadId}><Link className="text-[var(--theme-continuity-accent)] underline" to={`/thread/${threadId}?prerequisites=1`}>Review what to read first for {issueName}</Link></li>))}
                 </ul>
               )}
             </div>
@@ -1371,10 +1371,10 @@ export default function CustomCBLBuilder({
 
       <ConfirmDialog
         isOpen={confirmDeleteOpen && Boolean(persisted)}
-        title="Delete custom CBL"
+        title="Delete custom list"
         isPending={deleteMutation.isPending}
         error={deleteMutation.error ? messageFor(deleteMutation.error, 'Unable to delete this Reading List.') : null}
-        confirmLabel="Delete custom CBL"
+        confirmLabel="Delete custom list"
         pendingLabel="Deleting…"
         onConfirm={() => { if (selectedId) deleteMutation.mutate(selectedId) }}
         onCancel={() => { if (!deleteMutation.isPending) { deleteMutation.reset() } setConfirmDeleteOpen(false) }}

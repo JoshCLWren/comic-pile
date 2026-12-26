@@ -44,14 +44,14 @@ describe('Roll status line (#6940)', () => {
   it('reads as one neutral count when nothing special applies', () => {
     const line = renderPool()
 
-    expect(line).toHaveTextContent('12 comics in the pool')
+    expect(line).toHaveTextContent('12 comics in this roll')
     expect(within(line).queryByTestId('roll-status-snoozed-offset')).not.toBeInTheDocument()
     expect(within(line).queryByTestId('roll-status-max-die')).not.toBeInTheDocument()
     expect(line.querySelector('[data-smaller-than-die]')).toBeNull()
     // The die size lives in the size selector, not in the status copy.
     expect(line).not.toHaveTextContent('d12')
     const candidates = screen.getByTestId('roll-candidates-trigger')
-    expect(candidates).toHaveAccessibleName('Candidates (12)')
+    expect(candidates).toHaveAccessibleName('Comics in this roll (12)')
     expect(within(candidates).getByText('(12)')).toHaveClass('sr-only')
   })
 
@@ -59,7 +59,7 @@ describe('Roll status line (#6940)', () => {
     const line = renderPool({ snoozedThreads: snoozed(4) })
 
     expect(within(line).getByTestId('roll-status-snoozed-offset')).toHaveTextContent('+4 snoozed offset')
-    expect(line).toHaveTextContent('12 comics in the pool')
+    expect(line).toHaveTextContent('12 comics in this roll')
   })
 
   it('hides the offset when snoozes still leave the pool within the die', () => {
@@ -73,9 +73,9 @@ describe('Roll status line (#6940)', () => {
 
     const maxDie = within(line).getByTestId('roll-status-max-die')
     expect(within(maxDie).getByText('Max die')).not.toBeVisible()
-    fireEvent.click(within(line).getByText('Pool details'))
+    fireEvent.click(within(line).getByText('Roll details'))
     expect(within(maxDie).getByText('Max die')).toBeVisible()
-    expect(maxDie).toHaveTextContent("The pool is at max size (d20), so snoozing won't increase it further.")
+    expect(maxDie).toHaveTextContent("The roll is at max size (d20), so snoozing won't increase it further.")
   })
 
   it('does not show the max-size notice below the top die or without snoozes', () => {
@@ -85,30 +85,30 @@ describe('Roll status line (#6940)', () => {
   it('counts the comics actually in play on a d20 with fewer candidates, not 20', () => {
     const line = renderPool({ pool: poolOf(20), dieSize: 20, eligibleThreadIds: [2, 5, 9] })
 
-    expect(line).toHaveTextContent('3 comics in the pool')
-    expect(line).not.toHaveTextContent('20 comics in the pool')
+    expect(line).toHaveTextContent('3 comics in this roll')
+    expect(line).not.toHaveTextContent('20 comics in this roll')
     expect(line).toHaveTextContent('3 of 20 faces in play')
   })
 
   it('reports zero in play when filters hide every face', () => {
     const line = renderPool({ eligibleThreadIds: [], emptyPoolReason: 'all_filtered_out' })
 
-    expect(line).toHaveTextContent('0 comics in the pool')
+    expect(line).toHaveTextContent('0 comics in this roll')
     expect(screen.getByText('Every series is filtered out')).toBeInTheDocument()
   })
 
-  it('says the pool is not current instead of a count when it could not refresh', () => {
+  it('says the roll is not current instead of a count when it could not refresh', () => {
     const line = renderPool({ poolStatus: 'unavailable', snoozedThreads: snoozed(4) })
 
-    expect(line).toHaveTextContent('Pool not current')
-    expect(line).not.toHaveTextContent('in the pool')
+    expect(line).toHaveTextContent('Roll not current')
+    expect(line).not.toHaveTextContent('in this roll')
     expect(within(line).queryByTestId('roll-status-snoozed-offset')).not.toBeInTheDocument()
   })
 
   it('keeps the last known count while a refetch recomputes the pool (#7626)', () => {
     const line = renderPool({ pool: [], poolStatus: 'updating', lastKnownPoolCount: 5 })
 
-    expect(line).toHaveTextContent('5 comics in the pool')
+    expect(line).toHaveTextContent('5 comics in this roll')
     expect(line).toHaveTextContent('Updating…')
     expect(line).not.toHaveTextContent('0 comics')
   })
@@ -116,7 +116,7 @@ describe('Roll status line (#6940)', () => {
   it('never renders a loading refetch as an empty pool (#7626)', () => {
     const line = renderPool({ pool: [], poolStatus: 'updating', lastKnownPoolCount: null })
 
-    expect(line).toHaveTextContent('Updating the pool…')
+    expect(line).toHaveTextContent('Updating the roll…')
     expect(line).not.toHaveTextContent('0 comics')
     expect(within(line).queryByTestId('roll-status-updating')).not.toBeInTheDocument()
   })
@@ -128,7 +128,7 @@ describe('Roll status line (#6940)', () => {
       </MemoryRouter>,
     )
     // The refetch keeps the last named count; it never paints an empty pool.
-    expect(screen.getByTestId('roll-status-line')).toHaveTextContent('3 comics in the pool')
+    expect(screen.getByTestId('roll-status-line')).toHaveTextContent('3 comics in this roll')
     expect(screen.getByTestId('roll-status-line')).not.toHaveTextContent(/(?:^|\s)0 comics/)
 
     rerender(
@@ -136,7 +136,7 @@ describe('Roll status line (#6940)', () => {
         <ThreadPool {...baseProps} pool={poolOf(2)} poolStatus="ready" />
       </MemoryRouter>,
     )
-    expect(screen.getByTestId('roll-status-line')).toHaveTextContent('2 comics in the pool')
+    expect(screen.getByTestId('roll-status-line')).toHaveTextContent('2 comics in this roll')
     expect(screen.queryByTestId('roll-status-updating')).not.toBeInTheDocument()
   })
 })

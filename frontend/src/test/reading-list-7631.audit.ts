@@ -137,7 +137,7 @@ test('#7631 editor opens without reconnecting, searches Exiles 53, and cycles an
   await page.goto(`/reading-lists/${LIST_ID}`, { waitUntil: 'domcontentloaded' })
 
   await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
-  await expect(page.getByLabel('Search issues for custom CBL')).toBeVisible()
+  await expect(page.getByLabel('Search issues for this custom list')).toBeVisible()
   await expect(page.getByText('ComicPile needs to reconnect')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Reload ComicPile' })).toHaveCount(0)
 
@@ -145,7 +145,7 @@ test('#7631 editor opens without reconnecting, searches Exiles 53, and cycles an
   expect(snapshotRequests.length).toBeGreaterThan(0)
 
   // The space survives input -> request, and the result is Exiles #53.
-  const search = page.getByLabel('Search issues for custom CBL')
+  const search = page.getByLabel('Search issues for this custom list')
   await search.fill('Exiles 53')
   await expect(search).toHaveValue('Exiles 53')
   await page.getByRole('button', { name: 'Find issues' }).click()
@@ -154,7 +154,7 @@ test('#7631 editor opens without reconnecting, searches Exiles 53, and cycles an
   expect(searchQueries).toContain('Exiles 53')
   await result.click()
 
-  const ordered = page.getByRole('list', { name: 'Custom CBL ordered issues' })
+  const ordered = page.getByRole('list', { name: 'Custom list ordered issues' })
   const exilesRow = ordered.getByTestId('reading-list-entry').filter({ hasText: 'Exiles #53' })
   await expect(exilesRow).toBeVisible()
 

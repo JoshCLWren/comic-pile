@@ -215,10 +215,10 @@ describe('QueuePage callback coverage', () => {
     await waitFor(() => expect(offers()).toHaveLength(1))
     await clickMenuItem(user, /move to front/i); await clickMenuItem(user, /move to back/i)
     await waitFor(() => expect(patchEntries()).toHaveLength(3))
-    await clickMenuItem(user, /dependencies/i)
-    expect(await screen.findByRole('heading', { name: /dependencies:/i })).toBeInTheDocument()
-    await user.click(within(screen.getByRole('dialog', { name: /dependencies:/i })).getByLabelText('Close modal'))
-    expect(screen.queryByRole('heading', { name: /dependencies:/i })).not.toBeInTheDocument()
+    await clickMenuItem(user, /manage reading order/i)
+    expect(await screen.findByRole('heading', { name: /read first:/i })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('dialog', { name: /read first:/i })).getByLabelText('Close modal'))
+    expect(screen.queryByRole('heading', { name: /read first:/i })).not.toBeInTheDocument()
   })
 
   it('covers action errors, rejected actions, and reposition validation', async () => {

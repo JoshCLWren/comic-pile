@@ -1135,7 +1135,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     await waitForLoaded()
 
     expect(screen.getByTestId('creator-status-unavailable')).toHaveTextContent(
-      'ComicVine is unavailable right now. Your mapping is safe — try again in 60s.',
+      'ComicVine is unavailable right now. Your ComicVine match is safe — try again in 60s.',
     )
     expect(screen.getByRole('button', { name: 'Retry refresh' })).toBeEnabled()
   })
@@ -1200,7 +1200,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
     await waitFor(() => expect(screen.getByTestId('creator-status-unavailable')).toBeInTheDocument())
-    expect(screen.getByTestId('creator-status-unavailable')).toHaveTextContent('Your mapping is safe')
+    expect(screen.getByTestId('creator-status-unavailable')).toHaveTextContent('Your ComicVine match is safe')
     expect(screen.getByAltText('')).toHaveAttribute('src', 'https://images.example/100.jpg')
     expect(screen.getByRole('button', { name: 'Retry refresh' })).toBeEnabled()
   })

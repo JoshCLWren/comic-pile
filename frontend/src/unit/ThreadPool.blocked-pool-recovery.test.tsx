@@ -138,7 +138,7 @@ describe('Roll all-blocked empty state recovery (#6156)', () => {
   it('offers a retry when the boundary read fails', () => {
     const retry = vi.fn()
     pool(<BlockedPoolRecovery explanation={null} isPending={false} isError retry={retry} />)
-    screen.getByRole('button', { name: 'Retry reading boundaries' }).click()
+    screen.getByRole('button', { name: 'Retry reading order' }).click()
     expect(retry).toHaveBeenCalledOnce()
   })
 })

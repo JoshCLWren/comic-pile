@@ -138,9 +138,9 @@ describe('CblComparisonList', () => {
 
     for (const id of [11, 12]) {
       const row = screen.getByTestId(`cbl-check-${id}`)
-      expect(row.querySelector('h5')).toHaveTextContent('CBL source')
+      expect(row.querySelector('h5')).toHaveTextContent('Shared reading list')
       expect(
-        within(row).getByRole('link', { name: 'View source list: CBL source' }),
+        within(row).getByRole('link', { name: 'View source list: Shared reading list' }),
       ).toBeInTheDocument()
       expect(row).not.toHaveTextContent('[Marvel]')
       expect(row).not.toHaveTextContent('.cbl')

@@ -60,18 +60,18 @@ describe('Following entry points', () => {
     expect(screen.getAllByRole('link', { name: 'Add reading list' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Create custom list' })).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'Add reading list' })).toHaveAttribute('href', '/reading-lists?view=discover')
-    expect(screen.queryByLabelText('New custom CBL name')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Custom CBL')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('New custom list name')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Custom list')).not.toBeInTheDocument()
     expect(document.querySelectorAll('section[aria-labelledby="custom-cbl-heading"]')).toHaveLength(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Create custom list' }))
-    expect(await screen.findByLabelText('New custom CBL name')).toHaveFocus()
+    expect(await screen.findByLabelText('New custom list name')).toHaveFocus()
     expect(document.querySelectorAll('section[aria-labelledby="custom-cbl-heading"]')).toHaveLength(1)
-    expect(screen.queryByLabelText('Custom CBL')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Custom list')).not.toBeInTheDocument()
     expect(transport.ledger.requests().filter((request) => request.method !== 'GET')).toEqual([])
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByLabelText('New custom CBL name')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('New custom list name')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create custom list' })).toHaveFocus()
     expect(transport.ledger.requests().filter((request) => request.method !== 'GET')).toEqual([])
   })
@@ -148,7 +148,7 @@ describe('Following entry points', () => {
 
     expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Create custom list' }))
-    fireEvent.change(await screen.findByLabelText('New custom CBL name'), { target: { value: 'New list' } })
+    fireEvent.change(await screen.findByLabelText('New custom list name'), { target: { value: 'New list' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
@@ -158,7 +158,7 @@ describe('Following entry points', () => {
     expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Following' })).toBeVisible()
     expect(screen.getByTestId('following-location')).toHaveTextContent(/^\/reading-lists$/)
-    expect(screen.queryByLabelText('New custom CBL name')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('New custom list name')).not.toBeInTheDocument()
   })
 
   it('shows the Following gallery after opening the builder and visiting Discover', async () => {
@@ -174,7 +174,7 @@ describe('Following entry points', () => {
     renderRoutedFollowing()
 
     fireEvent.click(screen.getByRole('button', { name: 'Create custom list' }))
-    expect(await screen.findByLabelText('New custom CBL name')).toBeVisible()
+    expect(await screen.findByLabelText('New custom list name')).toBeVisible()
     fireEvent.click(screen.getByRole('link', { name: 'Discover' }))
     await screen.findByLabelText('Search reading lists')
     fireEvent.click(screen.getByRole('link', { name: 'Following' }))
@@ -182,7 +182,7 @@ describe('Following entry points', () => {
     expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Following' })).toBeVisible()
     expect(screen.getByTestId('following-location')).toHaveTextContent(/^\/reading-lists$/)
-    expect(screen.queryByLabelText('New custom CBL name')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('New custom list name')).not.toBeInTheDocument()
   })
 
   it('shows page two of 25 followed lists with the encoded search state preserved', async () => {

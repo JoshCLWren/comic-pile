@@ -17,7 +17,6 @@ import {
   isReaderAttribute,
   readerWordMessage,
 } from './eslint-rules/reader-word-guard.ts'
-import { LEGACY_READER_WORD_FILES } from './eslint-rules/reader-word-legacy-files.ts'
 
 /**
  * Test files that predate the #3061 guard and still assert responsive layout
@@ -198,8 +197,7 @@ const noLayoutClassAssertionsPlugin = {
  * The approved word list lives in `src/copy/readerWords.ts`. Detection lives
  * in `./eslint-rules/reader-word-guard` so the vitest suite covers the same
  * predicate. Test files and developer-only pages under `src/devtools/` are
- * not checked. Files that still show a listed word
- * are in `LEGACY_READER_WORD_FILES`; each wording fix removes its entry.
+ * not checked. Every non-test, non-devtools source file is checked.
  */
 const readerWordsPlugin = {
   rules: {
@@ -219,7 +217,7 @@ const readerWordsPlugin = {
         const filename = context.filename ?? ''
         const isTestFile =
           filename.includes('/test/') || filename.includes('/unit/') || filename.includes('/e2e/') || filename.includes('/devtools/') || /\.test\.[jt]sx?$/.test(filename)
-        if (isTestFile || LEGACY_READER_WORD_FILES.some((file) => filename.endsWith(file))) {
+        if (isTestFile) {
           return {}
         }
         const check = (node, text) => {
@@ -228,11 +226,26 @@ const readerWordsPlugin = {
             context.report({ node, messageId: 'readerWord', data: { message: readerWordMessage(finding) } })
           }
         }
-        const staticText = (node) => {
+        const staticTexts = (node) => {
+          if (!node) return []
           // A string literal's source starts with a quote; numbers and booleans do not.
-          if (node?.type === 'Literal' && /^['"]/.test(node.raw ?? '')) return String(node.value)
-          if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0]?.value.cooked ?? ''
-          return null
+          if (node.type === 'Literal' && /^['"]/.test(node.raw ?? '')) return [String(node.value)]
+          if (node.type === 'TemplateLiteral') {
+            return node.quasis.map((quasi) => quasi.value.cooked ?? '').filter(Boolean)
+          }
+          if (node.type === 'ConditionalExpression') {
+            return [...staticTexts(node.consequent), ...staticTexts(node.alternate)]
+          }
+          if (node.type === 'LogicalExpression') {
+            return [...staticTexts(node.left), ...staticTexts(node.right)]
+          }
+          if (node.type === 'ArrayExpression') {
+            return node.elements.flatMap((element) => staticTexts(element))
+          }
+          return []
+        }
+        const checkTexts = (node, texts) => {
+          for (const text of new Set(texts)) check(node, text)
         }
         return {
           JSXText(node) {
@@ -240,15 +253,13 @@ const readerWordsPlugin = {
           },
           JSXExpressionContainer(node) {
             if (node.parent?.type !== 'JSXElement' && node.parent?.type !== 'JSXFragment') return
-            const text = staticText(node.expression)
-            if (text !== null) check(node, text)
+            checkTexts(node, staticTexts(node.expression))
           },
           JSXAttribute(node) {
             const name = node.name?.type === 'JSXIdentifier' ? node.name.name : null
             if (name === null || !isReaderAttribute(name)) return
             const value = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : node.value
-            const text = staticText(value)
-            if (text !== null) check(node, text)
+            checkTexts(node, staticTexts(value))
           },
         }
       },

@@ -186,7 +186,7 @@ describe('Roll and Session deslopify regression (#6368)', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'Why this issue is next', level: 2 })).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Recorded prerequisites', level: 3 })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Recorded read-first comics', level: 3 })).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Reading-order context', level: 3 })).toBeVisible()
   })
 
