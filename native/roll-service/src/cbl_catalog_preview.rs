@@ -149,7 +149,10 @@ pub(crate) async fn read_previews(
 
 /// Copy preview facts onto served rows. A row with no facts keeps its empty
 /// defaults.
-pub(crate) fn apply_previews(items: &mut [CBLCatalogListItem], previews: &HashMap<i32, ListPreview>) {
+pub(crate) fn apply_previews(
+    items: &mut [CBLCatalogListItem],
+    previews: &HashMap<i32, ListPreview>,
+) {
     for item in items {
         if let Some(preview) = previews.get(&item.id) {
             item.preview_covers = preview.covers.clone();
@@ -180,6 +183,7 @@ mod tests {
             source_path: format!("List {id}.cbl"),
             source_repository: "CBL source".into(),
             declared_issue_count: None,
+            entry_count: None,
             content_hash: "h".into(),
             revision_sha: "r".into(),
             preview_covers: Vec::new(),
@@ -207,7 +211,10 @@ mod tests {
         );
         apply_previews(&mut items, &previews);
         assert_eq!(items[0].preview_covers.len(), 1);
-        assert_eq!((items[0].year_start, items[0].year_end), (Some(2004), Some(2013)));
+        assert_eq!(
+            (items[0].year_start, items[0].year_end),
+            (Some(2004), Some(2013))
+        );
         assert!(items[1].preview_covers.is_empty());
         assert_eq!((items[1].year_start, items[1].year_end), (None, None));
     }
@@ -259,7 +266,8 @@ mod tests {
         let old_rows = conn
             .query(
                 "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
-                        l.declared_issue_count, l.content_hash, l.revision_sha
+                        l.declared_issue_count, l.content_hash, l.revision_sha,
+                        (SELECT COUNT(*)::int FROM cbl_source_entries e WHERE e.list_id = l.id) AS entry_count
                  FROM cbl_source_lists l
                  JOIN cbl_sources s ON s.id = l.source_id
                  WHERE l.id = 1",
@@ -285,14 +293,23 @@ mod tests {
         .unwrap();
 
         attach_previews(&conn, &mut old_items).await.unwrap();
-        assert!(old_items[0].preview_covers.is_empty(), "{:?}", old_items[0].preview_covers);
-        assert_eq!((old_items[0].year_start, old_items[0].year_end), (None, None));
+        assert_eq!(old_items[0].entry_count, Some(1));
+        assert!(
+            old_items[0].preview_covers.is_empty(),
+            "{:?}",
+            old_items[0].preview_covers
+        );
+        assert_eq!(
+            (old_items[0].year_start, old_items[0].year_end),
+            (None, None)
+        );
 
         // A fresh read of the new revision does get its own facts.
         let new_rows = conn
             .query(
                 "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
-                        l.declared_issue_count, l.content_hash, l.revision_sha
+                        l.declared_issue_count, l.content_hash, l.revision_sha,
+                        (SELECT COUNT(*)::int FROM cbl_source_entries e WHERE e.list_id = l.id) AS entry_count
                  FROM cbl_source_lists l
                  JOIN cbl_sources s ON s.id = l.source_id
                  WHERE l.id = 1",
@@ -302,11 +319,15 @@ mod tests {
             .unwrap();
         let mut new_items: Vec<CBLCatalogListItem> = new_rows.iter().map(map_item).collect();
         attach_previews(&conn, &mut new_items).await.unwrap();
+        assert_eq!(new_items[0].entry_count, Some(1));
         assert_eq!(new_items[0].preview_covers.len(), 1);
         assert_eq!(
             new_items[0].preview_covers[0].cover_image_url,
             "https://comicvine.test/new-2.jpg"
         );
-        assert_eq!((new_items[0].year_start, new_items[0].year_end), (Some(2010), Some(2010)));
+        assert_eq!(
+            (new_items[0].year_start, new_items[0].year_end),
+            (Some(2010), Some(2010))
+        );
     }
 }
