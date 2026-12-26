@@ -20,6 +20,8 @@ use std::sync::{
 };
 use tower::ServiceExt;
 
+mod issue_identity_support;
+
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
@@ -1565,20 +1567,12 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         "replayed large adoption must not duplicate list entries"
     );
 
-    // The receipt row must exist for replay to work; its response is now
-    // rebuilt from the typed receipt rows plus the live list.
-    let receipt_count: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM cbl_adoption_receipts WHERE cbl_source_list_id = 5522",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(
-        receipt_count >= 1,
-        "large commit must persist its authoritative receipt"
-    );
+    // Replay rebuilds the same response from the typed receipt rows; prove the
+    // stored receipt holds the same canonical list and decisions.
+    issue_identity_support::assert_large_adoption_receipt(
+        &conn, 5522, list_id1, &created1, &reused1, &body1,
+    )
+    .await;
 }
 
 /// Display names are not identity. A same-named owned list is neither

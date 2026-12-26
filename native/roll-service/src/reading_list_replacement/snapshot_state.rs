@@ -1,7 +1,7 @@
 //! #7647: typed storage for Reading List replacement snapshots.
 //!
-//! Reads come only from the `cbl_replacement_*` tables; the legacy JSON columns
-//! were dropped by #7661.
+//! Reads and writes use only the `cbl_replacement_*` tables; the legacy JSON
+//! columns are retired (#7661) and a later contract migration drops them.
 
 use super::EntryRow;
 use crate::{db, ApiError};

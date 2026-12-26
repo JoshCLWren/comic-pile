@@ -15,6 +15,12 @@ table and one of its retired columns. That catches spellings such as
 unrelated uses of a common word such as ``preview`` or ``metadata_json`` on
 another table. Migrations and the migration tests that pin a pre-drop schema
 are historical and excluded. Non-Rust files are checked line by line.
+
+#7661 retires the CBL snapshot, receipt and source-link JSON columns on
+``custom_cbl_replacement_snapshots``, ``catalog_commit_receipts``,
+``cbl_adoption_receipts``, ``custom_cbl_source_links``,
+``global_cbl_personal_state_snapshots`` and
+``global_cbl_migration_snapshots``; the typed tables hold that data.
 """
 from __future__ import annotations
 
@@ -31,26 +37,17 @@ SKIP_PREFIXES = [
     ROOT / "scripts" / "tests",
 ]
 SELF = pathlib.Path(__file__).resolve()
+# Rehearses the #7650 additive migration, so it seeds the pre-drop JSON that
+# migration reads. The #7661 drop PR must update this test with the columns.
+SKIP_FILES = {
+    ROOT / "native" / "roll-service" / "tests" / "source_link_typed_decisions_7650.rs",
+}
 
 LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
     "reading_abandonment_operations": ("preview",),
     "delivery_records": ("metadata_json",),
     "issue_duplicate_reconciliations": ("details", "undo_snapshot"),
     "release_sync_runs": ("failures", "user_failures"),
-    "custom_cbl_replacement_snapshots": (
-        "before_state_json",
-        "after_state_json",
-        "response_json",
-        "undo_response_json",
-    ),
-    "catalog_commit_receipts": ("response_json",),
-    "cbl_adoption_receipts": ("response_json",),
-    "custom_cbl_source_links": ("selections_json", "overlap_decisions_json"),
-    "global_cbl_personal_state_snapshots": (
-        "personal_state_json",
-        "definition_identity_sequence",
-    ),
-    "global_cbl_migration_snapshots": ("snapshot_json",),
 }
 
 # References that sit far from their SQL statement (Rust parameter lists and
@@ -58,6 +55,26 @@ LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
 LEGACY_CODE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bscope_json\b"), "abandonment preview dual write"),
     (re.compile(r"&failures,\s*&user_failures"), "release sync failure parameters"),
+)
+
+# #7661: typed tables replace the CBL snapshot, receipt and source-link JSON.
+LEGACY_COLUMNS.update(
+    {
+        "custom_cbl_replacement_snapshots": (
+            "before_state_json",
+            "after_state_json",
+            "response_json",
+            "undo_response_json",
+        ),
+        "catalog_commit_receipts": ("response_json",),
+        "cbl_adoption_receipts": ("response_json",),
+        "custom_cbl_source_links": ("selections_json", "overlap_decisions_json"),
+        "global_cbl_personal_state_snapshots": (
+            "personal_state_json",
+            "definition_identity_sequence",
+        ),
+        "global_cbl_migration_snapshots": ("snapshot_json",),
+    }
 )
 
 RAW_PREFIX = re.compile(r"(?:br|r)(#*)\"")
@@ -68,7 +85,7 @@ LINE_WINDOW = 12
 
 def should_skip(path: pathlib.Path) -> bool:
     """Whether *path* is out of scope (self, build output or historical)."""
-    if path == SELF:
+    if path == SELF or path in SKIP_FILES:
         return True
     if SKIP_PARTS.intersection(path.parts):
         return True

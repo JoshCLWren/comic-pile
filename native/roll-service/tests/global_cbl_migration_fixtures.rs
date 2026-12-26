@@ -258,16 +258,20 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
 
     // A source adoption receipt is a user-owned durable reference and must not
     // be rewritten or dropped by the shared-definition backfill.
-    let receipt_count: i64 = conn
+    let receipt = conn
         .query_one(
-            "SELECT count(*)::bigint \
-             FROM public.cbl_adoption_receipts WHERE cbl_source_list_id = 628981",
+            "SELECT request_fingerprint \
+             FROM public.cbl_adoption_receipts \
+             WHERE id = 629020 AND user_id = 1 AND cbl_source_list_id = 628981",
             &[],
         )
         .await
-        .unwrap()
-        .get(0);
-    assert!(receipt_count >= 1);
+        .unwrap();
+    assert_eq!(
+        receipt.get::<_, String>(0),
+        "fixture-request-fingerprint",
+        "shared-definition backfill keeps the source adoption receipt"
+    );
 }
 
 #[tokio::test]

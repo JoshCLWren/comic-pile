@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #7647 DB-backed HTTP regression for the typed replacement snapshot storage:
-//! a commit dual-writes the typed tables, and replay, latest-snapshot and undo
-//! keep working from those tables alone after the legacy JSON is corrupted.
+//! a commit writes the typed tables, and replay, latest-snapshot and undo keep
+//! working from those tables alone (#7661 retired the legacy JSON columns).
 
 #[path = "reading_list_replacement/support.rs"]
 mod support;
@@ -41,7 +41,7 @@ async fn result_ids(fixture: &Fixture, snapshot_id: i32, kind: &str) -> Vec<i32>
 }
 
 #[tokio::test]
-async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
+async fn typed_tables_serve_every_read_without_legacy_json_columns() {
     let fixture = setup().await;
     let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
     let body = json!({

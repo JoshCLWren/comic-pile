@@ -1,7 +1,8 @@
 //! Typed adoption decisions for `custom_cbl_source_links` (#7650).
 //!
-//! `selections_json` and `overlap_decisions_json` were dropped by #7661; the
-//! documents the wire contract returns are rebuilt from these typed rows.
+//! `selections_json` and `overlap_decisions_json` are retired (#7661) and no
+//! longer read or written; the documents the wire contract returns are rebuilt
+//! from these typed rows. A later contract migration drops the columns.
 
 use super::*;
 use crate::issue_identity::adoption_provenance::CreatedArtifacts;
@@ -89,11 +90,11 @@ fn override_rows(decisions: &HashMap<i32, String>) -> (Vec<i32>, Vec<String>) {
         .unzip()
 }
 
-/// Upsert the source link (JSON dual write), then replace its typed mirror.
+/// Upsert the source link, then replace its typed mirror.
 ///
 /// The caller already holds the source-link row lock, so delete + insert is the
 /// exact final state (no stale decision survives an update) and is atomic with
-/// the JSON write in the same transaction. Returns the document the wire
+/// the link write in the same transaction. Returns the document the wire
 /// contract projects and the linked Reading List id.
 pub(super) async fn commit_source_link(
     tx: &Transaction<'_>,
