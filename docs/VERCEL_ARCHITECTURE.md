@@ -52,7 +52,7 @@ make dev
 
 Vite serves the frontend on `:5173` and proxies `/api` to the native Rust
 service on `:8010`, resolving each request against the same Rust router
-the static catch-all forwards production traffic to. The native service serves `GET /health` and
+the static catch-all forwards production traffic to. The native service serves
 `GET /api/v2/health` locally; there is no local FastAPI app or Swagger surface.
 These local endpoints are not the production ingress contract.
 

@@ -56,8 +56,8 @@ async fn deleting_owner_thread_and_list_keeps_shared_definition() {
         VALUES (8809001, 'comicvine', 'issue', 'cv-8809001', '{}'::json, NOW(), NOW());
         INSERT INTO public.issue_external_identity_mappings
           (id, issue_id, external_identity_id, status, evidence_source, confidence,
-           created_at, updated_at, evidence_json)
-        VALUES (8809500, 8801000, 8809001, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json);
+           created_at, updated_at)
+        VALUES (8809500, 8801000, 8809001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
         INSERT INTO public.custom_cbl_lists (id, user_id, name, description, created_at, updated_at, mode)
         VALUES (880200, 880001, 'Deletable', 'd', NOW(), NOW(), 'loose');
         INSERT INTO public.custom_cbl_entries
