@@ -6,15 +6,19 @@
 //!
 //! The pre-change statement is the literal full-snapshot text from before
 //! #7783 (the historical baseline, kept fixed). The after measurement runs
-//! the current projection through the production query
-//! (`reading_snapshot_sql::{snapshot_ctes, snapshot_projection}`, the same
-//! statement `option_inputs` loads) instead of a hand-copied literal, so any
-//! extra field or duplicate payload the real projection emits changes the
-//! measured bytes here first. Both run over the shared deterministic fixture
-//! library (the same one every READ_ONCE child measures) and are accounted
-//! with `octet_length(value::text)`, the same payload bytes the C1 counter
-//! records for the projection row. The after number is pinned as the budget:
-//! any growth of this projection for this library fails here first.
+//! the production loader `option_inputs::load_option_diagnostics` inside the
+//! C1 counter `db::snapshot_cost::measure`, so it accounts for the loader's
+//! own statement and the exact payload bytes the counter records -- no
+//! hand-copied SQL and no widened production API. The reader identity is
+//! extracted from the shared fixture's authenticated request through
+//! `FromRequestParts`, the same path a real route uses. Both sides run over
+//! the shared deterministic fixture library (the same one every READ_ONCE
+//! child measures).
+//!
+//! The after number is pinned as a regression budget, guarded by
+//! single-projection, non-empty and whole-library row-count sanity, so a
+//! degenerate, empty or truncated projection cannot slip past the byte
+//! asserts: any growth of this projection for this library fails here first.
 //!
 //! `PINNED_WIRE_BYTES` is a regression ceiling, not the plan target. C6's
 //! per-action goal in `docs/READ_ONCE_PLAN.md` (and `READ_ONCE_BYTE_BUDGET`
@@ -29,8 +33,9 @@
 #[path = "support/snapshot_loads.rs"]
 mod snapshot_loads;
 
-use comicpile_roll_service::reading_snapshot_sql::{snapshot_ctes, snapshot_projection};
-use snapshot_loads::Library;
+use axum::extract::FromRequestParts;
+use comicpile_roll_service::{auth::AuthenticatedUser, db::snapshot_cost, option_inputs};
+use snapshot_loads::{Library, ISSUES_PER_SERIES, SERIES};
 
 /// The full-snapshot statement exactly as it shipped before #7783
 /// (`to_jsonb(row)` projections over CTEs that carried `catalog_series_id`
@@ -249,46 +254,84 @@ snapshot AS (
 )
 SELECT octet_length(value::text)::bigint FROM snapshot"#;
 
-/// Builds the after statement exactly as the production loader does
-/// (`option_inputs::preauthenticated_statement`): the canonical CTEs plus the
-/// canonical projection, followed by `SELECT value::text FROM snapshot`.
-/// Measuring through this function (not a hand-copied literal) keeps the
-/// after number aligned with the real projection #7783 ships.
-fn current_snapshot_statement() -> String {
-    format!(
-        "WITH me AS (SELECT $1::int AS user_id),\n{},\n{}\nSELECT octet_length(value::text)::bigint FROM snapshot",
-        snapshot_ctes(),
-        snapshot_projection()
-    )
-}
-
 /// The pinned after number: a regression ceiling for the #7783 projection on
 /// the fixture's 1,000-series library, not the 100 KB per-action plan target
-/// (C7-C12 close that gap). Measured against `current_snapshot_statement()`
-/// (the production projection), not a stale copy.
+/// (C7-C12 close that gap). Measured through the production loader
+/// `option_inputs::load_option_diagnostics` under the C1 counter, not a
+/// hand-copied statement.
 const PINNED_WIRE_BYTES: u64 = 518_698;
 
 #[tokio::test]
 async fn full_snapshot_wire_bytes_drop_and_pin_the_new_number() {
     let library = Library::start().await;
+
+    // Historical baseline: the literal full-snapshot text from before #7783,
+    // measured with the same `octet_length(value::text)` payload accounting
+    // the C1 counter uses for the projection row.
     let conn = library.state().pool.get().await.unwrap();
     let before: i64 = conn
         .query_one(PRE_CHANGE_SNAPSHOT, &[&library.user_id()])
         .await
         .unwrap()
         .get(0);
-    let after: i64 = conn
-        .query_one(&current_snapshot_statement(), &[&library.user_id()])
+    drop(conn);
+
+    // The reader identity a real route extracts from the authenticated
+    // request, then the production loader itself under the C1 counter. This
+    // measures the loader's own statement and the exact payload bytes it
+    // returns; it neither hand-assembles SQL nor widens any production API.
+    let request = library.request("GET", "/api/v2/auth/me", None);
+    let (mut parts, _body) = request.into_parts();
+    let user = AuthenticatedUser::from_request_parts(&mut parts, library.state())
         .await
-        .unwrap()
-        .get(0);
+        .expect("the seeded fixture reader authenticates");
+    let (loaded, cost) =
+        snapshot_cost::measure(option_inputs::load_option_diagnostics(library.state(), user)).await;
+    let inputs = loaded.expect("the fixture library loads through the production loader");
+    let after = cost.result_bytes;
+
     eprintln!("#7783 1,000-series library: before={before} bytes, after={after} bytes");
+
+    // Sanity: exactly one projection statement, a non-empty payload, and the
+    // whole fixture library decoded. A degenerate, empty or truncated
+    // projection fails here instead of sliding past the byte asserts below.
+    assert_eq!(
+        cost.queries, 1,
+        "the loader must issue exactly one projection statement"
+    );
+    assert!(after > 0, "the measured projection payload must be non-empty");
+    assert_eq!(
+        inputs.core.threads.len(),
+        SERIES as usize,
+        "every fixture series must be decoded"
+    );
+    assert_eq!(
+        inputs.core.issues.len(),
+        (SERIES * ISSUES_PER_SERIES) as usize,
+        "every fixture issue must be decoded"
+    );
+    assert_eq!(
+        inputs.lists.len(),
+        1,
+        "the fixture reading list must be decoded"
+    );
+    let entries: usize = inputs
+        .lists
+        .iter()
+        .map(|list| list.entries.len())
+        .sum();
+    assert_eq!(
+        entries,
+        SERIES as usize,
+        "every fixture list entry must be decoded"
+    );
+
     assert!(
-        after < before,
+        (after as i64) < before,
         "the wire change must reduce bytes: before={before}, after={after}"
     );
     assert!(
-        (after as u64) <= PINNED_WIRE_BYTES,
+        after <= PINNED_WIRE_BYTES,
         "after {after} bytes exceeds the pinned {PINNED_WIRE_BYTES} budget"
     );
 }
