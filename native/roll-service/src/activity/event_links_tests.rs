@@ -379,6 +379,7 @@ async fn real_writers_set_links_and_a_deleted_roll_clears_the_snooze_link() {
     let Json(receipt) = read_rate_issue(
         State(state.clone()),
         owner,
+        crate::auth::VerifiedAccessClaims::for_test("reader-1", "test-jti", 0),
         Path(issue_id),
         Json(IssueReadRateRequest {
             status: Some("read".into()),
@@ -419,6 +420,7 @@ async fn real_writers_set_links_and_a_deleted_roll_clears_the_snooze_link() {
     let Json(direct) = read_rate_issue(
         State(state.clone()),
         owner,
+        crate::auth::VerifiedAccessClaims::for_test("reader-1", "test-jti", 0),
         Path(first.issue_id.expect("snoozed issue")),
         Json(IssueReadRateRequest {
             status: Some("read".into()),
@@ -453,4 +455,3 @@ async fn real_writers_set_links_and_a_deleted_roll_clears_the_snooze_link() {
         None
     );
 }
-
