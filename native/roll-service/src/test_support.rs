@@ -755,8 +755,8 @@ static SCHEMA_READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_ne
 /// [`PROVISIONED`], rather than once per test.
 const ADMIN_POOL_SIZE: usize = 1;
 
-/// Admin pool, used only to load the fixture and provision the test role.
-async fn admin_state() -> Option<std::sync::Arc<AppState>> {
+/// Admin pool: loads the fixture, provisions the test role and runs test DDL.
+pub(crate) async fn admin_state() -> Option<std::sync::Arc<AppState>> {
     let url = admin_url()?;
     let state = ADMIN_STATE
         .get_or_init(
