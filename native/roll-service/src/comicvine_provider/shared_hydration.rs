@@ -7,6 +7,7 @@ use crate::{
     AppState,
 };
 use serde_json::Value;
+use tracing::Instrument;
 
 pub(crate) struct Target {
     pub(crate) user_id: i32,
@@ -132,14 +133,18 @@ pub(crate) async fn persist(
             return MetadataHydration::of(Outcome::PersistFailed);
         }
     };
-    if let Err(error) = shared.validate(&tx, before).await {
+    // The span puts the ComicVine id on every line logged inside the guard,
+    // so a database failure there logs its SQLSTATE and constraint with the
+    // id where it is raised (#8012).
+    let guard_span = tracing::warn_span!("inline_identity_graph_guard", comicvine_id = %external_id);
+    if let Err(error) = shared.validate(&tx, before).instrument(guard_span).await {
         let refused =
             crate::reading_graph::write_guard::shared_catalog::is_deliberate_refusal(&error);
         // A refusal is a domain decision, so it has no SQLSTATE: log its stable
         // code (the HTTP status, 409) and reason in one line, in place of the
         // bare "persist failed" line. A database failure inside the validate
-        // step already logged its SQLSTATE where it was raised; this line
-        // adds the ComicVine id so the two can be matched (#8012).
+        // step logs its SQLSTATE and constraint where it is raised, inside
+        // the span above; this line adds the outcome (#8012).
         tracing::warn!(
             comicvine_id = %external_id,
             context = "inline_identity_graph_guard",
@@ -342,6 +347,94 @@ mod tests {
         assert!(
             logged.contains("another reading graph unsafe"),
             "log must include the guard's refusal reason: {logged}"
+        );
+        let volume: String = conn
+            .query_one(
+                "SELECT metadata_json #>> '{volume,id}' FROM external_identities WHERE id = 111",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(volume, "9001", "the shared metadata write must roll back");
+    }
+
+    /// #8012: a real database failure inside the graph guard logs the
+    /// ComicVine id with its SQLSTATE and constraint, and stays retryable.
+    #[tokio::test]
+    async fn graph_guard_database_failure_logs_comicvine_id_sqlstate_and_constraint() {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let conn = db::checkout(&state).await.unwrap();
+        test_fixtures::seed_cross_reader_volume_cycle(&conn).await;
+        // Remove the cycle so the guard reaches its blocked-flag write, then
+        // make that write fail in the database with a known code and name.
+        // The trigger lives in this test process's private database.
+        conn.batch_execute(
+            "DELETE FROM dependencies WHERE source_issue_id = 102 AND target_issue_id = 101;
+             INSERT INTO issue_external_identity_mappings
+                (issue_id,external_identity_id,status,confidence,created_at,updated_at,evidence_json)
+             VALUES (201,111,'confirmed',1.0,NOW(),NOW(),'{}'::json);",
+        )
+        .await
+        .unwrap();
+        let admin = crate::test_support::admin_state().await.expect("admin pool");
+        let admin = db::checkout(&admin).await.unwrap();
+        admin
+            .batch_execute(
+            "CREATE FUNCTION fail_8012_guard_write() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+                 RAISE EXCEPTION 'forced guard failure'
+                     USING ERRCODE = '23514', CONSTRAINT = 'threads_8012_forced_check';
+             END $$;
+             CREATE TRIGGER fail_8012_guard_write BEFORE UPDATE ON threads
+                 FOR EACH STATEMENT EXECUTE FUNCTION fail_8012_guard_write();",
+        )
+        .await
+        .unwrap();
+        let target = Target {
+            user_id: 2,
+            issue_id: 201,
+            identity_id: 111,
+            external_id: "2021".into(),
+        };
+        let patch = (
+            serde_json::json!({"volume": {"id": 9002}}),
+            false,
+            None,
+            None,
+        );
+
+        let (logs, log_guard) = capture_logs();
+        let failed = persist(&state, target, patch).await;
+        drop(log_guard);
+        // Remove the trigger before any assertion so a failure cannot leave it.
+        admin.batch_execute(
+            "DROP TRIGGER fail_8012_guard_write ON threads;
+             DROP FUNCTION fail_8012_guard_write();",
+        )
+        .await
+        .unwrap();
+        let logged = logs.text();
+
+        assert_eq!(failed.outcome, Outcome::PersistFailed);
+        assert!(!failed.refused, "a database failure must stay retryable");
+        let origin = logged
+            .lines()
+            .find(|line| line.contains("database statement failed"))
+            .unwrap_or_else(|| panic!("the database failure must be logged: {logged}"));
+        for field in [
+            "comicvine_id=2021",
+            "sqlstate=\"23514\"",
+            "constraint=\"threads_8012_forced_check\"",
+        ] {
+            assert!(origin.contains(field), "missing {field}: {origin}");
+        }
+        assert!(
+            !logged.contains("forced guard failure"),
+            "the server message must not be logged: {logged}"
         );
         let volume: String = conn
             .query_one(
