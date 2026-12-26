@@ -7,15 +7,16 @@
 //! records one snooze event, steps the die up, excludes that offer, and
 //! immediately selects again. A Roll without that name is a fresh roll.
 use crate::{
-    auth::AuthenticatedUser,
+    auth::{AuthenticatedUser, VerifiedAccessClaims},
     db,
     dice_mutation::{self, DiceCommand},
     dice_state, option_inputs,
     roll_faces::{self, SystemFaceRng},
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
+    roll_resources::mutation_projection::eligible_from_snapshot,
     ApiError, AppState,
 };
-use axum::{extract::State, Json};
+use axum::{extract::{Query, State}, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::HashSet, sync::Arc, time::Instant};
@@ -26,6 +27,9 @@ pub(crate) mod result_view;
 mod names;
 mod timing;
 mod write;
+mod latest_roll;
+pub(crate) use latest_roll::latest_roll_for_issue;
+pub mod write_through;
 use names::{graph_problem_summary, issue_number};
 use timing::{timed, Phase};
 use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
@@ -93,6 +97,8 @@ pub struct RollOfferResponse {
     /// issue. The schema keeps it optional so the change stays additive for
     /// clients and fixtures written before it.
     pub result_view: Option<result_view::RollResultView>,
+    #[serde(flatten)]
+    pub write_through: write_through::RollWriteThrough,
 }
 
 fn invalid_key() -> ApiError {
@@ -244,6 +250,7 @@ fn response(
         last_rolled_result: Some(result),
         snoozed_thread_id,
         result_view,
+        write_through: Default::default(),
     }
 }
 
@@ -295,6 +302,7 @@ fn draw_offer(
 pub async fn offer(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
+    claims: VerifiedAccessClaims,
     Json(request): Json<RollOfferRequest>,
 ) -> Result<Json<RollOfferResponse>, ApiError> {
     validate_key(&request.idempotency_key)?;
@@ -336,6 +344,8 @@ pub async fn offer(
         .map_err(db::query_error)?
     );
 
+    let snoozing = request.expected_pending_thread_id.is_some();
+    let version_before = write_through::version_before(&tx, user.id(), snoozing).await?;
     // One snapshot, read after taking the Roll lock and on the same connection,
     // so no other Roll can change this offer between the read and the write
     // below (#7814). Queue and list edits take a different lock, so an edit
@@ -480,6 +490,7 @@ pub async fn offer(
     // faces on (#7528). Otherwise both stay `None`: comic faces only.
     let (deep_cut, finish_him) =
         special_faces::targets_in(tx.client(), user.id(), &pool, die, &mut phases).await?;
+    let targets = (deep_cut.clone(), finish_him.clone());
     let (selected, sequence) = timed!(
         phases,
         Phase::Draw,
@@ -519,6 +530,9 @@ pub async fn offer(
         .await
         .map_err(db::query_error)?;
     }
+    let snoozed_pool = write_through::committed_version(&tx, user.id(), version_before.filter(|_| snoozed_thread_id.is_some()))
+        .await?
+        .map(|version| eligible_from_snapshot(&validated, &candidates, pool.clone(), die, targets, version));
     timed!(
         phases,
         Phase::Commit,
@@ -538,15 +552,12 @@ pub async fn offer(
     );
     pending.release();
     phases.log(total_started.elapsed());
-    Ok(Json(response(
-        display,
-        Some(selected.issue_id),
-        issue_number,
-        die,
-        result,
-        snoozed_thread_id,
-        &sequence,
-    )))
+    let mut body = response(display, Some(selected.issue_id), issue_number, die, result, snoozed_thread_id, &sequence);
+    if let Some(thread) = snoozed_thread_id {
+        let snoozed = write_through::after_snooze(&request.snoozed_thread_ids, thread);
+        body.write_through = write_through::project(&state, &claims, snoozed, snoozed_pool).await;
+    }
+    Ok(Json(body))
 }
 
 /// Request body for unsnoozing a thread.
@@ -591,6 +602,8 @@ pub struct UnsnoozeResponse {
     /// snooze was removed (older snooze, later die choice, or an already-removed
     /// snooze replayed after a lost response).
     pub restored: bool,
+    #[serde(flatten)]
+    pub write_through: write_through::RollWriteThrough,
 }
 
 /// Remove a temporary snooze. When it is the latest snooze and no later die
@@ -601,6 +614,7 @@ pub struct UnsnoozeResponse {
     tag = "roll",
     operation_id = "unsnooze",
     request_body = UnsnoozeRequest,
+    params(crate::roll_resources::EligibleIssueIdsQuery),
     responses(
         (status = 200, description = "Restored the previously snoozed roll", body = UnsnoozeResponse),
         (status = 400, description = "Body is not valid JSON (plain text)"),
@@ -617,8 +631,11 @@ pub struct UnsnoozeResponse {
 pub async fn unsnooze(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
+    claims: VerifiedAccessClaims,
+    Query(query): Query<crate::roll_resources::EligibleIssueIdsQuery>,
     Json(request): Json<UnsnoozeRequest>,
 ) -> Result<Json<UnsnoozeResponse>, ApiError> {
+    let snoozed = write_through::after_unsnooze(query.snoozed.as_deref(), request.thread_id)?;
     // Event-derived restore (#4350, completed by #3230): the newest-event
     // check, the die and the restored pending selection all come from
     // `events`/`dice_state`; no session is resolved, created or written.
@@ -640,6 +657,7 @@ pub async fn unsnooze(
     .await
     .map_err(db::query_error)?;
 
+    let version_before = write_through::version_before(&tx, user.id(), true).await?;
     // One snapshot, on the connection that already holds the lock (#7814).
     let validated = option_inputs::compact::load_contained_in_transaction(&tx, user).await?;
     let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
@@ -711,14 +729,17 @@ pub async fn unsnooze(
         }
     }
     let snoozed_thread = request.thread_id;
-
+    let pool = match write_through::committed_version(&tx, user.id(), version_before).await? {
+        Some(version) => Some(write_through::pool_in(&tx, user.id(), &validated, &snoozed, die_size, version).await?),
+        None => None,
+    };
     tx.commit().await.map_err(db::query_error)?;
 
     // Fetch metadata for the restored thread.
     let metadata =
         offer_metadata(&*pending.connection(), user, snoozed_thread, eligible_ids).await?;
     pending.release();
-
+    let write_through = write_through::project(&state, &claims, snoozed, pool).await;
     Ok(Json(UnsnoozeResponse {
         thread_id: metadata.thread_id,
         title: metadata.title,
@@ -737,29 +758,8 @@ pub async fn unsnooze(
         last_rolled_result: None,
         unsnoozed_thread_id: Some(snoozed_thread),
         restored,
+        write_through,
     }))
-}
-
-/// The newest Roll offer event for one issue, if any.
-///
-/// A Roll completion rates the issue its offer presented, so the receipt traces
-/// to that offer instead of to any roll of the same series. Kept beside the
-/// offer writer so the ordering rule has one home.
-pub(crate) async fn latest_roll_for_issue(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    issue_id: i32,
-) -> Result<Option<i32>, ApiError> {
-    Ok(tx
-        .query_opt(
-            "SELECT id FROM events
-             WHERE user_id=$1 AND type='roll' AND issue_id=$2
-             ORDER BY timestamp DESC, id DESC LIMIT 1",
-            &[&user_id, &issue_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0)))
 }
 
 /// The documented operations in this module, registered from their handlers

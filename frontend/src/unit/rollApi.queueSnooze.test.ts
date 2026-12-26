@@ -107,8 +107,22 @@ it('unsnooze posts the v2 command and clears only the selected snooze cookie id 
 
   await isolated.unsnooze(8)
 
-  expect(client.post).toHaveBeenCalledWith('/v2/roll/unsnooze', { thread_id: 8 })
+  // The server builds the returned pool from this list (#7513).
+  expect(client.post).toHaveBeenCalledWith(
+    '/v2/roll/unsnooze',
+    { thread_id: 8 },
+    expect.objectContaining({ params: { snoozed: '8,9' } }),
+  )
   expect(readRollSnoozes()).toEqual([9])
+})
+
+it('unsnooze sends no snooze list when the browser has none (#7513)', async () => {
+  const isolated = createRollApi(client)
+  globalThis.document.cookie = `comicpile_roll_snoozes=${encodeURIComponent('[]')}; path=/`
+
+  await isolated.unsnooze(8)
+
+  expect(client.post).toHaveBeenCalledWith('/v2/roll/unsnooze', { thread_id: 8 })
 })
 
 it('unsnooze keeps the snooze cookie when the server write fails (#4589)', async () => {
