@@ -35,7 +35,7 @@ test.describe('Queue return position (#7830)', () => {
       if (returnMode === 'browser back') {
         await page.goBack()
       } else {
-        await page.getByRole('link', { name: 'Queue', exact: true }).click()
+        await page.getByRole('link', { name: 'My Comics', exact: true }).click()
       }
       await waitForQueueReady(page)
 

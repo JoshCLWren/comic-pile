@@ -181,12 +181,12 @@ async fn named_roll_again_writes_one_snooze_row_and_purges_expired() {
     let pending = first["thread_id"].as_i64().unwrap() as i32;
     assert_eq!(reader.snooze_count(pending).await, 0);
 
+    // Any series can win the fresh roll. Keep the purge target distinct
+    // from the pending series whose new snooze must survive Roll Again.
+    let expired = threads.into_iter().find(|&id| id != pending).unwrap();
     let client = reader.state.pool.get().await.unwrap();
     // An expired row for this reader and one for another reader: only the
-    // writer's own expired rows are purged, in the same transaction. The
-    // expired row goes on a thread other than the random pending offer, so
-    // the offer cannot land on it.
-    let expired = *threads.iter().find(|thread| **thread != pending).unwrap();
+    // writer's own expired rows are purged, in the same transaction.
     let other_user: i32 = client
         .query_one(
             "INSERT INTO users (username, email, password_hash, is_admin, created_at)
@@ -218,6 +218,7 @@ async fn named_roll_again_writes_one_snooze_row_and_purges_expired() {
             .unwrap();
     }
     drop(client);
+    assert_eq!(reader.snooze_count(expired).await, 1);
 
     // Roll Again naming the pending offer writes one row expiring at the
     // next America/Chicago midnight, and purges this reader's expired row.

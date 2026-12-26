@@ -814,7 +814,7 @@ it('navigates back and survives issue and edit failures', async () => {
   await user.clear(screen.getByDisplayValue('5'))
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
   await waitFor(() => expect(transport.calls('PATCH /api/v2/threads/1')).toHaveLength(1))
-  await user.click(screen.getByRole('link', { name: 'Queue' }))
+  await user.click(screen.getByRole('link', { name: 'My Comics' }))
   await waitFor(() => expect(screen.getByText('Queue landing')).toBeInTheDocument())
 })
 
@@ -1435,7 +1435,7 @@ it('refreshes the canonical Next line after a same-tab mark-unread (#5865)', asy
     await renderPage()
     expect(await screen.findByText('Saga #4 is available next.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Expand' }))
-    await user.click(await screen.findByRole('button', { name: 'Reading and mapping actions for Saga #3' }))
+    await user.click(await screen.findByRole('button', { name: 'Reading and ComicVine match actions for Saga #3' }))
     await user.click(await screen.findByRole('button', { name: 'Mark unread' }))
     // No reload: the committed direct action must reconcile the canonical
     // boundary projection that renders the header Next line (#5537/#5865).
