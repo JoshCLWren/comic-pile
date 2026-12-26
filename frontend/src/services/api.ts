@@ -305,8 +305,7 @@ function createRequestInterceptor(client: ApiClient) {
     const token = getAccessToken()
     config.headers = config.headers ?? {}
 
-    // SAFETY: ApiRequestConfig only adds optional fields to AxiosRequestConfig.
-    if (token && !(config as ApiRequestConfig).anonymous) {
+    if (token) {
       // SAFETY: InternalAxiosRequestHeaders is indexable by string key; setting Authorization is safe.
       (config.headers as Record<string, string>).Authorization = `Bearer ${token}`
     }

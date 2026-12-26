@@ -116,11 +116,10 @@ issue_volume_rows AS MATERIALIZED (
         JOIN issue_external_identity_mappings m
           ON m.issue_id = i.id AND m.status = 'confirmed'
         JOIN external_identities ei ON ei.id = m.external_identity_id
-        -- #7578: same typed volume read as the full snapshot.
-        LEFT JOIN comicvine_issues cvi ON cvi.external_identity_id = ei.id
         CROSS JOIN LATERAL (VALUES
             (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-            (cvi.volume_comicvine_id::text)
+            (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
+                      NULLIF(ei.metadata_json->'volume'->>'id', '')))
         ) evidence(external_id)
         WHERE EXISTS (SELECT 1 FROM excluded_volume_keys)
         UNION
@@ -197,40 +196,18 @@ release_dates AS (
                     AND left(btrim(k.provider_date), 10)
                         < to_char((SELECT today FROM release_day) - 1, 'YYYY-MM-DD')))
 ),
--- #7896: read filter tag ids from the join table and assignment targets from
--- the exclusive arc, projecting the same synthetic target_type/target_id wire
--- values the Rust assembly expects.
 roll_tag_filter_row AS MATERIALIZED (
-    SELECT f.include_mode,
-           ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
-                 WHERE t.user_id = f.user_id AND t.mode = 'include'
-                 ORDER BY t.tag_id) AS include_ids,
-           ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
-                 WHERE t.user_id = f.user_id AND t.mode = 'exclude'
-                 ORDER BY t.tag_id) AS exclude_ids
-    FROM roll_tag_filters f WHERE f.user_id = (SELECT user_id FROM me)
+    SELECT include_mode, include_tag_ids, exclude_tag_ids
+    FROM roll_tag_filters WHERE user_id = (SELECT user_id FROM me)
 ),
 visible_filter_tags AS MATERIALIZED (
     SELECT t.id AS tag_id FROM tags t
-    WHERE t.id IN (SELECT tag_id FROM roll_tag_filter_tags
-                   WHERE user_id = (SELECT user_id FROM me))
+    WHERE t.id IN (SELECT unnest(include_tag_ids || exclude_tag_ids) FROM roll_tag_filter_row)
       AND (t.scope = 'global' OR t.owner_user_id = (SELECT user_id FROM me))
 ),
 filter_assignments AS MATERIALIZED (
-    SELECT 'Issue'::text AS target_type, ta.issue_id AS target_id, ta.tag_id
-    FROM tag_assignments_arc ta
-    JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
-    WHERE ta.issue_id IS NOT NULL
-    UNION ALL
-    SELECT 'Thread'::text, ta.thread_id, ta.tag_id
-    FROM tag_assignments_arc ta
-    JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
-    WHERE ta.thread_id IS NOT NULL
-    UNION ALL
-    SELECT 'ReadingList'::text, ta.custom_cbl_list_id, ta.tag_id
-    FROM tag_assignments_arc ta
-    JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
-    WHERE ta.custom_cbl_list_id IS NOT NULL
+    SELECT ta.target_type, ta.target_id, ta.tag_id
+    FROM tag_assignments ta JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
 ),
 -- Counted for each issue, as in the full snapshot, so both refuse the same reads.
 issue_tag_hits AS MATERIALIZED (
@@ -294,7 +271,7 @@ snapshot AS (
                 issue_id, provider, external_id)) FROM issue_volume_rows), '[]'::jsonb),
         'release_dates', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 id, reader_date, provider_date)) FROM release_dates), '[]'::jsonb),
-        'roll_tag_filter', (SELECT jsonb_build_array(f.include_mode, f.include_ids, f.exclude_ids) FROM roll_tag_filter_row f),
+        'roll_tag_filter', (SELECT jsonb_build_array(f.include_mode, f.include_tag_ids, f.exclude_tag_ids) FROM roll_tag_filter_row f),
         'tag_hits', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 target_type, target_id, tag_id)) FROM tag_hits), '[]'::jsonb),
         'snapshot_counts', jsonb_build_object(

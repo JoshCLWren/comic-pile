@@ -85,10 +85,7 @@ fn check_shutdown(incomplete_headers: bool) {
                 comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT,
             ))
             .unwrap();
-        // #6765: the bare `/health` closure is retired; the typed
-        // `/api/v2/health` handler-registered probe is the only liveness
-        // route and answers identically without a database.
-        const REQUEST: &[u8] = b"GET /api/v2/health?token=private-query-secret HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer private-header-secret\r\nConnection: close\r\n\r\n";
+        const REQUEST: &[u8] = b"GET /health?token=private-query-secret HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer private-header-secret\r\nConnection: close\r\n\r\n";
         if socket.write_all(REQUEST).is_err() {
             return false;
         }
@@ -132,7 +129,7 @@ fn check_shutdown(incomplete_headers: bool) {
             .unwrap();
         socket
             .write_all(
-                b"HEAD /api/v2/health HTTP/1.1\r\nHost: localhost\r\n\r\nGET /api/v2/health HTTP/1.1\r\nHost: ",
+                b"HEAD /health HTTP/1.1\r\nHost: localhost\r\n\r\nGET /health HTTP/1.1\r\nHost: ",
             )
             .unwrap();
         let mut reader = std::io::BufReader::new(socket);
@@ -153,9 +150,7 @@ fn check_shutdown(incomplete_headers: bool) {
         None
     };
     assert!(response.starts_with("HTTP/1.1 200"));
-    // The typed payload leads with `"status":"ok"` followed by runtime and
-    // build/process identity fields, not a bare `{"status":"ok"}` object.
-    assert!(response.contains(r#""status":"ok""#));
+    assert!(response.contains(r#"{"status":"ok"}"#));
     assert!(Command::new("kill")
         .args(["-TERM", &child.id().to_string()])
         .status()

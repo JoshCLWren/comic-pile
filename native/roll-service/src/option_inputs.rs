@@ -1023,7 +1023,7 @@ mod tests {
                 (8002, 'comicvine', 'series', '4050-2000', '{}'::json, NOW(), NOW()),
                 (8101, 'comicvine', 'issue', '4000-1', '{}'::json, NOW(), NOW()),
                 (8102, 'comicvine', 'issue', '4000-2', '{}'::json, NOW(), NOW()),
-                (8103, 'comicvine', 'issue', '4000-3', '{"volume_id":"1000"}'::json, NOW(), NOW());
+                (8103, 'comicvine', 'issue', '4000-3', '{"volume_id":"4050-1000"}'::json, NOW(), NOW());
             INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
             VALUES (1001, 8001, NOW(), NOW()), (1002, 8002, NOW(), NOW());
             INSERT INTO catalog_issues
@@ -1042,10 +1042,10 @@ mod tests {
                    (9401, 9401, '1', 'unread', NOW(), 1, NULL),
                    (9402, 9402, '1', 'unread', NOW(), 1, NULL);
             INSERT INTO issue_external_identity_mappings
-                (id, issue_id, external_identity_id, status, evidence_source, 
+                (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
                  created_at, updated_at)
-            VALUES (9301, 9401, 8002, 'confirmed', 'test', NOW(), NOW()),
-                   (9302, 9402, 8103, 'confirmed', 'test', NOW(), NOW());
+            VALUES (9301, 9401, 8002, 'confirmed', 'test', '{}'::json, NOW(), NOW()),
+                   (9302, 9402, 8103, 'confirmed', 'test', '{}'::json, NOW(), NOW());
             INSERT INTO custom_cbl_lists
                 (id, user_id, name, created_at, updated_at, mode)
             VALUES (9301, 9101, 'A strict', NOW(), NOW(), 'strict'),
@@ -1248,9 +1248,9 @@ mod tests {
                 (8101, 'comicvine', 'issue', '4050-0001', '{}'::json, NOW(), NOW()),
                 (8102, 'comicvine', 'issue', '4050-0002', '{}'::json, NOW(), NOW()),
                 (8103, 'comicvine', 'issue', '4050-0003',
-                    '{"volume_id":"1000"}'::json, NOW(), NOW()),
+                    '{"volume_id":"4050-1000"}'::json, NOW(), NOW()),
                 (8104, 'comicvine', 'issue', '4050-1001',
-                    '{"volume_id":"2000"}'::json, NOW(), NOW());
+                    '{"volume_id":"4050-2000"}'::json, NOW(), NOW());
             INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
             VALUES (1001, 8001, NOW(), NOW()), (1002, 8002, NOW(), NOW());
             INSERT INTO catalog_issues
@@ -1287,11 +1287,11 @@ mod tests {
             -- legitimate cross-owner shared reference, not a duplicate.
             -- A's final issue has neither mapping nor catalog evidence.
             INSERT INTO issue_external_identity_mappings
-                (id, issue_id, external_identity_id, status, evidence_source, 
+                (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
                  created_at, updated_at)
-            VALUES (9701, 9203, 8103, 'confirmed', 'rehearsal', NOW(), NOW()),
-                   (9702, 9402, 8103, 'confirmed', 'rehearsal', NOW(), NOW()),
-                   (9703, 9403, 8104, 'confirmed', 'rehearsal', NOW(), NOW());
+            VALUES (9701, 9203, 8103, 'confirmed', 'rehearsal', '{}'::json, NOW(), NOW()),
+                   (9702, 9402, 8103, 'confirmed', 'rehearsal', '{}'::json, NOW(), NOW()),
+                   (9703, 9403, 8104, 'confirmed', 'rehearsal', '{}'::json, NOW(), NOW());
 
             INSERT INTO events (id, type, "timestamp", thread_id, issue_id, rating, user_id)
             VALUES (9801, 'rate', NOW(), 9201, 9201, 4.0, 9101),
