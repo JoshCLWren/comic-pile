@@ -193,8 +193,7 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         .query_one(
             "SELECT custom_cbl_list_id, list_version,
                     (SELECT count(*)::int FROM cbl_source_link_adopted_issues a
-                     WHERE a.link_id = sl.id),
-                    jsonb_array_length(selections_json->'adopted_issue_ids')
+                     WHERE a.link_id = sl.id)
              FROM custom_cbl_source_links sl
              WHERE user_id = $1 AND cbl_source_list_id = 650901",
             &[&user_id],
@@ -204,11 +203,6 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     assert_eq!(link.get::<_, i32>(0), list_id);
     assert_eq!(link.get::<_, i32>(1), 1);
     assert_eq!(link.get::<_, i32>(2), 2);
-    assert_eq!(
-        link.get::<_, i32>(3),
-        2,
-        "dual write keeps the old JSON complete for rollback"
-    );
 
     // Also verify the canonical List reader projects both issues.
     let (reader_status, reader_body) = authed_json(

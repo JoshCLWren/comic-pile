@@ -94,31 +94,6 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
         "an unapplied Undo has no stored undo response"
     );
 
-    // Dual write is still on: the JSON columns hold the same state.
-    let conn = fixture.state.pool.get().await.unwrap();
-    let json_entries: i64 = conn
-        .query_one(
-            "SELECT jsonb_array_length(before_state_json -> 'entries')::bigint
-             FROM custom_cbl_replacement_snapshots WHERE id = $1",
-            &[&snapshot_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(json_entries, 2, "the legacy JSON column is still written");
-
-    // Cutover proof: destroy the legacy JSON. Every read below must now come
-    // from the typed tables.
-    conn.execute(
-        "UPDATE custom_cbl_replacement_snapshots
-         SET before_state_json = '{}'::jsonb, after_state_json = '{}'::jsonb,
-             response_json = NULL, undo_response_json = NULL
-         WHERE id = $1",
-        &[&snapshot_id],
-    )
-    .await
-    .unwrap();
-    drop(conn);
 
     let latest_uri = format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacement-snapshots/latest");
     let (status, latest) = get(&fixture, &latest_uri).await;
@@ -156,13 +131,6 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
         "{undo}"
     );
     let conn = fixture.state.pool.get().await.unwrap();
-    conn.execute(
-        "UPDATE custom_cbl_replacement_snapshots
-         SET undo_response_json = '{\"corrupted\": true}'::jsonb WHERE id = $1",
-        &[&snapshot_id],
-    )
-    .await
-    .unwrap();
     conn.execute(
         "UPDATE custom_cbl_lists SET updated_at = updated_at + interval '1 second'
          WHERE id = $1",

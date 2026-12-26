@@ -89,15 +89,14 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
     let link_id: i32 = conn
         .query_one(
             "INSERT INTO custom_cbl_source_links \
-             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, selections_json, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) RETURNING id",
+             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW()) RETURNING id",
             &[
                 &ctx.user_id,
                 &list_id,
                 &source_list_id,
                 &format!("{prefix}-rev"),
                 &format!("{prefix}-hash"),
-                &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
             ],
         )
         .await
@@ -119,14 +118,13 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
     // from cbl_adoption_receipts). Receipt schema now uses custom_cbl_list_id.
     conn.execute(
         "INSERT INTO cbl_adoption_receipts \
-             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at, response_json) \
-         VALUES ($1, $2, $3, $4, NOW(), $5::jsonb)",
+             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at) \
+         VALUES ($1, $2, $3, $4, NOW())",
         &[
             &ctx.user_id,
             &source_list_id,
             &list_id,
             &format!("{prefix}-fp"),
-            &json!({"selections":{"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}}),
         ],
     )
     .await
@@ -281,15 +279,14 @@ pub async fn seed_personal_adoption_for(ctx: &CtxRef<'_>, prefix: &str) -> Adopt
     let link_id: i32 = conn
         .query_one(
             "INSERT INTO custom_cbl_source_links \
-             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, selections_json, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) RETURNING id",
+             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW()) RETURNING id",
             &[
                 &ctx.user_id,
                 &list_id,
                 &source_list_id,
                 &format!("{prefix}-rev"),
                 &format!("{prefix}-hash"),
-                &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
             ],
         )
         .await
@@ -311,14 +308,13 @@ pub async fn seed_personal_adoption_for(ctx: &CtxRef<'_>, prefix: &str) -> Adopt
     // from cbl_adoption_receipts). Receipt schema now uses custom_cbl_list_id.
     conn.execute(
         "INSERT INTO cbl_adoption_receipts \
-             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at, response_json) \
-         VALUES ($1, $2, $3, $4, NOW(), $5::jsonb)",
+             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at) \
+         VALUES ($1, $2, $3, $4, NOW())",
         &[
             &ctx.user_id,
             &source_list_id,
             &list_id,
             &format!("{prefix}-fp"),
-            &json!({"selections":{"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}}),
         ],
     )
     .await
