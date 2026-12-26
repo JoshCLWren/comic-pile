@@ -10,6 +10,13 @@ const READERS_CHANGED: &str =
 const OTHER_READER_CONFLICT: &str =
     "This catalog update would leave another reading graph unsafe. Nothing was changed.";
 
+/// Whether a validate error is the guard refusing the change on purpose
+/// (#8012). A changed reader set is a race worth retrying, and database or
+/// internal failures are not refusals, so only those stay retryable.
+pub(crate) fn is_deliberate_refusal(error: &ApiError) -> bool {
+    matches!(error, ApiError::Conflict(detail) if detail != READERS_CHANGED)
+}
+
 pub(crate) struct SharedIssueReaders<'a> {
     actor: AuthenticatedUser,
     provider: &'a str,
@@ -140,3 +147,28 @@ impl<'a> SharedIssueReaders<'a> {
 
 #[cfg(test)]
 pub(crate) mod test_fixtures;
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    /// #8012: only the guard's own refusal is final. A reader-set race and a
+    /// database or internal failure stay retryable.
+    #[test]
+    fn only_a_guard_conflict_counts_as_a_deliberate_refusal() {
+        assert!(is_deliberate_refusal(&ApiError::Conflict(
+            OTHER_READER_CONFLICT.into()
+        )));
+        assert!(is_deliberate_refusal(&ApiError::Conflict(
+            "This change would create a reading-order cycle.".into()
+        )));
+        assert!(!is_deliberate_refusal(&ApiError::Conflict(
+            READERS_CHANGED.into()
+        )));
+        assert!(!is_deliberate_refusal(&ApiError::database_unavailable()));
+        assert!(!is_deliberate_refusal(&ApiError::Internal(
+            "Internal Server Error".into()
+        )));
+        assert!(!is_deliberate_refusal(&ApiError::DeadlockDetected));
+    }
+}

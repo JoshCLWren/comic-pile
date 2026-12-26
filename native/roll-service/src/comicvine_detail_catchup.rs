@@ -61,7 +61,7 @@ const CANDIDATE_SQL: &str = "SELECT user_id, issue_id, identity_id, external_id 
             OR e.metadata_json->'raw_provider_payload' IS NULL) \
        AND (e.updated_at IS NULL OR e.updated_at <= now()) \
      ORDER BY i.id, e.id\
-     ) per_issue\
+     ) per_issue \
      ORDER BY identity_id, issue_id\
  ) candidates \
  ORDER BY updated_at ASC NULLS FIRST, identity_id \
@@ -183,8 +183,18 @@ pub(crate) async fn hydrate_adopted(
 /// The candidate query excludes future-dated rows, so a refused save is not
 /// retried nightly until the guarding condition has had time to change.
 async fn defer_refused(state: &Arc<AppState>, identity_id: i32) {
-    let Ok(connection) = db::checkout(state).await else {
-        return;
+    // A failed deferral leaves the identity in tomorrow's rotation, so it is
+    // logged where an operator sees it (#8012), never swallowed.
+    let connection = match db::checkout(state).await {
+        Ok(connection) => connection,
+        Err(error) => {
+            tracing::warn!(
+                identity_id,
+                error_kind = crate::error_kind(&error),
+                "catch-up could not defer a refused identity"
+            );
+            return;
+        }
     };
     if let Err(error) = connection
         .execute(
@@ -193,9 +203,10 @@ async fn defer_refused(state: &Arc<AppState>, identity_id: i32) {
         )
         .await
     {
-        tracing::debug!(
-            error_kind = crate::error_kind(&error),
-            "catch-up refuse deferral failed"
+        tracing::warn!(
+            identity_id,
+            sqlstate = error.as_db_error().map_or("none", |e| e.code().code()),
+            "catch-up could not defer a refused identity"
         );
     }
 }

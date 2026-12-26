@@ -128,44 +128,36 @@ pub(crate) async fn persist(
     {
         Ok(rows) => rows,
         Err(err) => {
-            log_provider_failure("inline_identity_persist", ProviderFailure::PersistFailed);
-            tracing::debug!(
-                error_kind = crate::error_kind(&err),
-                "inline identity persist error classified"
-            );
+            log_persist_error(&external_id, "inline_identity_persist", &err);
             return MetadataHydration::of(Outcome::PersistFailed);
         }
     };
     if let Err(error) = shared.validate(&tx, before).await {
-        log_provider_failure(
-            "inline_identity_graph_guard",
-            ProviderFailure::PersistFailed,
-        );
-        // The refusal is a domain refusal, not a database error, so no
-        // SQLSTATE exists here; any database failure inside the validate step
-        // has already logged its sqlstate at error level where it was raised.
-        // Log the stable code of the refusal (the ApiError HTTP status, 409
-        // for a guard conflict) so the line is actionable without a payload.
+        let refused =
+            crate::reading_graph::write_guard::shared_catalog::is_deliberate_refusal(&error);
+        // A refusal is a domain decision, so it has no SQLSTATE: log its stable
+        // code (the HTTP status, 409) and reason in one line, in place of the
+        // bare "persist failed" line. A database failure inside the validate
+        // step already logged its SQLSTATE where it was raised; this line
+        // adds the ComicVine id so the two can be matched (#8012).
         tracing::warn!(
             comicvine_id = %external_id,
+            context = "inline_identity_graph_guard",
+            refused,
             error_code = error.status().as_u16(),
             error_kind = crate::error_kind(&error),
             error_detail = %error.detail(),
-            "inline identity graph guard refused the persist"
+            "inline identity graph guard did not accept the persist"
         );
         return MetadataHydration {
             outcome: Outcome::PersistFailed,
             retry_after_seconds: None,
             provider_status: None,
-            refused: true,
+            refused,
         };
     }
     if let Err(err) = tx.commit().await {
-        log_provider_failure("inline_identity_persist", ProviderFailure::PersistFailed);
-        tracing::debug!(
-            error_kind = crate::error_kind(&err),
-            "inline identity persist commit failed"
-        );
+        log_persist_error(&external_id, "inline_identity_persist_commit", &err);
         return MetadataHydration::of(Outcome::PersistFailed);
     }
     if updated_rows == 0 {
@@ -176,6 +168,22 @@ pub(crate) async fn persist(
     } else {
         Outcome::Complete
     })
+}
+
+/// Log a failed shared metadata write with its ComicVine id and the database
+/// error code (#8012). Only the SQLSTATE and the constraint name are logged,
+/// never the server message, SQL text or bind values.
+fn log_persist_error(external_id: &str, context: &'static str, error: &tokio_postgres::Error) {
+    let db_error = error.as_db_error();
+    tracing::warn!(
+        comicvine_failure = ProviderFailure::PersistFailed.code(),
+        comicvine_id = %external_id,
+        context,
+        sqlstate = db_error.map_or("none", |e| e.code().code()),
+        constraint = db_error.and_then(|e| e.constraint()).unwrap_or("none"),
+        closed = error.is_closed(),
+        "comicvine provider metadata persist failed"
+    );
 }
 
 #[cfg(test)]
