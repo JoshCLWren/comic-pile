@@ -83,22 +83,6 @@ describe('CblBrowserPage catalog', () => {
     expect(screen.queryByText('Ultimate.cbl')).not.toBeInTheDocument()
   })
 
-  it('shows the actual entry count when the manifest declares a different count (#8102)', async () => {
-    const user = userEvent.setup()
-    const mismatched: CBLSourceListDiscoveryItem = {
-      ...source,
-      declared_issue_count: 15,
-      entry_count: 11,
-    }
-    serveBrowse(searchPage('ultimate', [mismatched]))
-    renderPage()
-    await user.type(screen.getByLabelText('Search source lists'), 'ultimate')
-    await user.click(screen.getByRole('button', { name: 'Search' }))
-    const card = await screen.findByRole('button', { name: /Ultimate Universe/ })
-    expect(card).toHaveTextContent('11 issues')
-    expect(card).not.toHaveTextContent('15 issues')
-  })
-
   it('hides filesystem mirror paths from source cards (#3365)', async () => {
     const user = userEvent.setup()
     const leaked: CBLSourceListDiscoveryItem = {

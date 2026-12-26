@@ -336,19 +336,13 @@ async fn all_filter_discovers_sources_across_every_folder() {
     // The discovery picker is catalog-wide, not limited to root-level lists.
     assert!(body["items"].to_string().contains("JLI"));
 }
-
 #[tokio::test]
 async fn discovery_card_count_uses_actual_entries_not_the_manifest_count() {
     let (state, token, _guard) = setup().await;
     let (status, body) = get(&state, &token, "/api/v2/cblSources?filter=all&page_size=50").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let item = body["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["id"] == 1)
-        .unwrap_or_else(|| panic!("list 1 missing from {body}"));
-    // The fixture manifest declares 5 issues but only 2 entries exist.
+    let items = body["items"].as_array().unwrap();
+    let item = items.iter().find(|i| i["id"] == 1).unwrap();
     assert_eq!(item["declared_issue_count"], 5);
     assert_eq!(item["entry_count"], 2);
 }
