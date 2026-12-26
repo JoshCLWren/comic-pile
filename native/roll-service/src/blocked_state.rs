@@ -213,7 +213,7 @@ volume_evidence AS (
     LIMIT {evidence_probe}
 ),
 overlap_rows AS (
-    SELECT d.list_id, c.provider AS continuing_provider,
+    SELECT d.id, d.list_id, c.provider AS continuing_provider,
            c.external_id AS continuing_external_id,
            w.provider AS waiting_provider, w.external_id AS waiting_external_id
     FROM custom_cbl_overlap_decisions d
@@ -254,80 +254,26 @@ issue_volume_rows AS (
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
     LIMIT {issue_volumes_probe}
 ),
--- Emit named objects so the shared SnapshotRows decoder accepts this projection.
--- Entry position controls aggregation order only and is not part of EntryRow.
 blocking AS (
     SELECT jsonb_build_object(
-        'threads', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                                'id', t.id,
-                                'status', t.status,
-                                'title', t.title,
-                                'next_unread_issue_id', t.next_unread_issue_id,
-                                'is_blocked', t.is_blocked,
-                                'queue_position', t.queue_position
-                             ) ORDER BY t.id)
-                             FROM owned_threads t), '[]'::jsonb),
-        'issues', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                               'id', i.id,
-                               'thread_id', i.thread_id,
-                               'position', i.position,
-                               'status', i.status,
-                               'issue_number', i.issue_number,
-                               'on_sale_date', i.on_sale_date,
-                               'provider_on_sale_date', i.provider_on_sale_date
-                            ) ORDER BY i.thread_id, i.position, i.id)
-                            FROM owned_issues i), '[]'::jsonb),
-        'lists', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                              'id', l.id,
-                              'mode', l.mode,
-                              'name', l.name
-                           ) ORDER BY l.id)
-                           FROM owned_lists l), '[]'::jsonb),
-        'entries', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                                'id', e.id,
-                                'list_id', e.list_id,
-                                'issue_id', e.issue_id,
-                                'gate', e.gate,
-                                'skipped', e.skipped
-                             ) ORDER BY e.list_id, e.position, e.id)
-                             FROM owned_entries e), '[]'::jsonb),
-        'prerequisites', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                                      'id', p.id,
-                                      'source_issue_id', p.source_issue_id,
-                                      'target_issue_id', p.target_issue_id,
-                                      'origin', p.origin,
-                                      'classification', p.classification,
-                                      'provenance', p.provenance
-                                   ) ORDER BY p.id)
-                                  FROM enforced_prerequisites p), '[]'::jsonb),
-        'evidence', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                                 'thread_id', v.thread_id,
-                                 'provider', v.provider,
-                                 'external_id', v.external_id,
-                                 'entity_type', v.entity_type
-                              ) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
-                             FROM volume_evidence v), '[]'::jsonb),
-        'overlaps', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                                 'list_id', o.list_id,
-                                 'continuing_provider', o.continuing_provider,
-                                 'continuing_external_id', o.continuing_external_id,
-                                 'waiting_provider', o.waiting_provider,
-                                 'waiting_external_id', o.waiting_external_id
-                              ) ORDER BY o.list_id, o.continuing_provider, o.continuing_external_id, o.waiting_provider, o.waiting_external_id)
-                             FROM overlap_rows o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                                   'issue_id', x.issue_id,
-                                   'thread_id', x.thread_id,
-                                   'provider', x.provider,
-                                   'external_volume_id', x.external_volume_id
-                                ) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
-                               FROM exclusion_rows x), '[]'::jsonb),
-        'issue_volumes', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                                     'issue_id', v.issue_id,
-                                     'provider', v.provider,
-                                     'external_id', v.external_id
-                                  ) ORDER BY v.issue_id, v.provider, v.external_id)
-                                  FROM issue_volume_rows v), '[]'::jsonb)
+        'threads', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)
+                             FROM (SELECT * FROM owned_threads ORDER BY id) t), '[]'::jsonb),
+        'issues', COALESCE((SELECT jsonb_agg(to_jsonb(i) ORDER BY i.thread_id, i.position, i.id)
+                            FROM (SELECT * FROM owned_issues ORDER BY thread_id, position, id) i), '[]'::jsonb),
+        'lists', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id)
+                           FROM (SELECT * FROM owned_lists ORDER BY id) l), '[]'::jsonb),
+        'entries', COALESCE((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.list_id, e.position, e.id)
+                             FROM (SELECT * FROM owned_entries ORDER BY list_id, position, id) e), '[]'::jsonb),
+        'prerequisites', COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id)
+                                  FROM (SELECT * FROM enforced_prerequisites ORDER BY id) p), '[]'::jsonb),
+        'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
+                             FROM (SELECT * FROM volume_evidence ORDER BY thread_id, provider, external_id, entity_type) v), '[]'::jsonb),
+        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
+                             FROM (SELECT * FROM overlap_rows ORDER BY id) o), '[]'::jsonb),
+        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
+                               FROM (SELECT * FROM exclusion_rows ORDER BY issue_id, thread_id, provider, external_volume_id) x), '[]'::jsonb),
+        'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.issue_id, v.provider, v.external_id)
+                                  FROM (SELECT * FROM issue_volume_rows ORDER BY issue_id, provider, external_id) v), '[]'::jsonb)
     ) AS value
 )
 -- Keep the proof and fallback in one statement so they see the same rows.
