@@ -4,7 +4,7 @@ import {
 } from '../../components/diceFaceArt'
 import type { DiceFaceArt } from '../../components/diceTypes'
 import type { DiceSpecialFace } from '../../components/diceSpecialFaces'
-import { isNumber } from '../../utils/runtimeChecks'
+import { isNonEmptyString, isNumber } from '../../utils/runtimeChecks'
 import { getDiceFaceCount } from '../../components/diceFaceArt'
 
 /** The response fields B3 needs; nullable to cover rejected/recovered offers. */
@@ -231,10 +231,8 @@ export function resolveRollLandingSequence(
 
 /** The reader-facing identity of the comic the server saved for an offer. */
 function responseIdentityLabel(response: RollOfferSequence): string | null {
-  const title = typeof response.title === 'string' && response.title.length > 0
-    ? response.title
-    : response.result_view?.series_title
-  if (typeof title !== 'string' || title.length === 0) return null
+  const title = isNonEmptyString(response.title) ? response.title : response.result_view?.series_title
+  if (!isNonEmptyString(title)) return null
   const issueNumber = response.issue_number ?? response.result_view?.issue_number ?? null
   return issueNumber ? `${title} #${issueNumber}` : title
 }
