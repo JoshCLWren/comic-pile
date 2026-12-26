@@ -126,8 +126,8 @@ export function collectViolations(root = DEFAULT_ROOT, allowed = allowedLegacyKe
   // #6754: the Vercel entrypoint delegates every `/api/*` request to the
   // inner router and registers only its narrow database-free exceptions, so
   // the deployed ingress surface is those explicit registrations plus the
-  // inner `/api/` registrations. Inner-only non-`/api` routes (the
-  // standalone `GET /health`) are deliberately not exposed there.
+  // inner `/api/` registrations. Inner-only non-`/api` routes are
+  // deliberately not exposed there.
   const ingressRoutes = [
     ...parseRegisteredRoutes(readFileSync(path.join(root, INGRESS_ROUTER), 'utf8')),
     ...innerRoutes.filter(route => route.path.startsWith('/api/')),

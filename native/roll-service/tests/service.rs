@@ -105,11 +105,13 @@ async fn health_and_error_envelopes_work_without_database_checkout() {
     let state = Arc::new(test_support::test_app_state(config()));
     let app = router(state.clone());
     for (method, path, status, expected) in [
+        // #6765: the undocumented bare probe is retired; production already
+        // answered it 404, so the local router now agrees.
         (
             "GET",
             "/health",
-            StatusCode::OK,
-            serde_json::json!({"status": "ok"}),
+            StatusCode::NOT_FOUND,
+            serde_json::json!({"detail": "Not Found"}),
         ),
         (
             "GET",
@@ -160,7 +162,7 @@ async fn health_and_error_envelopes_work_without_database_checkout() {
         ),
         (
             "POST",
-            "/health",
+            "/api/v2/health",
             StatusCode::METHOD_NOT_ALLOWED,
             serde_json::json!({"detail": "Method Not Allowed"}),
         ),

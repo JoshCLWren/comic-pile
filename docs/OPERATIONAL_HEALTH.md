@@ -21,9 +21,10 @@ checked-in generated contracts
 
 ## Local development
 
-The native service serves `GET /health` and `GET /api/v2/health` locally on
-`:8010`. Neither touches the database. There is no local Swagger/ReDoc surface;
-the checked-in OpenAPI contracts are the reference.
+The native service serves `GET /api/v2/health` locally on `:8010`. It does not
+touch the database, and the bare `/health` route is retired locally just as it
+is in production. There is no local Swagger/ReDoc surface; the checked-in
+OpenAPI contracts are the reference.
 
 The former Python `/api/v1/health/*` probes (dependency, warmup, cache-quota,
 keepalive) were retired with the Python API. There is no cache dependency in the

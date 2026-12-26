@@ -88,11 +88,6 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
     }
-    location = /health {
-        proxy_pass http://127.0.0.1:8010/health;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-    }
     location / {
         root /usr/share/nginx/html;
         try_files $uri /index.html;

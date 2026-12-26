@@ -33,7 +33,7 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post, put},
-    Json, Router,
+    Router,
 };
 use config::{Config, ConfigError, JwtSecret};
 use deadpool_postgres::{Hook, Manager, ManagerConfig, Pool, RecyclingMethod, Runtime, Timeouts};
