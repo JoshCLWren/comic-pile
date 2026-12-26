@@ -123,9 +123,11 @@ def _content_disposition(path: str, text: str, default_action: str) -> tuple[str
             "historical — preserve",
             "Git history / ComicPile Wiki historical decisions",
         )
-    if path.startswith(("docs/recovery/", "docs/reports/", "docs/issue-plans/")):
+    if path.startswith(
+        ("docs/recovery/", "docs/reports/", "docs/issue-plans/", "docs/issue-audits/")
+    ):
         return (
-            "Dated recovery/report evidence; preserve without treating it as active guidance.",
+            "Dated recovery/report/audit evidence; preserve without treating it as active guidance.",
             "historical — preserve",
             "Git history / ComicPile Wiki historical decisions",
         )
