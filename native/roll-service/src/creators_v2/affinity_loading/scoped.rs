@@ -34,7 +34,7 @@ const MAX_AFFINITY_HISTORY_ROWS: usize = 100_000;
 /// is detectable from the returned row count alone.
 const AFFINITY_POPULATION_LIMIT: i64 = 100_001;
 
-const POPULATION_SQL: &str = "WITH target_identity AS (
+pub(super) const POPULATION_SQL: &str = "WITH target_identity AS (
         SELECT MIN(m.external_identity_id::bigint) AS identity_id
         FROM issue_external_identity_mappings m
         JOIN external_identities e ON e.id = m.external_identity_id
@@ -48,7 +48,7 @@ const POPULATION_SQL: &str = "WITH target_identity AS (
                OR EXISTS (SELECT 1 FROM events ev
                           WHERE ev.issue_id = i.id AND ev.type = 'rate'
                                 AND ev.rating IS NOT NULL
-                                AND ev.context->>'undone_by_snapshot_id' IS NULL)
+                                AND ev.undone_by_snapshot_id IS NULL)
                OR EXISTS (SELECT 1 FROM issue_external_identity_mappings m
                           JOIN target_identity ti
                             ON ti.identity_id IS NOT NULL
@@ -174,7 +174,7 @@ where
              WHERE t.user_id = $1 AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
                    AND i.merged_into_issue_id IS NULL
                    AND ev.rating IS NOT NULL
-                   AND ev.context->>'undone_by_snapshot_id' IS NULL
+                   AND ev.undone_by_snapshot_id IS NULL
                    AND ($2::bigint[] IS NULL OR ev.issue_id = ANY($2::bigint[]))
              ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC",
             &[&user_id, &issue_filter],

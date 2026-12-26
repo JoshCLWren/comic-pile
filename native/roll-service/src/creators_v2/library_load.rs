@@ -18,9 +18,19 @@ pub(super) const LIBRARY_RATINGS: &str = "SELECT DISTINCT ON (ev.issue_id) ev.is
                    AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
                    AND i.merged_into_issue_id IS NULL
                    AND ev.rating IS NOT NULL
-                   AND ev.context->>'undone_by_snapshot_id' IS NULL
+                   AND ev.undone_by_snapshot_id IS NULL
                    AND ($2::bigint[] IS NULL OR ev.issue_id = ANY($2::bigint[]))
              ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC";
+
+/// Historical thread-only ratings for the requested threads.
+pub(super) const LIBRARY_THREAD_RATINGS: &str = "SELECT ev.id::bigint, ev.thread_id::bigint, ev.rating, ev.timestamp
+             FROM events ev
+             JOIN threads t ON t.id = ev.thread_id
+             WHERE t.user_id = $1 AND ev.type = 'rate'
+                   AND ev.rating IS NOT NULL AND ev.issue_id IS NULL
+                   AND ev.undone_by_snapshot_id IS NULL
+                   AND ev.thread_id = ANY($2::bigint[])
+             ORDER BY ev.thread_id, ev.timestamp ASC, ev.id ASC";
 
 /// Loads the live reader library for creator analytics. Reconciliation
 /// duplicates are suppressed: their rating and mapping evidence has moved to
@@ -189,17 +199,7 @@ pub(super) async fn load_library(
         let mut thread_historical: HashMap<i64, Vec<ThreadHistoricalRating>> = HashMap::new();
         if !thread_ids.is_empty() {
             for row in connection
-                .query(
-                    "SELECT ev.id::bigint, ev.thread_id::bigint, ev.rating, ev.timestamp
-                     FROM events ev
-                     JOIN threads t ON t.id = ev.thread_id
-                     WHERE t.user_id = $1 AND ev.type = 'rate'
-                           AND ev.rating IS NOT NULL AND ev.issue_id IS NULL
-                           AND ev.context->>'undone_by_snapshot_id' IS NULL
-                           AND ev.thread_id = ANY($2::bigint[])
-                     ORDER BY ev.thread_id, ev.timestamp ASC, ev.id ASC",
-                    &[&user_id, &thread_ids],
-                )
+                .query(LIBRARY_THREAD_RATINGS, &[&user_id, &thread_ids])
                 .await
                 .map_err(query_error)?
             {
