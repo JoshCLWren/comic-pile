@@ -97,7 +97,6 @@ export function ReadingListOrderCorrection({ list, disabled = false, onCorrected
           list.mode ?? 'strict',
           normalizePositions(proposal),
           confirmed,
-          null,
           list.updated_at,
         ),
       )

@@ -46,6 +46,7 @@ function response(
     comicvine_issue_id: '100',
     outcome: 'complete',
     retry_after_seconds: null,
+    provider_status: null,
     ...overrides,
   }
 }

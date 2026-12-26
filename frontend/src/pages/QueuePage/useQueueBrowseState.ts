@@ -11,6 +11,8 @@ const FILTER_VALUES: readonly QueueBrowseFilter[] = [
   'unmapped',
   'missing_cover',
   'upcoming',
+  'blocked',
+  'ready',
 ]
 
 interface QueueBrowseState {

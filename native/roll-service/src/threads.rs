@@ -223,7 +223,7 @@ pub struct ThreadListQuery {
     pub order_by: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
-    /// Queue browse filter: `all`, `unmapped`, `missing_cover`, or `upcoming`.
+    /// Queue browse filter: `all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, or `ready`.
     pub browse: Option<String>,
     /// Collection selector: `active` (default), `completed`, `excluded`, or `stale`.
     pub collection: Option<String>,
@@ -422,7 +422,7 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
         ("order_by" = Option<ThreadSortParam>, Query, description = "Alias of sort (legacy parameter name)"),
         ("collection" = Option<ThreadCollectionParam>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
-        ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
+        ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
@@ -1159,12 +1159,19 @@ pub(crate) async fn query_page(
         }
         _ => Vec::new(),
     };
+    // Only the blocked browse filter selects on this set. It excludes series
+    // without a next issue, which belong in neither Blocked nor Ready.
+    let blocked_thread_ids: Vec<i32> = match (browse, projection) {
+        (QueueBrowseFilter::Blocked, Some(projection)) => projection.blocked_thread_ids.clone(),
+        _ => Vec::new(),
+    };
     let owner = page_statement::PageOwner {
         claims,
         expected_epoch,
         preauthenticated,
         candidates,
         upcoming_thread_ids,
+        blocked_thread_ids,
     };
     let (sql, params) =
         page_statement::prepare(owner, search, sort, page_size, cursor, status, browse);
@@ -1597,7 +1604,15 @@ mod tests {
     fn active_queue_rows_ranks_and_totals_share_one_membership_predicate() {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("position", &blocked);
-        let sql = build_threads_sql("active", &order, "", &blocked, QueueBrowseFilter::All, "$8");
+        let sql = build_threads_sql(
+            "active",
+            &order,
+            "",
+            &blocked,
+            QueueBrowseFilter::All,
+            "$8",
+            "$9",
+        );
 
         let ranked = cte_body(&sql, "ranked");
         let page = cte_body(&sql, "page");
@@ -1635,7 +1650,15 @@ mod tests {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("created", &blocked);
         for status in ["completed", "excluded"] {
-            let sql = build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All, "$8");
+            let sql = build_threads_sql(
+                status,
+                &order,
+                "",
+                &blocked,
+                QueueBrowseFilter::All,
+                "$8",
+                "$9",
+            );
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
             assert!(

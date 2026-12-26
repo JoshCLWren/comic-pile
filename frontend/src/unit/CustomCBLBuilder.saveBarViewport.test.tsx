@@ -33,7 +33,6 @@ const LONG_LIST = {
     series_name: `Series ${String(index + 1).padStart(2, '0')}`,
     issue_number: '1',
     status: index === 0 ? 'read' : 'unread',
-    is_checkpoint: false,
     gate: 'none',
     skipped: false,
   })),

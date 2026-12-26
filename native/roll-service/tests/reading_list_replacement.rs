@@ -324,20 +324,16 @@ async fn undo_restores_only_list_membership_and_keeps_later_read_event() {
     let conn = fixture.state.pool.get().await.unwrap();
     let intent_row = conn
         .query_one(
-            "SELECT is_checkpoint, gate, skipped FROM custom_cbl_entries
+            "SELECT gate, skipped FROM custom_cbl_entries
              WHERE list_id = $1 AND issue_id = $2",
             &[&TARGET_LIST_ID, &ISSUE_MANUAL],
         )
         .await
         .unwrap();
-    let restored_intent = (
-        intent_row.get::<_, bool>(0),
-        intent_row.get::<_, String>(1),
-        intent_row.get::<_, bool>(2),
-    );
+    let restored_intent = (intent_row.get::<_, String>(0), intent_row.get::<_, bool>(1));
     assert_eq!(
         restored_intent,
-        (true, "hold".to_string(), true),
+        ("hold".to_string(), true),
         "Undo must restore exact gating decisions, not just membership"
     );
     let restored_overlap: i32 = conn

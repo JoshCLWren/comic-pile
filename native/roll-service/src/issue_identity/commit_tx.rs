@@ -360,11 +360,10 @@ pub(super) async fn do_cbl_adoption_commit(
             tx.run_execute(
                 r#"
             INSERT INTO custom_cbl_entries
-              (list_id, issue_id, position, created_at, is_checkpoint,
-               checkpoint_target_issue_ids, gate, skipped)
+              (list_id, issue_id, position, created_at, gate, skipped)
             SELECT $1, missing.issue_id,
                    (COALESCE(base.max_position, -1) + missing.ord)::int,
-                   NOW(), false, '[]'::json, 'none', false
+                   NOW(), 'none', false
             FROM (
                 SELECT ids.issue_id,
                        ROW_NUMBER() OVER (ORDER BY ids.ord) AS ord

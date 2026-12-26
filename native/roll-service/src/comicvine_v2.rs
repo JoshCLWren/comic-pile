@@ -56,7 +56,7 @@ pub use issue_import::{import_issue, ImportIssueRequest, ImportIssueResponse};
 
 use crate::{
     auth::AuthenticatedUser,
-    catalog_commit::inline_hydration_budget,
+    catalog_commit::{explicit_refresh_budget, inline_hydration_budget},
     comicvine_provider::{
         hydrate_confirmed_identity_inline_for, MetadataHydration, MetadataHydrationOutcome,
         ProviderFailure,

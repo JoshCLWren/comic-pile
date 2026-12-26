@@ -44,7 +44,6 @@ function entryLabel(
     ? `Unresolved: ${reference.series_name ?? 'Issue'} #${reference.issue_number ?? entry.position + 1}`
     : `Issue ${entry.position + 1}`
   const parts = [base]
-  if (entry.is_checkpoint) parts.push('Checkpoint')
   if (entry.gate === 'hold') parts.push('Hold')
   if (entry.gate === 'after_previous') parts.push('Waits for previous issue')
   return parts.join(' · ')

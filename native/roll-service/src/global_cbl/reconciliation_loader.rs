@@ -80,8 +80,6 @@ async fn load_migrated_sequence(
     struct MigratedEntry {
         position: i32,
         issue_id: Option<i32>,
-        is_checkpoint: bool,
-        checkpoint_target_issue_ids: Vec<i32>,
         gate: String,
     }
     let mut parsed: Vec<MigratedEntry> = Vec::with_capacity(items.len());
@@ -92,19 +90,6 @@ async fn load_migrated_sequence(
             .get("issue_id")
             .and_then(Value::as_i64)
             .map(|v| v as i32);
-        let is_checkpoint = item
-            .get("is_checkpoint")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let checkpoint_target_issue_ids = item
-            .get("checkpoint_target_issue_ids")
-            .and_then(Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_i64().map(|n| n as i32))
-                    .collect()
-            })
-            .unwrap_or_default();
         let gate = item
             .get("gate")
             .and_then(Value::as_str)
@@ -118,8 +103,6 @@ async fn load_migrated_sequence(
         parsed.push(MigratedEntry {
             position,
             issue_id,
-            is_checkpoint,
-            checkpoint_target_issue_ids,
             gate,
         });
     }
@@ -147,8 +130,6 @@ async fn load_migrated_sequence(
             identity_key: identity_key(external_issue_identity_id, entry.issue_id, entry.position),
             external_issue_identity_id,
             issue_id: entry.issue_id,
-            is_checkpoint: entry.is_checkpoint,
-            checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids,
             gate: entry.gate,
         });
     }

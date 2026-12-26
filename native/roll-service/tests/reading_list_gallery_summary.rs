@@ -96,20 +96,19 @@ async fn setup() -> Fixture {
          VALUES ({user_id}, 711002, 7201, 'rev', 'hash', NOW(), NOW());
 
          INSERT INTO custom_cbl_entries
-           (id, list_id, issue_id, position, created_at, is_checkpoint,
-            checkpoint_target_issue_ids, gate, skipped)
-         VALUES (810001, 7201, 720704, 1, NOW(), false, '[]'::json, 'none', false),
-                (810002, 7201, 720701, 2, NOW(), false, '[]'::json, 'none', true),
-                (810003, 7201, 720707, 3, NOW(), false, '[]'::json, 'none', false),
-                (810004, 7201, 720702, 4, NOW(), false, '[]'::json, 'none', false),
-                (810005, 7201, 720705, 5, NOW(), false, '[]'::json, 'none', true),
-                (810006, 7201, 720703, 6, NOW(), false, '[]'::json, 'none', false),
-                (810007, 7201, 720706, 7, NOW(), false, '[]'::json, 'none', false),
-                (810008, 7203, 720701, 1, NOW(), false, '[]'::json, 'none', true),
-                (810009, 7203, 720703, 2, NOW(), false, '[]'::json, 'none', true),
-                (810010, 7204, 720704, 1, NOW(), false, '[]'::json, 'none', false),
-                (810011, 7204, 720708, 2, NOW(), false, '[]'::json, 'none', false),
-                (810012, 7301, 730701, 1, NOW(), false, '[]'::json, 'none', false);"
+           (id, list_id, issue_id, position, created_at, gate, skipped)
+         VALUES (810001, 7201, 720704, 1, NOW(), 'none', false),
+                (810002, 7201, 720701, 2, NOW(), 'none', true),
+                (810003, 7201, 720707, 3, NOW(), 'none', false),
+                (810004, 7201, 720702, 4, NOW(), 'none', false),
+                (810005, 7201, 720705, 5, NOW(), 'none', true),
+                (810006, 7201, 720703, 6, NOW(), 'none', false),
+                (810007, 7201, 720706, 7, NOW(), 'none', false),
+                (810008, 7203, 720701, 1, NOW(), 'none', true),
+                (810009, 7203, 720703, 2, NOW(), 'none', true),
+                (810010, 7204, 720704, 1, NOW(), 'none', false),
+                (810011, 7204, 720708, 2, NOW(), 'none', false),
+                (810012, 7301, 730701, 1, NOW(), 'none', false);"
     ))
     .await
     .expect("seed gallery summary fixture");

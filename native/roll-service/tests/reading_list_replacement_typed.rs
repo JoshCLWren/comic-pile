@@ -43,17 +43,6 @@ async fn result_ids(fixture: &Fixture, snapshot_id: i32, kind: &str) -> Vec<i32>
 #[tokio::test]
 async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
     let fixture = setup().await;
-    // Give the saved manual entry a checkpoint target so Undo must restore it.
-    let conn = fixture.state.pool.get().await.unwrap();
-    conn.execute(
-        "UPDATE custom_cbl_entries SET checkpoint_target_issue_ids = $1::text::json
-         WHERE list_id = $2 AND issue_id = $3",
-        &[&format!("[{ISSUE_B}]"), &TARGET_LIST_ID, &ISSUE_MANUAL],
-    )
-    .await
-    .unwrap();
-    drop(conn);
-
     let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
     let body = json!({
         "source_list_id": SOURCE_LIST_ID,
@@ -62,8 +51,6 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
         "expected_updated_at": token,
         "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
         "entry_intents": {(ISSUE_B.to_string()): {
-            "is_checkpoint": true,
-            "checkpoint_target_issue_ids": [ISSUE_A],
             "gate": "after_previous",
             "skipped": false,
         }},
@@ -77,9 +64,8 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
     assert_eq!(status, StatusCode::OK, "{status} {commit}");
     let snapshot_id = commit["snapshot_id"].as_i64().unwrap() as i32;
 
-    // before (2 entries, 1 checkpoint target, 1 overlap) + after (3 entries,
-    // 2 checkpoint targets: the ISSUE_B intent plus the retained manual entry,
-    // 1 overlap), and the response id rows.
+    // before (2 entries, 1 overlap) + after (3 entries, 1 overlap), and the
+    // response id rows.
     assert_eq!(
         typed_count(&fixture, "cbl_replacement_states", snapshot_id).await,
         2
@@ -87,15 +73,6 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
     assert_eq!(
         typed_count(&fixture, "cbl_replacement_state_entries", snapshot_id).await,
         5
-    );
-    assert_eq!(
-        typed_count(
-            &fixture,
-            "cbl_replacement_state_checkpoint_targets",
-            snapshot_id
-        )
-        .await,
-        3
     );
     assert_eq!(
         typed_count(
@@ -179,20 +156,6 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
         "{undo}"
     );
     let conn = fixture.state.pool.get().await.unwrap();
-    let restored_targets: String = conn
-        .query_one(
-            "SELECT checkpoint_target_issue_ids::text FROM custom_cbl_entries
-             WHERE list_id = $1 AND issue_id = $2",
-            &[&TARGET_LIST_ID, &ISSUE_MANUAL],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        restored_targets,
-        format!("[{ISSUE_B}]"),
-        "Undo must restore the checkpoint target from the typed before state"
-    );
     conn.execute(
         "UPDATE custom_cbl_replacement_snapshots
          SET undo_response_json = '{\"corrupted\": true}'::jsonb WHERE id = $1",

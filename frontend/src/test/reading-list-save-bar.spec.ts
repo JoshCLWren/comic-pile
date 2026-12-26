@@ -20,7 +20,6 @@ interface Entry {
   series_name: string
   issue_number: string
   status: string
-  is_checkpoint: boolean
   gate: string
   skipped: boolean
 }
@@ -34,7 +33,6 @@ function makeList() {
     series_name: `Series ${String(index + 1).padStart(2, '0')}`,
     issue_number: '1',
     status: 'unread',
-    is_checkpoint: false,
     gate: 'none',
     skipped: false,
   }))

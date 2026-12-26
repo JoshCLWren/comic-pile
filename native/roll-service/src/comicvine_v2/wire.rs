@@ -184,6 +184,9 @@ pub struct MetadataRefreshResponse {
     pub outcome: MetadataHydrationOutcome,
     /// Provider-requested delay before another explicit Retry, when throttled.
     pub retry_after_seconds: Option<u32>,
+    /// HTTP status ComicVine refused with (for example 420 or 429), when
+    /// this attempt reached the provider and it answered with an error.
+    pub provider_status: Option<u16>,
 }
 
 /// Python `ConfirmIdentityRequest` (lax `int`).

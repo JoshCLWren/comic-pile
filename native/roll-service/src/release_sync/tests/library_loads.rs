@@ -106,6 +106,45 @@ async fn new_titles_and_dates_are_saved_without_loading_the_library() {
 }
 
 #[tokio::test]
+async fn a_changed_release_date_and_volume_reach_eligibility_without_a_library_load() {
+    let _guard = DB_LOCK.lock().await;
+    let state = settled_state().await;
+    let blocked_before = stored_flag(&state).await;
+    let mut rosters = list_sync_rosters();
+    rosters["3874"][1]["store_date"] = "2999-01-01".into();
+    rosters["3874"][1]["volume"] = serde_json::json!({"id": 3874, "name": "List Sync Revised"});
+    let (_, cost) = run(&state, rosters).await;
+
+    assert_eq!(cost.queries, 0, "a date or volume edit is not a reading-order change");
+    let connection = crate::db::checkout(&state).await.expect("connection");
+    let stored = connection
+        .query_one(
+            "SELECT metadata_json::jsonb ->> 'store_date', metadata_json::jsonb ->> 'volume_name' \
+             FROM external_identities \
+             WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = '9002'",
+            &[],
+        )
+        .await
+        .expect("stored issue");
+    let (date, volume): (String, String) = (stored.get(0), stored.get(1));
+    assert_eq!((date.as_str(), volume.as_str()), ("2999-01-01", "List Sync Revised"));
+    drop(connection);
+
+    let user = crate::auth::AuthenticatedUser::from_id(LIST_SYNC_USER_ID);
+    let validated = crate::option_inputs::load_option_inputs(&state, user)
+        .await
+        .expect("eligibility inputs");
+    let frontier = validated
+        .frontier_blockers()
+        .expect("frontier blockers")
+        .into_iter()
+        .find(|frontier| frontier.thread_id == LIST_SYNC_THREAD_ID)
+        .expect("list-sync frontier");
+    assert_eq!(frontier.release_date.as_deref(), Some("2999-01-01"));
+    assert_eq!(stored_flag(&state).await, blocked_before);
+}
+
+#[tokio::test]
 async fn a_new_issue_checks_reading_order() {
     let _guard = DB_LOCK.lock().await;
     let state = settled_state().await;

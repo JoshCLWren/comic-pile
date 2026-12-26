@@ -79,7 +79,7 @@ function isStaleQueuePageToken(error: unknown): boolean {
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`).
+ * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, `ready`).
  */
 export function queueThreadsQueryOptions(
   searchTerm?: string,
@@ -140,7 +140,7 @@ export function queueThreadsQueryOptions(
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`).
+ * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, `ready`).
  */
 export function useQueueThreads(
   searchTerm?: string,

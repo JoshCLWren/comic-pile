@@ -589,10 +589,9 @@ pub async fn create_reading_list_from_story_arc(
     // Set-based insert: no per-issue round trip and no provider lookups.
     tx.execute(
         "INSERT INTO custom_cbl_entries
-           (list_id, issue_id, position, created_at, is_checkpoint,
-            checkpoint_target_issue_ids, gate, skipped)
-         SELECT $1, member.issue_id, (member.ordinality - 1)::int, NOW(), false,
-                '[]'::jsonb, 'none', false
+           (list_id, issue_id, position, created_at, gate, skipped)
+         SELECT $1, member.issue_id, (member.ordinality - 1)::int, NOW(),
+                'none', false
          FROM unnest($2::int[]) WITH ORDINALITY AS member(issue_id, ordinality)",
         &[&list_id, &order.to_vec()],
     )

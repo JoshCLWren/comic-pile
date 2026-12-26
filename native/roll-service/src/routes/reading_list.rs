@@ -15,6 +15,24 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .merge(reading_abandonment::contract_routes().split_for_parts().0)
 }
 
+/// Wire DTO serialized inside predecessor-confirmation error values; no
+/// handler annotation references it directly, so the schema is registered
+/// explicitly (as the former central list did) for the frontend types that
+/// derive from it.
+#[derive(utoipa::OpenApi)]
+#[openapi(components(schemas(crate::reading_list::ReadingListPredecessorChange,)))]
+struct ReadingListPredecessorChangeDoc;
+
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract (#6759): the Reading List and abandonment
+    // handlers own their documentation, so this family registers the same
+    // contract it mounts.
+    let mut doc = crate::reading_list::contract_routes().into_openapi();
+    doc = doc.merge_from(crate::reading_abandonment::contract_routes().into_openapi());
+    doc = doc.merge_from(<ReadingListPredecessorChangeDoc as utoipa::OpenApi>::openapi());
+    doc
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -50,22 +68,4 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
-}
-
-/// Wire DTO serialized inside predecessor-confirmation error values; no
-/// handler annotation references it directly, so the schema is registered
-/// explicitly (as the former central list did) for the frontend types that
-/// derive from it.
-#[derive(utoipa::OpenApi)]
-#[openapi(components(schemas(crate::reading_list::ReadingListPredecessorChange,)))]
-struct ReadingListPredecessorChangeDoc;
-
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    // Handler-derived contract (#6759): the Reading List and abandonment
-    // handlers own their documentation, so this family registers the same
-    // contract it mounts.
-    let mut doc = crate::reading_list::contract_routes().into_openapi();
-    doc = doc.merge_from(crate::reading_abandonment::contract_routes().into_openapi());
-    doc = doc.merge_from(<ReadingListPredecessorChangeDoc as utoipa::OpenApi>::openapi());
-    doc
 }

@@ -113,8 +113,11 @@ async fn discovery_lists_and_reads_definitions_with_revision_and_adoption_state(
     assert_eq!(entries.len(), 3);
     assert_eq!(entries[0]["position"], 0);
     assert_eq!(entries[0]["external_issue_identity_id"], 8101);
-    assert_eq!(entries[1]["is_checkpoint"], true);
-    assert_eq!(entries[1]["checkpoint_target_issue_ids"], json!([7101]));
+    assert!(entries[1].get("is_checkpoint").is_none(), "{entries:?}");
+    assert!(
+        entries[1].get("checkpoint_target_issue_ids").is_none(),
+        "{entries:?}"
+    );
     assert_eq!(entries[1]["gate"], "after_previous");
     assert_eq!(detail["unresolved_references"].as_array().unwrap().len(), 1);
     assert_eq!(detail["unresolved_references"][0]["issue_number"], "4");

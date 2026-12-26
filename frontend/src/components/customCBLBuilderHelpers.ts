@@ -16,7 +16,6 @@ export function normalizePositions(entries: CustomCBLEntry[]): CustomCBLEntry[] 
   return entries.map((entry, position) => ({
     ...entry,
     position,
-    is_checkpoint: Boolean(entry.is_checkpoint),
     skipped: Boolean(entry.skipped),
     gate: entry.gate ?? DEFAULT_GATE,
   }))
@@ -31,9 +30,6 @@ export function draftEntry(result: CustomCBLIssueSearchResult, position: number)
     series_name: result.series_name,
     issue_number: result.issue_number,
     status: result.status,
-    is_checkpoint: false,
-   // SAFETY: Type assertion is safe for test data
-    checkpoint_target_issue_ids: [] as number[],
     gate: DEFAULT_GATE,
     skipped: false,
   }
@@ -45,7 +41,7 @@ export function draftEntry(result: CustomCBLIssueSearchResult, position: number)
  * A direct issue write changes global read state, not the list record. The
  * editor deliberately keeps its seeded draft instead of re-seeding from a
  * background detail refetch, so only the read status may be reconciled here;
- * gate, skip, checkpoint, order and unsaved intent remain editor-owned.
+ * gate, skip, order and unsaved intent remain editor-owned.
  *
  * @param entries - Currently staged entries.
  * @param issueId - Canonical issue id from the committed direct receipt.
@@ -72,8 +68,7 @@ export function sameEntries(left: CustomCBLEntry[], right: CustomCBLEntry[]): bo
         other !== undefined &&
         entry.issue_id === other.issue_id &&
         entry.gate === (other.gate ?? DEFAULT_GATE) &&
-        entry.skipped === (other.skipped ?? false) &&
-        Boolean(entry.is_checkpoint) === Boolean(other.is_checkpoint)
+        entry.skipped === (other.skipped ?? false)
       )
     })
   )
@@ -103,32 +98,18 @@ export function reconcileEntryTitles(
   return changed ? next : local
 }
 
-export function checkpointTargetsFor(entries: readonly CustomCBLEntry[]): Record<string, number[]> | null {
-  const targets: Record<string, number[]> = {}
-  for (const entry of entries) {
-    const values = entry.checkpoint_target_issue_ids
-    if (entry.is_checkpoint && values && values.length > 0) {
-      targets[entry.issue_id] = [...values]
-    }
-  }
-  return Object.keys(targets).length > 0 ? targets : null
-}
-
 export function buildWritePayload(
   name: string,
   description: string,
   mode: ReadingListMode,
   entries: CustomCBLEntry[],
   confirmed: ReadingListPredecessorChange[] | null,
-  checkpointTargets: Record<string, number[]> | null = null,
   expectedUpdatedAt: string | null = null,
 ): CustomCBLWrite {
   const issueIds: number[] = []
-  const checkpointIds: number[] = []
   const entryIntents: Record<string, ReadingListEntryIntent> = {}
   for (const entry of entries) {
     issueIds.push(entry.issue_id)
-    if (entry.is_checkpoint) checkpointIds.push(entry.issue_id)
     entryIntents[entry.issue_id] = { gate: entry.gate, skipped: entry.skipped }
   }
   const payload: CustomCBLWrite = {
@@ -137,11 +118,8 @@ export function buildWritePayload(
     mode,
     issue_ids: issueIds,
     entry_intents: entryIntents,
-    checkpoint_issue_ids: checkpointIds,
   }
   if (confirmed) payload.confirmed_predecessor_changes = confirmed
-  const targets = checkpointTargets ?? checkpointTargetsFor(entries)
-  if (targets) payload.checkpoint_targets = targets
   if (expectedUpdatedAt) payload.expected_updated_at = expectedUpdatedAt
   return payload
 }

@@ -139,7 +139,7 @@ describe('ComicIdentity remapped issue metadata (#5841)', () => {
     intelligenceFor = () => intelligence()
     refreshFor = (issueId) => ({
       issue_id: issueId, refreshed: false, comicvine_issue_id: String(issueId),
-      outcome: 'provider_unavailable', retry_after_seconds: null,
+      outcome: 'provider_unavailable', retry_after_seconds: null, provider_status: null,
     })
     installTransport()
   })
@@ -177,7 +177,7 @@ describe('ComicIdentity remapped issue metadata (#5841)', () => {
 
   it('replaces identity A with B without a stale retry or a late refetch', async () => {
     holdRefreshFor.add(1)
-    refreshFor = () => ({ issue_id: 1, refreshed: true, comicvine_issue_id: 'A', outcome: 'complete', retry_after_seconds: null })
+    refreshFor = () => ({ issue_id: 1, refreshed: true, comicvine_issue_id: 'A', outcome: 'complete', retry_after_seconds: null, provider_status: null })
     intelligenceFor = (issueId) =>
       issueId === 1
         ? intelligence({ comicvine_issue_id: 'A' })
@@ -213,8 +213,8 @@ describe('ComicIdentity remapped issue metadata (#5841)', () => {
     holdRefreshFor.add(1)
     refreshFor = (issueId) =>
       issueId === 1
-        ? { issue_id: 1, refreshed: true, comicvine_issue_id: 'A', outcome: 'complete', retry_after_seconds: null }
-        : { issue_id: 2, refreshed: true, comicvine_issue_id: 'B', outcome: 'no_credits', retry_after_seconds: null }
+        ? { issue_id: 1, refreshed: true, comicvine_issue_id: 'A', outcome: 'complete', retry_after_seconds: null, provider_status: null }
+        : { issue_id: 2, refreshed: true, comicvine_issue_id: 'B', outcome: 'no_credits', retry_after_seconds: null, provider_status: null }
     intelligenceFor = (issueId) => intelligence({
       comicvine_issue_id: issueId === 1 ? 'A' : 'B',
       metadata_status: 'refresh_pending',

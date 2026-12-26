@@ -25,7 +25,6 @@ function entry(
     status: 'unread',
     gate: 'none',
     skipped: false,
-    checkpoint_target_issue_ids: [],
     ...overrides,
   }
 }
@@ -73,7 +72,6 @@ function renderCanonical(list: CustomCBL) {
         entries: list.entries.map((item) => ({
           ...item,
           availability: item.status === 'read' ? 'read' : 'available',
-          checkpoint_target_issue_ids: [],
           explanation: null,
         })),
       },

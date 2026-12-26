@@ -155,10 +155,8 @@ pub async fn read_reading_list(
             series_name: entry.series_name,
             issue_number: entry.issue_number,
             status: entry.status,
-            is_checkpoint: entry.is_checkpoint,
             gate: entry.gate,
             skipped: entry.skipped,
-            checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids,
             availability,
             explanation,
         });

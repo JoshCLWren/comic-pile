@@ -94,6 +94,20 @@ pub fn target_version(migrations: &[(i32, String, String)]) -> i32 {
         .expect("the #7647 replacement snapshot migration exists")
 }
 
+/// The migrations that precede `version`: the schema the migration under test
+/// starts from. Later migrations may depend on its tables, so they are not part
+/// of that state.
+pub fn migrations_before(
+    migrations: &[(i32, String, String)],
+    version: i32,
+) -> Vec<(i32, String, String)> {
+    migrations
+        .iter()
+        .filter(|(candidate, _, _)| *candidate < version)
+        .cloned()
+        .collect()
+}
+
 /// Refinery migrations, optionally excluding one version.
 pub fn refinery_migrations(
     migrations: &[(i32, String, String)],

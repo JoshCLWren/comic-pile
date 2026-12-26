@@ -14,7 +14,7 @@ use migration_scratch::*;
 async fn replacement_snapshot_tables_backfill_round_trip_and_cascade() {
     let migrations = real_migrations();
     let version = target_version(&migrations);
-    let prior = refinery_migrations(&migrations, Some(version));
+    let prior = refinery_migrations(&migrations_before(&migrations, version), None);
     let all = refinery_migrations(&migrations, None);
 
     let db = Scratch::create().await;
@@ -389,7 +389,7 @@ async fn malformed_payloads_abort_the_migration_before_any_copy() {
     ] {
         let migrations = real_migrations();
         let version = target_version(&migrations);
-        let prior = refinery_migrations(&migrations, Some(version));
+        let prior = refinery_migrations(&migrations_before(&migrations, version), None);
         let all = refinery_migrations(&migrations, None);
 
         let db = Scratch::create().await;

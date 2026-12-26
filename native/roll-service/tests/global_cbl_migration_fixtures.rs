@@ -136,10 +136,9 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         Some("source-content-hash-2")
     );
 
-    let identity_sequence: Vec<(i32, String, bool, String, String)> = conn
+    let identity_sequence: Vec<(i32, String, String)> = conn
         .query(
-            "SELECT e.position, ei.external_id, e.is_checkpoint, \
-                    e.checkpoint_target_issue_ids::text, e.gate::text \
+            "SELECT e.position, ei.external_id, e.gate::text \
              FROM public.global_cbl_definition_entries e \
              JOIN public.global_cbl_definitions d ON d.id = e.definition_id \
              JOIN public.external_identities ei ON ei.id = e.external_issue_identity_id \
@@ -149,32 +148,18 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         .await
         .unwrap()
         .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4)))
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
         .collect();
     assert_eq!(
         identity_sequence,
         vec![
-            (
-                1,
-                "fixture-issue-1".to_string(),
-                false,
-                "[]".to_string(),
-                "none".to_string()
-            ),
+            (1, "fixture-issue-1".to_string(), "none".to_string()),
             (
                 2,
                 "fixture-annual-1".to_string(),
-                true,
-                "[628930]".to_string(),
                 "after_previous".to_string()
             ),
-            (
-                3,
-                "fixture-variant-a".to_string(),
-                false,
-                "[]".to_string(),
-                "hold".to_string()
-            ),
+            (3, "fixture-variant-a".to_string(), "hold".to_string()),
         ],
         "annuals and variants remain ordered as distinct canonical issue identities"
     );

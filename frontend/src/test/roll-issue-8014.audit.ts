@@ -195,26 +195,51 @@ for (const source of ['first', 'generic'] as const) {
 }
 
 test('#8014 Roll stays readable and usable over near-white and near-black covers', async ({ page }) => {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme })
-    await open(page)
-    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', colorScheme)
-    await expect(page.getByTestId('creator-showcase-meta')).toContainText('First Creator')
-    await expectOneWall(page, 'first', colorScheme)
-    const lines = await measureTextContrast(page, 'main')
-    expect(lines.map(line => line.text)).toEqual(expect.arrayContaining(['Candidates', 'Browse the pool']))
-    expect(hardToRead(lines), `${colorScheme}: text on the wall`).toEqual([])
-  }
+  await open(page)
+  // Explicit viewport coverage for A12/A17: exercise both recorded audit widths.
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }] as const) {
+    await page.setViewportSize(viewport)
 
-  const wall = page.getByTestId('app-cover-wall')
-  await expect(wall).toHaveAttribute('aria-hidden', 'true')
-  await expect(wall).toHaveCSS('pointer-events', 'none')
-  await page.getByTestId('roll-candidates-trigger').click()
-  await expect(page.getByTestId('roll-candidates-dialog')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('roll-candidates-dialog')).toBeHidden()
-  await page.getByTestId('main-die-3d').focus()
-  await expect(page.getByTestId('main-die-3d')).toBeFocused()
+    // Both palettes in both modes: the wash and the text backing are theme
+    // colours, so a look the audit never paints could hide unreadable text.
+    const looks = (['light', 'dark'] as const).flatMap(mode =>
+      (['night-shift', 'newsprint'] as const).map(palette => ({ mode, palette })))
+    for (const look of looks) {
+      await page.emulateMedia({ colorScheme: look.mode })
+      // Update the current document's storage once. Repeated init scripts
+      // would all run on each reload in an unspecified order.
+      await page.evaluate(
+        value => localStorage.setItem('comic-pile-appearance:v1', value),
+        JSON.stringify({ version: 1, ...look }),
+      )
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', look.mode)
+      await expect(page.locator('html')).toHaveAttribute('data-appearance-palette', look.palette)
+      await expect(page.getByTestId('creator-showcase-meta')).toContainText('First Creator')
+      await expectOneWall(page, 'first', `${look.palette} ${look.mode} ${viewport.width}px`)
+      const lines = await measureTextContrast(page, 'main')
+      expect(lines.map(line => line.text)).toEqual(expect.arrayContaining(['Candidates', 'Browse the pool']))
+      expect(hardToRead(lines), `${look.palette} ${look.mode} ${viewport.width}px: text on the wall`).toEqual([])
+    }
+
+    const wall = page.getByTestId('app-cover-wall')
+    await expect(wall).toHaveAttribute('aria-hidden', 'true')
+    await expect(wall).toHaveCSS('pointer-events', 'none')
+    await page.getByTestId('roll-candidates-trigger').click()
+    await expect(page.getByTestId('roll-candidates-dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('roll-candidates-dialog')).toBeHidden()
+    await page.getByTestId('main-die-3d').focus()
+    await expect(page.getByTestId('main-die-3d')).toBeFocused()
+
+    // Reload without reseeding appearance. The final tested look and its
+    // settled creator wall must return with the correct credit.
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-palette', 'newsprint')
+    await expect(page.getByTestId('creator-showcase-meta')).toContainText('First Creator')
+    await expectOneWall(page, 'first', `after reload ${viewport.width}px`)
+  }
 
   await page.setViewportSize({ width: 320, height: 844 })
   // A stage this narrow has no room for the creator's credit, so the reader's own covers return.

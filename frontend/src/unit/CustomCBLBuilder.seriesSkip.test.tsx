@@ -131,7 +131,6 @@ describe('saved-list editor series skip controls', () => {
           26361: { gate: 'none', skipped: true },
           30001: { gate: 'none', skipped: false },
         },
-        checkpoint_issue_ids: [],
         expected_updated_at: existingList.updated_at,
       }])
     })

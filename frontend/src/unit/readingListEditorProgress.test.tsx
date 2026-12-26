@@ -35,16 +35,14 @@ function detectiveEntries() {
     {
       id: 1, position: 0, issue_id: 9001, thread_id: 55,
       series_name: 'Detective Comics', issue_number: '3', status: 'read',
-      skipped: false, is_checkpoint: false,
-      // SAFETY: Empty array is a valid number[] for checkpoint_target_issue_ids in test data
-      checkpoint_target_issue_ids: [] as number[], gate: 'none' as const,
+      skipped: false,
+      gate: 'none' as const,
     },
-    // SAFETY: Empty array is a valid number[] for checkpoint_target_issue_ids in test data
     {
       id: 2, position: 1, issue_id: 9002, thread_id: 55,
       series_name: 'Detective Comics', issue_number: '4', status: 'read',
-      skipped: false, is_checkpoint: false,
-      checkpoint_target_issue_ids: [] as number[], gate: 'none' as const,
+      skipped: false,
+      gate: 'none' as const,
     },
   ]
 }
@@ -78,9 +76,6 @@ function entriesWithProgress(firstUnread: number, skippedPositions: number[] = [
     issue_number: position === 83 ? '1' : String(position + 1),
     status: position < firstUnread ? 'read' : 'unread',
     skipped: skippedPositions.includes(position),
-    is_checkpoint: false,
-    // SAFETY: Empty array is a valid number[] for checkpoint_target_issue_ids in test data
-    checkpoint_target_issue_ids: [] as number[],
     // SAFETY: 'none' is a valid ReadingListGate value for test data
     gate: 'none' as const,
   }))

@@ -291,7 +291,7 @@ export default function CustomCBLBuilder({
       if (!selectedId) throw new Error('Choose a custom CBL first.')
       return customCBLApi.update(
         selectedId,
-        buildWritePayload(name, description, mode, entries, confirmed, null, persisted?.updated_at ?? null),
+        buildWritePayload(name, description, mode, entries, confirmed, persisted?.updated_at ?? null),
       )
     },
     onSettled: () => {
@@ -773,14 +773,6 @@ export default function CustomCBLBuilder({
     )
     setMessage(null)
   }
-  const toggleCheckpoint = (issueId: number) => {
-    setEntries((current) =>
-      current.map((entry) =>
-        entry.issue_id === issueId ? { ...entry, is_checkpoint: !entry.is_checkpoint } : entry,
-      ),
-    )
-    setMessage(null)
-  }
   const chooseList = (value: string) => {
     const next = value ? Number(value) : null
     if (next === selectedId) return
@@ -1112,7 +1104,6 @@ export default function CustomCBLBuilder({
                     moveTarget={moveTargets[entry.issue_id] ?? ''}
                     insertActive={insertAt?.index === index ? insertAt.position : null}
                     disabled={disabled || isPending}
-                    onCheckpoint={() => toggleCheckpoint(entry.issue_id)}
                     onMoveEarlier={() => moveIssue(index, -1)}
                     onMoveLater={() => moveIssue(index, 1)}
                     onRemove={() => removeIssue(entry.issue_id)}

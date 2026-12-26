@@ -66,8 +66,7 @@ export function SharedOrder({ definition, list }: { definition: SharedDefinition
     <p>Default for new adoptions: {definition.mode}</p>
     <p>{definition.description}</p>
     <ol aria-label="Shared order" className="list-decimal pl-6">
-      {rows.map(({ entry, issue, label }) => <li key={entry.id}>{label} · {issue?.status} {issue?.skipped && '· Skipped'} · Gate: {entry.gate}
-        {entry.is_checkpoint && ` · Checkpoint ${entry.checkpoint_target_issue_ids.join(', ')}`}</li>)}
+      {rows.map(({ entry, issue, label }) => <li key={entry.id}>{label} · {issue?.status} {issue?.skipped && '· Skipped'} · Gate: {entry.gate}</li>)}
     </ol>
     {definition.unresolved_references.map(ref => <p key={ref.id}>Unresolved at {ref.position + 1}: {ref.series_name} #{ref.issue_number}</p>)}
     <button className={action} onClick={exportOrder}>Export shared order and my mapping</button>
@@ -116,7 +115,7 @@ function PersonalControls({ list }: { list: CustomCBL }) {
     personal.mutate({
       kind,
       listId: list.id,
-      payload: buildWritePayload(list.name, list.description ?? '', mode, entries, null, null, list.updated_at),
+      payload: buildWritePayload(list.name, list.description ?? '', mode, entries, null, list.updated_at),
     })
   }
   const mode = draftMode ?? list.mode
@@ -189,9 +188,7 @@ function fromSource(preview: ReplacementPreviewResult, definition: SharedDefinit
       position,
       issue_id: item.issue_id,
       external_issue_identity_id: item.external_issue_identity_id,
-      is_checkpoint: existing?.is_checkpoint ?? false,
       gate: existing?.gate ?? 'none',
-      checkpoint_target_issue_ids: existing?.checkpoint_target_issue_ids ?? [],
     }
   })
 }
@@ -232,8 +229,8 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
       try {
         return await customCBLApi.editDefinition(current.id, {
           expected_revision: current.revision, name: current.name, description: current.description, mode: current.mode,
-          entries: current.entries === definition.entries ? undefined : current.entries.map(({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids }) =>
-            ({ issue_id, external_issue_identity_id, gate, is_checkpoint, checkpoint_target_issue_ids })),
+          entries: current.entries === definition.entries ? undefined : current.entries.map(({ issue_id, external_issue_identity_id, gate }) =>
+            ({ issue_id, external_issue_identity_id, gate })),
         })
       } catch (error) {
         if (getApiErrorStatus(error) === 409) {
@@ -278,18 +275,14 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
       {labels.get(item.id) ?? `Issue ${item.issue_id}`}
       <button className={action} disabled={!index} onClick={() => move(index, index - 1)}>Move up</button>
       <button className={action} disabled={index === current.entries.length - 1} onClick={() => move(index, index + 1)}>Move down</button>
-      <button className={action} disabled={current.entries.length === 1} onClick={() => update({ entries: renumber(current.entries.filter(entry => entry.id !== item.id).map(entry => ({ ...entry, checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids.filter(id => id !== item.issue_id) }))) })}>Remove entry</button>
+      <button className={action} disabled={current.entries.length === 1} onClick={() => update({ entries: renumber(current.entries.filter(entry => entry.id !== item.id)) })}>Remove entry</button>
       <label>Gate <select className={field} value={item.gate} onChange={e => edit(index, { gate: e.target.value })}>
         <option value="none">None</option><option value="hold">Hold</option><option value="after_previous">After previous</option>
       </select></label>
-      <label><input type="checkbox" checked={item.is_checkpoint} onChange={e => edit(index, { is_checkpoint: e.target.checked, checkpoint_target_issue_ids: [] })} /> Checkpoint</label>
-      {item.is_checkpoint && <select multiple className={field} aria-label="Checkpoint targets" value={item.checkpoint_target_issue_ids.map(String)} onChange={e => edit(index, { checkpoint_target_issue_ids: Array.from(e.target.selectedOptions, option => Number(option.value)) })}>
-        {current.entries.map(target => target.issue_id && target.id !== item.id && <option key={target.id} value={target.issue_id}>{labels.get(target.id) ?? target.issue_id}</option>)}
-      </select>}
     </div>)}
     <label>Find issues to add <input className={field} value={search} onChange={e => setSearch(e.target.value)} /></label>
     {candidates.data?.map(issue => <button key={issue.issue_id} className={action} disabled={current.entries.some(entry => entry.issue_id === issue.issue_id)} onClick={() => {
-      update({ entries: [...current.entries, { id: -issue.issue_id, issue_id: issue.issue_id, position: current.entries.length, gate: 'none', is_checkpoint: false, checkpoint_target_issue_ids: [] }] })
+      update({ entries: [...current.entries, { id: -issue.issue_id, issue_id: issue.issue_id, position: current.entries.length, gate: 'none' }] })
       setSearch('')
     }}>Add {issue.series_name} #{issue.issue_number}</button>)}
     {definition.source_cbl_source_list_id && <button className={action} onClick={() => setSource(definition.source_cbl_source_list_id ?? null)}>Preview replacement from linked source</button>}

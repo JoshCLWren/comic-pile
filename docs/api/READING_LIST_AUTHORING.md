@@ -16,8 +16,9 @@ are Reading Lists under the current runtime.
   required and must be `none`, `hold`, or `after_previous`; `skipped` defaults to
   `false`. Omitted members retain their intent; new members default to
   none/unskipped. Supplying an intent replaces both values for that member.
-- `checkpoint_issue_ids` / `checkpoint_targets`: existing checkpoint metadata,
-  independent of positional gates and preserved across old-client saves.
+- `checkpoint_issue_ids` / `checkpoint_targets`: retired. Checkpoints were
+  removed (#7596); these fields are accepted and ignored for one release so
+  an open old browser tab can still save, and are never stored or returned.
 - `confirmed_predecessor_changes`: PUT-only acknowledgement of a rejected preview.
   POST rejects any present value with HTTP `422`
   `reading_list_confirmation_put_only`.
@@ -106,7 +107,7 @@ entries remain unsaved until Save; changing the query hides stale results.
 
 For an adopted shared CBL definition, the editor separates shared authored state
 from personal state. The authority edits the shared template (name, default mode,
-description, entry order/gates/checkpoints) and may preview/apply a reviewed
+description, entry order/gates) and may preview/apply a reviewed
 replacement from a linked source CBL; saves require the latest revision and a
 conflict shows an exact before/after issue-ID diff for fresh consent. Non-
 authority adopters see the template read-only. Existing lists never inherit

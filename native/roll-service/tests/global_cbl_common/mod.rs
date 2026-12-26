@@ -153,13 +153,13 @@ pub async fn seed_world(state: &Arc<AppState>, a: i32, b: i32, c: i32) {
           (9501, {a}, 'Shared Source Event', 'source backed', 'loose', NOW(), NOW()),
           (9502, {a}, 'Custom Shared Path', 'custom', 'strict', NOW(), NOW());
         INSERT INTO custom_cbl_entries
-          (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+          (id, list_id, issue_id, "position", created_at, gate, skipped)
         VALUES
-          (9551, 9501, 7101, 0, NOW(), false, '[]'::json, 'none', false),
-          (9552, 9501, 7102, 1, NOW(), true, '[7101]'::json, 'after_previous', true),
-          (9553, 9501, 7103, 2, NOW(), false, '[]'::json, 'none', false),
-          (9571, 9502, 7101, 0, NOW(), false, '[]'::json, 'none', false),
-          (9572, 9502, 7102, 1, NOW(), false, '[]'::json, 'hold', false);
+          (9551, 9501, 7101, 0, NOW(), 'none', false),
+          (9552, 9501, 7102, 1, NOW(), 'after_previous', true),
+          (9553, 9501, 7103, 2, NOW(), 'none', false),
+          (9571, 9502, 7101, 0, NOW(), 'none', false),
+          (9572, 9502, 7102, 1, NOW(), 'hold', false);
         INSERT INTO custom_cbl_overlap_decisions
           (id, user_id, list_id, continuing_external_identity_id, waiting_external_identity_id, created_at, updated_at)
         VALUES (9751, {a}, 9501, 8100, 8109, NOW(), NOW());
@@ -172,13 +172,13 @@ pub async fn seed_world(state: &Arc<AppState>, a: i32, b: i32, c: i32) {
           ({CUSTOM_DEF}, 'authored:synthetic-custom', 'Custom Shared Path', 'custom', 'strict',
            {a}, 9502, NULL, NULL, NULL, NOW(), '2026-01-01 11:00:00+00');
         INSERT INTO global_cbl_definition_entries
-          (id, definition_id, "position", issue_id, external_issue_identity_id, is_checkpoint, checkpoint_target_issue_ids, gate, created_at)
+          (id, definition_id, "position", issue_id, external_issue_identity_id, gate, created_at)
         VALUES
-          (9511, {SOURCE_DEF}, 0, 7101, 8101, false, '[]'::json, 'none', NOW()),
-          (9512, {SOURCE_DEF}, 1, 7102, 8102, true, '[7101]'::json, 'after_previous', NOW()),
-          (9513, {SOURCE_DEF}, 2, 7103, 8103, false, '[]'::json, 'none', NOW()),
-          (9514, {CUSTOM_DEF}, 0, 7101, 8101, false, '[]'::json, 'none', NOW()),
-          (9515, {CUSTOM_DEF}, 1, 7102, NULL, false, '[]'::json, 'hold', NOW());
+          (9511, {SOURCE_DEF}, 0, 7101, 8101, 'none', NOW()),
+          (9512, {SOURCE_DEF}, 1, 7102, 8102, 'after_previous', NOW()),
+          (9513, {SOURCE_DEF}, 2, 7103, 8103, 'none', NOW()),
+          (9514, {CUSTOM_DEF}, 0, 7101, 8101, 'none', NOW()),
+          (9515, {CUSTOM_DEF}, 1, 7102, NULL, 'hold', NOW());
         INSERT INTO global_cbl_definition_source_links
           (id, definition_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at)
         VALUES (9601, {SOURCE_DEF}, 9201, 'rev-global', 'hash-global', NOW());

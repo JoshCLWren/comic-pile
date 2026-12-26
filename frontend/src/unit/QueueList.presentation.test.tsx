@@ -162,6 +162,30 @@ describe('QueueList search states', () => {
     expect(screen.getByText('No completed or removed series match this filter.')).toBeVisible()
   })
 
+  it('labels an empty blocked filter with a clear message', () => {
+    renderList({
+      isSearching: true,
+      filteredThreads: [],
+      browseFilter: 'blocked',
+      onClearBrowseFilter: vi.fn(),
+    })
+
+    expect(screen.getByText('No active series are blocked.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Show all comics' })).toBeVisible()
+    expect(screen.getByText('No completed or removed series match this filter.')).toBeVisible()
+  })
+
+  it('labels an empty ready filter with a clear message', () => {
+    renderList({
+      isSearching: true,
+      filteredThreads: [],
+      browseFilter: 'ready',
+    })
+
+    expect(screen.getByText('No active series are ready to read.')).toBeVisible()
+    expect(screen.getByText('No completed or removed series match this filter.')).toBeVisible()
+  })
+
   it('reports when neither the active nor the other collections match a search', () => {
     renderList({ isSearching: true, filteredThreads: [] })
 

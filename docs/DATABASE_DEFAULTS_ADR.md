@@ -70,12 +70,12 @@ depending on import vintage (credits in `creator_credits` / `person_credits` /
 `raw_provider_payload.person_credits`; volume in `volume_id` / `volume.id`) is
 what makes every read path slow and fragile.
 
-**Current violations (7 of 35 JSON columns; Appendix B has every column).**
+**Current violations (6 of 34 JSON columns; Appendix B has every column).**
 `external_identities.metadata_json`, `events.context`,
 `custom_cbl_entries.checkpoint_target_issue_ids`,
 `global_cbl_definition_entries.checkpoint_target_issue_ids`,
 `global_cbl_definition_unresolved_references.evidence_json`,
-`custom_cbl_source_links.selections_json`, `sessions.snoozed_thread_ids`.
+`custom_cbl_source_links.selections_json`.
 Four more columns are payloads with Rust-side key access and remain part of the
 owner decision: `events.recommendation_context`, `snapshots.session_state`,
 `snapshots.thread_states`, `threads.manual_creator_credits`.
@@ -119,12 +119,18 @@ absence), four are snapshot ledgers (open decision), one is an external Metron i
 Additionally, the surviving id-list columns are
 `custom_cbl_entries.checkpoint_target_issue_ids`,
 `global_cbl_definition_entries.checkpoint_target_issue_ids`,
-`sessions.snoozed_thread_ids`, `roll_tag_filters.include_tag_ids`,
+`roll_tag_filters.include_tag_ids`,
 `roll_tag_filters.exclude_tag_ids` (#7595, #7596, #7597), plus the undo-ledger
 payload `issue_duplicate_reconciliations.duplicate_issue_ids` (open decision).
 `threads.blocked_by_issue_ids` / `blocked_by_thread_ids` named in the epic are
 still present in production as unused leftovers from the Python app; migration
 `U1797968542__drop_unused_thread_blocked_columns.sql` (#7594) drops them.
+`sessions.snoozed_thread_ids` is gone: migration
+`U1797800098__drop_obsolete_sessions_storage.sql` removed the `sessions` table
+and that column. The typed replacement is `thread_snoozes`
+(`U1798047996__thread_snoozes.sql`): foreign keys to `users` and `threads`,
+both `ON DELETE CASCADE`, primary key `(user_id, thread_id)`, an index on
+`(user_id, snoozed_until)`, and an index leading with `thread_id`.
 
 **Enforcement.** #7592: every `*_id`/`*_ids` column (integer, bigint, array,
 JSON) fails without an FK constraint, an `external-id` comment, or a
@@ -369,7 +375,7 @@ WHERE k.contype = 'f' AND NOT EXISTS (
 The third query is the shape #7592 should encode (with composite-FK handling
 spelled out).
 
-## Appendix B - JSON columns (35)
+## Appendix B - JSON columns (34)
 
 Verdicts: **Violation** = key-extracted for a relational access or used as an id
 list; **Payload** = read/written whole, no relational key access found;
@@ -409,12 +415,11 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:601-686`); dual-written beside the typed `release_provenance` tables (#7645) until the drop issue (#7656-7662) |
-| 32 | `sessions.snoozed_thread_ids` | json | **Violation** | Thread-id list parsed into `Vec<i32>` (`roll_resources.rs:298`; `roll_offer.rs:43,297`) - #7595 |
-| 33 | `snapshots.session_state` | json | Borderline | Undo restore payload (`undo_apply.rs:372-401`) |
-| 34 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id (`native/roll-service/src/undo_apply/sessionless.rs:20-101`) |
-| 35 | `threads.manual_creator_credits` | json | Borderline | Credit array read/written whole (`threads.rs:648,732`) - #7586 plans a table |
+| 32 | `snapshots.session_state` | json | Borderline | Undo restore payload (`undo_apply.rs:372-401`) |
+| 33 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id (`native/roll-service/src/undo_apply/sessionless.rs:20-101`) |
+| 34 | `threads.manual_creator_credits` | json | Borderline | Credit array read/written whole (`threads.rs:648,732`) - #7586 plans a table |
 
-Totals: **7 Violation, 4 Borderline, 24 Payload.**
+Totals: **6 Violation, 4 Borderline, 24 Payload.**
 
 ## Appendix C - `*_id` columns without a FK (20)
 

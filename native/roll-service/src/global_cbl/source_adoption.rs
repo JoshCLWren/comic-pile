@@ -188,9 +188,9 @@ pub(crate) async fn integrate_shared_definition_adoption(
         tx.execute(
             r#"INSERT INTO global_cbl_definition_entries
                  (definition_id, "position", issue_id, external_issue_identity_id,
-                  is_checkpoint, checkpoint_target_issue_ids, gate, created_at)
+                  gate, created_at)
                SELECT $2, se."position", NULL, se.external_issue_identity_id,
-                      FALSE, '[]'::json, 'none', NOW()
+                      'none', NOW()
                FROM cbl_source_entries se
                WHERE se.list_id = $1
                  AND se.external_issue_identity_id IS NOT NULL

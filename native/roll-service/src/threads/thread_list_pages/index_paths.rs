@@ -30,6 +30,7 @@ async fn completed_queue_page_uses_reader_indexes() {
             preauthenticated: None,
             candidates: Vec::new(),
             upcoming_thread_ids: Vec::new(),
+            blocked_thread_ids: Vec::new(),
         };
         let (sql, params) = prepare(
             owner,

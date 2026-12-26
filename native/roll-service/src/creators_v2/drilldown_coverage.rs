@@ -142,7 +142,7 @@ pub(super) fn drill_role_stats(ctx: DrilldownCtx<'_>) -> Result<CreatorMetricDri
             .filter_map(|id| library.ratings.get(id).copied())
             .collect();
         let points: f64 = role_ratings.iter().sum();
-        let average = (!role_ratings.is_empty()).then(|| points / role_ratings.len() as f64);
+        let average = (!role_ratings.is_empty()).then_some(points / role_ratings.len() as f64);
         let calculation = CreatorMetricCalculation {
             formula: if let Some(average) = average {
                 format!("{role}\n{} credited issues\n{} with effective ratings\n{points} rating points ÷ {} = {average:.2}★", role_issues.len(), role_ratings.len(), role_ratings.len())
@@ -221,7 +221,7 @@ pub(super) fn drill_series_stats(ctx: DrilldownCtx<'_>) -> Result<CreatorMetricD
             .collect();
         let points: f64 = series_ratings.iter().sum();
         let average =
-            (!series_ratings.is_empty()).then(|| round2(points / series_ratings.len() as f64));
+            (!series_ratings.is_empty()).then_some(round2(points / series_ratings.len() as f64));
         let title = series_issues
             .iter()
             .filter_map(|id| library.issue(*id))

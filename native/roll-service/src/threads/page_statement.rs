@@ -12,6 +12,7 @@ pub(super) struct PageOwner<'a> {
     pub preauthenticated: Option<i32>,
     pub candidates: Vec<i32>,
     pub upcoming_thread_ids: Vec<i32>,
+    pub blocked_thread_ids: Vec<i32>,
 }
 
 pub(super) fn prepare(
@@ -28,9 +29,12 @@ pub(super) fn prepare(
     let blocked = blocked_order_expr("$7");
     let order = order_expression(sort, &blocked);
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    // The upcoming thread ids are appended after the cursor bindings, so the
-    // existing cursor placeholders keep their positions.
+    // The upcoming and blocked thread ids are appended after the cursor
+    // bindings, so the existing cursor placeholders keep their positions.
+    // Every statement binds both arrays; filters that do not use a set apply
+    // the empty array as a no-op.
     let upcoming_param = format!("${}", 8 + cursor_bindings.len());
+    let blocked_param = format!("${}", 9 + cursor_bindings.len());
     let sql = build_threads_sql(
         status,
         &order,
@@ -38,6 +42,7 @@ pub(super) fn prepare(
         &blocked,
         browse,
         &upcoming_param,
+        &blocked_param,
     );
 
     let mut params = vec![
@@ -51,5 +56,6 @@ pub(super) fn prepare(
     ];
     params.extend(cursor_bindings);
     params.push(Param::IntArray(owner.upcoming_thread_ids));
+    params.push(Param::IntArray(owner.blocked_thread_ids));
     (sql, params)
 }

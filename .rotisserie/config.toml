@@ -16,6 +16,10 @@ reserved = [679, 1093, 1109]
 # or DISMISSED reopens review. Reviews by the PR author are not independent.
 formal_reviewer = "RotisserieOven"
 
+[identities]
+# Approves PRs the formal reviewer authored itself (rotisserie#922).
+alternate_reviewer = "JoshCLWren"
+
 [dashboard]
 auth_url = "https://comic-pile.vercel.app/api/v2/factory/github"
 
