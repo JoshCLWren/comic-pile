@@ -69,6 +69,13 @@ metrics (`Server-Timing`, performance-to-GitHub filing) no longer exist in the
 runtime; `PERF_ALARM_*` variables are retained only for older deployment
 configuration and have no effect on the native service.
 
+To see where a slow request spent its time, find its `request completed` line by
+`request_id`. `db_acquire_ms` (waiting for a connection), `db_probe_ms`,
+`db_lock_ms`, `db_snapshot_ms`, `db_sql_ms` and `db_commit_ms` do not overlap,
+and `evaluate_ms` is service CPU. A phase the request never entered is absent.
+The rating save reports all of them; other routes report the shared phases
+they use. A request that hits the deadline still reports its phases.
+
 ## Regression thresholds
 
 Investigate repeated request latency or pool timeouts. The pool is bounded by
