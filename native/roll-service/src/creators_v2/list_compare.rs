@@ -79,6 +79,7 @@ pub(super) fn all_creator_ids(library: &CreatorLibrary) -> BTreeSet<i64> {
         .collect()
 }
 
+#[cfg(test)]
 pub(super) fn build_list(
     library: &CreatorLibrary,
     search: Option<&str>,
@@ -157,11 +158,15 @@ pub(super) fn build_list(
         total: total as i64,
         limit: limit as i64,
         offset: offset as i64,
+        next_cursor: None,
         coverage: coverage(library),
     }
 }
 
-pub(super) fn build_summaries(library: &CreatorLibrary, keys: &[String]) -> CreatorSummariesResponse {
+pub(super) fn build_summaries(
+    library: &CreatorLibrary,
+    keys: &[String],
+) -> CreatorSummariesResponse {
     let mut summaries = BTreeMap::new();
     for key in keys {
         let Some(creator_id) = parse_creator_key(key) else {
