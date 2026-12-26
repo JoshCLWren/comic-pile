@@ -814,7 +814,7 @@ it('navigates back and survives issue and edit failures', async () => {
   await user.clear(screen.getByDisplayValue('5'))
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
   await waitFor(() => expect(transport.calls('PATCH /api/v2/threads/1')).toHaveLength(1))
-  await user.click(screen.getByRole('link', { name: 'Queue' }))
+  await user.click(screen.getByRole('link', { name: 'My Comics' }))
   await waitFor(() => expect(screen.getByText('Queue landing')).toBeInTheDocument())
 })
 

@@ -111,7 +111,7 @@ done
 
 echo "Waiting for UI audit backend readiness..."
 deadline=$((SECONDS + AUDIT_READY_TIMEOUT_SECONDS))
-until curl --fail --silent --show-error "$AUDIT_BASE_URL/health" >/dev/null 2>&1; do
+until curl --fail --silent --show-error "$AUDIT_BASE_URL/api/v2/health" >/dev/null 2>&1; do
   if (( SECONDS >= deadline )); then
     echo "UI audit backend did not become ready within ${AUDIT_READY_TIMEOUT_SECONDS}s."
     echo "Compose status:"
