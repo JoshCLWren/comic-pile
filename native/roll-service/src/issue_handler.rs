@@ -43,18 +43,21 @@ pub async fn read_rate_issue(
         tx.commit().await.map_err(db::query_error)?;
         (receipt, committed_version)
     };
-    pending.release();
     issue_service::attach_last_read(&mut result);
-    // The write has committed. A failed projection must not fail the save;
-    // a partial response leaves the client to use its GET fallback.
-    let current_version = async {
-        let conn = db::checkout(&state).await?;
-        crate::roll_resources::pool_version::roll_pool_version(&conn, user.id()).await
+    // The write has committed. Project on the same connection, so the save
+    // needs no second pool checkout. A failed projection must not fail the
+    // save; a partial response leaves the client to use its GET fallback.
+    let connection = pending.into_connection();
+    let projection = async {
+        let version =
+            crate::roll_resources::pool_version::roll_pool_version(&connection, user.id()).await?;
+        let die = crate::roll_resources::mutation_projection::die_projection_on(
+            &state, &claims, connection,
+        )
+        .await?;
+        Ok::<_, ApiError>((die, version))
     };
-    match tokio::try_join!(
-        crate::roll_resources::mutation_projection::die_projection(&state, &claims),
-        current_version,
-    ) {
+    match projection.await {
         Ok((die, version)) if version == committed_version => {
             result.die_state = Some(die);
             result.pool_version = Some(version);

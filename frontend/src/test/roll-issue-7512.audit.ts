@@ -87,12 +87,15 @@ for (const viewport of VIEWPORTS) {
       await installFixtures(page, { value: DIE }, { eligibleCount: 2 })
       await page.setViewportSize(viewport)
 
-      // A real save starts from an older pool version. The first read serves
-      // it; the rating response and the one follow-up read serve the new one.
-      let eligibleReads = 0
+      // A real save starts from an older pool version. Every read before the
+      // save serves it; the rating response and the follow-up read serve the
+      // new one. Count only the reads that start after the save, because the
+      // page can read the pool more than once while it loads and rolls.
+      let saving = false
+      let eligibleReadsAfterSave = 0
       await page.route('**/api/v2/roll/eligible-issue-ids**', async route => {
-        eligibleReads += 1
-        const current = eligibleReads === 1
+        if (saving) eligibleReadsAfterSave += 1
+        const current = !saving
         await route.fulfill({
           json: {
             die: current ? DIE : RATED_DIE,
@@ -175,7 +178,6 @@ for (const viewport of VIEWPORTS) {
       expect(saveState.clickable).toBe(true)
 
       // Record any scoped read that starts after the save click.
-      let saving = false
       const followUps: string[] = []
       const patchBodies: { issue_id?: number; rating?: number; status?: string }[] = []
       page.on('request', request => {
@@ -221,7 +223,7 @@ for (const viewport of VIEWPORTS) {
 
       // The changed pool version allows exactly one eligible-pool read.
       // Die-state and issue cards must not read again.
-      await expect.poll(() => eligibleReads).toBe(2)
+      await expect.poll(() => eligibleReadsAfterSave).toBe(1)
       // Wait for the one allowed pool read, then prove the scoped-read list
       // stays quiet: an extra GET fails the moment it is recorded instead of
       // being noticed after a fixed sleep (#7759 determinism).

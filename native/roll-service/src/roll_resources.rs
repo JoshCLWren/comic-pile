@@ -275,12 +275,20 @@ async fn load_die_payload(
     state: &AppState,
     claims: &VerifiedAccessClaims,
 ) -> Result<DiePayload, ApiError> {
+    load_die_payload_on(state, claims, db::checkout(state).await?).await
+}
+
+/// [`load_die_payload`] on a connection the caller already holds.
+async fn load_die_payload_on(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    connection: deadpool_postgres::Object,
+) -> Result<DiePayload, ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
     let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
         [&username, &jti, &expected_epoch];
-    let connection = db::checkout(state).await?;
     DIE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
     let row = db::query_one_optional(state, connection, die_statement(), &bindings)
         .await?
