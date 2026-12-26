@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #7111 DB-backed regression for
 //! `U1798259926__rekey_source_definitions_by_catalog`: an older source-backed
-//! definition that equals its catalog gets the catalog key, catalog positions
-//! and no adopter issue ids. A personal adaptation stays as it is, ids stay
-//! stable, and a second run changes nothing.
+//! definition that equals its catalog gets the catalog key, the strict template
+//! default, catalog positions and no adopter issue ids. A personal adaptation,
+//! including one that differs only by waits or checkpoints, stays as it is,
+//! existing adopters keep their list mode, ids stay stable, and a second run
+//! changes nothing.
 
 use comicpile_migrate::connect;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -126,9 +128,10 @@ async fn run_through(client: &mut Client, through: i32) -> Vec<i32> {
         .collect()
 }
 
-/// Two catalogs of three comics. Definition 779801 equals catalog 779701 under an
-/// old key. Definition 779802 holds two of catalog 779702's three comics: it is
-/// a personal adaptation.
+/// Four catalogs of three comics. Definition 779801 equals catalog 779701 under
+/// an old key. Definition 779802 holds two of catalog 779702's three comics: it
+/// is a personal adaptation. Definitions 779805 and 779806 match their
+/// catalogs' comics but carry a wait or checkpoint: they are adaptations too.
 async fn seed(client: &Client) {
     client
         .batch_execute(
@@ -149,7 +152,9 @@ async fn seed(client: &Client) {
              INSERT INTO public.cbl_source_lists
                  (id, source_id, source_path, name, content_hash, revision_sha, active, created_at, updated_at)
              VALUES (779701, 779691, 'a.cbl', 'Equal', 'h1', 'rev', true, NOW(), NOW()),
-                    (779702, 779691, 'b.cbl', 'Adapted', 'h2', 'rev', true, NOW(), NOW());
+                    (779702, 779691, 'b.cbl', 'Adapted', 'h2', 'rev', true, NOW(), NOW()),
+                    (779703, 779691, 'c.cbl', 'Gated', 'h3', 'rev', true, NOW(), NOW()),
+                    (779704, 779691, 'd.cbl', 'Checkpoint', 'h4', 'rev', true, NOW(), NOW());
              INSERT INTO public.cbl_source_entries
                  (list_id, position, series_name, issue_number, external_issue_identity_id, created_at)
              VALUES (779701, 10, 'Series', '1', 779601, NOW()),
@@ -157,17 +162,29 @@ async fn seed(client: &Client) {
                     (779701, 30, 'Series', '3', 779603, NOW()),
                     (779702, 10, 'Series', '1', 779601, NOW()),
                     (779702, 20, 'Series', '2', 779602, NOW()),
-                    (779702, 30, 'Series', '3', 779603, NOW());
-             INSERT INTO public.custom_cbl_lists (id, user_id, name, created_at, updated_at)
-             VALUES (779751, 779501, 'Equal list', NOW(), NOW()),
-                    (779752, 779501, 'Adapted list', NOW(), NOW());
+                    (779702, 30, 'Series', '3', 779603, NOW()),
+                    (779703, 10, 'Series', '1', 779601, NOW()),
+                    (779703, 20, 'Series', '2', 779602, NOW()),
+                    (779703, 30, 'Series', '3', 779603, NOW()),
+                    (779704, 10, 'Series', '1', 779601, NOW()),
+                    (779704, 20, 'Series', '2', 779602, NOW()),
+                    (779704, 30, 'Series', '3', 779603, NOW());
+             INSERT INTO public.custom_cbl_lists (id, user_id, name, mode, created_at, updated_at)
+             VALUES (779751, 779501, 'Equal list', 'loose', NOW(), NOW()),
+                    (779752, 779501, 'Adapted list', 'loose', NOW(), NOW()),
+                    (779755, 779501, 'Gated list', 'loose', NOW(), NOW()),
+                    (779756, 779501, 'Checkpoint list', 'loose', NOW(), NOW());
              INSERT INTO public.global_cbl_definitions
                  (id, definition_key, name, mode, authority_user_id,
                   authority_custom_cbl_list_id, source_cbl_source_list_id)
              VALUES (779801, 'source_list:779701:00000000000000000000000000000001', 'Equal', 'loose',
                      779501, 779751, 779701),
                     (779802, 'source_list:779702:00000000000000000000000000000002', 'Adapted', 'loose',
-                     779501, 779752, 779702);
+                     779501, 779752, 779702),
+                    (779805, 'source_list:779703:00000000000000000000000000000003', 'Gated', 'loose',
+                     779501, 779755, 779703),
+                    (779806, 'source_list:779704:00000000000000000000000000000004', 'Checkpoint', 'loose',
+                     779501, 779756, 779704);
              INSERT INTO public.global_cbl_definition_entries
                  (id, definition_id, position, issue_id, external_issue_identity_id, gate)
              VALUES (779811, 779801, 1, 779521, 779601, 'none'),
@@ -175,8 +192,18 @@ async fn seed(client: &Client) {
                     (779813, 779801, 3, 779523, 779603, 'none'),
                     (779821, 779802, 1, 779521, 779601, 'none'),
                     (779822, 779802, 2, 779523, 779603, 'none');
+             INSERT INTO public.global_cbl_definition_entries
+                 (id, definition_id, position, issue_id, external_issue_identity_id, gate,
+                  is_checkpoint, checkpoint_target_issue_ids)
+             VALUES (779831, 779805, 1, 779521, 779601, 'hold', false, '[]'),
+                    (779832, 779805, 2, 779522, 779602, 'none', false, '[]'),
+                    (779833, 779805, 3, 779523, 779603, 'none', false, '[]'),
+                    (779841, 779806, 1, 779521, 779601, 'none', true, '[779521]'),
+                    (779842, 779806, 2, 779522, 779602, 'none', false, '[]'),
+                    (779843, 779806, 3, 779523, 779603, 'none', false, '[]');
              INSERT INTO public.global_cbl_definition_adoptions (definition_id, user_id, custom_cbl_list_id)
-             VALUES (779801, 779501, 779751), (779802, 779501, 779752);",
+             VALUES (779801, 779501, 779751), (779802, 779501, 779752),
+                    (779805, 779501, 779755), (779806, 779501, 779756);",
         )
         .await
         .unwrap();
@@ -229,6 +256,42 @@ async fn entries_of(client: &Client, definition_id: i32) -> Vec<(i32, i32, Optio
         .collect()
 }
 
+async fn definition_mode(client: &Client, definition_id: i32) -> String {
+    client
+        .query_one(
+            "SELECT mode FROM public.global_cbl_definitions WHERE id = $1",
+            &[&definition_id],
+        )
+        .await
+        .unwrap()
+        .get(0)
+}
+
+async fn list_mode(client: &Client, list_id: i32) -> String {
+    client
+        .query_one(
+            "SELECT mode FROM public.custom_cbl_lists WHERE id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0)
+}
+
+/// One entry's position, issue id, gate, checkpoint flag and non-empty checkpoint targets.
+async fn entry_state(client: &Client, entry_id: i32) -> (i32, Option<i32>, String, bool, bool) {
+    let row = client
+        .query_one(
+            "SELECT position, issue_id, gate, is_checkpoint,
+                    checkpoint_target_issue_ids::jsonb <> '[]'::jsonb
+             FROM public.global_cbl_definition_entries WHERE id = $1",
+            &[&entry_id],
+        )
+        .await
+        .unwrap();
+    (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4))
+}
+
 #[tokio::test]
 async fn equal_definition_takes_catalog_key_and_adaptation_stays() {
     let scratch = Scratch::create().await;
@@ -249,6 +312,16 @@ async fn equal_definition_takes_catalog_key_and_adaptation_stays() {
         "entries keep their ids, take catalog positions and drop adopter issue ids"
     );
     assert_eq!(
+        definition_mode(&client, 779801).await,
+        "strict",
+        "the rekeyed catalog definition gets the deterministic strict template default"
+    );
+    assert_eq!(
+        list_mode(&client, 779751).await,
+        "loose",
+        "an existing adopter keeps their personal list mode"
+    );
+    assert_eq!(
         key_of(&client, 779802).await,
         "source_list:779702:00000000000000000000000000000002"
     );
@@ -256,6 +329,24 @@ async fn equal_definition_takes_catalog_key_and_adaptation_stays() {
         entries_of(&client, 779802).await,
         vec![(779821, 1, Some(779521)), (779822, 2, Some(779523))],
         "a personal adaptation stays as it is"
+    );
+    assert_eq!(
+        key_of(&client, 779805).await,
+        "source_list:779703:00000000000000000000000000000003"
+    );
+    assert_eq!(
+        entry_state(&client, 779831).await,
+        (1, Some(779521), "hold".to_string(), false, false),
+        "a wait is a personal adaptation and keeps its old key and gate"
+    );
+    assert_eq!(
+        key_of(&client, 779806).await,
+        "source_list:779704:00000000000000000000000000000004"
+    );
+    assert_eq!(
+        entry_state(&client, 779841).await,
+        (1, Some(779521), "none".to_string(), true, true),
+        "a checkpoint is a personal adaptation and keeps its old key and checkpoint"
     );
 
     // Second run on the same data: nothing changes.

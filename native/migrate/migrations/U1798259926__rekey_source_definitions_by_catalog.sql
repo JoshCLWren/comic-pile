@@ -7,12 +7,14 @@
 -- adopts that catalog gets a second, duplicate definition.
 --
 -- This migration changes only definitions whose entries hold exactly the
--- catalog's issue identities, in catalog order, with no unresolved reference.
--- Each gets the catalog key and the catalog positions, and loses the first
--- adopter's own issue ids. That is the shape a new definition has. A
--- definition that differs from its catalog is a personal adaptation and stays
--- as it is. Rows keep their ids, so adoptions, snapshots and evidence stay
--- linked. A second run changes nothing.
+-- catalog's issue identities, in catalog order, with no unresolved reference
+-- and without the first adopter's own waits or checkpoints. Each gets the
+-- catalog key, the strict template default and the catalog positions, and
+-- loses the first adopter's own issue ids. That is the shape a new definition
+-- has. A definition that differs from its catalog, or carries its own waits or
+-- checkpoints, is a personal adaptation and stays as it is. Rows keep their
+-- ids, so adoptions, snapshots and evidence stay linked. A second run changes
+-- nothing.
 
 DO $$
 BEGIN
@@ -75,6 +77,15 @@ BEGIN
           SELECT 1 FROM public.global_cbl_definition_unresolved_references u
           WHERE u.definition_id = c.definition_id
       )
+      AND NOT EXISTS (
+          SELECT 1 FROM public.global_cbl_definition_entries e
+          WHERE e.definition_id = c.definition_id
+            AND (
+                e.gate <> 'none'
+                OR e.is_checkpoint
+                OR e.checkpoint_target_issue_ids::jsonb <> '[]'::jsonb
+            )
+      )
       AND (
           SELECT array_agg(e.external_issue_identity_id ORDER BY e."position", e.id)
           FROM public.global_cbl_definition_entries e
@@ -113,7 +124,7 @@ BEGIN
     WHERE e.id = p.entry_id;
 
     UPDATE public.global_cbl_definitions d
-    SET definition_key = r.catalog_key, updated_at = NOW()
+    SET definition_key = r.catalog_key, mode = 'strict', updated_at = NOW()
     FROM tmp_rekey_7111 r
     WHERE d.id = r.definition_id;
 END $$;
