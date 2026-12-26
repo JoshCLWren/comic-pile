@@ -13,9 +13,9 @@ type CreatorsDetailApi = Pick<typeof creatorsApi, 'getDetail'>
  * `creator.detail` key plus the exact first-page fetch contract consumed by
  * `useCreatorDetail`.
  *
- * The backend serves a shared `limit`/`offset` page across all three
- * collections with a string `next_cursor`; the cursor lives in `pageParam`,
- * never in the key.
+ * One opaque server token advances the detail collections independently.
+ * It lives in `pageParam`, never in the key. Decimal tokens from an older
+ * deployed server remain supported for one release.
  */
 export function creatorDetailQueryOptions(
   creatorKey: string | null | undefined,
@@ -24,13 +24,12 @@ export function creatorDetailQueryOptions(
 ) {
   return {
     queryKey: creatorKey ? queryKeys.creator.detail(creatorKey, { limit }) : [],
-    queryFn: ({ pageParam }: { pageParam: number }) =>
-      detailApi.getDetail(creatorKey!, pageParam > 0 ? { limit, offset: pageParam } : { limit }),
-    initialPageParam: 0,
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      detailApi.getDetail(creatorKey!, /^\d+$/.test(pageParam)
+        ? { limit, offset: Number(pageParam) } : { limit, cursor: pageParam }),
+    initialPageParam: '',
     getNextPageParam: (lastPage: CreatorDetailResponse) =>
-      lastPage.next_cursor != null && /^\d+$/.test(lastPage.next_cursor)
-        ? Number(lastPage.next_cursor)
-        : undefined,
+      lastPage.next_cursor ?? undefined,
   }
 }
 
@@ -69,7 +68,7 @@ export function useCreatorDetail(
   limit: number = CREATOR_DETAIL_PAGE_SIZE,
   detailApi: CreatorsDetailApi = creatorsApi,
 ): CreatorDetailState {
-  const query = useInfiniteCollection<CreatorIssueRow, CreatorDetailResponse, number>({
+  const query = useInfiniteCollection<CreatorIssueRow, CreatorDetailResponse, string>({
     ...creatorDetailQueryOptions(creatorKey, limit, detailApi),
     // The detail response carries three independent collections; the flat
     // `items` view is the rated-issue projection, while the component reads
@@ -101,9 +100,9 @@ export function useCreatorDetail(
     roleStats: firstPage?.role_stats ?? [],
     ratingDistribution: firstPage?.rating_distribution ?? null,
     insights: firstPage?.insights ?? null,
-    seriesGroups: firstPage?.series_groups ?? [],
+    seriesGroups: pages.flatMap((page) => page.series_groups ?? []),
     seriesGroupsTotal: firstPage?.series_groups_total ?? 0,
-    seriesGroupsComplete: firstPage?.series_groups_complete ?? true,
+    seriesGroupsComplete: pages.at(-1)?.series_groups_complete ?? true,
     ratedIssues,
     headlineRoles: firstPage?.headline_roles ?? [],
     readUnratedIssues,
