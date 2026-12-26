@@ -34,6 +34,7 @@ fn list_statement(sort: ListSort, legacy_offset: bool) -> String {
     let manual_role = normalized("mc.role");
     let cv_role = normalized("ce.role");
     let offset_sql = if legacy_offset {
+        // not-pagination: legacy offset only for clients older than keyset paging (#8058); remove with that rollout
         "OFFSET $9::bigint"
     } else {
         ""
