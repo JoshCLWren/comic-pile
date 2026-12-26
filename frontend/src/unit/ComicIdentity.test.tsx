@@ -1535,7 +1535,7 @@ describe('ComicIdentity related comic discovery (#5961)', () => {
     expect(screen.getAllByText('Not in ComicPile').length).toBeGreaterThan(0)
 
     // Direct Read Now for exact owned issue is available through shared card action.
-    expect(screen.getByRole('button', { name: /Reading and mapping actions for Alpha #2/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Reading and ComicVine match actions for Alpha #2/i })).toBeInTheDocument()
     // Provider-only result offers add, not a false owned action.
     expect(screen.getByRole('button', { name: /Add Beta #1 to ComicPile/i })).toBeInTheDocument()
   })
