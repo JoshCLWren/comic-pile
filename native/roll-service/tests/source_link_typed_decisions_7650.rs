@@ -173,10 +173,9 @@ async fn seed_links(fixture: &Fixture, selections: &Value, overlap: &Value) {
     conn.execute(
         "INSERT INTO custom_cbl_source_links
            (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-            source_content_hash, list_version, selections_json, overlap_decisions_json,
-            created_at, updated_at)
-         VALUES (765040, $1, 765021, 765030, 'rev', 'hash', 3, $2, $3, NOW(), NOW())",
-        &[&fixture.user_id, selections, overlap],
+            source_content_hash, list_version, created_at, updated_at)
+         VALUES (765040, $1, 765021, 765030, 'rev', 'hash', 3, NOW(), NOW())",
+        &[&fixture.user_id],
     )
     .await
     .expect("seed full source link");
@@ -185,13 +184,10 @@ async fn seed_links(fixture: &Fixture, selections: &Value, overlap: &Value) {
     conn.execute(
         "INSERT INTO custom_cbl_source_links
            (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-            source_content_hash, list_version, selections_json, overlap_decisions_json,
-            created_at, updated_at)
-         VALUES (765043, $1, 765024, 765033, 'rev', 'hash', 3, $2, $3, NOW(), NOW())",
+            source_content_hash, list_version, created_at, updated_at)
+         VALUES (765043, $1, 765024, 765033, 'rev', 'hash', 3, NOW(), NOW())",
         &[
             &fixture.user_id,
-            &inventory_selections_value,
-            &inventory_overlap_value,
         ],
     )
     .await
@@ -201,8 +197,8 @@ async fn seed_links(fixture: &Fixture, selections: &Value, overlap: &Value) {
            (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
             source_content_hash, list_version, selections_json, overlap_decisions_json,
             created_at, updated_at)
-         VALUES (765041, {user}, 765022, 765031, 'rev', 'hash', 1, NULL, NULL, NOW(), NOW()),
-                (765042, {user}, 765023, 765032, 'rev', 'hash', 1, '{{}}'::jsonb, '[]'::jsonb, NOW(), NOW())",
+         VALUES (765041, {user}, 765022, 765031, 'rev', 'hash', 1, NOW(), NOW()),
+                (765042, {user}, 765023, 765032, 'rev', 'hash', 1, NOW(), NOW())",
         user = fixture.user_id
     ))
     .await

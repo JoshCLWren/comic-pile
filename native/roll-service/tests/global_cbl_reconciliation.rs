@@ -39,32 +39,40 @@ async fn seed_migration_snapshot(state: &Arc<AppState>) {
     conn.execute(
         r#"
         INSERT INTO global_cbl_migration_snapshots
-          (custom_cbl_list_id, user_id, definition_key, snapshot_json, created_at)
-        VALUES (
-          9501, $1, 'source_list:9201:deadbeef',
-          $2,
-          '2026-01-01 10:00:00+00'
-        )
+          (custom_cbl_list_id, user_id, definition_key, created_at)
+        VALUES (9501, $1, 'source_list:9201:deadbeef', '2026-01-01 10:00:00+00')
         ON CONFLICT (custom_cbl_list_id) DO NOTHING
         "#,
-        &[
-            &1_i32,
-            &json!({
-                "custom_cbl_list_id": 9501,
-                "user_id": 1,
-                "name": "Shared Source Event",
-                "description": "source backed",
-                "mode": "loose",
-                "source_cbl_source_list_id": 9201,
-                "source_revision_sha": "rev-global",
-                "source_content_hash": "hash-global",
-                "entries": [
-                    {"position": 0, "issue_id": 7101, "gate": "none"},
-                    {"position": 1, "issue_id": 7102, "gate": "after_previous"},
-                    {"position": 2, "issue_id": 7103, "gate": "none"}
-                ]
-            }),
-        ],
+        &[&1_i32],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        r#"
+        INSERT INTO global_cbl_migration_snapshot_fields
+          (snapshot_id, custom_cbl_list_id, user_id, name, description, mode,
+           source_cbl_source_list_id, source_revision_sha, source_content_hash, entry_count)
+        SELECT s.id, 9501, $1, 'Shared Source Event', 'source backed', 'loose',
+               9201, 'rev-global', 'hash-global', 3
+        FROM global_cbl_migration_snapshots s
+        WHERE s.custom_cbl_list_id = 9501
+        ON CONFLICT (snapshot_id) DO NOTHING
+        "#,
+        &[&1_i32],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        r#"
+        INSERT INTO global_cbl_migration_snapshot_entries
+          (snapshot_id, ordinal, "position", issue_id, is_checkpoint, gate)
+        SELECT s.id, v.ord, v.pos, v.issue, false, v.gate
+        FROM global_cbl_migration_snapshots s
+        CROSS JOIN (VALUES (0, 0, 7101, 'none'), (1, 1, 7102, 'after_previous'), (2, 2, 7103, 'none')) AS v(ord, pos, issue, gate)
+        WHERE s.custom_cbl_list_id = 9501
+        ON CONFLICT (snapshot_id, ordinal) DO NOTHING
+        "#,
+        &[],
     )
     .await
     .unwrap();
@@ -122,8 +130,8 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
     conn.execute(
         r#"
         INSERT INTO global_cbl_personal_state_snapshots
-          (definition_id, adoption_id, user_id, custom_cbl_list_id, definition_key, definition_identity_sequence, personal_state_json, captured_at)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,'2026-01-01 10:00:00+00')
+          (definition_id, adoption_id, user_id, custom_cbl_list_id, definition_key, captured_at)
+        VALUES ($1,$2,$3,$4,$5,'2026-01-01 10:00:00+00')
         "#,
         &[
             &SOURCE_DEF,
@@ -131,9 +139,49 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
             &reader_b.id,
             &b_list_id,
             &"source_list:9201:deadbeef".to_string(),
-            &before["live_ordered_identity_sequence"],
-            &Value::Array(live_entries.clone()),
         ],
+    )
+    .await
+    .unwrap();
+    let snap_id: i32 = conn
+        .query_one(
+            "SELECT id FROM global_cbl_personal_state_snapshots WHERE adoption_id = $1",
+            &[&adoption_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let seq_json = before["live_ordered_identity_sequence"].clone();
+    let state_json = Value::Array(live_entries.clone());
+    let seq_count = seq_json.as_array().map(|a| a.len() as i32).unwrap_or(0);
+    let state_count = state_json.as_array().map(|a| a.len() as i32).unwrap_or(0);
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_copies (snapshot_id, sequence_entry_count, state_entry_count) VALUES ($1,$2,$3) ON CONFLICT (snapshot_id) DO NOTHING",
+        &[&snap_id, &seq_count, &state_count],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_sequence_entries (snapshot_id, ordinal, \"position\", identity_key, external_issue_identity_id, issue_id, is_checkpoint, gate)          SELECT $1, x.ordinal, (x.e->>'position')::integer, x.e->>'identity_key', (x.e->>'external_issue_identity_id')::integer, (x.e->>'issue_id')::integer, (x.e->>'is_checkpoint')::boolean, x.e->>'gate'          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          ON CONFLICT (snapshot_id, ordinal) DO NOTHING",
+        &[&snap_id, &seq_json],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_sequence_targets (snapshot_id, entry_ordinal, ordinal, issue_id)          SELECT $1, x.ordinal, t.ordinal, (t.v #>> '{}')::integer          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          CROSS JOIN LATERAL jsonb_array_elements(x.e->'checkpoint_target_issue_ids') WITH ORDINALITY AS t(v, ordinal)          ON CONFLICT (snapshot_id, entry_ordinal, ordinal) DO NOTHING",
+        &[&snap_id, &seq_json],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_states (snapshot_id, ordinal, identity_key, external_issue_identity_id, mapped_issue_id, effective_eligibility, rating, queue_thread_id, queue_membership, queue_position, read, read_at, read_at_style, read_issue_id, excluded, exclusion_id)          SELECT $1, x.ordinal, x.e->>'identity_key', (x.e->>'external_issue_identity_id')::integer, (x.e->>'mapped_issue_id')::integer, x.e->>'effective_eligibility', (x.e->>'rating')::numeric, (x.e #>> '{queue,thread_id}')::integer, COALESCE(x.e #>> '{queue,membership}', ''), (x.e #>> '{queue,position}')::integer, (x.e #>> '{read_marker,read}')::boolean, r.read_at, CASE WHEN r.read_at IS NULL THEN NULL WHEN public.global_cbl_snapshot_read_at_text(r.read_at, 'iso') = r.read_at_text THEN 'iso' WHEN public.global_cbl_snapshot_read_at_text(r.read_at, 'pg') = r.read_at_text THEN 'pg' END, (x.e #>> '{read_marker,issue_id}')::integer, (x.e #>> '{exclusion,excluded}')::boolean, (x.e #>> '{exclusion,exclusion_id}')::integer          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          CROSS JOIN LATERAL (SELECT x.e #>> '{read_marker,read_at}' AS read_at_text, (x.e #>> '{read_marker,read_at}')::timestamptz AS read_at) r          ON CONFLICT (snapshot_id, ordinal) DO NOTHING",
+        &[&snap_id, &state_json],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_state_dependencies (snapshot_id, state_ordinal, ordinal, issue_id)          SELECT $1, x.ordinal, d.ordinal, (d.v #>> '{}')::integer          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          CROSS JOIN LATERAL jsonb_array_elements(x.e->'dependencies') WITH ORDINALITY AS d(v, ordinal)          ON CONFLICT (snapshot_id, state_ordinal, ordinal) DO NOTHING",
+        &[&snap_id, &state_json],
     )
     .await
     .unwrap();
@@ -250,17 +298,57 @@ async fn altered_sequence_and_personal_state_are_detected_and_attributed() {
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         r#"INSERT INTO global_cbl_personal_state_snapshots
-           (definition_id, adoption_id, user_id, custom_cbl_list_id, definition_key, definition_identity_sequence, personal_state_json, captured_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,'2026-01-01 10:00:00+00')"#,
+           (definition_id, adoption_id, user_id, custom_cbl_list_id, definition_key, captured_at)
+           VALUES ($1,$2,$3,$4,$5,'2026-01-01 10:00:00+00')"#,
         &[
             &SOURCE_DEF,
             &adoption_id,
             &reader_b.id,
             &b_list_id,
             &"source_list:9201:deadbeef".to_string(),
-            &before["live_ordered_identity_sequence"],
-            &Value::Array(live_entries),
         ],
+    )
+    .await
+    .unwrap();
+    let snap_id: i32 = conn
+        .query_one(
+            "SELECT id FROM global_cbl_personal_state_snapshots WHERE adoption_id = $1",
+            &[&adoption_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let seq_json = before["live_ordered_identity_sequence"].clone();
+    let state_json = Value::Array(live_entries.clone());
+    let seq_count = seq_json.as_array().map(|a| a.len() as i32).unwrap_or(0);
+    let state_count = state_json.as_array().map(|a| a.len() as i32).unwrap_or(0);
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_copies (snapshot_id, sequence_entry_count, state_entry_count) VALUES ($1,$2,$3) ON CONFLICT (snapshot_id) DO NOTHING",
+        &[&snap_id, &seq_count, &state_count],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_sequence_entries (snapshot_id, ordinal, \"position\", identity_key, external_issue_identity_id, issue_id, is_checkpoint, gate)          SELECT $1, x.ordinal, (x.e->>'position')::integer, x.e->>'identity_key', (x.e->>'external_issue_identity_id')::integer, (x.e->>'issue_id')::integer, (x.e->>'is_checkpoint')::boolean, x.e->>'gate'          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          ON CONFLICT (snapshot_id, ordinal) DO NOTHING",
+        &[&snap_id, &seq_json],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_sequence_targets (snapshot_id, entry_ordinal, ordinal, issue_id)          SELECT $1, x.ordinal, t.ordinal, (t.v #>> '{}')::integer          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          CROSS JOIN LATERAL jsonb_array_elements(x.e->'checkpoint_target_issue_ids') WITH ORDINALITY AS t(v, ordinal)          ON CONFLICT (snapshot_id, entry_ordinal, ordinal) DO NOTHING",
+        &[&snap_id, &seq_json],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_states (snapshot_id, ordinal, identity_key, external_issue_identity_id, mapped_issue_id, effective_eligibility, rating, queue_thread_id, queue_membership, queue_position, read, read_at, read_at_style, read_issue_id, excluded, exclusion_id)          SELECT $1, x.ordinal, x.e->>'identity_key', (x.e->>'external_issue_identity_id')::integer, (x.e->>'mapped_issue_id')::integer, x.e->>'effective_eligibility', (x.e->>'rating')::numeric, (x.e #>> '{queue,thread_id}')::integer, COALESCE(x.e #>> '{queue,membership}', ''), (x.e #>> '{queue,position}')::integer, (x.e #>> '{read_marker,read}')::boolean, r.read_at, CASE WHEN r.read_at IS NULL THEN NULL WHEN public.global_cbl_snapshot_read_at_text(r.read_at, 'iso') = r.read_at_text THEN 'iso' WHEN public.global_cbl_snapshot_read_at_text(r.read_at, 'pg') = r.read_at_text THEN 'pg' END, (x.e #>> '{read_marker,issue_id}')::integer, (x.e #>> '{exclusion,excluded}')::boolean, (x.e #>> '{exclusion,exclusion_id}')::integer          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          CROSS JOIN LATERAL (SELECT x.e #>> '{read_marker,read_at}' AS read_at_text, (x.e #>> '{read_marker,read_at}')::timestamptz AS read_at) r          ON CONFLICT (snapshot_id, ordinal) DO NOTHING",
+        &[&snap_id, &state_json],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_personal_snapshot_state_dependencies (snapshot_id, state_ordinal, ordinal, issue_id)          SELECT $1, x.ordinal, d.ordinal, (d.v #>> '{}')::integer          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          CROSS JOIN LATERAL jsonb_array_elements(x.e->'dependencies') WITH ORDINALITY AS d(v, ordinal)          ON CONFLICT (snapshot_id, state_ordinal, ordinal) DO NOTHING",
+        &[&snap_id, &state_json],
     )
     .await
     .unwrap();

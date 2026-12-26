@@ -75,9 +75,8 @@ VALUES
 -- A durable adoption receipt must survive the shared-definition backfill and
 -- retry; the migration layer never rewrites user-authored receipts.
 INSERT INTO public.cbl_adoption_receipts
-  (id, user_id, cbl_source_list_id, request_fingerprint, created_at, response_json)
-VALUES (629020, 1, 628981, 'fixture-request-fingerprint', NOW(),
-        '{"plan_id": 629010, "source": "fixture"}'::jsonb);
+  (id, user_id, cbl_source_list_id, request_fingerprint, created_at)
+VALUES (629020, 1, 628981, 'fixture-request-fingerprint', NOW());
 
 INSERT INTO public.custom_cbl_source_links
   (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at)
