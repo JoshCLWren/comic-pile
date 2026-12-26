@@ -11,7 +11,7 @@ import {
 import type { DieStateResponse } from '../../../services/rollResourcesApi'
 
 /**
- * Presentation shared by both renderings of the one Go to queue action
+ * Presentation shared by both renderings of the one Go to My Comics action
  * (#6671, renamed by #7543). The header keeps it on desktop and in manual
  * Rate; the winning Rate stage renders the same control over the cover on
  * phones, where #6663 can put a scrim behind it. Each call site owns only its
@@ -19,7 +19,7 @@ import type { DieStateResponse } from '../../../services/rollResourcesApi'
  * exactly one of them is exposed at any width.
  */
 export const ROLL_BACK_ACTION_CLASSES =
-  'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
+  'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
 
 interface RollHeaderProps {
   currentDie: number
@@ -138,13 +138,13 @@ export function RollHeader({
                 type="button"
                 onClick={onBackToQueue}
                 data-testid="roll-back-to-queue"
-                title="Opens your queue. You can come back to this comic."
+                title="Opens My Comics. You can come back to this comic."
                 className={`${backActionOnCover ? 'hidden md:flex' : 'flex'} ${ROLL_BACK_ACTION_CLASSES}`}
               >
                 <span aria-hidden="true" className="text-xs">
                   &larr;
                 </span>
-                Go to queue
+                Go to My Comics
               </button>
             </div>
           )}
@@ -216,9 +216,9 @@ export function RollHeader({
                   ...(onShuffle
                     ? [{
                         key: 'shuffle-queue',
-                        label: 'Shuffle queue',
-                        ariaLabel: 'Shuffle queue',
-                        description: 'Randomizes your complete active queue.',
+                        label: 'Shuffle My Comics',
+                        ariaLabel: 'Shuffle My Comics',
+                        description: 'Randomizes all of My Comics.',
                         disabled: shufflePending || pool.length < 2,
                         onSelect: onShuffle,
                       }]

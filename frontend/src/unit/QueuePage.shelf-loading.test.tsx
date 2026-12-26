@@ -218,14 +218,14 @@ it('shows the Removed count from the active response and restores in one tap wit
   const removedJump = await screen.findByRole('menuitem', { name: 'Removed (1)' })
   expect(collectionCalls('excluded')).toHaveLength(0)
   await user.click(removedJump)
-  expect(await screen.findByRole('button', { name: 'Restore East of West to queue' })).toBeVisible()
-  await user.click(screen.getByRole('button', { name: 'Restore East of West to queue' }))
+  expect(await screen.findByRole('button', { name: 'Restore East of West to My Comics' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Restore East of West to My Comics' }))
 
   await waitFor(() => expect(transport.calls('POST /api/v2/queue-exclusions/restore')).toHaveLength(1))
   expect(jsonBody<{ thread_ids: number[] }>(transport.calls('POST /api/v2/queue-exclusions/restore')[0]!)).toEqual({
     thread_ids: [9],
   })
   expect(await screen.findByTestId('toast-notification')).toHaveTextContent(
-    'Restored "East of West" at the top of the queue.',
+    'Restored "East of West" at the top of My Comics.',
   )
 })

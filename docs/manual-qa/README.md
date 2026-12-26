@@ -20,8 +20,8 @@ The separate [E2E behavior inventory](../e2e-behavior-inventory/_meta.yaml) trac
 | --- | --- |
 | [App shell](app-shell.md) | Shared cover wall, lowest-layer stacking, pause and reduced motion |
 | [Roll](roll.md) | Die ladder d2-d20, ratings, undo, immediate repeat prevention, uniform selection, reroll snoozes, pending roll |
-| [Queue](queue.md) | Durable order, blocked state, snooze, eligibility, mapping health |
-| [Queue ComicVine mapping](queue-mapping.md) | Volume search, safe mapping, full and partial unmapped repair |
+| [My Comics](queue.md) | Durable order, blocked state, snooze, eligibility, mapping health |
+| [My Comics ComicVine mapping](queue-mapping.md) | Volume search, safe mapping, full and partial unmapped repair |
 | [Thread detail](thread-detail.md) | Issue order, read state, ratings, identity |
 | [Tags](tags.md) | Creation, reuse, color, bulk application, inheritance (no standalone Tags page: retired 2026-11-18) |
 | [Reading plans and lists](reading-plans.md) | Ordering, strict/loose, prerequisites, exclusions, overlap |

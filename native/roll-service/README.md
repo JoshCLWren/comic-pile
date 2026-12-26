@@ -87,8 +87,8 @@ throttling and durable lockout.
 
 ## Health and database readiness
 
-The service exposes dependency-free liveness at `GET /health` and
-`GET /api/v2/health`. Neither opens a database connection. Production deployment
+The service exposes dependency-free liveness at `GET /api/v2/health`. It does
+not open a database connection. Production deployment
 checks also verify runtime/build/process identity; use a real authenticated data
 request or the migration planner when database readiness must be proven.
 
