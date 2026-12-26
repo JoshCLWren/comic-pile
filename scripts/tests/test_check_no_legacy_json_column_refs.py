@@ -1,4 +1,4 @@
-"""Regression coverage for the legacy JSON column reference guard (#7662)."""
+"""Regression coverage for the legacy JSON column reference guard (#7656, #7662)."""
 
 from __future__ import annotations
 
@@ -88,6 +88,25 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
         )
         self.assertEqual(self.hits(source), [])
 
+
+    def test_flags_snapshot_json_columns_7656(self) -> None:
+        """Reading or naming a retired snapshot document is a legacy reference."""
+        hits = self.hits(
+            'let sql = "SELECT thread_states, session_state FROM snapshots '
+            'WHERE id = $1";'
+        )
+        self.assertEqual(len(hits), 2)
+        self.assertIn("snapshots.session_state", hits[0])
+        self.assertIn("snapshots.thread_states", hits[1])
+
+    def test_allows_snapshot_rebuild_functions_7656(self) -> None:
+        """The typed rebuild functions are the replacement, not a legacy read."""
+        source = (
+            'let sql = "SELECT public.snapshot_thread_states_json(id) AS thread_state_doc, '
+            "public.snapshot_session_state_json(id) AS session_state_doc "
+            'FROM snapshots WHERE id = $1";'
+        )
+        self.assertEqual(self.hits(source), [])
 
 if __name__ == "__main__":
     unittest.main()
