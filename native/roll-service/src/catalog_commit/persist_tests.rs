@@ -121,8 +121,8 @@ async fn persist_commit_writes_identity_mappings_and_receipt() {
          VALUES ('comicvine', 'issue', 'candidate-100', '{}'::json, now(), now());
          INSERT INTO issue_external_identity_mappings
            (issue_id, external_identity_id, status, evidence_source, confidence,
-            created_at, updated_at, evidence_json)
-         SELECT 100, id, 'candidate', 'test', 0.5, now(), now(), '{}'::json
+            created_at, updated_at)
+         SELECT 100, id, 'candidate', 'test', 0.5, now(), now()
          FROM external_identities WHERE external_id = 'candidate-100';",
         )
         .await

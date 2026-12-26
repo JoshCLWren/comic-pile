@@ -120,11 +120,11 @@ async fn seed_catalog_and_fixture(state: &Arc<AppState>, user_id: i32) {
 
         -- Confirmed identity mappings for the first two issues
         INSERT INTO issue_external_identity_mappings
-          (id, issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
+          (id, issue_id, external_identity_id, status, confidence, created_at, updated_at)
         VALUES
-          (1, 910201, 1, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW()),
-          (2, 910202, 2, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW()),
-          (3, 910204, 1, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW());
+          (1, 910201, 1, 'confirmed', 1.0, NOW(), NOW()),
+          (2, 910202, 2, 'confirmed', 1.0, NOW(), NOW()),
+          (3, 910204, 1, 'confirmed', 1.0, NOW(), NOW());
 
         -- Owned custom CBL list with 3 entries (issues 1, 2, 3 of Mister Miracle)
         INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at)

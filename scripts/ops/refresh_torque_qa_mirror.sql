@@ -110,7 +110,9 @@ INSERT INTO dependencies (id,source_issue_id,target_issue_id,created_at,note,ori
 -- NEXT_STATEMENT
 INSERT INTO thread_external_series_mappings (id,thread_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at) SELECT m.id+10000000,m.thread_id+10000000,m.external_identity_id,m.status,m.evidence_source,m.confidence,m.created_at,m.updated_at FROM thread_external_series_mappings m JOIN threads t ON t.id=m.thread_id WHERE t.user_id=1
 -- NEXT_STATEMENT
-INSERT INTO issue_external_identity_mappings (id,issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,rejection_reason,evidence_json) SELECT m.id+10000000,m.issue_id+10000000,m.external_identity_id,m.status,m.evidence_source,m.confidence,m.created_at,m.updated_at,m.rejection_reason,m.evidence_json FROM issue_external_identity_mappings m JOIN issues i ON i.id=m.issue_id JOIN threads t ON t.id=i.thread_id WHERE t.user_id=1
+INSERT INTO issue_external_identity_mappings (id,issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,rejection_reason) SELECT m.id+10000000,m.issue_id+10000000,m.external_identity_id,m.status,m.evidence_source,m.confidence,m.created_at,m.updated_at,m.rejection_reason FROM issue_external_identity_mappings m JOIN issues i ON i.id=m.issue_id JOIN threads t ON t.id=i.thread_id WHERE t.user_id=1
+-- NEXT_STATEMENT
+SELECT count(public.mapping_evidence_sync_issue_mapping(m.id+10000000,public.mapping_evidence_as_json(me.id))) FROM issue_external_identity_mappings m JOIN mapping_evidence me ON me.issue_identity_mapping_id=m.id JOIN issues i ON i.id=m.issue_id JOIN threads t ON t.id=i.thread_id WHERE t.user_id=1
 -- NEXT_STATEMENT
 INSERT INTO custom_cbl_lists (id,user_id,name,description,created_at,updated_at,mode,overlap_decisions_updated_at) SELECT id+10000000,23199,name,description,created_at,updated_at,mode,overlap_decisions_updated_at FROM custom_cbl_lists WHERE user_id=1
 -- NEXT_STATEMENT

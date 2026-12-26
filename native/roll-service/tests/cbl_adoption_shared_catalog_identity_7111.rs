@@ -113,11 +113,13 @@ async fn readers_with_different_adaptations_share_one_catalog_definition_7111() 
     assert_eq!(entry_counts.get::<_, i64>(1), 0, "no reader-local issue id");
     let unresolved = conn
         .query_one(
-            "SELECT count(*)::bigint, min(series_name), min(issue_number), \
-                    count(custom_cbl_list_id)::bigint \
-             FROM global_cbl_definition_unresolved_references \
-             WHERE definition_id = $1 \
-               AND evidence_json->>'reason' = 'missing_external_issue_identity'",
+            "SELECT count(*)::bigint, min(ur.series_name), min(ur.issue_number), \
+                    count(ur.custom_cbl_list_id)::bigint \
+             FROM global_cbl_definition_unresolved_references ur \
+             JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id \
+             WHERE ur.definition_id = $1 \
+               AND public.mapping_evidence_as_json(me.id)->>'reason' \
+                   = 'missing_external_issue_identity'",
             &[&definition_a],
         )
         .await

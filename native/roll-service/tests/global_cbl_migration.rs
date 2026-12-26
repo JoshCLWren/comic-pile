@@ -103,9 +103,9 @@ async fn global_cbl_definition_schema_exists_and_backfill_is_idempotent() {
         -- Confirmed issue identity that the shared definition entry must reuse.
         INSERT INTO public.issue_external_identity_mappings
           (id, issue_id, external_identity_id, status, evidence_source, confidence,
-           created_at, updated_at, evidence_json)
+           created_at, updated_at)
         VALUES
-          (9500, 1000, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json);
+          (9500, 1000, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
         INSERT INTO public.cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year, publication_year,
            external_issue_identity_id, external_series_identity_id, created_at)

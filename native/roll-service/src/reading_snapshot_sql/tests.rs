@@ -168,22 +168,22 @@ async fn parity_fixture() -> (Arc<AppState>, MutexGuard<'static, ()>) {
             (9402, 9401, '2', 'unread', NOW(), 2, NULL);
 
         INSERT INTO issue_external_identity_mappings
-            (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+            (id, issue_id, external_identity_id, status, evidence_source, 
              created_at, updated_at)
         VALUES
-            (9301, 9201, 8001, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9302, 9202, 8002, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9303, 9203, 8003, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9304, 9204, 8004, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9305, 9205, 8005, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9306, 9205, 8006, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9307, 9206, 8007, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9308, 9207, 8008, 'candidate', 'parity', '{}'::json, NOW(), NOW()),
-            (9309, 9209, 8011, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9310, 9210, 8012, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9311, 9211, 8013, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9312, 9401, 8020, 'confirmed', 'parity', '{}'::json, NOW(), NOW()),
-            (9313, 9402, 8001, 'confirmed', 'parity', '{}'::json, NOW(), NOW());
+            (9301, 9201, 8001, 'confirmed', 'parity', NOW(), NOW()),
+            (9302, 9202, 8002, 'confirmed', 'parity', NOW(), NOW()),
+            (9303, 9203, 8003, 'confirmed', 'parity', NOW(), NOW()),
+            (9304, 9204, 8004, 'confirmed', 'parity', NOW(), NOW()),
+            (9305, 9205, 8005, 'confirmed', 'parity', NOW(), NOW()),
+            (9306, 9205, 8006, 'confirmed', 'parity', NOW(), NOW()),
+            (9307, 9206, 8007, 'confirmed', 'parity', NOW(), NOW()),
+            (9308, 9207, 8008, 'candidate', 'parity', NOW(), NOW()),
+            (9309, 9209, 8011, 'confirmed', 'parity', NOW(), NOW()),
+            (9310, 9210, 8012, 'confirmed', 'parity', NOW(), NOW()),
+            (9311, 9211, 8013, 'confirmed', 'parity', NOW(), NOW()),
+            (9312, 9401, 8020, 'confirmed', 'parity', NOW(), NOW()),
+            (9313, 9402, 8001, 'confirmed', 'parity', NOW(), NOW());
 
         INSERT INTO thread_external_series_mappings
             (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at)

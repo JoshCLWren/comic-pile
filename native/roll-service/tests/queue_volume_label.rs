@@ -197,8 +197,8 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
         .execute(
             "INSERT INTO issue_external_identity_mappings
                 (issue_id, external_identity_id, status, evidence_source, confidence,
-                 evidence_json, created_at, updated_at)
-             VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, '{}'::json, NOW(), NOW())",
+                 created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, NOW(), NOW())",
             &[&issue_id, &issue_identity],
         )
         .await

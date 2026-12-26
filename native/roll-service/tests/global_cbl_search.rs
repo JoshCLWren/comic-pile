@@ -372,11 +372,20 @@ async fn personal_adoption_markers_are_isolated_and_duplicate_adoptions_do_not_m
     let list_id = adopted["custom_cbl_list_id"].as_i64().unwrap();
     let conn = state.pool.get().await.unwrap();
     // Personal pending evidence belongs only to its owner.
+    let reference: i32 = conn
+        .query_one(
+            "INSERT INTO global_cbl_definition_unresolved_references \
+               (definition_id, custom_cbl_list_id, \"position\", created_at) \
+             VALUES ($1, $2, 9, NOW()) RETURNING id",
+            &[&SOURCE_DEF, &(list_id as i32)],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute(
-        "INSERT INTO global_cbl_definition_unresolved_references \
-           (definition_id, custom_cbl_list_id, \"position\", evidence_json, created_at) \
-         VALUES ($1, $2, 9, '{\"scope\":\"adopter_participation\"}'::jsonb, NOW())",
-        &[&SOURCE_DEF, &(list_id as i32)],
+        "SELECT public.mapping_evidence_sync_unresolved_reference($1, \
+           '{\"scope\":\"adopter_participation\"}'::jsonb)",
+        &[&reference],
     )
     .await
     .unwrap();

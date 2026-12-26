@@ -85,13 +85,13 @@ pub async fn setup() -> Fixture {
                ({ISSUE_B}, 4026300, '2', 'unread', NOW(), 1),
                ({ISSUE_MANUAL}, 4026300, '3', 'unread', NOW(), 2);
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT {ISSUE_A}, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        SELECT {ISSUE_A}, ei.id, 'confirmed', 'test', NOW(), NOW()
           FROM external_identities ei
           WHERE ei.provider = 'comicvine' AND ei.external_id = '4026-cv-a';
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT {ISSUE_B}, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        SELECT {ISSUE_B}, ei.id, 'confirmed', 'test', NOW(), NOW()
           FROM external_identities ei
           WHERE ei.provider = 'comicvine' AND ei.external_id = '4026-cv-b';
 

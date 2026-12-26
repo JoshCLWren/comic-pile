@@ -207,8 +207,8 @@ pub async fn seed_sync_fixture(state: &AppState, user_id: i32, issue_two: bool) 
             "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) \
              VALUES ({SYNC_ISSUE_2}, {SYNC_THREAD}, '2', 'unread', NOW(), 1); \
              INSERT INTO issue_external_identity_mappings \
-               (issue_id, external_identity_id, status, evidence_json, created_at, updated_at) \
-             VALUES ({SYNC_ISSUE_2}, {ISSUE_2_IDENTITY}, 'confirmed', '{{}}'::json, NOW(), NOW());"
+               (issue_id, external_identity_id, status, created_at, updated_at) \
+             VALUES ({SYNC_ISSUE_2}, {ISSUE_2_IDENTITY}, 'confirmed', NOW(), NOW());"
         )
     } else {
         String::new()
@@ -231,8 +231,8 @@ pub async fn seed_sync_fixture(state: &AppState, user_id: i32, issue_two: bool) 
                 (thread_id, external_identity_id, status, created_at, updated_at) \
               VALUES ({SYNC_THREAD}, {SERIES_IDENTITY}, 'confirmed', NOW(), NOW()); \
               INSERT INTO issue_external_identity_mappings \
-                (issue_id, external_identity_id, status, evidence_json, created_at, updated_at) \
-              VALUES ({SYNC_ISSUE_1}, {ISSUE_1_IDENTITY}, 'confirmed', '{{}}'::json, NOW(), NOW()); \
+                (issue_id, external_identity_id, status, created_at, updated_at) \
+              VALUES ({SYNC_ISSUE_1}, {ISSUE_1_IDENTITY}, 'confirmed', NOW(), NOW()); \
               INSERT INTO custom_cbl_lists \
                 (id, user_id, name, description, mode, created_at, updated_at) \
               VALUES ({SYNC_LIST}, {user_id}, 'Release Sync List', NULL, 'strict', NOW(), NOW()); \

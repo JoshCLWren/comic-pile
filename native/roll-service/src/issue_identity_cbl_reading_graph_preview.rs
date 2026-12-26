@@ -1472,12 +1472,12 @@ mod tests {
                     (9401, 'comicvine', 'issue', 'cv-dup-a', '{}'::json, NOW(), NOW()),
                     (9402, 'comicvine', 'issue', 'cv-dup-b', '{}'::json, NOW(), NOW());
                 INSERT INTO issue_external_identity_mappings
-                    (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+                    (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
                 VALUES
-                    (9401, 9401, 'confirmed', 'test', '{}'::json, NOW(), NOW()),
-                    (9402, 9401, 'confirmed', 'test', '{}'::json, NOW(), NOW()),
-                    (9403, 9402, 'confirmed', 'test', '{}'::json, NOW(), NOW()),
-                    (9404, 9402, 'confirmed', 'test', '{}'::json, NOW(), NOW());
+                    (9401, 9401, 'confirmed', 'test', NOW(), NOW()),
+                    (9402, 9401, 'confirmed', 'test', NOW(), NOW()),
+                    (9403, 9402, 'confirmed', 'test', NOW(), NOW()),
+                    (9404, 9402, 'confirmed', 'test', NOW(), NOW());
                 INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
                 VALUES (9401, 'cbl-duplicate', 'rev', NOW(), NOW(), NOW());
                 INSERT INTO cbl_source_lists

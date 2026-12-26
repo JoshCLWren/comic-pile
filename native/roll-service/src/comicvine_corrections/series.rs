@@ -85,9 +85,9 @@ pub(super) async fn upsert_global_series_confirmed_sql(
             tx,
             "INSERT INTO global_comicvine_series_mappings \
                 (identity_key, external_identity_id, edition_key, publisher_key, volume_key, \
-                 status, provenance_source, confidence, evidence_json, decided_by_user_id, \
+                 status, provenance_source, confidence, decided_by_user_id, \
                  decided_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, 'confirmed', $6, 1.0, '{}'::jsonb, $7, now(), now(), now()) \
+             VALUES ($1, $2, $3, $4, $5, 'confirmed', $6, 1.0, $7, now(), now(), now()) \
              ON CONFLICT (identity_key) DO UPDATE SET \
                status = 'confirmed', \
                provenance_source = EXCLUDED.provenance_source, \

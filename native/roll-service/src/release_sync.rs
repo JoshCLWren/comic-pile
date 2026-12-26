@@ -450,8 +450,8 @@ async fn ensure_confirmed_issue_mapping(
     // best-effort upsert matching Python link semantics.
     tx.execute(
         "INSERT INTO issue_external_identity_mappings \
-         (issue_id, external_identity_id, status, evidence_source, evidence_json, confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'comicvine_issue_adoption', '{}'::jsonb, 1.0, NOW(), NOW()) \
+         (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_issue_adoption', 1.0, NOW(), NOW()) \
          ON CONFLICT (issue_id, external_identity_id) DO UPDATE \
          SET status = 'confirmed', evidence_source = COALESCE(issue_external_identity_mappings.evidence_source, EXCLUDED.evidence_source), \
              confidence = COALESCE(issue_external_identity_mappings.confidence, EXCLUDED.confidence), updated_at = NOW()",
@@ -2168,8 +2168,8 @@ mod tests {
                    (thread_id, external_identity_id, status, created_at, updated_at)
                  VALUES ({LIST_SYNC_THREAD_ID}, 387410, 'confirmed', NOW(), NOW());
                  INSERT INTO issue_external_identity_mappings
-                   (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-                 VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, 387411, 'confirmed', '{{}}'::json, NOW(), NOW());
+                   (issue_id, external_identity_id, status, created_at, updated_at)
+                 VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, 387411, 'confirmed', NOW(), NOW());
                  INSERT INTO thread_release_follows
                    (id, append_list_id, thread_id, external_identity_id,
                     enabled, created_at, updated_at)
@@ -2188,8 +2188,8 @@ mod tests {
                        (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
                      VALUES (387412, 'comicvine', 'issue', '9002', '{{}}'::json, NOW(), NOW());
                      INSERT INTO issue_external_identity_mappings
-                       (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-                     VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', '{{}}'::json, NOW(), NOW());
+                       (issue_id, external_identity_id, status, created_at, updated_at)
+                     VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', NOW(), NOW());
                      INSERT INTO dependencies
                        (source_issue_id, target_issue_id, origin, created_at)
                      VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, {LIST_SYNC_FIRST_ISSUE_ID}, 'reader', NOW());"
@@ -2448,9 +2448,9 @@ mod tests {
                  VALUES (387412, 'comicvine', 'issue', '9002', '{{}}'::json, NOW(), NOW()),
                         (387413, 'comicvine', 'issue', '9003', '{{}}'::json, NOW(), NOW());
                  INSERT INTO issue_external_identity_mappings
-                   (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-                 VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', '{{}}'::json, NOW(), NOW()),
-                        (387403, 387413, 'confirmed', '{{}}'::json, NOW(), NOW());"
+                   (issue_id, external_identity_id, status, created_at, updated_at)
+                 VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', NOW(), NOW()),
+                        (387403, 387413, 'confirmed', NOW(), NOW());"
             ))
             .await
             .expect("seed existing released issues");

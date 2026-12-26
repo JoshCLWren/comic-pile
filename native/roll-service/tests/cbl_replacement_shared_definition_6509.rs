@@ -161,9 +161,9 @@ async fn replacement_commit_integrates_shared_definition_6509() {
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES ({B_ISSUE_A}, {B_THREAD}, '1', 'unread', NOW(), 0),
                ({B_ISSUE_B}, {B_THREAD}, '2', 'unread', NOW(), 1);
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES ({B_ISSUE_A}, 4026110, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()),
-               ({B_ISSUE_B}, 4026111, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES ({B_ISSUE_A}, 4026110, 'confirmed', 'test', NOW(), NOW()),
+               ({B_ISSUE_B}, 4026111, 'confirmed', 'test', NOW(), NOW());
         INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at)
         VALUES ({B_LIST}, {user_b}, 'B target', NULL, 'loose', NOW(), NOW());
         "#

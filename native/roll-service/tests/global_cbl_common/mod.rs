@@ -140,7 +140,7 @@ pub async fn seed_world(state: &Arc<AppState>, a: i32, b: i32, c: i32) {
         (8507, 7301, 8101),
     ] {
         conn.execute(
-            "INSERT INTO issue_external_identity_mappings (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)              VALUES ($1,$2,$3,'confirmed','seed',1.0,NOW(),NOW(),'{}'::json)",
+            "INSERT INTO issue_external_identity_mappings (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)              VALUES ($1,$2,$3,'confirmed','seed',1.0,NOW(),NOW())",
             &[&id, &issue_id, &identity_id],
         )
         .await
@@ -188,9 +188,10 @@ pub async fn seed_world(state: &Arc<AppState>, a: i32, b: i32, c: i32) {
           (9652, {CUSTOM_DEF}, {a}, 9502, NOW());
         INSERT INTO global_cbl_definition_unresolved_references
           (id, definition_id, custom_cbl_list_id, "position", external_series_identity_id,
-           series_name, issue_number, volume_year, publication_year, evidence_json, created_at)
-        VALUES (9701, {SOURCE_DEF}, 9501, 3, 8100, 'Shared Series', '4', 2020, 2020,
-                '{{"source":"cbl_source_entry","reason":"missing_external_issue_identity"}}'::jsonb, NOW());
+           series_name, issue_number, volume_year, publication_year, created_at)
+        VALUES (9701, {SOURCE_DEF}, 9501, 3, 8100, 'Shared Series', '4', 2020, 2020, NOW());
+        SELECT public.mapping_evidence_sync_unresolved_reference(
+            9701, '{{"source":"cbl_source_entry","reason":"missing_external_issue_identity"}}'::jsonb);
         "#
     ))
     .await

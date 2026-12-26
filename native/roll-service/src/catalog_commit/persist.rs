@@ -192,8 +192,8 @@ pub(super) async fn persist_commit_series_mapping_handler(
         }
         tx.execute(
             "INSERT INTO issue_external_identity_mappings
-             (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-             VALUES ($1, $2, 'confirmed', $3, 1.0, NOW(), NOW(), '{}'::json)
+             (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', $3, 1.0, NOW(), NOW())
              ON CONFLICT (issue_id, external_identity_id) DO UPDATE SET
                status='confirmed', evidence_source=$3, confidence=1.0, updated_at=NOW()",
             &[&issue_id, &identity_id, &USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE],
