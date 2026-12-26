@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
+import { gateRollOffers } from './gatedRollOffers'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
 function scene(name: string, base: number) {
@@ -42,11 +43,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         next_page_token: token === null ? 'page-two' : null,
       } })
     })
-    let offerPosts = 0
-    page.on('request', request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/roll/offer') offerPosts += 1
-    })
-
     await openRollPage(page, viewport, { value: 20 }, { coverUrl: FIXTURE_COVER_URL })
     const wall = page.getByTestId('creator-showcase-wall')
     const credit = wall.getByTestId('creator-showcase-meta')
@@ -65,14 +61,19 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(credit).toContainText('Creator C')
     expect(pages).toEqual([null, 'page-two'])
 
+    const offerGates = await gateRollOffers(page)
+    const [offerGate] = offerGates
     const offer = page.waitForResponse((response) =>
       response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v2/roll/offer',
     )
     await page.locator('#main-die-3d').click()
+    await offerGate.requested
+    // The offer is still held: the credit must remain on Creator C while roll is pending.
     await expect(credit).toContainText('Creator C')
+    offerGate.release()
     expect((await offer).ok()).toBe(true)
     await expect(page.getByTestId('read-offer')).toBeVisible()
-    expect(offerPosts).toBe(1)
+    expect(offerGates.posts()).toBe(1)
     expect(pages).toEqual([null, 'page-two'])
   })
 }
