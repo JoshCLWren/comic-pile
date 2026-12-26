@@ -92,7 +92,7 @@ Constraints/indexes: exclusive arc for source origin (exactly one origin payload
 
 1. **Provider feeds (ComicVine, Metron, later GCD).** Keep `comicvine_*` (and future `metron_*`/`gcd_*`) as feed tables filled by their own importers. Feed importers upsert only their own feed rows and then upsert `entity_source_ids` + `facts` + `fact_sources` for the facts they assert; they never delete another source's `fact_sources`. ComicVine refresh becomes "upsert this source's rows and delete only this source's stale `fact_sources` for facts it no longer asserts" - never "delete and rebuild the comic's facts".
 2. **Admin API (shared).** Add an admin-only write API that creates/links entities and adds/removes facts with an explicit source (`admin` or a named external source ref) in one transaction, recording `created_by_user_id`/actor and writing an audit event. Bulk routes never take a user id; they act on shared catalog subjects.
-3. **comic-ripper / `comicpile_tags.py`.** `comicpile_tags.py` (comic-ripper) currently writes tags; it must switch to the admin/facts API (or a dedicated admin ingest endpoint) that writes `fact_sources` with `source_kind='gcd'` (or `file_scan` as appropriate) and real source refs. Until it switches, new GCD facts would keep appearing as tags - the migration plan includes cutting it over before retiring tag-carried GCD facts.
+3. **comic-ripper / `comicpile_tags.py`.** `comicpile_tags.py` (comic-ripper) currently writes tags; it must switch to the admin/facts API (or a dedicated admin ingest endpoint) that writes `fact_sources` with `source_kind='gcd'` (or `file_scan` as appropriate) and real source refs. Until it switches, new GCD facts would keep appearing as tags - the migration plan includes cutting it over before retiring tag-carried GCD facts. <!-- docs-path-check: ignore -->
 4. **File scan / other sources.** Same path as (2): assert facts with a source kind; no new table set.
 
 All write paths are owner-scoped to admins (see Authz) and run as set-based transactions (no per-user loops; metadata is shared).
@@ -126,7 +126,7 @@ Today `catalog_issues.canonical_external_identity_id` and `catalog_series.canoni
 
 ## Screens / read paths that touch `comicvine_*` today (move over without a second rewrite)
 
-Current readers (from code refs): `creators.rs` / `creators_v2/creator_credits.rs`, `library_search.rs` + `library_search/sql.rs`, `issue_cover.rs`, `blocked_state.rs`, `reading_snapshot_sql/*`, `stop_reading_support.rs`, `issue_alias_offers.rs`, `issue_identity.rs`, `custom_cbl.rs`, `option_inputs/compact/sql.rs`, `comicvine_normalize` (feed) and the `comicvine_*` tables/migrations.
+Current readers (from code refs): `creators.rs` / `native/roll-service/src/creators_v2/creator_credits.rs`, `library_search.rs` + `native/roll-service/src/library_search/sql.rs`, `issue_cover.rs`, `blocked_state.rs`, `reading_snapshot_sql/*`, `stop_reading_support.rs`, `issue_alias_offers.rs`, `issue_identity.rs`, `custom_cbl.rs`, `native/roll-service/src/option_inputs/compact/sql.rs`, `comicvine_normalize` (feed) and the `comicvine_*` tables/migrations.
 
 Plan to avoid a second rewrite per screen:
 1. **One shared read model.** Introduce a single shared query/view-layer function (Rust db helper) "facts for subject/catalog issue (and series)" that returns entities+roles+all source attributions from `facts`/`fact_sources`/`entities`/`entity_source_ids`. It joins through `catalog_issues` -> subject facts (and series facts) and is the only reader-path entry point.
@@ -157,6 +157,6 @@ Plan to avoid a second rewrite per screen:
 
 ## Child issues (file after Josh reads this design)
 
-1. Tables + fill from `comicvine_*` and from GCD facts now in tags, marked with their source; add admin ingest/API; cut `comicpile_tags.py` over.
+1. Tables + fill from `comicvine_*` and from GCD facts now in tags, marked with their source; add admin ingest/API; cut `comicpile_tags.py` over. <!-- docs-path-check: ignore -->
 2. One shared query for a comic's facts; switch Roll rating screen first, then comic details, Library, Creators, Roll filters.
 3. Delete character/team/arc tags after a name-by-name comparison finds nothing missing.
