@@ -11,7 +11,7 @@ import { createDiceLaunchContext } from '../../components/diceThrowMotion'
 import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity, passedComicLabel,
-  resolveCommittedRerollLanding,
+  resolveRerollLanding,
   resolveRollLandingSequence,
   snapshotRollFaces,
   withoutSnoozedSeries,
@@ -199,7 +199,7 @@ export function useRollActions({
       // resolving face is a ranked action face.
       issueId: step.isResolving ? (seq.response.issue_id ?? identity.issueId) : identity.issueId,
       threadId: step.isResolving ? (seq.response.thread_id ?? identity.threadId) : identity.threadId,
-      identityLabel: identity.identityLabel,
+      identityLabel: step.isResolving ? (step.identityLabel ?? identity.identityLabel) : identity.identityLabel,
       token,
       launch: launchRef.current,
     })
@@ -345,7 +345,6 @@ export function useRollActions({
       const presentation = isReroll
         ? { faceArt: withoutSnoozedSeries(getFaceArt(), response.snoozed_thread_id), sides: response.die_size }
         : idlePresentation
-      if (isReroll) setRerollPresentation(presentation)
       let snapshot = snapshotRollFaces(presentation.faceArt, presentation.sides)
       if (!isReroll && snapshot.faces.every(face => face.state === 'unused')) {
         // A tappable loading die has no identities to freeze (#7749).
@@ -360,10 +359,11 @@ export function useRollActions({
           return
         }
       }
-      const sequence = (isReroll
-        ? resolveRollLandingSequence(snapshot, response)
-            ?? resolveCommittedRerollLanding(snapshot, response)
-        : resolveRollLandingSequence(snapshot, response))
+      const { sequence, ...landing } = isReroll
+        ? resolveRerollLanding(presentation, snapshot, response)
+        : { presentation, snapshot, sequence: resolveRollLandingSequence(snapshot, response) }
+      if (isReroll) setRerollPresentation(landing.presentation)
+      snapshot = landing.snapshot
       if (sequence == null || sequence.steps.length === 0) {
         // Never seed pending from an unpresentable response (#7387).
         failOffer('The roll result could not be matched to a die face. Please roll again.', {
