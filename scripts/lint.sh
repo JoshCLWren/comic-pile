@@ -185,28 +185,17 @@ if should_run_python; then
 
 fi
 
-# Handle node_modules in git worktrees
-if [ ! -d "node_modules" ]; then
-    if [ -f .git ]; then
-        GIT_COMMON_DIR=$(git rev-parse --git-common-dir 2>/dev/null)
-        if [ -n "$GIT_COMMON_DIR" ]; then
-            MAIN_REPO_DIR=$(dirname "$GIT_COMMON_DIR")
-            if [ -d "$MAIN_REPO_DIR/node_modules" ]; then
-                echo "Detected git worktree, creating symlink to main repo node_modules"
-                ln -sf "$MAIN_REPO_DIR/node_modules" node_modules
-            fi
-        fi
-    fi
-fi
-
 if should_run_frontend; then
     ANY_CHECKED=1
     echo ""
     echo "Running frontend ESLint..."
     
-    if [ -n "$CI" ]; then
-        echo "CI environment: Installing frontend dependencies..."
-        pnpm install --frozen-lockfile || {
+    # Each checkout installs its own packages. A link to another checkout's
+    # node_modules can hold other versions, and an install writes through it.
+    if [ -L node_modules ]; then rm node_modules; fi
+    if [ -n "$CI" ] || [ ! -d frontend/node_modules ]; then
+        echo "Installing frontend dependencies..."
+        CI=true pnpm install --frozen-lockfile --prefer-offline || {
             echo "${RED}ERROR: Failed to install frontend dependencies.${NC}"
             exit 1
         }
