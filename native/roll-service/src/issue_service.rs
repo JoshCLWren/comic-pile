@@ -1061,7 +1061,7 @@ fn issue_cards_documentation() {}
 #[cfg(test)]
 mod tests {
     mod card_plan;
-    mod event_context_backfill;
+    mod event_context_backfill_tests;
 
     use super::*;
     use axum::http::StatusCode;
