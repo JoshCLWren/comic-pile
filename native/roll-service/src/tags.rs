@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use utoipa_axum::router::OpenApiRouter;
 
+mod assignment_targets;
 pub(crate) mod effective_sources;
 mod types;
 pub use types::*;
@@ -329,38 +330,22 @@ async fn visible_assignments_conn(
     if targets.is_empty() {
         return Ok(vec![]);
     }
-    // build where
-    let mut params: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
-    // We'll use positional params: first user_id? We'll put user_id last maybe. Simpler: params for targets then user_id.
-    let mut idx = 1;
-    // target conditions
-    let mut cond_strs: Vec<String> = Vec::new();
-    for (tt, tid) in targets {
-        cond_strs.push(format!(
-            "(a.target_type = ${} AND a.target_id = ${})",
-            idx,
-            idx + 1
-        ));
-        params.push(Box::new(tt.clone()));
-        params.push(Box::new(*tid));
-        idx += 2;
-    }
-    let user_param = idx;
-    params.push(Box::new(user_id));
-    let sql = format!(
-        "SELECT t.id, t.name, t.normalized_name, t.scope, t.owner_user_id, t.color, t.created_at::text, t.updated_at::text, a.target_type, a.target_id
-         FROM tag_assignments a JOIN tags t ON t.id = a.tag_id
-         WHERE ({}) AND (t.scope = 'global' OR t.owner_user_id = ${})
-         ORDER BY t.scope DESC, t.normalized_name, a.target_type",
-        cond_strs.join(" OR "),
-        user_param
-    );
-    let param_refs: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = params
-        .iter()
-        .map(|p| p.as_ref() as &(dyn tokio_postgres::types::ToSql + Sync))
-        .collect();
+    let ids = assignment_targets::AssignmentTargets::from_targets(targets);
     let rows = conn
-        .query(&sql, &param_refs)
+        .query(
+            "SELECT t.id, t.name, t.normalized_name, t.scope, t.owner_user_id, t.color,
+                    t.created_at::text, t.updated_at::text,
+                    CASE WHEN a.issue_id IS NOT NULL THEN 'Issue'
+                         WHEN a.thread_id IS NOT NULL THEN 'Thread'
+                         ELSE 'ReadingList' END AS target_type,
+                    COALESCE(a.issue_id, a.thread_id, a.custom_cbl_list_id) AS target_id
+             FROM tag_assignments_arc a JOIN tags t ON t.id = a.tag_id
+             WHERE (a.issue_id = ANY($1) OR a.thread_id = ANY($2)
+                    OR a.custom_cbl_list_id = ANY($3))
+               AND (t.scope = 'global' OR t.owner_user_id = $4)
+             ORDER BY t.scope DESC, t.normalized_name, target_type",
+            &[&ids.issues, &ids.threads, &ids.lists, &user_id],
+        )
         .await
         .map_err(db::query_error)?;
     let mut out = Vec::new();
@@ -937,17 +922,15 @@ pub async fn get_tag_usage(
     if tag.scope == "private" && tag.owner_user_id != Some(user.id()) {
         return Err(not_found(&format!("Tag {tag_id} does not exist")));
     }
-    let total: i64 = conn
-        .query_one(
-            "SELECT COUNT(*)::bigint FROM tag_assignments WHERE tag_id = $1",
-            &[&tag_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
     let rows = conn
         .query(
-            "SELECT target_type, COUNT(*)::bigint FROM tag_assignments WHERE tag_id = $1 GROUP BY target_type",
+            "SELECT CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+              WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+              ELSE 'ReadingList' END AS target_type,
+              COUNT(*)::bigint
+             FROM tag_assignments_arc ta
+             WHERE ta.tag_id = $1
+             GROUP BY target_type",
             &[&tag_id],
         )
         .await
@@ -960,7 +943,7 @@ pub async fn get_tag_usage(
     }
     Ok(Json(TagUsageResponse {
         tag_id,
-        total_assignments: total,
+        total_assignments: by_type.values().sum(),
         assignments_by_target_type: by_type,
         references_removed_by_consumers: BTreeMap::new(),
     }))
@@ -1021,7 +1004,10 @@ pub async fn assign_tag(
     // insert if not exists
     let existing = tx
         .query_opt(
-            "SELECT id, created_at::text FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
+            "SELECT id, created_at::text FROM tag_assignments_arc WHERE tag_id = $1 AND
+             (($2 = 'Issue' AND issue_id = $3) OR
+              ($2 = 'Thread' AND thread_id = $3) OR
+              ($2 = 'ReadingList' AND custom_cbl_list_id = $3))",
             &[&tag_id, &req.target_type, &req.target_id],
         )
         .await
@@ -1112,9 +1098,13 @@ pub async fn unassign_tag(
         .start()
         .await
         .map_err(db::query_error)?;
+    // Historical ContinuityPlan rows have no arc entry. The legacy delete
+    // returns the actual assignment and its trigger removes any mirrored row.
     let row = tx
         .query_opt(
-            "SELECT id, created_at::text FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
+            "DELETE FROM tag_assignments
+             WHERE tag_id = $1 AND target_type = $2 AND target_id = $3
+             RETURNING id, created_at::text",
             &[&tag_id, &req.target_type, &req.target_id],
         )
         .await
@@ -1129,12 +1119,6 @@ pub async fn unassign_tag(
             )));
         }
     };
-    tx.execute(
-        "DELETE FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
-        &[&tag_id, &req.target_type, &req.target_id],
-    )
-    .await
-    .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(TagAssignmentResponse {
         id: assignment_id,
@@ -1224,7 +1208,10 @@ pub async fn bulk_assign_tag(
     for tid in &requested_ids {
         let ex = tx
             .query_opt(
-                "SELECT id FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
+                "SELECT id FROM tag_assignments_arc WHERE tag_id = $1 AND
+                 (($2 = 'Issue' AND issue_id = $3) OR
+                  ($2 = 'Thread' AND thread_id = $3) OR
+                  ($2 = 'ReadingList' AND custom_cbl_list_id = $3))",
                 &[&tag_id, &req.target_type, tid],
             )
             .await
@@ -1324,29 +1311,20 @@ pub async fn bulk_unassign_tag(
         .start()
         .await
         .map_err(db::query_error)?;
-    let mut removed: Vec<i32> = Vec::new();
-    let mut already: Vec<i32> = Vec::new();
-    for tid in &requested_ids {
-        let ex = tx
-            .query_opt(
-                "SELECT id FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
-                &[&tag_id, &req.target_type, tid],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if ex.is_some() {
-            tx.execute(
-                "DELETE FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
-                &[&tag_id, &req.target_type, tid],
-            )
-            .await
-            .map_err(db::query_error)?;
-            removed.push(*tid);
-        } else {
-            already.push(*tid);
-        }
-    }
+    let deleted = tx
+        .query(
+            "DELETE FROM tag_assignments
+             WHERE tag_id = $1 AND target_type = $2 AND target_id = ANY($3)
+             RETURNING target_id",
+            &[&tag_id, &req.target_type, &requested_ids],
+        )
+        .await
+        .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
+    let (removed, already) = assignment_targets::removal_outcome(
+        &requested_ids,
+        deleted.iter().map(|row| row.get::<_, i32>(0)),
+    );
 
     let mut still_inherited: Vec<i32> = Vec::new();
     if req.target_type == "Issue" {
@@ -1437,63 +1415,25 @@ async fn issues_still_inheriting_tag(
         lists_by_issue.entry(iid).or_default().push(pid);
     }
 
-    // targets
-    let mut target_set: BTreeSet<(String, i32)> = BTreeSet::new();
-    for tid in thread_by_issue.values() {
-        target_set.insert(("Thread".to_string(), *tid));
-    }
-    let mut list_ids: BTreeSet<i32> = BTreeSet::new();
-    for lists in lists_by_issue.values() {
-        for lid in lists {
-            list_ids.insert(*lid);
-        }
-    }
-    for lid in &list_ids {
-        target_set.insert(("ReadingList".to_string(), *lid));
-    }
-    let targets: Vec<(String, i32)> = target_set.into_iter().collect();
-
-    // holder threads/lists with tag
-    let mut holder_threads: BTreeSet<i32> = BTreeSet::new();
-    let mut holder_lists: BTreeSet<i32> = BTreeSet::new();
-    if !targets.is_empty() {
-        // query assignments for these targets with tag_id
-        // build condition
-        let mut cond_strs: Vec<String> = Vec::new();
-        let mut params3: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
-        let mut idx = 1;
-        for (tt, tid) in &targets {
-            cond_strs.push(format!(
-                "(target_type = ${} AND target_id = ${})",
-                idx,
-                idx + 1
-            ));
-            params3.push(Box::new(tt.clone()));
-            params3.push(Box::new(*tid));
-            idx += 2;
-        }
-        let tag_param = idx;
-        params3.push(Box::new(tag_id));
-        let sql3 = format!(
-            "SELECT target_type, target_id FROM tag_assignments WHERE tag_id = ${} AND ({})",
-            tag_param,
-            cond_strs.join(" OR ")
-        );
-        let param_refs3: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = params3
-            .iter()
-            .map(|p| p.as_ref() as &(dyn tokio_postgres::types::ToSql + Sync))
-            .collect();
-        let rows3 = conn
-            .query(&sql3, &param_refs3)
+    let thread_ids: Vec<_> = thread_by_issue.values().copied().collect();
+    let list_ids: Vec<_> = lists_by_issue.values().flatten().copied().collect();
+    let mut holder_threads = BTreeSet::new();
+    let mut holder_lists = BTreeSet::new();
+    if !thread_ids.is_empty() || !list_ids.is_empty() {
+        let holders = conn
+            .query(
+                "SELECT thread_id, custom_cbl_list_id FROM tag_assignments_arc
+                 WHERE tag_id = $1 AND (thread_id = ANY($2) OR custom_cbl_list_id = ANY($3))",
+                &[&tag_id, &thread_ids, &list_ids],
+            )
             .await
             .map_err(db::query_error)?;
-        for row in rows3 {
-            let tt: String = row.get(0);
-            let tid: i32 = row.get(1);
-            if tt == "Thread" {
-                holder_threads.insert(tid);
-            } else if tt == "ReadingList" {
-                holder_lists.insert(tid);
+        for row in holders {
+            if let Some(id) = row.get::<_, Option<i32>>(0) {
+                holder_threads.insert(id);
+            }
+            if let Some(id) = row.get::<_, Option<i32>>(1) {
+                holder_lists.insert(id);
             }
         }
     }

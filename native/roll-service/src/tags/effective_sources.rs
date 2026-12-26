@@ -6,19 +6,46 @@
 
 pub(crate) const EFFECTIVE_TAG_SOURCES_CTE: &str = r#"
 effective_tag_paths AS (
-  SELECT o.id AS issue_id, ta.tag_id, ta.target_type, ta.target_id, ta.created_at
+(
+  SELECT o.id AS issue_id, ta.tag_id,
+         CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+              WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+              ELSE 'ReadingList' END AS target_type,
+         CASE WHEN ta.issue_id IS NOT NULL THEN ta.issue_id
+              WHEN ta.thread_id IS NOT NULL THEN ta.thread_id
+              ELSE ta.custom_cbl_list_id END AS target_id,
+         ta.created_at
   FROM owned o
-  JOIN tag_assignments ta ON ta.target_type = 'Issue' AND ta.target_id = o.id
-  UNION ALL
-  SELECT o.id, ta.tag_id, ta.target_type, ta.target_id, ta.created_at
+  JOIN tag_assignments_arc ta ON ta.issue_id = o.id
+)
+UNION ALL
+(
+  SELECT o.id AS issue_id, ta.tag_id,
+         CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+              WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+              ELSE 'ReadingList' END AS target_type,
+         CASE WHEN ta.issue_id IS NOT NULL THEN ta.issue_id
+              WHEN ta.thread_id IS NOT NULL THEN ta.thread_id
+              ELSE ta.custom_cbl_list_id END AS target_id,
+         ta.created_at
   FROM owned o
-  JOIN tag_assignments ta ON ta.target_type = 'Thread' AND ta.target_id = o.thread_id
-  UNION ALL
-  SELECT o.id, ta.tag_id, ta.target_type, ta.target_id, ta.created_at
+  JOIN tag_assignments_arc ta ON ta.thread_id = o.thread_id
+)
+UNION ALL
+(
+  SELECT o.id AS issue_id, ta.tag_id,
+         CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+              WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+              ELSE 'ReadingList' END AS target_type,
+         CASE WHEN ta.issue_id IS NOT NULL THEN ta.issue_id
+              WHEN ta.thread_id IS NOT NULL THEN ta.thread_id
+              ELSE ta.custom_cbl_list_id END AS target_id,
+         ta.created_at
   FROM owned o
   JOIN custom_cbl_entries e ON e.issue_id = o.id
   JOIN custom_cbl_lists l ON l.id = e.list_id AND l.user_id = $1
-  JOIN tag_assignments ta ON ta.target_type = 'ReadingList' AND ta.target_id = l.id
+  JOIN tag_assignments_arc ta ON ta.custom_cbl_list_id = l.id
+)
 ),
 effective_tag_sources AS (
   SELECT p.issue_id, tg.id AS tag_id, tg.normalized_name, tg.scope,

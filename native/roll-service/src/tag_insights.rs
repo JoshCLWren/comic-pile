@@ -135,25 +135,34 @@ pub struct TagInsightsResponse {
 /// nothing here joins one derived list to another.
 const TAGGED_COMICS_CTES: &str = r#"
 WITH sources AS (
-    SELECT i.id AS issue_id, ta.target_type
-      FROM tag_assignments ta
-      JOIN issues i ON i.id = ta.target_id
-      JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
-     WHERE ta.tag_id = $2 AND ta.target_type = 'Issue'
+    SELECT i.id AS issue_id,
+           CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+                WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+                ELSE 'ReadingList' END AS target_type
+    FROM tag_assignments_arc ta
+    JOIN issues i ON i.id = ta.issue_id
+    JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+    WHERE ta.tag_id = $2 AND ta.issue_id IS NOT NULL
     UNION ALL
-    SELECT i.id, ta.target_type
-      FROM tag_assignments ta
-      JOIN threads t ON t.id = ta.target_id AND t.user_id = $1
-      JOIN issues i ON i.thread_id = t.id
-     WHERE ta.tag_id = $2 AND ta.target_type = 'Thread'
+    SELECT i.id,
+           CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+                WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+                ELSE 'ReadingList' END AS target_type
+    FROM tag_assignments_arc ta
+    JOIN threads t ON t.id = ta.thread_id AND t.user_id = $1
+    JOIN issues i ON i.thread_id = t.id
+    WHERE ta.tag_id = $2 AND ta.thread_id IS NOT NULL
     UNION ALL
-    SELECT i.id, ta.target_type
-      FROM tag_assignments ta
-      JOIN custom_cbl_lists l ON l.id = ta.target_id AND l.user_id = $1
-      JOIN custom_cbl_entries e ON e.list_id = l.id
-      JOIN issues i ON i.id = e.issue_id
-      JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
-     WHERE ta.tag_id = $2 AND ta.target_type = 'ReadingList'
+    SELECT i.id,
+           CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+                WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+                ELSE 'ReadingList' END AS target_type
+    FROM tag_assignments_arc ta
+    JOIN custom_cbl_lists l ON l.id = ta.custom_cbl_list_id AND l.user_id = $1
+    JOIN custom_cbl_entries e ON e.list_id = l.id
+    JOIN issues i ON i.id = e.issue_id
+    JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+    WHERE ta.tag_id = $2 AND ta.custom_cbl_list_id IS NOT NULL
 ),
 tagged AS MATERIALIZED (
     SELECT issue_id,
@@ -222,21 +231,24 @@ SELECT i.id, i.thread_id, i.thread_title, i.issue_number, i.status,
 
 /// Direct assignments of this tag whose target belongs to the reader.
 const ASSIGNMENTS_SQL: &str = r#"
-SELECT ta.target_type, COUNT(*)::bigint
-  FROM tag_assignments ta
+SELECT CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+            WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+            ELSE 'ReadingList' END AS target_type,
+       COUNT(*)::bigint
+  FROM tag_assignments_arc ta
  WHERE ta.tag_id = $1
-   AND CASE ta.target_type
-         WHEN 'Issue' THEN EXISTS (
+   AND CASE
+         WHEN ta.issue_id IS NOT NULL THEN EXISTS (
              SELECT 1 FROM issues i JOIN threads t ON t.id = i.thread_id
-              WHERE i.id = ta.target_id AND t.user_id = $2)
-         WHEN 'Thread' THEN EXISTS (
-             SELECT 1 FROM threads t WHERE t.id = ta.target_id AND t.user_id = $2)
-         WHEN 'ReadingList' THEN EXISTS (
+              WHERE i.id = ta.issue_id AND t.user_id = $2)
+         WHEN ta.thread_id IS NOT NULL THEN EXISTS (
+             SELECT 1 FROM threads t WHERE t.id = ta.thread_id AND t.user_id = $2)
+         WHEN ta.custom_cbl_list_id IS NOT NULL THEN EXISTS (
              SELECT 1 FROM custom_cbl_lists l
-              WHERE l.id = ta.target_id AND l.user_id = $2)
+              WHERE l.id = ta.custom_cbl_list_id AND l.user_id = $2)
          ELSE FALSE
        END
- GROUP BY ta.target_type"#;
+ GROUP BY target_type"#;
 
 /// Read one tag and aggregate the reader's tagged comics and rating spread.
 #[utoipa::path(
