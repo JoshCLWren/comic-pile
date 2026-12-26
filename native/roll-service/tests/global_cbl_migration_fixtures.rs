@@ -262,13 +262,18 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
     // be rewritten or dropped by the shared-definition backfill.
     let receipt = conn
         .query_one(
-            "SELECT response_json->>'plan_id' \
-             FROM public.cbl_adoption_receipts WHERE cbl_source_list_id = 628981",
+            "SELECT request_fingerprint \
+             FROM public.cbl_adoption_receipts \
+             WHERE id = 629020 AND user_id = 1 AND cbl_source_list_id = 628981",
             &[],
         )
         .await
         .unwrap();
-    assert_eq!(receipt.get::<_, String>(0), "629010");
+    assert_eq!(
+        receipt.get::<_, String>(0),
+        "fixture-request-fingerprint",
+        "shared-definition backfill keeps the source adoption receipt"
+    );
 }
 
 #[tokio::test]
@@ -281,7 +286,7 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
     let before = conn
         .query_one(
             "SELECT d.id, d.definition_key, a.definition_id, a.user_id, \
-                    s.snapshot_json->>'name' \
+                    public.global_cbl_migration_snapshot_json(s.id)->>'name' \
              FROM public.global_cbl_definitions d \
              JOIN public.global_cbl_definition_adoptions a ON a.definition_id=d.id \
              JOIN public.global_cbl_migration_snapshots s ON s.custom_cbl_list_id=a.custom_cbl_list_id \
@@ -332,7 +337,7 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
         .query_one(
             "SELECT d.id, d.definition_key, a.definition_id, \
                     d.source_revision_sha, d.source_content_hash, \
-                    s.snapshot_json->>'name' \
+                    public.global_cbl_migration_snapshot_json(s.id)->>'name' \
              FROM public.global_cbl_definitions d \
              JOIN public.global_cbl_definition_adoptions a ON a.definition_id=d.id \
              JOIN public.global_cbl_migration_snapshots s ON s.custom_cbl_list_id=a.custom_cbl_list_id \
