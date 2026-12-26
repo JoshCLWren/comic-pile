@@ -51,7 +51,7 @@ describe('ExcludedThreadsSection', () => {
       />,
     )
 
-    expect(screen.getByRole('heading', { name: 'Removed from Queue' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Removed from My Comics' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Show Removed (2)' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -101,7 +101,7 @@ describe('ExcludedThreadsSection', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Show Removed (2)' }))
-    await user.click(screen.getByRole('button', { name: 'Restore Paper Girls to queue' }))
+    await user.click(screen.getByRole('button', { name: 'Restore Paper Girls to My Comics' }))
 
     expect(onRestore).toHaveBeenCalledWith(8)
   })
@@ -121,7 +121,7 @@ describe('ExcludedThreadsSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Show Removed (1)' }))
 
-    expect(screen.getByRole('button', { name: 'Restore Descender to queue' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Restore Descender to My Comics' })).toBeDisabled()
   })
 
   it('surfaces a restore failure as an actionable inline alert', async () => {
@@ -131,7 +131,7 @@ describe('ExcludedThreadsSection', () => {
       <ExcludedThreadsSection
         threads={[makeExcluded()]}
         isRestoring={false}
-        error="Could not restore that series to the queue."
+        error="Could not restore that series to My Comics."
         onRestore={vi.fn()}
         onRestoreGroup={vi.fn()}
       />,
@@ -140,7 +140,7 @@ describe('ExcludedThreadsSection', () => {
     await user.click(screen.getByRole('button', { name: 'Show Removed (1)' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Could not restore that series to the queue.',
+      'Could not restore that series to My Comics.',
     )
   })
 
@@ -181,7 +181,7 @@ describe('ExcludedThreadsSection', () => {
     await user.click(screen.getByRole('button', { name: 'Restore all series removed with Space Opera' }))
     expect(onRestoreGroup).toHaveBeenCalledWith(5)
 
-    await user.click(screen.getByRole('button', { name: 'Restore Lazarus to queue' }))
+    await user.click(screen.getByRole('button', { name: 'Restore Lazarus to My Comics' }))
     expect(onRestore).toHaveBeenCalledWith(13)
   })
 

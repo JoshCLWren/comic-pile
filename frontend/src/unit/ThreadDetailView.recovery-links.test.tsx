@@ -145,7 +145,7 @@ it('shows Resume reading instead of Stop reading for a stopped series and resume
     jsonBody<{ thread_id: number }>(transport.calls('POST /api/v2/queue-exclusions:resumeReadingSeries')[0]!),
   ).toEqual({ thread_id: 1 })
   expect(await screen.findByTestId('toast-notification')).toHaveTextContent(
-    'Resumed "Saga" at the top of the queue.',
+    'Resumed "Saga" at the top of My Comics.',
   )
 })
 
