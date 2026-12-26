@@ -28,20 +28,7 @@ pub(crate) async fn eligible_projection(state: &AppState, claims: &VerifiedAcces
 }
 
 pub(crate) async fn die_projection(state: &AppState, claims: &VerifiedAccessClaims) -> Result<RollDieStateResponse, ApiError> {
-    die_response(load_die_payload(state, claims).await?)
-}
-
-/// [`die_projection`] on a connection the caller already holds, so a write
-/// handler can project after its commit without a second pool checkout.
-pub(crate) async fn die_projection_on(
-    state: &AppState,
-    claims: &VerifiedAccessClaims,
-    connection: deadpool_postgres::Object,
-) -> Result<RollDieStateResponse, ApiError> {
-    die_response(load_die_payload_on(state, claims, connection).await?)
-}
-
-fn die_response(payload: DiePayload) -> Result<RollDieStateResponse, ApiError> {
+    let payload = load_die_payload(state, claims).await?;
     Ok(RollDieStateResponse {
         die: dice_state::projected_die(payload.die_after),
         ladder: dice_state::DICE_LADDER.to_vec(),

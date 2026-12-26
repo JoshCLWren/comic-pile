@@ -9453,17 +9453,6 @@
               "null"
             ]
           },
-          "die_state": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollDieStateResponse",
-                "description": "Current logical die and last roll after this write, as the GET returns it (#7512)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "final_rating": {
             "format": "double",
             "type": [
@@ -9473,25 +9462,6 @@
           },
           "issue": {
             "$ref": "#/components/schemas/IssueCard"
-          },
-          "last_read": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollLastRead",
-                "description": "The issue this write read, in Roll last-read shape. Present only when this\nsave created a read event, so a rating correction cannot replace a newer record (#7512)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "pool_version": {
-            "description": "Reader's Roll pool version after this write, when the write committed alone (#7512).",
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
           },
           "rating_event_created": {
             "type": "boolean"
@@ -15886,44 +15856,6 @@
           "requires_roll",
           "resolving_faces",
           "faces"
-        ],
-        "type": "object"
-      },
-      "RollLastRead": {
-        "description": "The reader's Roll last-read record, carried by a rating/read response (#7512).",
-        "properties": {
-          "cover_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "issue_id",
-          "issue_number",
-          "thread_id",
-          "thread_title"
         ],
         "type": "object"
       },
