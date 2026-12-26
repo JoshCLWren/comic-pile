@@ -40,7 +40,7 @@ const {
 
 // SAFETY: transport.interceptors.request.use is a vi.fn(); first call's first arg is the request interceptor with expected signature.
 const requestInterceptor = transport.interceptors.request.use.mock.calls[0][0] as (
-  config: { method?: string; url?: string; headers?: Record<string, string> }
+  config: { method?: string; url?: string; headers?: Record<string, string>; anonymous?: boolean }
 ) => Promise<{ method?: string; url?: string; headers?: Record<string, string> }>
 // SAFETY: transport.interceptors.response.use is a vi.fn(); first call's second arg is the response interceptor with expected signature.
 const responseInterceptor = transport.interceptors.response.use.mock.calls[0][1] as (
@@ -249,6 +249,19 @@ it('adds auth and csrf headers to mutating requests', async () => {
     'X-CSRF-Token': 'cookie-token',
   })
   expect(get).not.toHaveBeenCalled()
+})
+
+it('sends a public shared read without the session header (#7518)', async () => {
+  setAccessToken('access-token')
+
+  const config = await requestInterceptor({
+    method: 'get',
+    url: '/v2/cblSources',
+    headers: {},
+    anonymous: true,
+  })
+
+  expect(config.headers).toEqual({})
 })
 
 it('handles request defaults and issue dependency payloads', async () => {
