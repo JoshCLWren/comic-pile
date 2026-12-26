@@ -1919,7 +1919,6 @@ async fn run_scheduled_release_sync(
             checked = catchup.checked,
             filled = catchup.filled,
             failed = catchup.failed,
-            skipped = catchup.skipped,
             rate_limited = catchup.rate_limited,
             "comicvine detail catch-up"
         ),

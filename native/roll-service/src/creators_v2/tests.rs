@@ -200,7 +200,7 @@ fn detail_partitions_rated_read_and_upcoming_issues() {
         7,
         &attribution(&library, 7).unwrap(),
         50,
-        DetailPage::Legacy(0),
+        0,
     );
 
     let ids =
@@ -264,7 +264,7 @@ fn detail_preserves_headline_population_coverage_and_pagination() {
         7,
         &attribution(&library, 7).unwrap(),
         50,
-        DetailPage::Legacy(0),
+        0,
     );
     assert_eq!(detail.summary.ratings_count, 3);
     assert_eq!(detail.summary.average_rating, Some(4.0));
@@ -306,83 +306,15 @@ fn detail_preserves_headline_population_coverage_and_pagination() {
         7,
         &attribution(&library, 7).unwrap(),
         1,
-        DetailPage::Legacy(0),
+        0,
     );
     assert_eq!(page.next_cursor, Some("1".to_string()));
 }
 
 #[test]
-fn detail_cursor_pages_each_collection_once() {
-    let library = fixture_library();
-    let owner = attribution(&library, 7).unwrap();
-    let full = build_detail(&library, "creator:7", 7, &owner, 50, DetailPage::Seek(None));
-    let mut cursor = None;
-    let mut groups = Vec::new();
-    let mut rated = Vec::new();
-    let mut read = Vec::new();
-    let mut upcoming = Vec::new();
-    for _ in 0..10 {
-        let page = build_detail(
-            &library,
-            "creator:7",
-            7,
-            &owner,
-            1,
-            DetailPage::Seek(cursor),
-        );
-        groups.extend(page.series_groups.into_iter().map(|row| row.thread_id));
-        rated.extend(page.rated_issues.into_iter().map(|row| row.issue_id));
-        read.extend(page.read_unrated_issues.into_iter().map(|row| row.issue_id));
-        upcoming.extend(page.upcoming_issues.into_iter().map(|row| row.issue_id));
-        let Some(next) = page.next_cursor else { break };
-        cursor = Some(page_cursor::DetailCursor::decode(&next).unwrap());
-    }
-    assert_eq!(
-        groups,
-        full.series_groups
-            .iter()
-            .map(|row| row.thread_id)
-            .collect::<Vec<_>>()
-    );
-    assert_eq!(
-        rated,
-        full.rated_issues
-            .iter()
-            .map(|row| row.issue_id)
-            .collect::<Vec<_>>()
-    );
-    assert_eq!(
-        read,
-        full.read_unrated_issues
-            .iter()
-            .map(|row| row.issue_id)
-            .collect::<Vec<_>>()
-    );
-    assert_eq!(
-        upcoming,
-        full.upcoming_issues
-            .iter()
-            .map(|row| row.issue_id)
-            .collect::<Vec<_>>()
-    );
-    let first = build_series_issues(&library, 7, 10, 1, IssuePage::Seek(None)).unwrap();
-    let cursor = page_cursor::decode_issue_cursor(first.next_cursor.as_deref().unwrap()).unwrap();
-    let second = build_series_issues(&library, 7, 10, 1, IssuePage::Seek(Some(cursor))).unwrap();
-    let full = build_series_issues(&library, 7, 10, 50, IssuePage::Seek(None)).unwrap();
-    assert_eq!(
-        vec![first.issues[0].issue_id, second.issues[0].issue_id],
-        full.issues
-            .iter()
-            .map(|row| row.issue_id)
-            .collect::<Vec<_>>()
-    );
-    assert!(second.next_cursor.is_none());
-}
-
-#[test]
 fn series_issue_drilldown_reports_all_verified_credit_population() {
     let library = fixture_library();
-    let response = build_series_issues(&library, 7, 10, 50, IssuePage::Legacy(0)).expect("series");
+    let response = build_series_issues(&library, 7, 10, 50, 0).expect("series");
     assert_eq!(response.series_key, "thread:10");
     assert_eq!(response.rated_issue_count, 2);
     assert_eq!(response.total, 2);
@@ -398,7 +330,7 @@ fn series_issue_drilldown_reports_all_verified_credit_population() {
             .collect::<Vec<_>>(),
         vec![2, 1]
     );
-    assert!(build_series_issues(&library, 7, 999, 50, IssuePage::Legacy(0)).is_none());
+    assert!(build_series_issues(&library, 7, 999, 50, 0).is_none());
 }
 
 #[test]
