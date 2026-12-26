@@ -1,5 +1,9 @@
 //! Bounded database reads. All reading-domain lookups require verified ownership.
-use crate::{auth::AuthenticatedUser, ApiError, AppState};
+use crate::{
+    auth::AuthenticatedUser,
+    request_phase::{timed, Phase},
+    ApiError, AppState,
+};
 use axum::http::StatusCode;
 use deadpool_postgres::{Object, PoolError, TimeoutType};
 use std::time::{Duration, Instant};
@@ -164,9 +168,7 @@ pub(crate) fn request_deadline_error() -> ApiError {
 /// [`query_error_for`].
 pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
     if !state.connection_recovery {
-        return acquire(state, db_budget(state))
-            .await
-            .map_err(DbPhaseError::api);
+        return acquire(state, db_budget(state)).await.map_err(DbPhaseError::api);
     }
     let started = Instant::now();
     tokio::time::timeout(db_budget(state), recover(state))
@@ -381,6 +383,7 @@ fn classify_pool_error(error: PoolError) -> DbPhaseError {
 /// retry decision runs (#6039 / F1). Tests inject faults at this same seam so
 /// the rating-incident regression is deterministic (#6039 / A24).
 async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, DbPhaseError> {
+    let _phase = crate::request_phase::hold(Phase::Acquire);
     #[cfg(test)]
     let injected = test_faults::next_acquire();
     // `db_budget` keeps the phase capped by the remaining shared request
@@ -423,6 +426,17 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
     }
 }
 
+/// Discards a connection that PostgreSQL may still be using for a dropped query.
+struct Pending(Option<Object>);
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(connection) = self.0.take() {
+            drop(Object::take(connection));
+        }
+    }
+}
+
 /// Prove a checked-out connection can carry a statement.
 ///
 /// Dropping the probe future (timeout or outer request cancellation) discards
@@ -433,14 +447,7 @@ async fn probe(
     connection: Object,
     attempt_timeout: Duration,
 ) -> Result<Object, DbPhaseError> {
-    struct Pending(Option<Object>);
-    impl Drop for Pending {
-        fn drop(&mut self) {
-            if let Some(connection) = self.0.take() {
-                drop(Object::take(connection));
-            }
-        }
-    }
+    let _phase = crate::request_phase::hold(Phase::Probe);
     let mut pending = Pending(Some(connection));
     // The probe shares the same per-attempt slice as acquisition so a hung
     // socket cannot push recovery past the reserved final slice (#6039 / F1).
@@ -598,18 +605,11 @@ pub(crate) async fn query_one_optional(
     // Dropping a query future does not cancel PostgreSQL work. Discard the
     // physical connection on timeout or outer request cancellation instead of
     // returning a busy connection to the pool.
-    struct Pending(Option<Object>);
-    impl Drop for Pending {
-        fn drop(&mut self) {
-            if let Some(connection) = self.0.take() {
-                drop(Object::take(connection));
-            }
-        }
-    }
     let mut pending = Pending(Some(connection));
     #[allow(clippy::unwrap_used)]
     let deref = pending.0.as_ref().unwrap();
-    let result = tokio::time::timeout(db_budget(state), deref.query_opt(sql, params)).await;
+    let query = timed(Phase::Sql, deref.query_opt(sql, params));
+    let result = tokio::time::timeout(db_budget(state), query).await;
     match result {
         Err(e) => {
             tracing::debug!(
@@ -673,12 +673,11 @@ pub(crate) fn failure_status(sqlstate: Option<&str>, transport: bool) -> StatusC
     }
 }
 
-/// Map a database-layer failure using only an operation label and SQLSTATE.
-///
-/// Never log SQL text, bind parameters, user identity, credentials or the
-/// server's message: the label plus the SQLSTATE is enough to attribute a
-/// failure without exposing reader data. The public body keeps its generic
-/// redacted contract.
+/// Map a database-layer failure using only an operation label, the SQLSTATE
+/// and the constraint name. Never log SQL text, bind parameters, user
+/// identity, credentials or the server's message: these are enough to
+/// attribute a failure without exposing reader data. The public body keeps
+/// its generic redacted contract.
 pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Error) -> ApiError {
     let sqlstate = error.as_db_error().map(|e| e.code().code());
     let transport = is_transport_failure(&error);
@@ -699,6 +698,7 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
             tracing::error!(
                 operation,
                 sqlstate = sqlstate.unwrap_or("none"),
+                constraint = error.as_db_error().and_then(|e| e.constraint()).unwrap_or("none"),
                 "database statement failed"
             );
             ApiError::Internal("Internal Server Error".to_string())
