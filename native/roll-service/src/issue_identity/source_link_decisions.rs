@@ -102,6 +102,13 @@ pub(super) async fn commit_source_link(
 ) -> Result<(JsonValue, i32), SourceLinkWriteError> {
     let overlap_rows =
         overlap_decision_rows(commit.overlap_decisions).map_err(SourceLinkWriteError::Overlap)?;
+    let selections = serde_json::json!({
+        "entry_decisions": commit.entry_decisions,
+        "series_decisions": commit.series_decisions,
+        "series_overrides": commit.series_overrides,
+        "adopted_issue_ids": commit.adopted_issue_ids,
+        "created_artifacts": commit.created_artifacts,
+    });
     // The link's list ID is immutable on conflict: a concurrent or stale write
     // can never silently re-point this source at another Reading List. The
     // reader-row lock above serializes adoption writers, so the returned ID
