@@ -700,10 +700,7 @@ pub async fn unsnooze(
                 .map(|row| row.get(0))
                 .unwrap_or(false);
             if thread == request.thread_id && still_active {
-                // #3230: the restored pending selection is carried by the
-                // unsnooze event alone; the retired session bridge is not
-                // written. The unsnooze event below is what every
-                // event-derived pending reader consumes.
+                // #3230: unsnooze event carries restored pending; no retired session bridge.
                 let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
                 let context = json!({
                     "dice_command_key": unsnooze_key,
