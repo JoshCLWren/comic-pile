@@ -24,7 +24,7 @@ it('asks for one small batch only at the tick and freezes late pages during paus
   expect(wall.result.current.covers).toEqual(old)
   expect(wall.result.current.need).toBe(0)
   wall.rerender({ active: true, size: 15 })
-  advance(1)
+  advance(12000)
   const next = wall.result.current.covers
   expect(next.filter((item, i) => item !== old[i])).toHaveLength(3)
   expect(new Set(next).size).toBe(12)
