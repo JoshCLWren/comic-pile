@@ -4,7 +4,7 @@
 Selection, for a change confined to known server modules:
 
 - unit tests of each changed module and of modules that reference it
-  (``crate::<module>`` in their source);
+  (direct ``crate::<module>`` paths or grouped crate imports in their source);
 - integration tests whose test-binary name carries a changed or dependent
   module token;
 - a short fixed smoke set (sign in, roll, rate, queue).
@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -90,28 +91,64 @@ def changed_modules(paths: list[str]) -> frozenset[str] | None:
     return frozenset(modules) if modules else None
 
 
+def _grouped_imports(text: str) -> Iterator[str]:
+    """Yield grouped crate import text, conservatively retaining comment tails."""
+    for start in re.finditer(r"\bcrate\s*::\s*\{", text):
+        tail = text[start.end():]
+        tree = tail.partition(";")[0]
+        # A semicolon in a comment is not the end of the import. Keep the
+        # full suffix in this case: extra dependencies are safer than omissions.
+        yield tail if "/*" in tree or "//" in tree else tree
+
+
+def _commented_crate_path(text: str) -> bool:
+    """A comment at a path token boundary can hide either import shape.
+
+    Rust permits nested block comments. Instead of guessing where an
+    ambiguous prefix ends, let the caller check the whole source for the
+    module identifier. Extra dependent tests are safer than omissions.
+    """
+    return bool(re.search(r"\bcrate(?:\s*::)?\s*(?:/\*|//)", text))
+
+
 def dependents(modules: frozenset[str], root: Path) -> frozenset[str]:
     """Modules whose source references a changed module via ``crate::``."""
     found: set[str] = set()
     src = root / SRC
     if not src.is_dir():
         return frozenset()
-    patterns = {
-        module: re.compile(rf"\bcrate::{re.escape(module)}\b")
+    direct = [
+        re.compile(rf"\bcrate\s*::\s*{re.escape(module)}\b")
         for module in modules
-    }
+    ]
+    identifiers = [
+        re.compile(rf"\b{re.escape(module)}\b") for module in modules
+    ]
     for file in src.rglob("*.rs"):
         owner = _module_of(file.relative_to(root).as_posix())
         if owner is None or owner in modules or owner in found:
             continue
         text = file.read_text(encoding="utf-8", errors="replace")
-        if any(pattern.search(text) for pattern in patterns.values()):
+        if (
+            any(pattern.search(text) for pattern in direct)
+            or any(
+                pattern.search(tree)
+                for tree in _grouped_imports(text)
+                for pattern in identifiers
+            )
+            or (
+                _commented_crate_path(text)
+                and any(pattern.search(text) for pattern in identifiers)
+            )
+        ):
             found.add(owner)
     return frozenset(found)
 
 
-def _tokens(name: str) -> set[str]:
-    return set(re.split(r"[^a-z0-9]+", name.lower())) - {""}
+def _binary_module_pattern(module: str) -> re.Pattern[str]:
+    """Match a complete module name within an integration binary identifier."""
+    compound = re.escape(module.lower()).replace("_", "[_-]")
+    return re.compile(rf"(?<![a-z0-9]){compound}(?![a-z0-9])")
 
 
 def pick(
@@ -129,25 +166,29 @@ def pick(
     wanted = modules | deps
     selected: set[str] = set()
     reasons: dict[str, str] = {}
+    covered: set[str] = set()
+    binary_patterns = {
+        module: _binary_module_pattern(module) for module in wanted
+    }
+    binary_matches = {
+        binary: {module for module, pattern in binary_patterns.items()
+                 if pattern.search(binary.lower())}
+        for binary in {binary for binary, _ in pairs}
+    }
     for binary, name in pairs:
         head = name.split("::", 1)[0]
+        hits = binary_matches[binary]
         if head in wanted:
             selected.add(name)
+            covered.add(head)
             reasons.setdefault(name, f"module {head}")
-            continue
-        binary_tokens = _tokens(binary)
-        hit = wanted & binary_tokens
-        if hit:
+        elif hits:
             selected.add(name)
-            reasons.setdefault(name, f"integration binary for {sorted(hit)[0]}")
+            reasons.setdefault(name, f"integration binary for {sorted(hits)[0]}")
+        covered.update(hits)
     # A changed module with no discoverable tests is unknown impact.
-    covered = {name.split("::", 1)[0] for name in selected}
-    binary_covered = set()
-    for binary, name in pairs:
-        if name in selected:
-            binary_covered |= _tokens(binary)
-    for module in modules:
-        if module not in covered and module not in binary_covered:
+    for module in sorted(modules):
+        if module not in covered:
             return all_names, [f"full suite: no tests discovered for "
                                 f"changed module {module}"]
     for category, needles in SMOKE.items():
