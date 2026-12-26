@@ -45,7 +45,11 @@ pub(super) fn has_headline_role(credit: &CreatorCredit) -> bool {
         .any(|role| HEADLINE_ROLES.contains(&role.as_str()))
 }
 
-pub(super) fn roles_on_issue(library: &CreatorLibrary, creator_id: i64, issue_id: i64) -> Vec<String> {
+pub(super) fn roles_on_issue(
+    library: &CreatorLibrary,
+    creator_id: i64,
+    issue_id: i64,
+) -> Vec<String> {
     library
         .credits
         .get(&issue_id)
@@ -287,27 +291,6 @@ pub(super) fn issue_row(
         rating_timestamp: library.rating_timestamps.get(&issue.id).map(iso_timestamp),
         sort_key,
     }
-}
-
-pub(super) fn recent_rows(
-    library: &CreatorLibrary,
-    creator_id: i64,
-    ids: &BTreeSet<i64>,
-    page_offset: usize,
-    limit: usize,
-) -> Vec<CreatorIssueRow> {
-    ids.iter()
-        .copied()
-        .filter_map(|id| library.issue(id))
-        .filter(|issue| library.credits.contains_key(&issue.id))
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        // Keyset conversion is owned by #7606 (creator aggregate paging).
-        .skip(page_offset)
-        .take(limit)
-        .map(|issue| issue_row(library, creator_id, issue, IssueRowOrder::Recent))
-        .collect()
 }
 
 pub(super) fn filter_aggregate_to_headline(

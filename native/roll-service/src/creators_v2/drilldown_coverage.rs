@@ -221,7 +221,7 @@ pub(super) fn drill_series_stats(ctx: DrilldownCtx<'_>) -> Result<CreatorMetricD
             .collect();
         let points: f64 = series_ratings.iter().sum();
         let average =
-            (!series_ratings.is_empty()).then(|| round2(points / series_ratings.len() as f64));
+            (!series_ratings.is_empty()).then_some(round2(points / series_ratings.len() as f64));
         let title = series_issues
             .iter()
             .filter_map(|id| library.issue(*id))
