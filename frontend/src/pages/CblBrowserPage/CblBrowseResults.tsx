@@ -210,11 +210,12 @@ export function CblBrowseResults({
                 const publicRepo = displayCblRepository(source.source_repository)
                 const parts = catalogSourceTitle(source.name, source.source_path)
                 const title = parts.title || FALLBACK_SOURCE_TITLE
-                const entryCount = source.entry_count ?? source.declared_issue_count
                 const meta = [
                   parts.context || null,
                   publicRepo,
-                  entryCount != null ? `${entryCount} issues` : null,
+                  source.declared_issue_count !== null
+                    ? `${source.declared_issue_count} issues`
+                    : null,
                 ].filter(Boolean)
                 return (
                   <li key={source.id}>

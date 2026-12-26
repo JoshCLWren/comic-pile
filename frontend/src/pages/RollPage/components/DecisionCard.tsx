@@ -179,7 +179,7 @@ export function DecisionCard({
       </div>
 
       {copyStatus === 'failed' ? (
-        <p role="status" className="text-[13px] font-bold text-[var(--theme-error)]">
+        <p role="status" className="text-[10px] font-bold text-[var(--theme-error)]">
           Copy failed. Use Retry to try again.
         </p>
       ) : null}
@@ -189,7 +189,7 @@ export function DecisionCard({
           <p id="rating-value" className={`font-black max-md:text-sm md:text-5xl ${getRatingColorClass(rating, likedThreshold)}`}>
             {rating === null ? '–' : rating.toFixed(1)}
           </p>
-          {!embeddedReader && <p className="text-[13px] font-bold text-[var(--theme-text-muted)]">
+          {!embeddedReader && <p className="text-[11px] font-bold text-[var(--theme-text-muted)]">
             {manual ? `d${currentDie} stays unchanged` : <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>}
           </p>}
         </div>
@@ -218,7 +218,7 @@ export function DecisionCard({
         phoneStars
       />
 
-      <p id="queue-effect" className="text-[13px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
+      <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
         {rating === null
           ? 'Pick a rating first.'
           : embeddedReader ? 'Ready to save.' : manual ? 'Keeps your position in My Comics and any pending roll unchanged.' : <>
@@ -230,7 +230,7 @@ export function DecisionCard({
 
       {isLastIssue && (
         <div className="rounded-xl border border-[var(--theme-warning)]/30 bg-[var(--theme-warning)]/10 p-3 text-center">
-          <p className="text-[13px] font-semibold text-[var(--theme-warning)]">
+          <p className="text-xs font-semibold text-[var(--theme-warning)]">
             This is the last issue in the series
           </p>
         </div>
@@ -298,7 +298,7 @@ export function DecisionCard({
         </div>
         {stopReading.dialog}
         {onReroll && (
-          <p id={snoozeDescriptionId} className="text-[13px] text-[var(--theme-text-muted)]">
+          <p id={snoozeDescriptionId} className="text-xs text-[var(--theme-text-muted)]">
             This series stays out of rolls until tomorrow.
           </p>
         )}
