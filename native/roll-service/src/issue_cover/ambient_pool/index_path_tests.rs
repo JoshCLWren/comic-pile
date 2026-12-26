@@ -57,7 +57,7 @@ async fn cover_pool_builds_the_readers_issue_list_once() {
     let seed = "0".to_owned();
     let plan: Value = conn
         .query_one(
-            &format!("EXPLAIN (ANALYZE, FORMAT JSON) {}", &*COVER_POOL_SQL),
+            &format!("EXPLAIN (ANALYZE, FORMAT JSON) {}", *COVER_POOL_SQL),
             &[&1i32, &0i64, &25i64, &seed],
         )
         .await
