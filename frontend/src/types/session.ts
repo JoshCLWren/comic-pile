@@ -47,6 +47,8 @@ export interface SnoozeSessionResponse {
   pending_thread_id: number | null;
   reading_mode_suggested: boolean;
   correction: SnoozeCorrectionInfo | null;
+  /** Roll resources the snooze committed; absent fields mean refresh (#7513). */
+  write_through?: components['schemas']['RollWriteThrough'];
 }
 
 // The session index, current-session, details and snapshot wire types were

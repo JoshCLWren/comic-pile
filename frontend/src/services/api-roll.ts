@@ -235,9 +235,16 @@ export function createRollApi(client: HttpClient) {
     roll: offer,
     reroll: offer,
     unsnooze: async (threadId: number): Promise<RollUnsnoozeResponse> => {
-      const response = await typedOperation(client, 'post', '/api/v2/roll/unsnooze', {
-        body: { thread_id: threadId },
-      })
+      // The reply's pool is built from the snooze list sent here, minus the
+      // thread being restored (#7513).
+      const snoozes = readRollSnoozes()
+      const body = { thread_id: threadId }
+      const response = await typedOperation(
+        client,
+        'post',
+        '/api/v2/roll/unsnooze',
+        snoozes.length > 0 ? { body, query: { snoozed: snoozes.join(',') } } : { body },
+      )
       // Clear the browser snooze cookie since the server has unsnoozed
       writeRollSnoozes(readRollSnoozes().filter((id) => id !== threadId))
       return response

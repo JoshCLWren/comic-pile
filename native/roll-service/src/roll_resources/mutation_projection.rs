@@ -49,3 +49,24 @@ fn die_response(payload: DiePayload) -> Result<RollDieStateResponse, ApiError> {
         last_roll: payload.last_roll.map(RollLastRoll::from),
     })
 }
+
+/// The eligible pool that a Roll write already holds (#7513). It composes the
+/// `GET /api/v2/roll/eligible-issue-ids` body from the write's own snapshot,
+/// candidates, bounded pool and ranked targets, so a write-through response
+/// adds no second snapshot load (#7814).
+pub(crate) fn eligible_from_snapshot(
+    validated: &crate::reading_constraints::ValidatedReadingInputs,
+    candidates: &[crate::reading_constraints::EligibleFrontier],
+    pool: Vec<crate::reading_constraints::EligibleFrontier>,
+    die: i32,
+    targets: (Option<crate::roll_faces::ActionTarget>, Option<crate::roll_faces::ActionTarget>),
+    pool_version: i64,
+) -> RollEligibleIssueIdsResponse {
+    let selection = EligibleSelection {
+        die,
+        pool,
+        pool_reason: crate::reading_constraints::pool_reason(validated.inputs(), candidates),
+        graph_status: crate::reading_graph::ReadingGraphStatus::of(validated.inputs(), Some(validated)),
+    };
+    eligible_response(selection, targets.0, targets.1, pool_version)
+}

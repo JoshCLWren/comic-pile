@@ -5,6 +5,7 @@ import { DICE_LADDER } from '../components/diceLadder'
 import { rememberIssueCover } from './coversCacheEffects'
 import { markRollCommittedWrite } from './rollCacheEffects'
 import { queryKeys } from './queryKeys'
+import { isRollPoolCurrent } from './rollWriteThroughCacheEffects'
 
 /*
  * Offer cache effects (#7511). A successful Roll or Roll Again offer carries
@@ -55,5 +56,7 @@ export function applyRollOfferResponse(client: QueryClient, response: RollRespon
  * and #7492 allows one such read after the result shows.
  */
 export function refreshRollPoolAfterResult(client: QueryClient): void {
+  // A snoozing offer seeds the pool it committed, so no read is due (#7513).
+  if (isRollPoolCurrent(client)) return
   void client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
 }
