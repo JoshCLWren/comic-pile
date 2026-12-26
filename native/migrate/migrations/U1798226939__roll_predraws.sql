@@ -14,6 +14,8 @@ CREATE TABLE public.roll_predraws (
     PRIMARY KEY (user_id, branch)
 );
 
+COMMENT ON COLUMN public.roll_predraws.sequence IS 'legacy: #7507';
+
 CREATE INDEX roll_predraws_thread_id_idx ON public.roll_predraws (thread_id);
 CREATE INDEX roll_predraws_issue_id_idx ON public.roll_predraws (issue_id);
 CREATE INDEX roll_predraws_source_offer_idx ON public.roll_predraws (source_offer);
