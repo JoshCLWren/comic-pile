@@ -281,31 +281,6 @@ fn intent_json(
     JsonValue::Object(map)
 }
 
-fn state_json(
-    name: &str,
-    description: Option<&str>,
-    mode: &str,
-    entries: &[EntryRow],
-    overlaps: &JsonValue,
-) -> JsonValue {
-    json!({
-        "name": name,
-        "description": description,
-        "mode": mode,
-        "entries": entries.iter().map(|entry| {
-            json!({
-                "issue_id": entry.issue_id,
-                "position": entry.position,
-                "series_name": entry.series_name,
-                "issue_number": entry.issue_number,
-                "gate": entry.gate,
-                "skipped": entry.skipped,
-            })
-        }).collect::<Vec<_>>(),
-        "overlap_decisions": overlaps,
-    })
-}
-
 /// Set-based membership write. Intents for retained entries are merged in SQL
 /// from a single JSONB parameter; no per-issue round trip is issued.
 async fn write_entries(
