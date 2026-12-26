@@ -69,8 +69,9 @@ test('#7628 a cancelled pick never restores after signing in again', async ({ pa
   })
 
   // A restored pending roll carries no rolled face; the server mirrors the
-  // offer shape with result 0.
-  await page.route('**/api/v2/roll/unsnooze', (route) => route.fulfill({ json: {
+  // offer shape with result 0. Match the path alone: the request names the
+  // browser snooze list in its query (#7513).
+  await page.route((url) => url.pathname === '/api/v2/roll/unsnooze', (route) => route.fulfill({ json: {
     thread_id: 1,
     title: 'Stage Comic 1',
     issues_remaining: 2,

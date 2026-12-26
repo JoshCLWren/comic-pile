@@ -136,8 +136,8 @@ pub(super) async fn confirm(tx: &impl DbExec, pairs: &[(i32, i32)]) -> Result<()
             FROM unnest($1::int[], $2::int[]) AS u(issue, ext)
         ), ins AS (
             INSERT INTO issue_external_identity_mappings
-                (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-            SELECT issue, ext, 'confirmed', 'cbl_adoption_commit', '{}'::jsonb, NOW(), NOW()
+                (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+            SELECT issue, ext, 'confirmed', 'cbl_adoption_commit', NOW(), NOW()
             FROM pairs
             ON CONFLICT DO NOTHING
         )

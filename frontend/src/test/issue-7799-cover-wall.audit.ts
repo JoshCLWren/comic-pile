@@ -250,7 +250,7 @@ async function expectWallTextContrast(page: Page, route: string, mode: 'light' |
     return {
       pageColor,
       scrimColor,
-      backed: main.querySelectorAll('.cover-wall-backing').length,
+      backed: main.querySelectorAll('.cover-wall-backing, .reading-surface').length,
       texts,
     }
   })
@@ -262,7 +262,7 @@ async function expectWallTextContrast(page: Page, route: string, mode: 'light' |
   const pageBackground = parseColor(samples.pageColor)
 
   // Prior contract kept: every page that used to be measured still renders at
-  // least one element carrying the shared backing class.
+  // least one element carrying a shared wall backing/reading-surface class.
   if (route !== '/') expect(samples.backed, `wall-backed text on ${path}`).toBeGreaterThan(0)
   expect(samples.texts.length, `visible text in main on ${path}`).toBeGreaterThan(0)
 

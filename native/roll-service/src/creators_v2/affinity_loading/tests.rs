@@ -163,13 +163,13 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
                  (9503, 'comicvine', 'issue', '99003', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
                  (9504, 'comicvine', 'issue', '99004', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"},{\"id\":300,\"name\":\"Cover Artist\",\"role\":\"cover\"}]}'::jsonb, NOW(), NOW()),
                  (9505, 'comicvine', 'issue', '99005', '{\"creator_credits\":[{\"id\":999,\"name\":\"Other Writer\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
-             INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json) VALUES
-                 (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9029, 9502, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9030, 9503, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9032, 9504, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9033, 9504, 'confirmed', NOW(), NOW(), '{}'::json),
-                 (9402, 9505, 'confirmed', NOW(), NOW(), '{}'::json);
+             INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at) VALUES
+                 (9028, 9501, 'confirmed', NOW(), NOW()),
+                 (9029, 9502, 'confirmed', NOW(), NOW()),
+                 (9030, 9503, 'confirmed', NOW(), NOW()),
+                 (9032, 9504, 'confirmed', NOW(), NOW()),
+                 (9033, 9504, 'confirmed', NOW(), NOW()),
+                 (9402, 9505, 'confirmed', NOW(), NOW());
              INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) VALUES
                  ('rate', '2023-12-01T00:00:00Z', 9305, 9028, 1, 9101),
                  ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101),
@@ -265,8 +265,8 @@ async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
                  (9032, 9305, '2', 'unread', NOW(), 2);
              INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
                  (9501, 'comicvine', 'issue', '99001', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
-             INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json)
-             VALUES (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json);
+             INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at)
+             VALUES (9028, 9501, 'confirmed', NOW(), NOW());
              INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) VALUES
                  ('rate', '2024-01-01T00:00:00Z', 9305, 9028, 5, 9101);",
         )
