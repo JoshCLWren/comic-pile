@@ -370,13 +370,21 @@ async fn unresolved_entries_are_reader_scoped_and_never_gate_another_adopter() {
         .await
         .unwrap()
         .get(0);
+    let reference: i32 = conn
+        .query_one(
+            "INSERT INTO global_cbl_definition_unresolved_references \
+               (definition_id, custom_cbl_list_id, \"position\", external_issue_identity_id, \
+                series_name, issue_number, created_at) \
+             VALUES ($1, $2, 4, NULL, 'Shared Series', '5', NOW()) RETURNING id",
+            &[&SOURCE_DEF, &c_list],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute(
-        "INSERT INTO global_cbl_definition_unresolved_references \
-           (definition_id, custom_cbl_list_id, \"position\", external_issue_identity_id, \
-            series_name, issue_number, evidence_json, created_at) \
-         VALUES ($1, $2, 4, NULL, 'Shared Series', '5', \
-                 '{\"scope\":\"adopter_participation\",\"reason\":\"synthetic\"}'::jsonb, NOW())",
-        &[&SOURCE_DEF, &c_list],
+        "SELECT public.mapping_evidence_sync_unresolved_reference($1, \
+           '{\"scope\":\"adopter_participation\",\"reason\":\"synthetic\"}'::jsonb)",
+        &[&reference],
     )
     .await
     .unwrap();

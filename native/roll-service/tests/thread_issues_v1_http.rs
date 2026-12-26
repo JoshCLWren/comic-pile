@@ -595,8 +595,8 @@ async fn creators_are_bulk_read_merged_and_owner_scoped() {
         .unwrap()
         .get(0);
     conn.execute(
-        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json) \
-         VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json)",
+        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW())",
         &[&mapped, &identity],
     )
     .await
@@ -727,8 +727,8 @@ async fn v2_creator_credits_are_bounded_paginated_and_owner_scoped() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-         (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json) \
-         SELECT unnest($1::int[]), $2, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json",
+         (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+         SELECT unnest($1::int[]), $2, 'confirmed', 'test', 1.0, NOW(), NOW()",
         &[&ids, &identity],
     )
     .await

@@ -76,7 +76,7 @@ export function RollStatusLine({
         <details className="text-sm text-[var(--theme-text-muted)]">
           <summary className="cursor-pointer">Pool details</summary>
           {snoozedOffset > 0 && (
-            <Tooltip content="Snoozed series are skipped, so the die reaches further down your queue.">
+            <Tooltip content="Snoozed series are skipped, so the die reaches further down My Comics.">
               <span
                 data-testid="roll-status-snoozed-offset"
                 className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[11px] font-semibold text-[var(--theme-comic-accent)]"

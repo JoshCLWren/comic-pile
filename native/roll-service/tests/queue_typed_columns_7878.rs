@@ -66,8 +66,8 @@ async fn archive_json_alone_supplies_no_queue_cover_roster_or_label() {
     client
         .execute(
             "INSERT INTO issue_external_identity_mappings
-                (issue_id, external_identity_id, status, created_at, updated_at, evidence_json)
-             VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+                (issue_id, external_identity_id, status, created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&ctx.issue_ids[0], &issue_identity],
         )
         .await
