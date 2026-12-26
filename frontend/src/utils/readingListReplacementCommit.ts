@@ -93,6 +93,8 @@ export function buildReplacementCommitPayload(
     const entry = saved.get(issueId)
     if (!entry) continue
     entryIntents[issueId] = {
+      is_checkpoint: entry.is_checkpoint ?? false,
+      checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids ?? [],
       gate: entry.gate ?? 'none',
       skipped: entry.skipped,
     }

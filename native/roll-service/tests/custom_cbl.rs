@@ -384,7 +384,9 @@ async fn structured_error_details_are_json_objects_not_strings() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(body["detail"], "Issue not found");
-    // One-release compat (#7596): old-tab checkpoint fields are ignored.
+
+    // An out-of-membership checkpoint target is rejected on update with a
+    // structured v2 error.
     let (status, body) = post(
         &fixture.state,
         &fixture.token,
@@ -404,17 +406,15 @@ async fn structured_error_details_are_json_objects_not_strings() {
         &fixture.csrf,
         &format!("/api/v2/reading-lists/{list_id}"),
         json!({
-            "name": "Legacy checkpoint fields",
+            "name": "Bad checkpoint",
             "issue_ids": [910201],
             "checkpoint_issue_ids": [910201],
             "checkpoint_targets": {"910201": [999999]}
         }),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    for field in ["is_checkpoint", "checkpoint_target_issue_ids"] {
-        assert!(body["entries"][0].get(field).is_none(), "{body}");
-    }
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["detail"], "custom_cbl_invalid_checkpoint_targets");
 }
 
 #[tokio::test]

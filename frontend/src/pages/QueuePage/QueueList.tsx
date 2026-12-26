@@ -97,11 +97,7 @@ export function QueueList({
           ? 'No active series have comics missing a cover.'
           : browseFilter === 'upcoming'
             ? 'No active series have upcoming releases.'
-            : browseFilter === 'blocked'
-              ? 'No active series are blocked.'
-              : browseFilter === 'ready'
-                ? 'No active series are ready to read.'
-                : 'No active series match your search.'
+            : 'No active series match your search.'
     return (
       <div className="cover-wall-backing text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
         <p>{filterCopy}</p>
@@ -123,9 +119,7 @@ export function QueueList({
                   ? 'Completed or removed series with unmapped comics:'
                   : browseFilter === 'missing_cover'
                     ? 'Completed or removed series with comics missing a cover:'
-                    : browseFilter === 'upcoming'
-                      ? 'Completed or removed series with upcoming releases:'
-                      : 'Completed or removed series matching this filter:'}
+                    : 'Completed or removed series with upcoming releases:'}
             </p>
             {completedMatches.map((match) => (
               <div key={`completed-${match.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2">

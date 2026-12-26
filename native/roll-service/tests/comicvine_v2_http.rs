@@ -1356,8 +1356,17 @@ async fn identity_confirm_replace_remove_flow_matches_python() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["outcome"], "provider_not_configured", "{body:?}");
-    assert_eq!(body["provider_status"], Value::Null);
+    assert_eq!(
+        body,
+        json!({
+            "issue_id": i,
+            "refreshed": false,
+            "comicvine_issue_id": "2222",
+            "outcome": "provider_not_configured",
+            "retry_after_seconds": null,
+        }),
+        "no credential: the mapping is untouched and the outcome is truthful"
+    );
     let still_confirmed: String = conn
         .query_one(
             "SELECT m.status FROM issue_external_identity_mappings m \
@@ -1399,7 +1408,6 @@ async fn identity_confirm_replace_remove_flow_matches_python() {
             "comicvine_issue_id": null,
             "outcome": "not_confirmed",
             "retry_after_seconds": null,
-            "provider_status": null,
         })
     );
 
@@ -1596,7 +1604,7 @@ async fn metadata_refresh_reports_truthful_outcomes_without_remapping() {
     assert_eq!(body["has_confirmed_identity"], true);
     assert_eq!(
         body["metadata_hydration"],
-        json!({"outcome": "rate_limited", "retry_after_seconds": 120, "provider_status": 429})
+        json!({"outcome": "rate_limited", "retry_after_seconds": 120})
     );
 
     // Throttled Retry reports the provider's delay and changes nothing.
@@ -1611,7 +1619,6 @@ async fn metadata_refresh_reports_truthful_outcomes_without_remapping() {
             "comicvine_issue_id": "1111",
             "outcome": "rate_limited",
             "retry_after_seconds": 90,
-            "provider_status": 429,
         })
     );
 
@@ -1641,10 +1648,7 @@ async fn metadata_refresh_reports_truthful_outcomes_without_remapping() {
     );
     let (status, body) = send(&state, refresh()).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(
-        (&body["outcome"], &body["provider_status"]),
-        (&json!("provider_unavailable"), &json!(403))
-    );
+    assert_eq!(body["outcome"], "provider_unavailable");
     assert_eq!(body["refreshed"], false);
 
     // A sparse provider answer never erases credits already stored.
@@ -1757,7 +1761,7 @@ async fn import_issue_hydrates_the_exact_issue_inline_and_reports_the_outcome() 
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
     assert_eq!(
         body["metadata_hydration"],
-        json!({"outcome": "complete", "retry_after_seconds": null, "provider_status": null})
+        json!({"outcome": "complete", "retry_after_seconds": null})
     );
     let stored: Value = serde_json::from_str(
         conn.query_one(
@@ -1777,7 +1781,7 @@ async fn import_issue_hydrates_the_exact_issue_inline_and_reports_the_outcome() 
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
     assert_eq!(
         body["metadata_hydration"],
-        json!({"outcome": "rate_limited", "retry_after_seconds": 60, "provider_status": 429})
+        json!({"outcome": "rate_limited", "retry_after_seconds": 60})
     );
     let mapped: i64 = conn
         .query_one(
