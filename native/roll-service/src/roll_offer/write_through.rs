@@ -10,7 +10,7 @@ use crate::{
     auth::VerifiedAccessClaims,
     db,
     roll_resources::{
-        mutation_projection::{die_projection, eligible_from_snapshot}, pool_version::roll_pool_version,
+        mutation_projection::{die_projection, eligible_from_snapshot, eligible_projection}, pool_version::roll_pool_version,
         RollDieStateResponse, RollEligibleIssueIdsResponse,
     },
     ApiError, AppState,
@@ -125,6 +125,22 @@ pub(super) async fn project(
         Ok(_) => RollWriteThrough::default(),
         Err(error) => {
             tracing::warn!(?error, "Roll snooze write committed but die state unavailable");
+            RollWriteThrough::default()
+        }
+    }
+}
+
+/// Read the Roll resources after a write that holds no pool snapshot of its
+/// own, such as a queue move (#7514). It runs the same reads as the two GETs.
+pub(crate) async fn read_after_commit(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    snoozed: HashSet<i32>,
+) -> RollWriteThrough {
+    match eligible_projection(state, claims, &snoozed).await {
+        Ok((pool, _etag)) => project(state, claims, snoozed, Some(pool)).await,
+        Err(error) => {
+            tracing::warn!(?error, "write committed but the Roll pool is unavailable");
             RollWriteThrough::default()
         }
     }
