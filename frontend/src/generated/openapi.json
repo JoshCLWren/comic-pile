@@ -1422,7 +1422,7 @@
             "type": "string"
           },
           "position": {
-            "description": "Zero-based position of the first catalog entry with this image.",
+            "description": "Position in the source list, starting at 1, of the first entry with this image.",
             "format": "int32",
             "type": "integer"
           },

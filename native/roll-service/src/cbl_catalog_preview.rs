@@ -25,7 +25,7 @@ pub const MAX_PREVIEW_COVERS: usize = 3;
 /// One shared-catalog cover for a source list row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct CBLPreviewCover {
-    /// Zero-based position of the first catalog entry with this image.
+    /// Position in the source list, starting at 1, of the first entry with this image.
     pub position: i32,
     /// Series name the source list declares for that entry.
     pub series_name: String,
