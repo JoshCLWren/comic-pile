@@ -102,20 +102,21 @@ async fn seed_catalog(state: &Arc<AppState>) {
            (id, list_id, \"position\", series_name, issue_number, volume_year,
             publication_year, external_issue_identity_id, created_at)
          VALUES
-           -- Unsafe and empty art never takes a slot; a repeated image appears
-           -- once; the strip stops at three; an unmatched entry still counts
-           -- toward the year range.
-           (1, 1, 0, 'Green Lantern Rebirth', '1', 2004, 2004, 2, NOW()),
-           (2, 1, 1, 'Green Lantern', '1', 2005, 2005, 1, NOW()),
-           (3, 1, 2, 'Green Lantern', '3', 2005, 2005, 3, NOW()),
-           (4, 1, 3, 'Green Lantern', '4', 2005, 2005, 5, NOW()),
-           (5, 1, 4, 'Green Lantern', '4', 2005, 2006, 4, NOW()),
-           (6, 1, 5, 'Green Lantern', '6', 2005, 2006, 6, NOW()),
-           (7, 1, 6, 'Green Lantern', '7', 2005, 2007, 7, NOW()),
-           (8, 1, 7, 'Green Lantern', '67', 2011, 2013, NULL, NOW()),
-           (9, 2, 0, 'Green Lantern', '48', 1990, 1994, 8, NOW()),
+           -- Source positions start at 1, like the importer. Unsafe and empty
+           -- art never takes a slot; the first eligible cover belongs to the
+           -- second entry; a repeated image appears once; the strip stops at
+           -- three; an unmatched entry still counts toward the year range.
+           (1, 1, 1, 'Green Lantern Rebirth', '1', 2004, 2004, 2, NOW()),
+           (2, 1, 2, 'Green Lantern', '1', 2005, 2005, 1, NOW()),
+           (3, 1, 3, 'Green Lantern', '3', 2005, 2005, 3, NOW()),
+           (4, 1, 4, 'Green Lantern', '4', 2005, 2005, 5, NOW()),
+           (5, 1, 5, 'Green Lantern', '4', 2005, 2006, 4, NOW()),
+           (6, 1, 6, 'Green Lantern', '6', 2005, 2006, 6, NOW()),
+           (7, 1, 7, 'Green Lantern', '7', 2005, 2007, 7, NOW()),
+           (8, 1, 8, 'Green Lantern', '67', 2011, 2013, NULL, NOW()),
+           (9, 2, 1, 'Green Lantern', '48', 1990, 1994, 8, NOW()),
            -- No years and no matched art: no range and an empty strip.
-           (10, 3, 0, 'Mystery', '1', NULL, NULL, NULL, NOW());",
+           (10, 3, 1, 'Mystery', '1', NULL, NULL, NULL, NOW());",
     );
     conn.batch_execute(&sql).await.unwrap();
 }
@@ -153,8 +154,15 @@ async fn source_rows_carry_distinct_safe_covers_and_declared_years() {
             "https://comicvine.test/gl-2005-6.jpg",
         ]
     );
+    let positions: Vec<i64> = johns["preview_covers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|cover| cover["position"].as_i64().unwrap())
+        .collect();
+    assert_eq!(positions, [2, 4, 6]);
     let first = &johns["preview_covers"][0];
-    assert_eq!(first["position"], 1);
+    assert_eq!(first["position"], 2);
     assert_eq!(first["series_name"], "Green Lantern");
     assert_eq!(first["issue_number"], "1");
     assert_eq!(
