@@ -1160,6 +1160,8 @@ $$;
 
 -- Rebuild one archived event row as JSON from the typed archive row. The view
 -- reads this function, so no reader touches reader_history_records.row_data.
+REVOKE EXECUTE ON FUNCTION public.reader_history_archive_typed(bigint, text, text, timestamp with time zone, jsonb) FROM PUBLIC;
+
 CREATE FUNCTION public.reader_history_events_row_json(p_history_id bigint)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1197,10 +1199,9 @@ BEGIN
         'idempotency_key', e.idempotency_key,
         'event_source', e.event_source,
         'undone_by_snapshot_id', e.undone_by_snapshot_id,
-        'undo_of_issue_read_operation', e.undo_of_issue_read_operation
-    ) || CASE WHEN e.session_id IS NOT NULL
-              THEN jsonb_build_object('session_id', e.session_id)
-              ELSE '{}'::jsonb END
+        'undo_of_issue_read_operation', e.undo_of_issue_read_operation,
+        'session_id', e.session_id
+    )
     INTO result
     FROM public.reader_history_events_archive AS e
     WHERE e.history_record_id = $1;
