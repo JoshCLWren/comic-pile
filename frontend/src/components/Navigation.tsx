@@ -1,1 +1,1 @@
-143:   if (authState && authState.status === 'unauthenticated' && authState.user === null) return null
+143:   if (!authState || (authState.user === null && authState.status !== 'authenticated' && preserveAuthShell)) return null
