@@ -9,6 +9,7 @@ use crate::{
 };
 use deadpool_postgres::Object;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     sync::OnceLock,
@@ -154,25 +155,29 @@ fn frontier_diagnostics_statement() -> &'static str {
         )
     })
 }
-
-#[derive(Debug, Clone, Deserialize, Default)]
-pub(crate) struct RollTagFilterRow {
-    #[serde(default = "default_any")]
-    pub include_mode: String,
-    #[serde(default)]
-    pub include_tag_ids: Vec<i32>,
-    #[serde(default)]
-    pub exclude_tag_ids: Vec<i32>,
-}
-
-fn default_any() -> String {
-    "any".to_string()
-}
-
 #[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "Vec<Value>")]
 pub(crate) struct RollFilterIssueTagHitRow {
     pub issue_id: i32,
     pub tag_id: i32,
+}
+
+impl TryFrom<Vec<Value>> for RollFilterIssueTagHitRow {
+    type Error = String;
+    /// The wire row is `[issue_id, tag_id]`; keep it aligned with the
+    /// `jsonb_build_array(h.issue_id, h.tag_id)` projection.
+    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
+        if v.len() != 2 {
+            return Err(format!(
+                "RollFilterIssueTagHitRow expected 2 values, got {}",
+                v.len()
+            ));
+        }
+        Ok(Self {
+            issue_id: i32_field(&v[0], "issue_id")?,
+            tag_id: i32_field(&v[1], "tag_id")?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -202,80 +207,9 @@ pub(crate) struct SnapshotRows {
     #[serde(default)]
     release_context: Option<ReleaseContextRow>,
 }
-#[derive(Debug, Deserialize)]
-struct ThreadRow {
-    id: i32,
-    status: String,
-    title: String,
-    next_unread_issue_id: Option<i32>,
-    is_blocked: bool,
-    queue_position: i32,
-}
-#[derive(Debug, Deserialize)]
-struct IssueRow {
-    id: i32,
-    thread_id: i32,
-    position: i32,
-    status: String,
-    issue_number: String,
-    #[serde(default)]
-    on_sale_date: Option<String>,
-    /// Raw confirmed ComicVine `store_date` (#6660); resolved against the
-    /// reader-entered date in `assemble_snapshot`, never trusted as-is.
-    #[serde(default)]
-    provider_on_sale_date: Option<String>,
-}
-#[derive(Debug, Deserialize)]
-struct ListRow {
-    id: i32,
-    mode: String,
-    name: String,
-}
-#[derive(Debug, Deserialize)]
-struct EntryRow {
-    id: i32,
-    list_id: i32,
-    issue_id: i32,
-    gate: String,
-    skipped: bool,
-}
-#[derive(Debug, Deserialize)]
-struct PrerequisiteRow {
-    id: i32,
-    source_issue_id: i32,
-    target_issue_id: i32,
-    origin: Option<String>,
-    classification: Option<String>,
-    provenance: Option<String>,
-}
-#[derive(Debug, Deserialize)]
-struct VolumeEvidenceRow {
-    thread_id: i32,
-    provider: String,
-    external_id: String,
-    entity_type: String,
-}
-#[derive(Debug, Deserialize)]
-struct OverlapRow {
-    list_id: i32,
-    continuing_provider: String,
-    continuing_external_id: String,
-    waiting_provider: String,
-    waiting_external_id: String,
-}
-#[derive(Debug, Deserialize)]
-struct ExclusionRow {
-    issue_id: Option<i32>,
-    thread_id: Option<i32>,
-    provider: Option<String>,
-    external_volume_id: Option<String>,
-}
-#[derive(Debug, Deserialize)]
-struct IssueVolumeRow {
-    issue_id: i32,
-    provider: String,
-    external_id: String,
-}
+
+mod row_types;
+pub(crate) use row_types::*;
 
 /// One inert legacy/converted dependency row that points at an owned unread
 /// issue from a source that is not read (or is foreign). Loaded for the
@@ -840,6 +774,78 @@ mod tests {
     }
 
     #[test]
+    fn roll_tag_filter_row_decodes_the_fixed_order_wire_array() {
+        let row: RollTagFilterRow = serde_json::from_value(serde_json::json!([
+            "all",
+            [7, 9],
+            [11]
+        ]))
+        .expect("decode roll tag filter");
+        assert_eq!(row.include_mode, "all");
+        assert_eq!(row.include_tag_ids, vec![7, 9]);
+        assert_eq!(row.exclude_tag_ids, vec![11]);
+    }
+
+    #[test]
+    fn roll_tag_filter_row_fails_closed_on_a_malformed_shape() {
+        // A reader with no stored filter row supplies nothing at all.
+        let absent: Option<RollTagFilterRow> =
+            serde_json::from_value(serde_json::json!(null)).expect("absent filter row");
+        assert!(absent.is_none());
+        // A present row that does not match the fixed shape is a decode
+        // error, never a silent rewrite of the reader's tag filtering.
+        for malformed in [
+            serde_json::json!([123, [], []]),
+            serde_json::json!(["any", ["7"], []]),
+            serde_json::json!(["any", [], [{}]]),
+            serde_json::json!(["any", []]),
+            serde_json::json!(["any", [], [], null]),
+        ] {
+            assert!(
+                serde_json::from_value::<RollTagFilterRow>(malformed.clone()).is_err(),
+                "malformed roll tag filter row decoded: {malformed}"
+            );
+        }
+    }
+
+    #[test]
+    fn issue_row_requires_a_real_issue_number() {
+        let decoded: IssueRow = serde_json::from_value(serde_json::json!([
+            10, 1, 1, "unread", "1", null, null
+        ]))
+        .expect("decode issue row");
+        assert_eq!(decoded.issue_number, "1");
+        for malformed in [
+            serde_json::json!([10, 1, 1, "unread", null, null, null]),
+            serde_json::json!([10, 1, 1, "unread", 1, null, null]),
+        ] {
+            assert!(
+                serde_json::from_value::<IssueRow>(malformed.clone()).is_err(),
+                "issue row without a string issue_number decoded: {malformed}"
+            );
+        }
+    }
+
+    #[test]
+    fn roll_filter_issue_tag_hit_decodes_the_fixed_order_wire_array() {
+        let row: RollFilterIssueTagHitRow =
+            serde_json::from_value(serde_json::json!([42, 7])).expect("decode tag hit");
+        assert_eq!(row.issue_id, 42);
+        assert_eq!(row.tag_id, 7);
+        for malformed in [
+            serde_json::json!([42]),
+            serde_json::json!([42, 7, 9]),
+            serde_json::json!([null, 7]),
+            serde_json::json!([42, "7"]),
+        ] {
+            assert!(
+                serde_json::from_value::<RollFilterIssueTagHitRow>(malformed.clone()).is_err(),
+                "malformed tag hit decoded: {malformed}"
+            );
+        }
+    }
+
+    #[test]
     fn numeric_volume_identity_is_exact_and_unbounded() {
         assert_eq!(
             volume_key(" ComicVine ", " 4050-000123 "),
@@ -862,50 +868,39 @@ mod tests {
     }
     #[test]
     fn cte_snapshot_preserves_reading_order_exclusions_and_provenance() {
+        // #7783 ships rows as value arrays in the fixed order `row_types.rs`
+        // decodes, so this fixture uses the same wire shape as the SQL.
         let snapshot: SnapshotRows = serde_json::from_value(serde_json::json!({
             "threads": [
-                {"id": 1, "status": "active", "title": "Alpha",
-                 "next_unread_issue_id": 10, "is_blocked": true, "queue_position": 1},
-                {"id": 2, "status": "active", "title": "Beta",
-                 "next_unread_issue_id": 20, "is_blocked": false, "queue_position": 2}
+                [1, "active", "Alpha", 10, true, 1],
+                [2, "active", "Beta", 20, false, 2]
             ],
             "issues": [
-                {"id": 10, "thread_id": 1, "position": 1, "status": "unread",
-                 "issue_number": "1"},
-                {"id": 20, "thread_id": 2, "position": 1, "status": "unread",
-                 "issue_number": "1"}
+                [10, 1, 1, "unread", "1", null, null],
+                [20, 2, 1, "unread", "1", null, null]
             ],
-            "lists": [{"id": 50, "mode": "strict", "name": "First"}, {"id": 51, "mode": "loose", "name": "Second"}],
+            "lists": [[50, "strict", "First"], [51, "loose", "Second"]],
             "entries": [
-                {"id": 100, "list_id": 50, "issue_id": 10,
-                 "gate": "after_previous", "skipped": false},
-                {"id": 101, "list_id": 50, "issue_id": 20,
-                 "gate": "hold", "skipped": false},
-                {"id": 102, "list_id": 51, "issue_id": 20,
-                 "gate": "after_previous", "skipped": true}
+                [100, 50, 10, "after_previous", false],
+                [101, 50, 20, "hold", false],
+                [102, 51, 20, "after_previous", true]
             ],
             "prerequisites": [
-                {"id": 90, "source_issue_id": 10, "target_issue_id": 20,
-                 "origin": "reader", "classification": "manual", "provenance": "reader"}
+                [90, 10, 20, "reader", "manual", "reader"]
             ],
             "evidence": [
-                {"thread_id": 1, "provider": "ComicVine",
-                 "external_id": "4050-0007", "entity_type": "series"},
-                {"thread_id": 2, "provider": "comicvine",
-                 "external_id": "0008", "entity_type": "series"}
+                [1, "ComicVine", "4050-0007", "series"],
+                [2, "comicvine", "0008", "series"]
             ],
             "overlaps": [
-                {"list_id": 50, "continuing_provider": "comicvine",
-                 "continuing_external_id": "7", "waiting_provider": "comicvine",
-                 "waiting_external_id": "8"}
+                [50, "comicvine", "7", "comicvine", "8"]
             ],
             "exclusions": [
-                {"issue_id": null, "thread_id": null,
-                 "provider": "comicvine", "external_volume_id": "0007"}
+                [null, null, "comicvine", "0007"]
             ],
             "issue_volumes": [
-                {"issue_id": 10, "provider": "comicvine", "external_id": "7"},
-                {"issue_id": 20, "provider": "comicvine", "external_id": "8"}
+                [10, "comicvine", "7"],
+                [20, "comicvine", "8"]
             ]
         }))
         .unwrap();
@@ -937,19 +932,17 @@ mod tests {
         // snapshot join yields no owned issue for it, so assembly must retain a
         // typed unresolved marker that fails execution closed instead of
         // silently dropping the entry.
+        // Same fixed-order row arrays as the #7783 wire format.
         let snapshot: SnapshotRows = serde_json::from_value(serde_json::json!({
             "threads": [
-                {"id": 1, "status": "active", "title": "Alpha",
-                 "next_unread_issue_id": 10, "is_blocked": false, "queue_position": 1}
+                [1, "active", "Alpha", 10, false, 1]
             ],
             "issues": [
-                {"id": 10, "thread_id": 1, "position": 1, "status": "unread",
-                 "issue_number": "1"}
+                [10, 1, 1, "unread", "1", null, null]
             ],
-            "lists": [{"id": 50, "mode": "strict", "name": "Strict"}],
+            "lists": [[50, "strict", "Strict"]],
             "entries": [
-                {"id": 100, "list_id": 50, "issue_id": 999,
-                 "gate": "after_previous", "skipped": false}
+                [100, 50, 999, "after_previous", false]
             ],
             "prerequisites": [], "evidence": [], "overlaps": [],
             "exclusions": [], "issue_volumes": []
@@ -1750,3 +1743,4 @@ mod tests {
         drop(conn);
     }
 }
+
