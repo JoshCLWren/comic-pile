@@ -697,8 +697,7 @@ pub async fn unsnooze(
                 .map(|row| row.get(0))
                 .unwrap_or(false);
             if thread == request.thread_id && still_active {
-                // #3230: the unsnooze event restores pending selection;
-                // the retired session bridge is not written.
+                // #3230: unsnooze event carries restored pending; no retired session bridge.
                 let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
                 let context = json!({
                     "dice_command_key": unsnooze_key,
