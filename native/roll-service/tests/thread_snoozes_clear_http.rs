@@ -264,10 +264,18 @@ async fn rating_after_unsnooze_keeps_the_snooze_removed() {
             .to_string(),
         ))
         .unwrap();
-    let response = router(reader.state.clone()).oneshot(rate_request).await.unwrap();
+    let response = router(reader.state.clone())
+        .oneshot(rate_request)
+        .await
+        .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    assert_eq!(status, StatusCode::OK, "rate: {}", String::from_utf8_lossy(&bytes));
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "rate: {}",
+        String::from_utf8_lossy(&bytes)
+    );
     assert_eq!(
         snoozed_threads(&reader, reader.user_id).await,
         threads[1..],
