@@ -1,3 +1,5 @@
+mod typed_keys_tests;
+
 use super::*;
 use crate::{config::Config, roll_offer::write::OFFER_EVENT_INSERT, router};
 use axum::{
@@ -284,6 +286,7 @@ async fn offer_event_insert_binds_text_json_context() {
                 &100i32,
                 &Some("1".to_string()),
                 &context,
+                &"roll-offer-0123456789",
             ],
         )
         .await
@@ -339,7 +342,7 @@ async fn persist_offer_writes_the_event_that_carries_pending_offer() {
             "SELECT type,user_id,selected_thread_id,die,result,
                     issue_id,issue_number,context->>'roll_offer_key',
                     context->>'snoozed_thread_id',context->'face_landings',
-                    context->>'resolving_face',context->>'direct_face'
+                    context->>'resolving_face',context->>'direct_face',roll_offer_key
              FROM events WHERE id=$1",
             &[&event_id],
         )
@@ -357,6 +360,7 @@ async fn persist_offer_writes_the_event_that_carries_pending_offer() {
     assert_eq!(event.get::<_, serde_json::Value>(9), json!([6, 2]));
     assert_eq!(event.get::<_, String>(10), "2");
     assert_eq!(event.get::<_, String>(11), "2");
+    assert_eq!(event.get::<_, String>(12), "test-offer-write-001");
 
     // The event itself carries the pending offer for event-derived readers.
     let tx = client.transaction().await.unwrap();
