@@ -194,7 +194,7 @@ describe('LibrarySearchPanel (issues #5959, #6645)', () => {
     await openPanel()
 
     expect(await screen.findByTestId('library-search-empty-collection')).toHaveTextContent(
-      /No owned comics in your Queue yet/,
+      /No owned comics in My Comics yet/,
     )
     expect(screen.queryByTestId('library-search-empty')).not.toBeInTheDocument()
 

@@ -194,7 +194,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
       active ? 'active' : 'hover:bg-[var(--theme-bg-hover)]'
     }`
 
-  const mobileNavLabelClass = 'nav-label max-w-full break-words text-center text-xs font-bold uppercase leading-tight tracking-wide'
+  const mobileNavLabelClass = 'nav-label max-w-full whitespace-nowrap text-center text-[10px] min-[375px]:text-xs font-bold uppercase leading-tight tracking-normal'
 
   const desktopNavItemClass = (active: boolean) =>
     `desktop-nav-item flex w-full items-center rounded-lg transition-all duration-200 ${
