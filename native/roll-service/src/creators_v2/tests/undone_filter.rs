@@ -69,7 +69,7 @@ fn thread_rating_rows(rows: &[Row]) -> Vec<(i64, f64)> {
 }
 
 async fn seed(state: &crate::AppState) {
-    let conn = state.pool.get().await.unwrap();
+    let conn = crate::db::checkout(state).await.expect("seed connection");
     conn.batch_execute(
         "INSERT INTO users (id, username) VALUES (1, 'undone-filter-reader');
          INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id)
@@ -97,7 +97,9 @@ async fn creators_v2_readers_exclude_undone_events_through_the_typed_column() {
     let state = test_state(1).await.expect("local test database");
     let _guard = reset_for_test(&state).await;
     seed(&state).await;
-    let conn = state.pool.get().await.unwrap();
+    let conn = crate::db::checkout(&state)
+        .await
+        .expect("fixture connection");
 
     let coverage_sql = creators_v2_identity::coverage_sql();
     let column_coverage = coverage_rows(&rows(&conn, &coverage_sql, &[&1i32]).await);
@@ -116,7 +118,10 @@ async fn creators_v2_readers_exclude_undone_events_through_the_typed_column() {
     let json_population = population_rows(&rows(&conn, &json_population_sql, &binds).await);
     assert_eq!(column_population, json_population);
     assert_eq!(
-        column_population.iter().map(|row| row.0).collect::<Vec<_>>(),
+        column_population
+            .iter()
+            .map(|row| row.0)
+            .collect::<Vec<_>>(),
         vec![101, 103],
         "the scoped population keeps the active-rated and target issues"
     );

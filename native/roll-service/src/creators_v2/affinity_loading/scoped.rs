@@ -17,9 +17,8 @@
 use super::super::semantic_credits::{self, SemanticCredit};
 use super::super::tag_features::{self, AffinityTagsByIssue};
 use super::super::{
-    creator_credits,
-    creators_v2_identity, extract_manual_credits, load_manual_credit_rows, query_error,
-    CreatorCredit, CreatorLibrary, OwnedIssue,
+    creator_credits, creators_v2_identity, extract_manual_credits, load_manual_credit_rows,
+    query_error, CreatorCredit, CreatorLibrary, OwnedIssue,
 };
 use crate::ApiError;
 use axum::http::StatusCode;
@@ -34,7 +33,7 @@ const MAX_AFFINITY_HISTORY_ROWS: usize = 100_000;
 /// is detectable from the returned row count alone.
 const AFFINITY_POPULATION_LIMIT: i64 = 100_001;
 
-pub(super) const POPULATION_SQL: &str = "WITH target_identity AS (
+pub(crate) const POPULATION_SQL: &str = "WITH target_identity AS (
         SELECT MIN(m.external_identity_id::bigint) AS identity_id
         FROM issue_external_identity_mappings m
         JOIN external_identities e ON e.id = m.external_identity_id
