@@ -239,11 +239,12 @@ function CreatorShowcaseWallInner({
   )
   useCreatorWall(wallScene)
   const canNavigate = eligible.length > 1 || (paging !== undefined && !paging.isSinglePage)
+  const [showDefaultArt, setShowDefaultArt] = useState(false)
   // #7536: the approved Ready wireframe keeps prev/pause/next off screen. The
   // issue allows one clearly labelled browse control instead of that trio, so
   // this is the only control the wall renders.
   const browse =
-    committedExhibit && canNavigate ? (
+    committedExhibit && canNavigate && !showDefaultArt ? (
       <button
         type="button"
         onClick={activeSlideshow.next}
@@ -251,6 +252,18 @@ function CreatorShowcaseWallInner({
         className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-3"
       >
         Browse the pool
+      </button>
+    ) : null
+  const defaultArtToggle =
+    committedExhibit || (showDefaultArt && eligible.length > 0) ? (
+      <button
+        type="button"
+        onClick={() => setShowDefaultArt(value => !value)}
+        data-testid="showcase-default-art"
+        aria-pressed={showDefaultArt}
+        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-3"
+      >
+        {showDefaultArt ? 'Show creator art' : 'Show my covers'}
       </button>
     ) : null
 
