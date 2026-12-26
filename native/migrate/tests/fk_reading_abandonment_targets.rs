@@ -115,8 +115,15 @@ async fn owned_references_cascade_with_comments_cleared() {
     assert_eq!(err.code(), Some(&SqlState::FOREIGN_KEY_VIOLATION));
 
     // Deleting the thread cascades to the target.
-    client.batch_execute("DELETE FROM public.threads WHERE id = 10").await.unwrap();
-    assert_eq!(rows(&client).await, 0, "owned target cascades with its thread");
+    client
+        .batch_execute("DELETE FROM public.threads WHERE id = 10")
+        .await
+        .unwrap();
+    assert_eq!(
+        rows(&client).await,
+        0,
+        "owned target cascades with its thread"
+    );
     drop(client);
     db.drop_database().await;
 }
@@ -144,7 +151,11 @@ async fn existing_orphans_report_the_count_without_erasing_rows() {
         .contains("1 thread_id, 0 issue_id; no rows changed"));
     tx.rollback().await.unwrap();
 
-    assert_eq!(rows(&client).await, before, "no rows changed on failed migration");
+    assert_eq!(
+        rows(&client).await,
+        before,
+        "no rows changed on failed migration"
+    );
     let installed: i64 = client
         .query_one(
             "SELECT count(*) FROM pg_constraint

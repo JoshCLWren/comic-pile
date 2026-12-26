@@ -100,7 +100,11 @@ async fn owned_entry_cascades_with_comment_cleared() {
         .batch_execute("DELETE FROM public.custom_cbl_entries WHERE id = 200")
         .await
         .unwrap();
-    assert_eq!(rows(&client).await, 0, "owned entry cascades to the abandonment record");
+    assert_eq!(
+        rows(&client).await,
+        0,
+        "owned entry cascades to the abandonment record"
+    );
     drop(client);
     db.drop_database().await;
 }
@@ -128,7 +132,11 @@ async fn existing_orphans_report_the_count_without_erasing_rows() {
         .contains("1 entry_id; no rows changed"));
     tx.rollback().await.unwrap();
 
-    assert_eq!(rows(&client).await, before, "no rows changed on failed migration");
+    assert_eq!(
+        rows(&client).await,
+        before,
+        "no rows changed on failed migration"
+    );
     let installed: i64 = client
         .query_one(
             "SELECT count(*) FROM pg_constraint

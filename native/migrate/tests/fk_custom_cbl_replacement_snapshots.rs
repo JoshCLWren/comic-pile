@@ -115,8 +115,15 @@ async fn owned_references_cascade_with_comments_cleared() {
     assert_eq!(err.code(), Some(&SqlState::FOREIGN_KEY_VIOLATION));
 
     // Deleting the owner list cascades to the snapshot.
-    client.batch_execute("DELETE FROM public.custom_cbl_lists WHERE id = 10").await.unwrap();
-    assert_eq!(rows(&client).await, 0, "owned snapshot cascades with its list");
+    client
+        .batch_execute("DELETE FROM public.custom_cbl_lists WHERE id = 10")
+        .await
+        .unwrap();
+    assert_eq!(
+        rows(&client).await,
+        0,
+        "owned snapshot cascades with its list"
+    );
     drop(client);
     db.drop_database().await;
 }
@@ -146,7 +153,11 @@ async fn existing_orphans_report_the_count_without_erasing_rows() {
         .contains("1 list_id, 0 source_list_id, 0 user_id; no rows changed"));
     tx.rollback().await.unwrap();
 
-    assert_eq!(rows(&client).await, before, "no rows changed on failed migration");
+    assert_eq!(
+        rows(&client).await,
+        before,
+        "no rows changed on failed migration"
+    );
     let installed: i64 = client
         .query_one(
             "SELECT count(*) FROM pg_constraint
