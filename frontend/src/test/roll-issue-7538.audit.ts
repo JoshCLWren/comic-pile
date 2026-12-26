@@ -101,7 +101,7 @@ test('Cancel preserves the pool and Snooze offers Undo for the exact previous se
   page.on('request', req => {
     if (['POST', 'PATCH', 'DELETE'].includes(req.method())) writes.push(new URL(req.url()).pathname)
   })
-  await page.route('**/api/v2/roll/unsnooze', route => route.fulfill({ json: { restored: false, unsnoozed_thread_id: 1 } }))
+  await page.route((url) => url.pathname === '/api/v2/roll/unsnooze', route => route.fulfill({ json: { restored: false, unsnoozed_thread_id: 1 } }))
   await openRollPage(page, viewport, { value: 6 }, { offers: [first, first, replacement] })
   const die = page.getByTestId('main-die-3d')
   await die.click()

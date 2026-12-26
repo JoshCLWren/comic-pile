@@ -16016,151 +16016,158 @@
         "type": "object"
       },
       "RollOfferResponse": {
-        "properties": {
-          "die_size": {
-            "format": "int32",
-            "type": "integer"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RollWriteThrough"
           },
-          "direct_face": {
-            "description": "One-based direct comic face of the final comic.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "explanation": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "face_landings": {
-            "description": "One-based physical faces the die landed on, in order.",
-            "items": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issues_remaining": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "last_rolled_result": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "next_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "next_issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "offset": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "queue_position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "reading_progress": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "resolving_face": {
-            "description": "One-based face that resolved this offer.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "result": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "result_view": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollResultView",
-                "description": "Display data for the offered comic, from stored data only (#7497).\nThe server always sends it, and null only when the offer names no\nissue. The schema keeps it optional so the change stays additive for\nclients and fixtures written before it."
+          {
+            "properties": {
+              "die_size": {
+                "format": "int32",
+                "type": "integer"
               },
-              {
-                "type": "null"
+              "direct_face": {
+                "description": "One-based direct comic face of the final comic.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "explanation": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "face_landings": {
+                "description": "One-based physical faces the die landed on, in order.",
+                "items": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "issue_id": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "issue_number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issues_remaining": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "last_rolled_result": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "next_issue_id": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "next_issue_number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "offset": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "queue_position": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "reading_progress": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resolving_face": {
+                "description": "One-based face that resolved this offer.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "result": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "result_view": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RollResultView",
+                    "description": "Display data for the offered comic, from stored data only (#7497).\nThe server always sends it, and null only when the offer names no\nissue. The schema keeps it optional so the change stays additive for\nclients and fixtures written before it."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "snoozed_count": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "snoozed_thread_id": {
+                "description": "Thread snoozed by this request so the browser can extend its cookie.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "thread_id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "total_issues": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
-            ]
-          },
-          "snoozed_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "snoozed_thread_id": {
-            "description": "Thread snoozed by this request so the browser can extend its cookie.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "total_issues": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
+            },
+            "required": [
+              "thread_id",
+              "title",
+              "issues_remaining",
+              "queue_position",
+              "die_size",
+              "result",
+              "face_landings",
+              "resolving_face",
+              "direct_face",
+              "offset",
+              "snoozed_count",
+              "issue_id",
+              "issue_number",
+              "next_issue_id",
+              "next_issue_number",
+              "total_issues",
+              "reading_progress",
+              "explanation",
+              "last_rolled_result",
+              "snoozed_thread_id"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "thread_id",
-          "title",
-          "issues_remaining",
-          "queue_position",
-          "die_size",
-          "result",
-          "face_landings",
-          "resolving_face",
-          "direct_face",
-          "offset",
-          "snoozed_count",
-          "issue_id",
-          "issue_number",
-          "next_issue_id",
-          "next_issue_number",
-          "total_issues",
-          "reading_progress",
-          "explanation",
-          "last_rolled_result",
-          "snoozed_thread_id"
-        ],
-        "type": "object"
+        ]
       },
       "RollPrerequisiteSwitchRequest": {
         "additionalProperties": false,
@@ -16399,6 +16406,53 @@
           "exclude_tags",
           "active"
         ],
+        "type": "object"
+      },
+      "RollWriteThrough": {
+        "description": "Roll resources a snooze or unsnooze changed. All fields are absent when the\nwrite was a replay, the projection failed, or a newer write changed the\npool first. The browser then refreshes with the existing reads.",
+        "properties": {
+          "die_state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RollDieStateResponse",
+                "description": "Die state after the write, as `GET /api/v2/roll/die-state` returns it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eligible_issue_ids": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RollEligibleIssueIdsResponse",
+                "description": "Eligible pool after the write, as `GET /api/v2/roll/eligible-issue-ids`\nreturns it for `snoozed_thread_ids`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pool_version": {
+            "description": "Pool version that the write committed.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "snoozed_thread_ids": {
+            "description": "Browser snooze list the pool was built from, sorted.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "ScheduledUserFailure": {
@@ -19645,119 +19699,126 @@
         "type": "object"
       },
       "UnsnoozeResponse": {
-        "description": "Response for unsnooze, mirroring the roll offer shape so the UI can rehydrate.",
-        "properties": {
-          "die_size": {
-            "format": "int32",
-            "type": "integer"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RollWriteThrough"
           },
-          "explanation": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issues_remaining": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "last_rolled_result": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "next_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "next_issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "offset": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "queue_position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "reading_progress": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "restored": {
-            "description": "True when the pending roll and die were restored; false when only the\nsnooze was removed (older snooze, later die choice, or an already-removed\nsnooze replayed after a lost response).",
-            "type": "boolean"
-          },
-          "result": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "total_issues": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "unsnoozed_thread_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
+          {
+            "properties": {
+              "die_size": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "explanation": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issue_id": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "issue_number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issues_remaining": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "last_rolled_result": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "next_issue_id": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "next_issue_number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "offset": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "queue_position": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "reading_progress": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "restored": {
+                "description": "True when the pending roll and die were restored; false when only the\nsnooze was removed (older snooze, later die choice, or an already-removed\nsnooze replayed after a lost response).",
+                "type": "boolean"
+              },
+              "result": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "thread_id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "total_issues": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "unsnoozed_thread_id": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "thread_id",
+              "title",
+              "issues_remaining",
+              "queue_position",
+              "die_size",
+              "result",
+              "offset",
+              "issue_id",
+              "issue_number",
+              "next_issue_id",
+              "next_issue_number",
+              "total_issues",
+              "reading_progress",
+              "explanation",
+              "last_rolled_result",
+              "unsnoozed_thread_id",
+              "restored"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "thread_id",
-          "title",
-          "issues_remaining",
-          "queue_position",
-          "die_size",
-          "result",
-          "offset",
-          "issue_id",
-          "issue_number",
-          "next_issue_id",
-          "next_issue_number",
-          "total_issues",
-          "reading_progress",
-          "explanation",
-          "last_rolled_result",
-          "unsnoozed_thread_id",
-          "restored"
         ],
-        "type": "object"
+        "description": "Response for unsnooze, mirroring the roll offer shape so the UI can rehydrate."
       },
       "UpdateRollTagFiltersRequest": {
         "description": "Full replacement of the reader's persistent Roll tag constraints.",
@@ -30177,6 +30238,17 @@
     "/api/v2/roll/unsnooze": {
       "post": {
         "operationId": "unsnooze",
+        "parameters": [
+          {
+            "description": "Browser-owned temporary snoozed thread identifiers, comma separated.",
+            "in": "query",
+            "name": "snoozed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

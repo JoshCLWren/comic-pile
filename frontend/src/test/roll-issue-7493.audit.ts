@@ -9,7 +9,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const gate = new Promise<void>(resolve => { releaseOffer = resolve })
     const first = { threadId: 1, issueId: 10, title: 'Stage Comic 1', issueNumber: '1', result: 1 }
     await page.route('**/api/v2/roll/offer*', async route => { await gate; await route.fallback() })
-    await page.route('**/api/v2/roll/unsnooze', route => route.fulfill({
+    await page.route((url) => url.pathname === '/api/v2/roll/unsnooze', route => route.fulfill({
       json: { restored: false, unsnoozed_thread_id: 1, die_size: 6 },
     }))
     await openRollPage(page, viewport, { value: 6 }, { offers: [
