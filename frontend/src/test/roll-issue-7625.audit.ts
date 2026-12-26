@@ -96,7 +96,9 @@ for (const viewport of VIEWPORTS) {
     )
     await modal.getByTestId('position-slider-confirm').click()
     await expect(modal).toBeHidden()
-    expect(patchReleases).toHaveLength(1)
+    // The PATCH dispatch trails the dialog close by a few milliseconds, so wait
+    // for the route to hold it instead of sampling the array once.
+    await expect.poll(() => patchReleases.length).toBe(1)
     releasePatch(0)
     const downRequest = (await patchResponse).request()
     expect(downRequest.postDataJSON()).toEqual({ position: 2 })
@@ -120,7 +122,7 @@ for (const viewport of VIEWPORTS) {
     )
     await modal.getByTestId('position-slider-confirm').click()
     await expect(modal).toBeHidden()
-    expect(patchReleases).toHaveLength(2)
+    await expect.poll(() => patchReleases.length).toBe(2)
     releasePatch(1)
     const upRequest = (await patchResponse).request()
     expect(upRequest.postDataJSON()).toEqual({ position: 1 })

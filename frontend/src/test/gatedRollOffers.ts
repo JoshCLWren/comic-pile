@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test'
 
 // A POST cannot reach the fixture until the test observes the pending UI and
 // explicitly releases that offer. Extra requests are never silently swallowed.
+// `posts()` reports how many POSTs arrived so a test can state its exact
+// offer count in its own body, not only through the throw below.
 export async function gateRollOffers(page: Page, count = 1) {
   const gates = Array.from({ length: count }, () => {
     let arrived!: () => void, release!: () => void
@@ -10,8 +12,10 @@ export async function gateRollOffers(page: Page, count = 1) {
     return { arrived, release, requested, released }
   })
   let index = 0
+  let posts = 0
   await page.route('**/api/v2/roll/offer', async route => {
     if (route.request().method() === 'POST') {
+      posts += 1
       const gate = gates[index++]
       if (!gate) throw new Error('Unexpected extra roll offer')
       gate.arrived()
@@ -19,5 +23,5 @@ export async function gateRollOffers(page: Page, count = 1) {
     }
     await route.fallback()
   })
-  return gates
+  return Object.assign(gates, { posts: () => posts })
 }

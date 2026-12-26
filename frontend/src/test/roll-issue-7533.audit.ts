@@ -18,7 +18,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     expect(previewSize).toBeLessThan(await hint.evaluate(el => parseFloat(getComputedStyle(el).fontSize)))
     await expect(page.getByTestId('comic-header-title')).toBeHidden()
 
-    const [offerGate] = await gateRollOffers(page)
+    const offerGates = await gateRollOffers(page)
+    const [offerGate] = offerGates
     const request = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/api/v2/roll/offer'))
     await page.getByTestId('main-die-3d').click()
     await request
@@ -27,5 +28,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     offerGate.release()
     await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1')
     await expect(page.getByText('In the pool', { exact: true })).toBeHidden()
+    // Exactly one offer opened the comic; a second POST would fail the gate.
+    expect(offerGates.posts()).toBe(1)
   })
 }
