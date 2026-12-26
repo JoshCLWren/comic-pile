@@ -31,11 +31,28 @@ async fn first_issue(library: &Library) -> i32 {
         .get(0)
 }
 
+/// The fixture list takes the database default, strict, which makes every
+/// series wait on all earlier ones. The natural-order case under test is a
+/// loose list with no gates, so no cross-series edge applies (the same
+/// conversion the other read-once fixtures make).
+async fn use_loose_fixture_list(library: &Library) {
+    let connection = library.state().pool.get().await.unwrap();
+    let changed = connection
+        .execute(
+            "UPDATE custom_cbl_lists SET mode = 'loose' WHERE user_id = $1",
+            &[&library.user_id()],
+        )
+        .await
+        .unwrap();
+    assert_eq!(changed, 1);
+}
+
 /// Rate the first issue of one series through the direct `PATCH /api/v2/issues`
 /// path, exactly as the reader's Save control does.
 #[tokio::test]
 async fn one_direct_rating_stays_within_the_read_once_budget() {
     let library = Library::start().await;
+    use_loose_fixture_list(&library).await;
     let issue_id = first_issue(&library).await;
     let request = library.request(
         "PATCH",
@@ -92,6 +109,7 @@ async fn a_replayed_rating_loads_no_snapshot() {
 #[tokio::test]
 async fn a_gated_entry_still_blocks_its_series_after_a_direct_rating() {
     let library = Library::start().await;
+    use_loose_fixture_list(&library).await;
     let issue_id = first_issue(&library).await;
     let connection = library.state().pool.get().await.unwrap();
     let changed = connection
