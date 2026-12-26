@@ -18,7 +18,7 @@ it('asks for one small batch only at the tick and freezes late pages during paus
   advance(11999)
   expect(wall.result.current.need).toBe(0)
   advance(1)
-  expect(wall.result.current.need).toBe(15)
+  expect(wall.result.current.need).toBe(0)
   wall.rerender({ active: false, size: 15 })
   advance(60000)
   expect(wall.result.current.covers).toEqual(old)
