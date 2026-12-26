@@ -14,7 +14,8 @@ fn insights_operation_is_documented_with_its_bounded_query() {
     assert_eq!(operation["tags"], serde_json::json!(["tags"]));
     let parameters = operation["parameters"].to_string();
     assert!(parameters.contains("\"name\":\"limit\""), "{parameters}");
-    assert!(parameters.contains("\"name\":\"offset\""), "{parameters}");
+    assert!(parameters.contains("\"name\":\"cursor\""), "{parameters}");
+    assert!(!parameters.contains("\"name\":\"offset\""), "{parameters}");
     assert_eq!(
         operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         "#/components/schemas/TagInsightsResponse"
@@ -23,28 +24,33 @@ fn insights_operation_is_documented_with_its_bounded_query() {
 
 #[test]
 fn paging_is_bounded() {
-    assert_eq!(TagInsightsQuery::default().bounded().unwrap(), (50, 0));
+    assert_eq!(TagInsightsQuery::default().bounded().unwrap(), (50, None));
+    let cursor = ComicCursor {
+        t: "Saga".into(),
+        p: 3,
+        i: 77,
+    };
     assert_eq!(
         TagInsightsQuery {
             limit: Some(200),
-            offset: Some(7)
+            cursor: Some(cursor.encode()),
         }
         .bounded()
         .unwrap(),
-        (200, 7)
+        (200, Some(cursor))
     );
     for query in [
         TagInsightsQuery {
             limit: Some(0),
-            offset: None,
+            cursor: None,
         },
         TagInsightsQuery {
             limit: Some(201),
-            offset: None,
+            cursor: None,
         },
         TagInsightsQuery {
             limit: None,
-            offset: Some(-1),
+            cursor: Some("not a cursor".into()),
         },
     ] {
         assert!(query.bounded().is_err(), "{query:?}");
@@ -106,8 +112,10 @@ async fn worst_plan_work(state: &AppState, sql: &str, comics: i32) -> f64 {
     let sql = sql
         .replace("$1", &user_id.to_string())
         .replace("$2", &tag_id.to_string())
-        .replace("$3", &DEFAULT_LIMIT.to_string())
-        .replace("$4", "0");
+        .replace("$3", &(DEFAULT_LIMIT + 1).to_string())
+        .replace("$4::text", "NULL::text")
+        .replace("$5::integer", "NULL::integer")
+        .replace("$6::integer", "NULL::integer");
     let messages = tx
         .simple_query(&format!("EXPLAIN (ANALYZE, FORMAT JSON) {sql}"))
         .await
