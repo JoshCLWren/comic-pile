@@ -1,39 +1,39 @@
-utc: 2026-12-26T11:15:22Z
-uptime: 477.89s load: 0.23 0.39 0.21
+utc: 2026-12-26T11:15:38Z
+uptime: 494.24s load: 0.18 0.37 0.20
 processes: 168
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1257       10763          50        4355       14725
+Mem:           15983        1262       10758          50        4355       14720
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  42% /
 /dev/root       145G   61G   84G  42% /
 --- top rss (KiB, name only)
-362144 opencode.exe
+365652 opencode.exe
 152376 Runner.Worker
-119764 provjobd3190996
-108348 Runner.Listener
-90044 opencode
+117748 provjobd3190996
+108420 Runner.Listener
+90108 opencode
 80396 dockerd
 56216 php-fpm8.5
 46576 containerd
-44140 ExtHandler
+44212 ExtHandler
 36984 Daemon
 29896 networkd-dispat
 21460 php-fpm8.5
 21460 php-fpm8.5
 19376 hosted-compute-
-17920 systemd-journal
+17936 systemd-journal
 --- top cpu (name only)
- 4.5 opencode.exe
- 1.7 Runner.Worker
+ 4.3 opencode.exe
+ 1.6 Runner.Worker
  1.2 provjobd3190996
  0.7 hosted-compute-
  0.6 systemd
  0.3 opencode
  0.3 Runner.Listener
- 0.1 ExtHandler
+ 0.1 hv_kvp_daemon
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-26T11:07:35+00:00 runnervmee2he systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
