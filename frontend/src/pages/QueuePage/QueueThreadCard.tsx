@@ -36,6 +36,7 @@ interface QueueThreadCardProps {
   readingBoundary?: BoundaryExplanation
   boundaryPending?: boolean
   boundaryCardsByIssue?: ReadonlyMap<number, IssueCard>
+  boundaryCoversSettled?: boolean
   isDragOver: boolean
   snoozeLabel: string
   snoozeDisabled: boolean
@@ -81,6 +82,7 @@ export default function QueueThreadCard({
   readingBoundary,
   boundaryPending,
   boundaryCardsByIssue,
+  boundaryCoversSettled,
   isDragOver,
   snoozeLabel,
   snoozeDisabled,
@@ -403,6 +405,7 @@ export default function QueueThreadCard({
                 isPending={boundaryPending}
                 cardsByIssue={boundaryCardsByIssue}
                 coversFromBatch={boundaryCardsByIssue !== undefined}
+                coversSettled={boundaryCoversSettled}
                 fallback={
                   <>
                     {blockingDependencies[0] ? (

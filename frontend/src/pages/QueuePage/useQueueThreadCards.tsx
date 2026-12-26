@@ -85,6 +85,9 @@ export function useQueueThreadCards({
     () => indexIssueCards(blockedIssueCards.data),
     [blockedIssueCards.data],
   )
+  // The batch for the current ids has answered: an id it left out has no card,
+  // so its cover reads "No cover" instead of loading forever.
+  const blockedCardsSettled = blockedIssueCards.isFetched && !blockedIssueCards.isPlaceholderData
   // Memoized so the render callback keeps a stable identity across renders
   // instead of being invalidated by a fresh array on every session snapshot.
   const snoozedThreadIds = useMemo(
@@ -131,6 +134,7 @@ export function useQueueThreadCards({
           readingBoundary={readingBoundary}
           boundaryPending={boundaryPending}
           boundaryCardsByIssue={blockedCardsByIssue}
+          boundaryCoversSettled={blockedCardsSettled}
           isDragOver={isDragOver}
           snoozeLabel={snoozeLabel}
           snoozeDisabled={snoozeDisabled}
@@ -157,7 +161,7 @@ export function useQueueThreadCards({
         />
       )
     },
-    [actions, activeThreads, activeQueueCount, boundaryData, boundaryPending, blockedCardsByIssue, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
+    [actions, activeThreads, activeQueueCount, boundaryData, boundaryPending, blockedCardsByIssue, blockedCardsSettled, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
   )
 
   // One shared failure notice belongs above the list; repeating an error and

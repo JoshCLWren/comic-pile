@@ -170,6 +170,23 @@ describe('Queue recovery links batch their cards (#6158)', () => {
     expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
   })
 
+  it('shows "No cover" for a waiting issue that the settled batch leaves out', async () => {
+    // Issue 57 has no card in this answer, so the batch settles without it.
+    transport.handlers['POST /api/v2/issues/cards'] = () => ({
+      data: {
+        items: [
+          { issue_id: 56, thread_id: 1, thread_title: 'Saga', issue_number: '56', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null },
+          { issue_id: 90, thread_id: 2, thread_title: 'Other', issue_number: '90', status: 'unread', mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: null },
+        ],
+      },
+    })
+    renderQueue()
+
+    const trigger = await screen.findByTestId('issue-card-trigger-57')
+    await waitFor(() => expect(trigger).toHaveTextContent('No cover'))
+    expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
+  })
+
   it('renders the snooze action with its plain label and no emoji icon', async () => {
     const user = userEvent.setup()
     renderQueue()
