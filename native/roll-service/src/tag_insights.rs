@@ -230,22 +230,25 @@ SELECT i.id, i.thread_id, i.thread_title, i.issue_number, i.status,
 }
 
 /// Direct assignments of this tag whose target belongs to the reader.
+///
+/// Parameters follow the endpoint convention (`$1` reader, `$2` tag) so every
+/// query in this read can share one worst-plan row-work regression.
 const ASSIGNMENTS_SQL: &str = r#"
 SELECT CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
             WHEN ta.thread_id IS NOT NULL THEN 'Thread'
             ELSE 'ReadingList' END AS target_type,
        COUNT(*)::bigint
   FROM tag_assignments_arc ta
- WHERE ta.tag_id = $1
+ WHERE ta.tag_id = $2
    AND CASE
          WHEN ta.issue_id IS NOT NULL THEN EXISTS (
              SELECT 1 FROM issues i JOIN threads t ON t.id = i.thread_id
-              WHERE i.id = ta.issue_id AND t.user_id = $2)
+              WHERE i.id = ta.issue_id AND t.user_id = $1)
          WHEN ta.thread_id IS NOT NULL THEN EXISTS (
-             SELECT 1 FROM threads t WHERE t.id = ta.thread_id AND t.user_id = $2)
+             SELECT 1 FROM threads t WHERE t.id = ta.thread_id AND t.user_id = $1)
          WHEN ta.custom_cbl_list_id IS NOT NULL THEN EXISTS (
              SELECT 1 FROM custom_cbl_lists l
-              WHERE l.id = ta.custom_cbl_list_id AND l.user_id = $2)
+              WHERE l.id = ta.custom_cbl_list_id AND l.user_id = $1)
          ELSE FALSE
        END
  GROUP BY target_type"#;
@@ -288,7 +291,7 @@ pub async fn get_tag_insights(
 
     let mut assignments_by_target_type = BTreeMap::new();
     for row in conn
-        .query(ASSIGNMENTS_SQL, &[&tag_id, &user_id])
+        .query(ASSIGNMENTS_SQL, &[&user_id, &tag_id])
         .await
         .map_err(db::query_error)?
     {
