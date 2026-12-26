@@ -148,18 +148,17 @@ async fn snapshots_read_filter_joins_and_assignment_arcs_directly() {
     )
     .await
     .expect("change new-storage rows");
-    let arrays: Vec<Option<Vec<i32>>> = conn
+    let legacy = conn
         .query_one(
             "SELECT include_tag_ids, exclude_tag_ids FROM roll_tag_filters WHERE user_id = 9910",
             &[],
         )
         .await
-        .expect("legacy filter row")
-        .try_into()
-        .expect("legacy arrays");
-    assert!(arrays
-        .iter()
-        .all(|ids| ids.as_ref().is_none_or(Vec::is_empty)));
+        .expect("legacy filter row");
+    let include: Option<Vec<i32>> = legacy.get(0);
+    let exclude: Option<Vec<i32>> = legacy.get(1);
+    assert!(include.as_ref().is_none_or(Vec::is_empty));
+    assert!(exclude.as_ref().is_none_or(Vec::is_empty));
     let legacy_assignments: i64 = conn
         .query_one("SELECT count(*) FROM tag_assignments", &[])
         .await
