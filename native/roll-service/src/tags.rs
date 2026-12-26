@@ -1119,7 +1119,7 @@ pub async fn unassign_tag(
         }
     };
     tx.execute(
-        "DELETE FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
+        "DELETE FROM tag_assignments_arc WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
         &[&tag_id, &req.target_type, &req.target_id],
     )
     .await
