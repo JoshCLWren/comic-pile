@@ -10,8 +10,11 @@
 use super::{create_queue_order, update_queue_entry, QueueEntryPatch, QueueOrderRequest};
 use crate::{
     auth::{AuthenticatedUser, VerifiedAccessClaims},
-    roll_offer::write_through::{read_after_commit, RollWriteThrough},
-    roll_resources::EligibleIssueIdsQuery,
+    roll_offer::write_through::RollWriteThrough,
+    roll_resources::{
+        mutation_projection::{die_projection, eligible_projection},
+        EligibleIssueIdsQuery,
+    },
     threads::{list_threads, ThreadListQuery, ThreadListResponse},
     ApiError, AppState,
 };
@@ -21,6 +24,7 @@ use axum::{
     Json,
 };
 use serde::Serialize;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// Rows in the first Queue page a write returns: the browser's Queue page size.
@@ -69,6 +73,46 @@ pub struct QueueOrderResponse {
     pub write_through: QueueWriteThrough,
 }
 
+/// Read the Roll resources after a committed queue write. It runs the same
+/// reads as the die-state and eligible-pool GETs. A failed read returns an
+/// empty value so it never fails the committed write.
+async fn read_after_commit(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    snoozed: HashSet<i32>,
+) -> RollWriteThrough {
+    let pool = match eligible_projection(state, claims, &snoozed).await {
+        Ok((pool, _etag)) => pool,
+        Err(error) => {
+            tracing::warn!(
+                ?error,
+                "queue write committed but the Roll pool is unavailable"
+            );
+            return RollWriteThrough::default();
+        }
+    };
+    match die_projection(state, claims).await {
+        Ok(die) if die.die == pool.die => {
+            let mut snoozed_thread_ids: Vec<i32> = snoozed.into_iter().collect();
+            snoozed_thread_ids.sort_unstable();
+            RollWriteThrough {
+                pool_version: Some(pool.pool_version),
+                die_state: Some(die),
+                eligible_issue_ids: Some(pool),
+                snoozed_thread_ids: Some(snoozed_thread_ids),
+            }
+        }
+        Ok(_) => RollWriteThrough::default(),
+        Err(error) => {
+            tracing::warn!(
+                ?error,
+                "queue write committed but the Roll die state is unavailable"
+            );
+            RollWriteThrough::default()
+        }
+    }
+}
+
 /// Read what a committed queue write changed. Call it after the write
 /// connection is released. The write has committed, so a failed read leaves
 /// its part out and never fails the request.
@@ -90,7 +134,10 @@ pub(super) async fn read(
     let queue_page = match list_threads(State(Arc::clone(state)), claims, Query(query)).await {
         Ok(page) => Some(page.0),
         Err(error) => {
-            tracing::warn!(?error, "queue write committed but the Queue page is unavailable");
+            tracing::warn!(
+                ?error,
+                "queue write committed but the Queue page is unavailable"
+            );
             None
         }
     };
@@ -124,7 +171,8 @@ pub async fn patch_queue_entry(
     Query(query): Query<EligibleIssueIdsQuery>,
     patch: Json<QueueEntryPatch>,
 ) -> Result<Json<QueueEntryResponse>, ApiError> {
-    let Json(mut response) = update_queue_entry(State(Arc::clone(&state)), user, path, patch).await?;
+    let Json(mut response) =
+        update_queue_entry(State(Arc::clone(&state)), user, path, patch).await?;
     response.write_through = read(&state, claims, query.snoozed.as_deref()).await;
     Ok(Json(response))
 }
