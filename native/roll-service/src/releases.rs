@@ -23,6 +23,7 @@ use utoipa::ToSchema;
 
 mod provenance;
 mod provenance_sql;
+mod source_identities;
 
 use provenance::{parse_provenance, provenance_from_row, write_typed_provenance, TypedProvenance};
 use provenance_sql::{
@@ -1852,11 +1853,18 @@ pub async fn retract(
 /// Register the live public releases read from its handler (#6765). The
 /// v1 release-writer operations are retired (#5958) and stay unpublished.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(list))
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(list))
+        .routes(utoipa_axum::routes!(
+            crate::releases::source_identities::list_recorded_sources
+        ))
 }
 
 #[cfg(test)]
 mod contract_tests;
+
+#[cfg(test)]
+mod source_identities_tests;
 
 #[cfg(test)]
 mod tests;

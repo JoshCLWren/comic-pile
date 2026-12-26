@@ -1,28 +1,49 @@
-"""Public release-coverage helpers that avoid production DB reads."""
+"""Release-recovery coverage helpers that avoid production DB reads."""
 
 from __future__ import annotations
 
-import re
 import urllib.parse
 from collections.abc import Callable, Sequence
 
+if __package__:
+    from .release_recovery_core import RecoveryError, SHA_PATTERN
+else:
+    from release_recovery_core import RecoveryError, SHA_PATTERN
+
 type JsonObject = dict[str, object]
-SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 
 
-def published_release_keys(payload: JsonObject | object) -> set[tuple[int, str]]:
-    """Return ``(source_pr_number, source_merge_sha)`` identities from /api/v2/releases."""
-    releases = payload.get("releases") if isinstance(payload, dict) else None
-    if not isinstance(releases, list):
-        return set()
+def published_release_keys(payload: object) -> set[tuple[int, str]]:
+    """Return recorded ``(source_pr_number, source_merge_sha)`` identities.
+
+    The payload is the bounded source-identities window. A malformed payload,
+    an entry without both identity fields, or invalid identity values raises
+    ``RecoveryError`` instead of looking like "nothing is recorded".
+    """
+    identities = payload.get("identities") if isinstance(payload, dict) else None
+    if not isinstance(identities, list):
+        raise RecoveryError("release source identity response must include an identities list")
     keys: set[tuple[int, str]] = set()
-    for item in releases:
+    for item in identities:
         if not isinstance(item, dict):
+            raise RecoveryError("release source identity entry must be an object")
+        if "source_pr_number" not in item or "source_merge_sha" not in item:
+            raise RecoveryError(
+                "release source identity entry is missing source_pr_number or source_merge_sha"
+            )
+        number = item["source_pr_number"]
+        sha = item["source_merge_sha"]
+        if number is None and sha is None:
             continue
-        number = item.get("source_pr_number")
-        sha = item.get("source_merge_sha")
-        if isinstance(number, int) and number > 0 and isinstance(sha, str) and SHA_PATTERN.fullmatch(sha):
-            keys.add((number, sha))
+        if (
+            not isinstance(number, int)
+            or isinstance(number, bool)
+            or number < 1
+            or not isinstance(sha, str)
+            or SHA_PATTERN.fullmatch(sha) is None
+        ):
+            raise RecoveryError("release source identity entry has invalid provenance")
+        keys.add((number, sha))
     return keys
 
 
@@ -32,45 +53,14 @@ def missing_sources_from_keys(sources: Sequence[object], published_keys: set[tup
 
 
 def fetch_public_release_keys(
-    base_url: str = "https://comic-pile.vercel.app/api/v2/releases",
+    base_url: str = "https://comic-pile.vercel.app/api/v2/releases/source-identities",
     *,
+    repository: str,
+    since: str,
     request_json: Callable[[str], object],
-    limit: int = 100,
-    max_pages: int = 20,
 ) -> set[tuple[int, str]]:
-    """Collect published source identities from the public releases API (no DB)."""
-    keys: set[tuple[int, str]] = set()
-    cursor: str | None = None
-    for _ in range(max_pages):
-        sep = "&" if "?" in base_url else "?"
-        url = f"{base_url}{sep}limit={limit}" + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else "")
-        payload = request_json(url)
-        if not isinstance(payload, dict):
-            break
-        keys.update(published_release_keys(payload))
-        next_cursor = payload.get("next_cursor")
-        if not isinstance(next_cursor, str) or not next_cursor:
-            break
-        cursor = next_cursor
-    return keys
-
-
-def publish_release_rows(
-    rows: Sequence[JsonObject],
-    *,
-    dsn: str,
-    connect: Callable[[str], object],
-    publish_one: Callable[[object, JsonObject], object],
-) -> JsonObject:
-    """Publish rows through one DB connection; open no connection when rows is empty."""
-    if not rows:
-        return {"published": 0, "skipped": 0}
-    published = 0
-    with connect(dsn) as conn:  # type: ignore[union-attr]
-        for row in rows:
-            publish_one(conn, row)
-            published += 1
-        commit = getattr(conn, "commit", None)
-        if callable(commit):
-            commit()
-    return {"published": published, "skipped": 0}
+    """Collect recorded source identities for a bounded window (no DB)."""
+    query = urllib.parse.urlencode({"repository": repository, "since": since})
+    separator = "&" if "?" in base_url else "?"
+    payload = request_json(f"{base_url}{separator}{query}")
+    return published_release_keys(payload)

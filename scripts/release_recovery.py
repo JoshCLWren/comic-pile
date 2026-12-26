@@ -39,7 +39,7 @@ import subprocess
 import sys
 import urllib.parse
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 if __package__:
@@ -140,9 +140,9 @@ else:  # `python scripts/release_recovery.py` from the repository root
     )
 
 if __package__:
-    from .release_public_coverage import fetch_public_release_keys as _fetch_public_release_keys, missing_sources_from_keys as missing_sources_from_keys, publish_release_rows as _publish_release_rows, published_release_keys as published_release_keys
+    from .release_public_coverage import fetch_public_release_keys as _fetch_public_release_keys, missing_sources_from_keys as missing_sources_from_keys, published_release_keys as published_release_keys
 else:
-    from release_public_coverage import fetch_public_release_keys as _fetch_public_release_keys, missing_sources_from_keys as missing_sources_from_keys, publish_release_rows as _publish_release_rows, published_release_keys as published_release_keys
+    from release_public_coverage import fetch_public_release_keys as _fetch_public_release_keys, missing_sources_from_keys as missing_sources_from_keys, published_release_keys as published_release_keys
 
 
 def _load_verdict(
@@ -272,14 +272,9 @@ def select_missing_source(
     return None
 
 
-def fetch_public_release_keys(base_url: str = "https://comic-pile.vercel.app/api/v2/releases", *, request_json: FetchJson = _read_url_json, limit: int = 100, max_pages: int = 20) -> set[tuple[int, str]]:
-    """Collect published source identities from the public releases API (no DB)."""
-    return _fetch_public_release_keys(base_url, request_json=request_json, limit=limit, max_pages=max_pages)
-
-
-def publish_release_rows(rows: Sequence[JsonObject], *, dsn: str, connect: Callable[[str], object] = ledger_connection, publish_one: Callable[[object, JsonObject], object]) -> JsonObject:
-    """Publish rows through one DB connection; open no connection when rows is empty."""
-    return _publish_release_rows(rows, dsn=dsn, connect=connect, publish_one=publish_one)
+def fetch_public_release_keys(base_url: str = "https://comic-pile.vercel.app/api/v2/releases/sourceIdentities", *, repository: str, since: str, request_json: FetchJson = _read_url_json) -> set[tuple[int, str]]:
+    """Collect recorded source identities for a bounded window (no DB)."""
+    return _fetch_public_release_keys(base_url, repository=repository, since=since, request_json=request_json)
 
 
 def _lookup_existing_rows(
@@ -372,8 +367,7 @@ def select_sources(
         existing_identities = set(existing)
     missing_sources = [
         {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
-        for source in deployed
-        if (source.number, source.merge_commit_sha) not in existing_identities
+        for source in missing_sources_from_keys(deployed, existing_identities)
     ]
     covered_sources = [
         {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
@@ -700,7 +694,7 @@ def _parser() -> argparse.ArgumentParser:
     select_parser.add_argument("--since")
     select_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
     select_parser.add_argument("--summary-markdown", type=Path)
-    select_parser.add_argument("--public-releases-url", default="", help="Public releases URL; when set, skip DB.")
+    select_parser.add_argument("--public-source-identities-url", default="", help="Source identities URL; when set, skip DB.")
 
     coverage_parser = subparsers.add_parser("verify-coverage")
     coverage_parser.add_argument("--repository", required=True)
@@ -736,8 +730,19 @@ def main() -> int:
                 return fetch_deployed_revision_verdict(target_revision, health_url=args.health_url)
 
             if args.command == "select":
-                public_url = getattr(args, "public_releases_url", "")
-                published_keys = fetch_public_release_keys(public_url) if public_url else None
+                public_url = getattr(args, "public_source_identities_url", "")
+                published_keys = None
+                if public_url:
+                    window_since = (
+                        anchor.astimezone(UTC)
+                        if anchor is not None
+                        else datetime.now(UTC) - timedelta(hours=args.lookback_hours)
+                    )
+                    published_keys = fetch_public_release_keys(
+                        public_url,
+                        repository=args.repository,
+                        since=window_since.isoformat().replace("+00:00", "Z"),
+                    )
                 summary = select_sources(args.repository, since_hours=args.lookback_hours, pr_number=args.pr, since=anchor, fetch_verdict=fetch_verdict, published_keys=published_keys)
                 if args.summary_markdown is not None:
                     _write_coverage_markdown(summary, args.summary_markdown)
