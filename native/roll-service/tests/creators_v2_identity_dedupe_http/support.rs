@@ -202,8 +202,8 @@ pub(super) async fn series_identity_with_credits(conn: &Conn, external_id: &str)
     .unwrap();
     conn.execute(
         "INSERT INTO comicvine_issue_entities \
-         (issue_external_identity_id, kind, comicvine_id, role, ordinal) \
-         VALUES ($1, 'person', 42534, 'writer', 1) ON CONFLICT DO NOTHING",
+         (issue_external_identity_id, kind, comicvine_id, role) \
+         VALUES ($1, 'person', 42534, 'writer') ON CONFLICT DO NOTHING",
         &[&identity],
     )
     .await
