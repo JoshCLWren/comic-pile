@@ -269,6 +269,7 @@ describe('CustomCBLBuilder', () => {
           series_name: 'JSA',
           issue_number: '1',
           status: 'unread',
+          is_checkpoint: false,
           gate: 'none',
           skipped: false,
         },
@@ -299,6 +300,7 @@ describe('CustomCBLBuilder', () => {
           30001: { gate: 'none', skipped: false },
           30002: { gate: 'none', skipped: false },
         },
+        checkpoint_issue_ids: [],
       })
     })
   })
@@ -370,6 +372,7 @@ describe('CustomCBLBuilder', () => {
         entry_intents: {
           30001: { gate: 'none', skipped: false },
         },
+        checkpoint_issue_ids: [],
       })
     })
     const exportButton = await screen.findByRole('button', { name: 'Export .cbl' })
@@ -414,6 +417,35 @@ describe('CustomCBLBuilder', () => {
     const reopened = screen.getByRole('dialog', { name: 'Delete custom CBL' })
     expect(within(reopened).queryByRole('alert')).not.toBeInTheDocument()
   })
+  it('flags a custom CBL checkpoint and includes it on save', async () => {
+    server.update.mockResolvedValue({
+      ...existingList,
+      entries: [
+        { ...existingList.entries[0], is_checkpoint: true },
+        existingList.entries[1],
+      ],
+    })
+    renderBuilder()
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
+    expandEntry('Starman #55'); fireEvent.click(screen.getByRole('button', { name: 'Mark Starman #55 as crossover checkpoint' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => {
+      expect(server.update).toHaveBeenCalledWith(9, {
+        expected_updated_at: '2026-09-14T03:00:00Z',
+        name: 'Starman into JSA',
+        description: 'The bridge I actually want',
+        mode: 'loose',
+        issue_ids: [26360, 30001],
+        entry_intents: {
+          26360: { gate: 'none', skipped: false },
+          30001: { gate: 'none', skipped: false },
+        },
+        checkpoint_issue_ids: [26360],
+      })
+    })
+  })
   it('saves strict mode with positional gates and list-local skips', async () => {
     server.update.mockResolvedValue({
       ...existingList,
@@ -443,6 +475,7 @@ describe('CustomCBLBuilder', () => {
           26360: { gate: 'none', skipped: true },
           30001: { gate: 'after_previous', skipped: false },
         },
+        checkpoint_issue_ids: [],
       })
     })
   })
@@ -505,6 +538,7 @@ describe('CustomCBLBuilder', () => {
           26360: { gate: 'none', skipped: false },
           30001: { gate: 'after_previous', skipped: false },
         },
+        checkpoint_issue_ids: [],
         confirmed_predecessor_changes: [predecessorChange],
       })
     })
@@ -625,6 +659,7 @@ describe('CustomCBLBuilder', () => {
           series_name: 'JSA',
           issue_number: '1',
           status: 'unread',
+          is_checkpoint: false,
           gate: 'none',
           skipped: false,
         },

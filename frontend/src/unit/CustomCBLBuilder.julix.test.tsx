@@ -30,6 +30,7 @@ function julixEntries(count = 466) {
       series_name: index % 11 === 0 ? 'JLA' : index % 7 === 0 ? 'Justice League of America' : 'Justice League',
       issue_number: issueNumber,
       status: index < 120 ? 'read' : 'unread',
+      is_checkpoint: false,
       gate: 'none' as const,
       skipped: false,
     }
@@ -90,6 +91,7 @@ function edit4233Entries() {
     series_name: 'JLA Classified',
     issue_number: '1',
     status: 'unread',
+    is_checkpoint: false,
     gate: 'none' as const,
     skipped: false,
   }

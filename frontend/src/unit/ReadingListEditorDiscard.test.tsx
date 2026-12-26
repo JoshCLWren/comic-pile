@@ -26,6 +26,7 @@ const ownedList12: CustomCBL = {
       status: 'unread',
       gate: 'none',
       skipped: false,
+      checkpoint_target_issue_ids: [],
     },
   ],
 }

@@ -109,13 +109,11 @@ describe('useCreatorsList', () => {
           makeItem({ canonical_creator_key: 'creator:2' }),
         ],
         total: 3,
-        next_cursor: 'opaque-list-key',
       }),
       makePage({
         items: [makeItem({ canonical_creator_key: 'creator:3' })],
         total: 3,
-        offset: 0,
-        next_cursor: null,
+        offset: 2,
       }),
     )
 
@@ -129,7 +127,7 @@ describe('useCreatorsList', () => {
     })
 
     await waitFor(() => expect(result.current.items).toHaveLength(3))
-    expect(listQueries().at(-1)).toEqual({ sort: ['name'], limit: [PAGE_SIZE], cursor: ['opaque-list-key'] })
+    expect(listQueries().at(-1)).toEqual({ sort: ['name'], limit: [PAGE_SIZE], offset: ['2'] })
     expect(result.current.items.map((item) => item.canonical_creator_key)).toEqual([
       'creator:1',
       'creator:2',
