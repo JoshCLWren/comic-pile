@@ -2,12 +2,15 @@ import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // The generated client is produced by the API contract generator; mock it so
-// the test does not depend on build artifacts.
-vi.mock('../generated/nativeV2Client', () => ({
-  createNativeV2Client: vi.fn(() => ({
-    coverPool: vi.fn(),
-  })),
-}))
+// the test does not depend on build artifacts. Return the same client instance
+// on every call so the test's mock is the one used by the module-level client
+// in useAmbientCovers.ts.
+vi.mock('../generated/nativeV2Client', () => {
+  const client = { coverPool: vi.fn() }
+  return {
+    createNativeV2Client: vi.fn(() => client),
+  }
+})
 
 import { createNativeV2Client } from '../generated/nativeV2Client'
 import { useAmbientCovers } from '../hooks/useAmbientCovers'
@@ -54,18 +57,10 @@ it('fetches covers once on mount and does not refetch on a timer', async () => {
     { initialProps: { tileCount, ownerId } }
   )
 
-  console.log('error:', wall.result.error)
-  console.log('current keys:', Object.keys(wall.result.current || {}))
-  console.log('active:', (wall.result.current as any)?.active)
-  console.log('covers:', (wall.result.current as any)?.covers?.length)
-  console.log('coverPool calls:', mockCoverPool.mock.calls.length)
-
   // Flush any pending timer-driven updates (e.g. useSyncExternalStore hydration)
   act(() => {
     vi.advanceTimersByTime(100)
   })
-
-  console.log('after advance - coverPool calls:', mockCoverPool.mock.calls.length)
 
   await vi.waitFor(() => {
     expect(mockCoverPool).toHaveBeenCalledTimes(1)
