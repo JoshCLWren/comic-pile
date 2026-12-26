@@ -5,6 +5,7 @@
 use super::*;
 use crate::request_timeout::request_timeout_for;
 use axum::body::{to_bytes, Body};
+use axum::Json;
 use tower::ServiceExt;
 
 #[test]
@@ -336,7 +337,7 @@ async fn production_router_keeps_normal_statuses_unchanged() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/health")
+                .uri("/api/v2/health")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -377,7 +378,7 @@ async fn standalone_router_emits_rust_runtime_identity_on_success() {
     let response = standalone_app()
         .oneshot(
             Request::builder()
-                .uri("/health")
+                .uri("/api/v2/health")
                 .body(Body::empty())
                 .unwrap(),
         )
