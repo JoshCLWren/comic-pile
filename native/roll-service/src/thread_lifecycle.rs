@@ -838,8 +838,9 @@ async fn create_once(
         let id: i32 = row.get(0);
 
         // Manual creator credits are written to the typed table directly. They
-        // no longer flow through `threads.manual_creator_credits`, which #7776
-        // drops; the dual-write trigger that mirrored it is gone too.
+        // no longer flow through the `manual_creator_credits` JSON column,
+        // which #7776 drops; the dual-write trigger that mirrored it is gone
+        // too.
         tx.execute(
             "DELETE FROM public.thread_manual_credits WHERE thread_id = $1",
             &[&id],
@@ -1319,7 +1320,7 @@ async fn update_once(
         }
         if let Some(credits) = &input.credits {
             // Manual creator credits are written to the typed table directly.
-            // `threads.manual_creator_credits` no longer exists (#7776).
+            // the `manual_creator_credits` JSON column no longer exists (#7776).
             tx.execute(
                 "DELETE FROM public.thread_manual_credits WHERE thread_id = $1",
                 &[&thread.id],
