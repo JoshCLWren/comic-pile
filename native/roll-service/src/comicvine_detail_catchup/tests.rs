@@ -126,14 +126,8 @@ async fn an_append_hydrates_each_new_issue_once() {
     let conn = db::checkout(&state).await.expect("assert connection");
 
     push_payload(&state, 501);
-    let report = hydrate_adopted(
-        &state,
-        1,
-        &[(1_i32, "501".to_string())],
-        "TESTKEY123",
-        None,
-    )
-    .await;
+    let report =
+        hydrate_adopted(&state, 1, &[(1_i32, "501".to_string())], "TESTKEY123", None).await;
     assert_eq!(
         report,
         CatchupReport {
@@ -158,7 +152,11 @@ async fn a_throttled_fetch_leaves_the_row_for_the_next_run_to_fill() {
     seed_roster_only_issue(&state).await;
     let conn = db::checkout(&state).await.expect("assert connection");
 
-    fake(&state).push_ok(StatusCode::TOO_MANY_REQUESTS, HeaderMap::new(), Bytes::new());
+    fake(&state).push_ok(
+        StatusCode::TOO_MANY_REQUESTS,
+        HeaderMap::new(),
+        Bytes::new(),
+    );
     let first = run(&state, Some("TESTKEY123"), None)
         .await
         .expect("throttled pass");
@@ -180,7 +178,40 @@ async fn a_throttled_fetch_leaves_the_row_for_the_next_run_to_fill() {
     assert_eq!(second.filled, 1);
     assert!(!second.rate_limited);
     let stored = stored_metadata(&conn).await;
-    assert!(stored["deep_metadata_refreshed_at"].is_string(), "the retry fills the row");
+    assert!(
+        stored["deep_metadata_refreshed_at"].is_string(),
+        "the retry fills the row"
+    );
+}
+
+#[tokio::test]
+async fn shared_identity_uses_one_batch_slot_without_starving_the_next_identity() {
+    let state = crate::test_support::test_state(2)
+        .await
+        .expect("disposable PostgreSQL");
+    let _guard = crate::test_support::reset_for_test(&state).await;
+    seed_roster_only_issue(&state).await;
+    let conn = db::checkout(&state).await.expect("assert connection");
+    conn.batch_execute(
+        "UPDATE external_identities SET updated_at = now() - interval '1 day' WHERE id = 1; \
+         INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) \
+         VALUES (2, 1, '2', 'unread', 2, now()), (3, 1, '3', 'unread', 3, now()); \
+         INSERT INTO external_identities \
+           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+         VALUES (2, 'comicvine', 'issue', '502', '{}'::json, now(), now()); \
+         INSERT INTO issue_external_identity_mappings \
+           (issue_id, external_identity_id, status, confidence, created_at, updated_at, evidence_json) \
+         VALUES (2, 1, 'confirmed', 1.0, now(), now(), '{}'::json), \
+                (3, 2, 'confirmed', 1.0, now(), now(), '{}'::json);",
+    )
+    .await
+    .expect("seed a shared identity and the next distinct identity");
+    let rows = conn
+        .query(CANDIDATE_SQL, &[&2_i64])
+        .await
+        .expect("select one bounded candidate per identity");
+    let candidates: Vec<(i32, i32)> = rows.iter().map(|row| (row.get(1), row.get(2))).collect();
+    assert_eq!(candidates, vec![(1, 1), (3, 2)]);
 }
 
 /// #8012: a save refused by the shared-reader graph guard is recorded as a

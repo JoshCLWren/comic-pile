@@ -12,7 +12,10 @@
 
 use crate::comicvine_provider::{self, MetadataHydrationOutcome};
 use crate::{db, ApiError, AppState};
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// At most this many provider calls per daily run. ComicVine's documented free
 /// allowance is 200 requests/hour; one daily batch stays far below it, and the
@@ -41,8 +44,11 @@ pub(crate) struct CatchupReport {
 /// rest. A guard refusal defers the identity by moving the cursor into the
 /// future; future-dated rows are excluded here so a refused row is not
 /// retried nightly until the deferral elapses. `DISTINCT ON` keeps one
-/// identity per issue even if several mappings are confirmed.
+/// identity per issue even if several mappings are confirmed; the second
+/// DISTINCT ON keeps a shared identity from consuming several batch slots or
+/// being fetched again in the same pass after a save or refusal.
 const CANDIDATE_SQL: &str = "SELECT user_id, issue_id, identity_id, external_id FROM (\
+     SELECT DISTINCT ON (identity_id) user_id, issue_id, identity_id, external_id, updated_at FROM (\
      SELECT DISTINCT ON (i.id) t.user_id, i.id AS issue_id, e.id AS identity_id, \
             e.external_id, e.updated_at \
      FROM external_identities e \
@@ -55,6 +61,8 @@ const CANDIDATE_SQL: &str = "SELECT user_id, issue_id, identity_id, external_id 
             OR e.metadata_json->'raw_provider_payload' IS NULL) \
        AND (e.updated_at IS NULL OR e.updated_at <= now()) \
      ORDER BY i.id, e.id\
+     ) per_issue\
+     ORDER BY identity_id, issue_id\
  ) candidates \
  ORDER BY updated_at ASC NULLS FIRST, identity_id \
  LIMIT $1";
@@ -107,7 +115,8 @@ pub(crate) async fn run(
             }
             MetadataHydrationOutcome::ProviderNotConfigured => break,
             _ => {
-                if hydration.outcome == MetadataHydrationOutcome::PersistFailed && hydration.refused {
+                if hydration.outcome == MetadataHydrationOutcome::PersistFailed && hydration.refused
+                {
                     // A guard-refused save is correct and final for as long as
                     // the guarding condition holds. Record it as a skip and defer
                     // the identity out of the candidate rotation instead of
