@@ -238,7 +238,7 @@ describe('creator detail request budget', () => {
 
     expect(await screen.findByRole('heading', { name: 'Test Creator' })).toBeInTheDocument()
     expect(ledger.requests.map((request) => request.url)).toEqual([
-      'GET /api/v2/creators/creator%3A7?cursor=&limit=50',
+      'GET /api/v2/creators/creator%3A7?limit=50',
     ])
     expect(teamChemistryRequests()).toHaveLength(0)
 
