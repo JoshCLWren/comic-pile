@@ -9,6 +9,7 @@ use crate::{
     db,
     test_support::{self, index_path::assert_index_path},
 };
+use serde_json::Value;
 
 /// Series (threads) in the 1,000-series fixture.
 const SERIES: i32 = 1_000;
@@ -43,6 +44,39 @@ async fn cover_pool_reads_an_index_path_on_the_thousand_series_library() {
     )
     .await
     .expect("ambient cover pool index path");
+}
+
+/// A missing `MATERIALIZED` lets the planner rebuild the reader's issue list
+/// once per cover. That took the wall down on a large library (#8099).
+#[tokio::test]
+async fn cover_pool_builds_the_readers_issue_list_once() {
+    let state = test_support::test_state(1).await.expect("local test database");
+    let _guard = test_support::reset_for_test(&state).await;
+    let conn = db::checkout(&state).await.expect("plan connection");
+    seed_library(&conn).await;
+    let seed = "0".to_owned();
+    let plan: Value = conn
+        .query_one(
+            &format!("EXPLAIN (ANALYZE, FORMAT JSON) {}", *COVER_POOL_SQL),
+            &[&1i32, &0i64, &25i64, &seed],
+        )
+        .await
+        .expect("explain the cover pool")
+        .get(0);
+    for step in ["CTE owned", "CTE stored_covers"] {
+        assert_eq!(step_runs(&plan[0]["Plan"], step), Some(1.0), "{step}");
+    }
+}
+
+/// How often a separate plan step ran; `None` when it was merged into another.
+fn step_runs(node: &Value, name: &str) -> Option<f64> {
+    if node["Subplan Name"] == name {
+        return node["Actual Loops"].as_f64();
+    }
+    node["Plans"]
+        .as_array()?
+        .iter()
+        .find_map(|child| step_runs(child, name))
 }
 
 /// Seed the 1,000-series shape with read issues, rated issues and confirmed
