@@ -12,6 +12,12 @@ import {
   findLayoutClassAssertion,
   layoutClassAssertionMessage,
 } from './eslint-rules/class-name-layout-guard.ts'
+import {
+  findReaderWord,
+  isReaderAttribute,
+  readerWordMessage,
+} from './eslint-rules/reader-word-guard.ts'
+import { LEGACY_READER_WORD_FILES } from './eslint-rules/reader-word-legacy-files.ts'
 
 /**
  * Test files that predate the #3061 guard and still assert responsive layout
@@ -186,6 +192,70 @@ const noLayoutClassAssertionsPlugin = {
   },
 }
 
+/**
+ * Custom rule that keeps code jargon out of text readers see (issue #7834).
+ *
+ * The approved word list lives in `src/copy/readerWords.ts`. Detection lives
+ * in `./eslint-rules/reader-word-guard` so the vitest suite covers the same
+ * predicate. Test files and developer-only pages under `src/devtools/` are
+ * not checked. Files that still show a listed word
+ * are in `LEGACY_READER_WORD_FILES`; each wording fix removes its entry.
+ */
+const readerWordsPlugin = {
+  rules: {
+    'reader-words': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description: 'Use the approved plain words in text readers see',
+          recommended: 'error',
+        },
+        schema: [],
+        messages: {
+          readerWord: '{{message}}',
+        },
+      },
+      create(context) {
+        const filename = context.filename ?? ''
+        const isTestFile =
+          filename.includes('/test/') || filename.includes('/unit/') || filename.includes('/e2e/') || filename.includes('/devtools/') || /\.test\.[jt]sx?$/.test(filename)
+        if (isTestFile || LEGACY_READER_WORD_FILES.some((file) => filename.endsWith(file))) {
+          return {}
+        }
+        const check = (node, text) => {
+          const finding = findReaderWord(text)
+          if (finding !== null) {
+            context.report({ node, messageId: 'readerWord', data: { message: readerWordMessage(finding) } })
+          }
+        }
+        const staticText = (node) => {
+          // A string literal's source starts with a quote; numbers and booleans do not.
+          if (node?.type === 'Literal' && /^['"]/.test(node.raw ?? '')) return String(node.value)
+          if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0]?.value.cooked ?? ''
+          return null
+        }
+        return {
+          JSXText(node) {
+            check(node, node.value)
+          },
+          JSXExpressionContainer(node) {
+            if (node.parent?.type !== 'JSXElement' && node.parent?.type !== 'JSXFragment') return
+            const text = staticText(node.expression)
+            if (text !== null) check(node, text)
+          },
+          JSXAttribute(node) {
+            const name = node.name?.type === 'JSXIdentifier' ? node.name.name : null
+            if (name === null || !isReaderAttribute(name)) return
+            const value = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : node.value
+            const text = staticText(value)
+            if (text !== null) check(node, text)
+          },
+        }
+      },
+    },
+  },
+}
+
 export default [
   {
     ignores: ['dist', 'coverage', 'playwright-report', 'test-results'],
@@ -196,11 +266,13 @@ export default [
       'no-direct-cache-mutations': noDirectCacheMutationsPlugin,
       'no-grid-cols-arbitrary-commas': noGridColsArbitraryCommasPlugin,
       'no-layout-class-assertions': noLayoutClassAssertionsPlugin,
+      'reader-words': readerWordsPlugin,
     },
     rules: {
       'no-direct-cache-mutations/no-direct-cache-mutations': 'error',
       'no-grid-cols-arbitrary-commas/no-grid-cols-arbitrary-commas': 'error',
       'no-layout-class-assertions/no-layout-class-assertions': 'error',
+      'reader-words/reader-words': 'error',
     },
   },
   {

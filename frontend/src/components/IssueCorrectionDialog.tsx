@@ -605,7 +605,7 @@ export default function IssueCorrectionDialog({
             </ul>
             <p className="text-xs text-[var(--theme-text-muted)]">
               {preview.willCompleteSeries
-                ? 'Series completion effect: this will complete the series and remove it from the active Queue.'
+                ? 'Series completion effect: this will complete the series and remove it from My Comics.'
                 : 'Series completion effect: series will remain active.'}
             </p>
             <p className="text-xs text-[var(--theme-text-muted)]">
