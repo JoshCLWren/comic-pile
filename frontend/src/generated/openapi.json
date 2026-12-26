@@ -4379,12 +4379,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "next_cursor": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "offset": {
             "format": "int64",
             "type": "integer"
@@ -9453,17 +9447,6 @@
               "null"
             ]
           },
-          "die_state": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollDieStateResponse",
-                "description": "Current logical die and last roll after this write, as the GET returns it (#7512)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "final_rating": {
             "format": "double",
             "type": [
@@ -9473,25 +9456,6 @@
           },
           "issue": {
             "$ref": "#/components/schemas/IssueCard"
-          },
-          "last_read": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollLastRead",
-                "description": "The issue this write read, in Roll last-read shape. Present only when this\nsave created a read event, so a rating correction cannot replace a newer record (#7512)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "pool_version": {
-            "description": "Reader's Roll pool version after this write, when the write committed alone (#7512).",
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
           },
           "rating_event_created": {
             "type": "boolean"
@@ -15889,44 +15853,6 @@
         ],
         "type": "object"
       },
-      "RollLastRead": {
-        "description": "The reader's Roll last-read record, carried by a rating/read response (#7512).",
-        "properties": {
-          "cover_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "thread_title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "issue_id",
-          "issue_number",
-          "thread_id",
-          "thread_title"
-        ],
-        "type": "object"
-      },
       "RollLastRoll": {
         "description": "The most recent Roll recorded for this reader.",
         "properties": {
@@ -17986,12 +17912,9 @@
             "format": "int64",
             "type": "integer"
           },
-          "next_cursor": {
-            "description": "Pass as `cursor` to read the next page; null on the last page.",
-            "type": [
-              "string",
-              "null"
-            ]
+          "offset": {
+            "format": "int64",
+            "type": "integer"
           },
           "ratings": {
             "$ref": "#/components/schemas/TagRatingStats"
@@ -18022,8 +17945,8 @@
           "ratings",
           "comics",
           "limit",
-          "has_more",
-          "next_cursor"
+          "offset",
+          "has_more"
         ],
         "type": "object"
       },
@@ -23314,14 +23237,6 @@
           },
           {
             "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "min_ratings",
             "required": false,
             "schema": {
@@ -23592,14 +23507,6 @@
             "schema": {
               "format": "int64",
               "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -23994,14 +23901,6 @@
             "schema": {
               "format": "int64",
               "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -31413,12 +31312,13 @@
             }
           },
           {
-            "description": "Opaque `next_cursor` from the previous page. Omit for the first page.",
+            "description": "Comics to skip before the page (default 0).",
             "in": "query",
-            "name": "cursor",
+            "name": "offset",
             "required": false,
             "schema": {
-              "type": "string"
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],

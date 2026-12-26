@@ -10,7 +10,7 @@ type CreatorSeriesIssuesApi = Pick<typeof creatorsApi, 'getSeriesIssues'>
 export const CREATOR_SERIES_ISSUES_PAGE_SIZE = 50
 
 export interface CreatorSeriesIssuesState {
-  data: InfiniteData<CreatorSeriesIssueListResponse, string> | undefined
+  data: InfiniteData<CreatorSeriesIssueListResponse, number> | undefined
   fetchStatus: FetchStatus
   issues: CreatorIssueRow[]
   total: number
@@ -47,14 +47,17 @@ export function useCreatorSeriesIssues(
     seriesIssuesApi = creatorsApi,
   }: { enabled?: boolean; seriesIssuesApi?: CreatorSeriesIssuesApi } = {},
 ): CreatorSeriesIssuesState {
-  const query = useInfiniteCollection<CreatorIssueRow, CreatorSeriesIssueListResponse, string>({
+  const query = useInfiniteCollection<CreatorIssueRow, CreatorSeriesIssueListResponse, number>({
     queryKey: queryKeys.creators.seriesIssues(creatorKey ?? '', seriesKey ?? ''),
     queryFn: ({ pageParam }) => {
-      return seriesIssuesApi.getSeriesIssues(creatorKey!, seriesKey!,
-        /^\d+$/.test(pageParam) ? { offset: Number(pageParam) } : { cursor: pageParam })
+      const offset = pageParam
+      return seriesIssuesApi.getSeriesIssues(creatorKey!, seriesKey!, { offset })
     },
-    initialPageParam: '',
-    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) =>
+      lastPage.next_cursor != null && /^\d+$/.test(lastPage.next_cursor)
+        ? Number(lastPage.next_cursor)
+        : undefined,
     selectPage: (page) => page.issues,
     enabled: enabled && !!creatorKey && !!seriesKey,
     retry: false,
