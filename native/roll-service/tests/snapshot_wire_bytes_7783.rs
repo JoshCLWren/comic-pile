@@ -285,8 +285,11 @@ async fn full_snapshot_wire_bytes_drop_and_pin_the_new_number() {
     let user = AuthenticatedUser::from_request_parts(&mut parts, library.state())
         .await
         .expect("the seeded fixture reader authenticates");
-    let (loaded, cost) =
-        snapshot_cost::measure(option_inputs::load_option_diagnostics(library.state(), user)).await;
+    let (loaded, cost) = snapshot_cost::measure(option_inputs::load_option_diagnostics(
+        library.state(),
+        user,
+    ))
+    .await;
     let inputs = loaded.expect("the fixture library loads through the production loader");
     let after = cost.result_bytes;
 
@@ -299,7 +302,10 @@ async fn full_snapshot_wire_bytes_drop_and_pin_the_new_number() {
         cost.queries, 1,
         "the loader must issue exactly one projection statement"
     );
-    assert!(after > 0, "the measured projection payload must be non-empty");
+    assert!(
+        after > 0,
+        "the measured projection payload must be non-empty"
+    );
     assert_eq!(
         inputs.core.threads.len(),
         SERIES as usize,
@@ -315,14 +321,9 @@ async fn full_snapshot_wire_bytes_drop_and_pin_the_new_number() {
         1,
         "the fixture reading list must be decoded"
     );
-    let entries: usize = inputs
-        .lists
-        .iter()
-        .map(|list| list.entries.len())
-        .sum();
+    let entries: usize = inputs.lists.iter().map(|list| list.entries.len()).sum();
     assert_eq!(
-        entries,
-        SERIES as usize,
+        entries, SERIES as usize,
         "every fixture list entry must be decoded"
     );
 
