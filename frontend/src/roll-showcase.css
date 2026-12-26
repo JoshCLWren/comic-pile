@@ -53,6 +53,15 @@
   opacity: 0;
 }
 
+/* On phones the top band holds the credit and both controls (8px padding,
+   28px credit, 4px gap, 44px controls), so reserve exactly that height in the
+   stage while the band is present. The die sizes from the remaining box. */
+@media (max-width: 767px) {
+  .roll-stage:has(.roll-showcase-foreground) {
+    padding-top: 92px;
+  }
+}
+
 @media (min-width: 768px) {
   .roll-showcase-foreground {
     top: auto;
