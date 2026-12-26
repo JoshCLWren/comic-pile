@@ -423,3 +423,5 @@ mod release_gate_tests;
 mod store_date_parity_tests;
 #[cfg(test)]
 mod index_path_tests;
+#[cfg(test)]
+mod tag_hit_tests;

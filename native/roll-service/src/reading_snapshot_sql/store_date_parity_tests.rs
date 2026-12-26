@@ -131,12 +131,14 @@ async fn typed_store_date_matches_the_json_read_for_every_key_variant() {
     let value: serde_json::Value = serde_json::from_str(&encoded).expect("decode snapshot");
     let issues = value["issues"].as_array().expect("snapshot issues");
     assert_eq!(issues.len(), expected.len(), "snapshot must retain one row per owned issue, including unmapped issues");
-    let inline: Dates = issues.iter()
+    // #7783: each snapshot issue is a fixed-order value array. Decode it with
+    // the loader's own row type instead of reading named keys.
+    let inline: Dates = issues
+        .iter()
         .map(|issue| {
-            (
-                issue["id"].as_i64().expect("issue id") as i32,
-                issue["provider_on_sale_date"].as_str().map(str::to_string),
-            )
+            let row: crate::option_inputs::IssueRow =
+                serde_json::from_value(issue.clone()).expect("decode snapshot issue row");
+            (row.id, row.provider_on_sale_date)
         })
         .collect();
     assert_eq!(inline, expected, "snapshot inline copy differs");
