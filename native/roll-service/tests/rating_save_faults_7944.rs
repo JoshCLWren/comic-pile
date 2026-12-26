@@ -272,6 +272,19 @@ impl Rating {
     }
 }
 
+/// The HTTP response includes handler-attached hydration fields (last_read,
+/// die_state, pool_version) that are not part of the stored idempotency
+/// receipt. The fault-tolerance contract is the write receipt; hydration is
+/// covered by issue_read_rate_hydration_7512_http.rs.
+fn assert_response_matches_stored_receipt(body: &Value, receipt: &Value) {
+    let mut without_hydration = body.clone();
+    if let Some(obj) = without_hydration.as_object_mut() {
+        obj.remove("die_state");
+        obj.remove("last_read");
+        obj.remove("pool_version");
+    }
+    assert_eq!(&without_hydration, receipt);
+}
 #[tokio::test]
 async fn a_save_that_fails_before_commit_is_saved_once_by_the_retry() {
     let rating = Rating::start(30, 4.5, 10_000).await;
@@ -288,7 +301,7 @@ async fn a_save_that_fails_before_commit_is_saved_once_by_the_retry() {
     assert_eq!(body["replayed"], false, "the retry is the first real save");
     let after = rating.saved().await;
     rating.assert_saved_once(&before, &after);
-    assert_eq!(Some(body), after.receipt);
+    assert_response_matches_stored_receipt(&body, after.receipt.as_ref().unwrap());
 }
 
 #[tokio::test]
@@ -308,7 +321,7 @@ async fn a_save_whose_answer_is_lost_after_commit_is_not_applied_twice() {
     assert_eq!(body["replayed"], true, "the retry gets the first receipt");
     assert_eq!(rating.saved().await, after, "the retry changed nothing");
     body["replayed"] = false.into();
-    assert_eq!(Some(body), after.receipt);
+    assert_response_matches_stored_receipt(&body, after.receipt.as_ref().unwrap());
 }
 
 /// The incident's open question was where the 10 s went. Hold the series row
