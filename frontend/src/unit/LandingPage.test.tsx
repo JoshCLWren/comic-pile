@@ -34,7 +34,7 @@ describe('LandingPage', () => {
     expect(demoLink).toHaveAttribute('href', '/demo')
     expect(demoLink).toHaveAttribute('data-landing-try-demo')
 
-    expect(screen.getByRole('link', { name: /create your queue/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /create your library/i })).toHaveAttribute(
       'href',
       '/register',
     )
@@ -47,7 +47,7 @@ describe('LandingPage', () => {
     const list = within(howItWorks).getByRole('list')
     expect(list.tagName).toBe('OL')
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
-    expect(howItWorks).toHaveTextContent(/build your queue/i)
+    expect(howItWorks).toHaveTextContent(/build your library/i)
     expect(howItWorks).toHaveTextContent(/roll for your next read/i)
     expect(howItWorks).toHaveTextContent(/read, rate, repeat/i)
   })
@@ -78,7 +78,7 @@ describe('LandingPage', () => {
     expect(screen.getByText('Welcome back')).toBeInTheDocument()
     expect(screen.queryByText(/already have an account\?/i)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
-    expect(screen.getByRole('link', { name: /create your queue/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /create your library/i })).toHaveAttribute(
       'href',
       '/register',
     )

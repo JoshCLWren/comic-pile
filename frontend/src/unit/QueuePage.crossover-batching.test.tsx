@@ -133,7 +133,7 @@ describe('QueuePage retired crossover network requests', () => {
 
     renderQueue()
 
-    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series in My Comics' })).toBeInTheDocument())
     await waitFor(() => expect(transport.calls('POST /api/v2/reading-boundaries')).not.toEqual([]))
     await settleQueueRequests()
     expect(legacyGroupRequests()).toHaveLength(0)
@@ -147,7 +147,7 @@ describe('QueuePage retired crossover network requests', () => {
 
     renderQueue()
 
-    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series in My Comics' })).toBeInTheDocument())
     await waitFor(() => expect(transport.calls('POST /api/v2/reading-boundaries')).not.toEqual([]))
     await settleQueueRequests()
     expect(legacyGroupRequests()).toHaveLength(0)
@@ -158,7 +158,7 @@ describe('QueuePage retired crossover network requests', () => {
 
     renderQueue()
 
-    await waitFor(() => expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Series in My Comics' })).toBeInTheDocument())
     await waitFor(() => expect(transport.calls('POST /api/v2/reading-boundaries')).not.toEqual([]))
     expect(screen.queryByRole('link', { name: 'Rotworld' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Night of the Owls' })).not.toBeInTheDocument()

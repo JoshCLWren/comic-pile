@@ -12,8 +12,9 @@ async fn release_sync_mapping_only_change_refreshes_blocked() {
     seed_sync_fixture(&ctx.state, ctx.user_id, true).await;
     // Seed a confirmed-prerequisite blocker into SYNC_ISSUE_2 and a stale
     // blocked flag on its thread. The new ComicVine issue identity carries
-    // volume_id metadata (not an issue mapping yet) for the excluded volume,
-    // so the sync's mapping-only write turns SYNC_ISSUE_2 into volume-excluded
+    // volume_id metadata (bare digits, as the import writes it; not an issue
+    // mapping yet) for the excluded volume, so the sync's mapping-only write
+    // turns SYNC_ISSUE_2 into volume-excluded
     // evidence and the canonical refresh must clear the stale blocked flag.
     exec(
         &ctx.state,
@@ -26,7 +27,7 @@ async fn release_sync_mapping_only_change_refreshes_blocked() {
               INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) \
               VALUES ({}, {}, 'reader', NOW()); \
               INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-              VALUES ({}, 'comicvine', 'issue', '9103', '{{\"volume_id\": \"4050-9999\"}}'::json, NOW(), NOW()); \
+              VALUES ({}, 'comicvine', 'issue', '9103', '{{\"volume_id\": \"9999\"}}'::json, NOW(), NOW()); \
               INSERT INTO collection_exclusions (id, user_id, provider, external_volume_id, created_at) \
               VALUES ({}, {}, 'comicvine', '4050-9999', NOW()); \
               UPDATE threads SET is_blocked = TRUE WHERE id = {};",
@@ -83,7 +84,7 @@ async fn release_sync_mapping_only_change_refreshes_blocked() {
                  (SELECT count(*)::text FROM issue_external_identity_mappings m \
                   JOIN external_identities e ON e.id = m.external_identity_id \
                   WHERE m.issue_id = {} AND e.external_id = '9103' \
-                  AND m.status = 'confirmed' AND e.metadata_json->>'volume_id' = '4050-9999'))",
+                  AND m.status = 'confirmed' AND e.metadata_json->>'volume_id' = '9999'))",
             sync_thread(),
             sync_thread(),
             sync_list(),

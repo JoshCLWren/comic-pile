@@ -63,12 +63,12 @@ test.describe('Issue 5435: bulk queue exclusions for reading containers', () => 
     await page.goto(`/reading-lists/${list.id}`)
     await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Remove all series from Queue' }).click()
-    const removeDialog = page.getByRole('dialog', { name: 'Remove all series from Queue' })
+    await page.getByRole('button', { name: 'Remove all series from My Comics' }).click()
+    const removeDialog = page.getByRole('dialog', { name: 'Remove all series from My Comics' })
     await expect(removeDialog).toBeVisible()
     await expect(removeDialog.getByText('Bulk Exclusion Alpha')).toBeVisible()
     await expect(removeDialog.getByText('Bulk Exclusion Beta')).toBeVisible()
-    await removeDialog.getByRole('button', { name: 'Remove from Queue' }).click()
+    await removeDialog.getByRole('button', { name: 'Remove from My Comics' }).click()
     await expect(removeDialog).toBeHidden()
 
     await gotoQueue(page)

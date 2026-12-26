@@ -190,7 +190,7 @@ describe('RollPage initial rating preview (issue #2533 regression)', () => {
     })
     expect(screen.getByText('d8 → d6')).toBeInTheDocument()
     expect(screen.queryByText('More focused next roll')).not.toBeInTheDocument()
-    expect(screen.getByText('Moves this series to the front of the queue.')).toBeInTheDocument()
+    expect(screen.getByText('Moves this series to the front of My Comics.')).toBeInTheDocument()
     expect(screen.getByTestId('save-and-continue')).toBeEnabled()
 
     fireEvent.change(slider, {

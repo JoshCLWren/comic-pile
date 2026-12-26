@@ -659,6 +659,7 @@ mod contract_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::auth::VerifiedAccessClaims as Claims;
 
     fn token(value: serde_json::Value) -> String {
         URL_SAFE_NO_PAD.encode(value.to_string())
@@ -1296,7 +1297,6 @@ mod tests {
             roll_reset::{reset, ResetDiceRequest},
         };
         use axum::extract::Path;
-
         let (state, _db) = seeded_state(
             r#"
             INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
@@ -1316,41 +1316,31 @@ mod tests {
         )
         .await;
         let owner = AuthenticatedUser::for_test(1);
-        let Json(first) = offer(
-            State(state.clone()),
-            owner,
-            Json(RollOfferRequest {
+        let roll = |key: &str, expected_pending_thread_id| {
+            let claims = crate::auth::VerifiedAccessClaims::for_test("reader-1", "test-jti", 0);
+            let request = RollOfferRequest {
                 timezone: None,
                 snoozed_thread_ids: vec![],
-                idempotency_key: "activity-first-offer".into(),
-                expected_pending_thread_id: None,
-            }),
-        )
-        .await
-        .expect("first roll");
+                idempotency_key: key.into(),
+                expected_pending_thread_id,
+            };
+            offer(State(state.clone()), owner, claims, Json(request))
+        };
+        let Json(first) = roll("activity-first-offer", None).await.expect("first roll");
         assert_eq!(first.die_size, 6);
 
-        let Json(second) = offer(
-            State(state.clone()),
-            owner,
-            Json(RollOfferRequest {
-                timezone: None,
-                snoozed_thread_ids: vec![],
-                idempotency_key: "activity-second-offer".into(),
-                expected_pending_thread_id: Some(first.thread_id),
-            }),
-        )
-        .await
-        .expect("reroll");
+        let Json(second) = roll("activity-second-offer", Some(first.thread_id))
+            .await
+            .expect("reroll");
         assert_eq!(second.snoozed_thread_id, Some(first.thread_id));
         assert_ne!(first.thread_id, second.thread_id);
         assert_eq!(second.die_size, 8);
-
         let rolled_issue_id = second.issue_id.expect("rolled issue");
         let direct_issue_id = first.issue_id.expect("snoozed issue");
         let Json(rolled_rating) = read_rate_issue(
             State(state.clone()),
             owner,
+            Claims::for_test("reader-1", "test-jti", 0),
             Path(rolled_issue_id),
             Json(IssueReadRateRequest {
                 status: Some("read".into()),
@@ -1372,6 +1362,7 @@ mod tests {
         let Json(direct_rating) = read_rate_issue(
             State(state.clone()),
             owner,
+            Claims::for_test("reader-1", "test-jti", 0),
             Path(direct_issue_id),
             Json(IssueReadRateRequest {
                 status: Some("read".into()),
