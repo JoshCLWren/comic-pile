@@ -19,15 +19,14 @@ export interface CreatorListSelection {
 }
 
 type CreatorsListApi = Pick<typeof creatorsApi, 'getList'>
-type CreatorListPage = { kind: 'cursor'; value: string } | { kind: 'legacy'; value: number }
 
 /**
  * Canonical bounded creator discovery query options: the documented
  * `creators.list` key plus the exact first-page fetch contract consumed by
  * `useCreatorsList`.
  *
- * The backend returns an opaque `next_cursor` in the page, which lives in
- * `pageParam`, never in the query key. A page that returns
+ * The backend serves a `limit`/`offset` page, so the opaque cursor is the next
+ * row offset and it lives in `pageParam`, never in the key. A page that returns
  * no rows always ends the collection, which keeps the "load more" trigger from
  * spinning on a short or filtered page.
  */
@@ -45,21 +44,16 @@ export function creatorListQueryOptions(
 
   return {
     queryKey: queryKeys.creators.list({ search, sort, limit, minRatings }),
-    queryFn: ({ pageParam, signal }: { pageParam: CreatorListPage; signal: AbortSignal }) =>
+    queryFn: ({ pageParam, signal }: { pageParam: number; signal: AbortSignal }) =>
       listApi.getList(
-        { search, sort, limit, min_ratings: minRatings,
-          ...(pageParam.kind === 'cursor' ? { cursor: pageParam.value } : { offset: pageParam.value }) },
+        { search, sort, limit, offset: pageParam, min_ratings: minRatings },
         { signal },
       ),
-    initialPageParam: { kind: 'legacy', value: 0 } satisfies CreatorListPage,
-    getNextPageParam: (lastPage: CreatorListResponse): CreatorListPage | undefined => {
+    initialPageParam: 0,
+    getNextPageParam: (lastPage: CreatorListResponse) => {
       if (lastPage.items.length === 0) return undefined
-      if (lastPage.next_cursor !== undefined) {
-        return lastPage.next_cursor === null ? undefined : { kind: 'cursor', value: lastPage.next_cursor }
-      }
-      // One-release compatibility for a previously deployed server.
       const nextOffset = lastPage.offset + lastPage.items.length
-      return nextOffset < lastPage.total ? { kind: 'legacy', value: nextOffset } : undefined
+      return nextOffset < lastPage.total ? nextOffset : undefined
     },
   }
 }
@@ -99,7 +93,7 @@ export function useCreatorsList(
   listApi: CreatorsListApi = creatorsApi,
   enabled = true,
 ): CreatorsListState {
-  const query = useInfiniteCollection<CreatorListItem, CreatorListResponse, CreatorListPage>({
+  const query = useInfiniteCollection<CreatorListItem, CreatorListResponse, number>({
     ...creatorListQueryOptions(selection, listApi),
     selectPage: (page) => page.items,
     // Boundary repeats are removed by the shared paginator, not a local set.
