@@ -447,9 +447,9 @@ async fn prefixed_metadata_volume_gives_no_volume_evidence() {
             (id, thread_id, issue_number, status, created_at, position, catalog_issue_id)
         VALUES (9230, 9201, '30', 'unread', NOW(), 30, NULL);
         INSERT INTO issue_external_identity_mappings
-            (id, issue_id, external_identity_id, status, evidence_source,
+            (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
              created_at, updated_at)
-        VALUES (9330, 9230, 8030, 'confirmed', 'parity', NOW(), NOW());
+        VALUES (9330, 9230, 8030, 'confirmed', 'parity', '{}'::json, NOW(), NOW());
         "#,
     )
     .await

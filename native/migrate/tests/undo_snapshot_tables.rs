@@ -15,10 +15,6 @@
 //!   once from the writer's `snapshot_state_copy`.
 //! - The backfill copies snapshots that exist before the migration.
 //! - The backfill stops when a value does not fit the typed tables.
-//!
-//! The trigger and the JSON columns exist only before the #7656 drop
-//! (U1798269779), so every test here runs the migrations before it.
-//! `drop_snapshot_json_columns.rs` proves the drop itself.
 
 #[path = "support/comicvine.rs"]
 mod comicvine;
@@ -30,8 +26,6 @@ use tokio_postgres::Client;
 
 /// The first #7639 migration. Every earlier migration is the "before" state.
 const TABLES: i32 = 1797824252;
-/// The #7656 drop of the JSON columns and the trigger these tests prove.
-const DROP_JSON: i32 = 1798269779;
 
 const USER: i32 = 7963901;
 const THREADS: [i32; 3] = [7963911, 7963912, 7963913];
@@ -190,7 +184,7 @@ async fn extra(client: &Client, id: i32, document: &str, path: &[&str]) -> (Stri
 
 #[tokio::test]
 async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
-    let db = before_drop().await;
+    let db = Scratch::create_migrated().await;
     let client = db.client().await;
     client.batch_execute("SET TimeZone = 'UTC'").await.unwrap();
     seed_world(&client).await;
@@ -318,7 +312,7 @@ async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
 /// tables exactly once.
 #[tokio::test]
 async fn a_new_style_insert_copies_once_from_the_writer() {
-    let db = before_drop().await;
+    let db = Scratch::create_migrated().await;
     let client = db.client().await;
     client.batch_execute("SET TimeZone = 'UTC'").await.unwrap();
     seed_world(&client).await;
@@ -366,7 +360,6 @@ async fn a_new_style_insert_copies_once_from_the_writer() {
     db.drop_database().await;
 }
 
-/// Every migration before the #7656 drop, in version order.
 fn all_migrations() -> Vec<Migration> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     let mut migrations: Vec<(i32, String, String)> = std::fs::read_dir(&dir)
@@ -383,19 +376,8 @@ fn all_migrations() -> Vec<Migration> {
     migrations.sort_by_key(|(version, _, _)| *version);
     migrations
         .iter()
-        .filter(|(version, _, _)| *version < DROP_JSON)
         .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
         .collect()
-}
-
-/// A database with every migration before the #7656 drop.
-async fn before_drop() -> Scratch {
-    let db = Scratch::create().await;
-    let mut client = db.client().await;
-    let mut runner = Runner::new(&all_migrations());
-    runner.set_migration_table_name("public.refinery_schema_history");
-    runner.run_async(&mut client).await.unwrap();
-    db
 }
 
 /// A database at the state just before #7639, seeded with `shapes`, then

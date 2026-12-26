@@ -16,8 +16,6 @@ use tokio_postgres::Client;
 #[path = "support/local_server.rs"]
 mod local_server;
 
-#[path = "recommendation_candidate_tables/drop_step.rs"]
-mod drop_step;
 #[path = "recommendation_candidate_tables/odd_shapes.rs"]
 mod odd_shapes;
 #[path = "recommendation_candidate_tables/prod_shapes.rs"]
@@ -108,15 +106,14 @@ fn target_version(migrations: &[(i32, String, String)]) -> i32 {
         .expect("the #7646 recommendation candidate migration exists")
 }
 
-/// Refinery migrations up to and including `through`. These tests read the
-/// JSON column after #7646, so they must stop before the #7660 drop.
+/// Refinery migrations, optionally excluding one version.
 fn refinery_migrations(
     migrations: &[(i32, String, String)],
-    through: i32,
+    exclude: Option<i32>,
 ) -> Vec<refinery::Migration> {
     migrations
         .iter()
-        .filter(|(version, _, _)| *version <= through)
+        .filter(|(version, _, _)| Some(*version) != exclude)
         .map(|(_, name, sql)| refinery::Migration::unapplied(name, sql).unwrap())
         .collect()
 }
@@ -217,8 +214,8 @@ async fn count(client: &Client, table: &str) -> i64 {
 async fn candidate_factors_backfill_round_trips_and_replays_without_duplicates() {
     let migrations = real_migrations();
     let version = target_version(&migrations);
-    let prior = refinery_migrations(&migrations, version - 1);
-    let normalized = refinery_migrations(&migrations, version);
+    let prior = refinery_migrations(&migrations, Some(version));
+    let all = refinery_migrations(&migrations, None);
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
@@ -228,7 +225,7 @@ async fn candidate_factors_backfill_round_trips_and_replays_without_duplicates()
     // exactly as the sibling migrate tests do.
     client.batch_execute("RESET ALL").await.unwrap();
     seed_valid_contexts(&client).await;
-    run_migrations(&mut client, &normalized).await;
+    run_migrations(&mut client, &all).await;
 
     // NULL, JSON null and [] all mean "no candidates"; they copy zero rows.
     assert_eq!(
@@ -385,7 +382,7 @@ async fn candidate_factors_backfill_round_trips_and_replays_without_duplicates()
         )
         .await
         .unwrap();
-    run_migrations(&mut client, &normalized).await;
+    run_migrations(&mut client, &all).await;
     assert_eq!(count(&client, "recommendation_candidates").await, 3);
     assert_eq!(count(&client, "recommendation_candidate_factors").await, 4);
 
@@ -436,8 +433,8 @@ fn refusal_message(error: &refinery::Error) -> String {
 async fn assert_malformed_raises(label: &str, candidate_factors: &str, expected: &str) {
     let migrations = real_migrations();
     let version = target_version(&migrations);
-    let prior = refinery_migrations(&migrations, version - 1);
-    let normalized = refinery_migrations(&migrations, version);
+    let prior = refinery_migrations(&migrations, Some(version));
+    let all = refinery_migrations(&migrations, None);
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
@@ -448,7 +445,7 @@ async fn assert_malformed_raises(label: &str, candidate_factors: &str, expected:
     client.batch_execute("RESET ALL").await.unwrap();
     seed_malformed_context(&client, candidate_factors).await;
 
-    let mut runner = refinery::Runner::new(&normalized);
+    let mut runner = refinery::Runner::new(&all);
     runner.set_migration_table_name("public.refinery_schema_history");
     let error = runner.run_async(&mut client).await.unwrap_err();
     let message = refusal_message(&error);

@@ -8,8 +8,8 @@ use axum::http::StatusCode;
 use deadpool_postgres::{Object, PoolError, TimeoutType};
 use std::time::{Duration, Instant};
 use tokio_postgres::{types::ToSql, Row};
+
 pub mod snapshot_cost;
-pub mod transfer;
 
 /// Physical connections one checkout may try before reporting unavailability.
 /// A single idle socket is the production failure (#4732); a few attempts also
@@ -414,7 +414,7 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
                 }
             };
         }
-        match transfer::checkout(state.pool.get()).await {
+        match state.pool.get().await {
             Ok(connection) => Ok(crate::request_cancel::registered(connection)),
             Err(error) => Err(classify_pool_error(error)),
         }

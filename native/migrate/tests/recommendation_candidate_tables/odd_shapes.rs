@@ -42,8 +42,8 @@ async fn effort_band_or_source_outside_check_sets_aborts_the_migration() {
 async fn null_effort_fields_and_integer_numeric_literals_round_trip() {
     let migrations = real_migrations();
     let version = target_version(&migrations);
-    let prior = refinery_migrations(&migrations, version - 1);
-    let normalized = refinery_migrations(&migrations, version);
+    let prior = refinery_migrations(&migrations, Some(version));
+    let all = refinery_migrations(&migrations, None);
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
@@ -77,7 +77,7 @@ async fn null_effort_fields_and_integer_numeric_literals_round_trip() {
         )
         .await
         .unwrap();
-    run_migrations(&mut client, &normalized).await;
+    run_migrations(&mut client, &all).await;
 
     let candidates: Vec<String> = client
         .query(

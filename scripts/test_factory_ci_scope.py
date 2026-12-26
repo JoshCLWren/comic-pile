@@ -213,7 +213,6 @@ class ClassifyTests(unittest.TestCase):
             "api/native_api.rs",
         ], "rust")
         self._assert_areas(["docs/guide.md", "docs/issue-plans/123.md"], "guards")
-        self._assert_areas(["docs/api/SQL_BUDGETS.md"], "guards")
         self._assert_areas([".file-size-baseline/native__x.rs.txt"], "guards")
 
     def test_areas_add_together(self) -> None:
@@ -223,7 +222,6 @@ class ClassifyTests(unittest.TestCase):
         self._assert_areas([rust, web], "frontend", "rust")
         self._assert_areas([rust, size], "guards", "rust")
         self._assert_areas([web, "docs/guide.md"], "frontend", "guards")
-        self._assert_areas(["docs/api/SQL_BUDGETS.md", "native/roll-service/src/db.rs"], "guards", "rust")
         self._assert_areas(["scripts/factory-run", web], "factory", "frontend")
 
     def test_unknown_paths_are_full(self) -> None:

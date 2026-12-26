@@ -61,8 +61,6 @@ export interface UseShowcaseSlideshowResult {
   onInteractionStart: () => void
   /** Resume after hover/focus interaction unless explicitly paused. */
   onInteractionEnd: () => void
-  /** Repoint the slideshow at a given scene (used to re-sync with the committed wall). */
-  setIndex: (index: number) => void
 }
 
 function clampIndex(index: number, count: number): number {
@@ -312,6 +310,5 @@ export function useShowcaseSlideshow({
     retry,
     onInteractionStart,
     onInteractionEnd,
-    setIndex,
   }
 }

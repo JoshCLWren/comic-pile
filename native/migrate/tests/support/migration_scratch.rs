@@ -160,14 +160,6 @@ pub async fn seed_parents(client: &Client) {
                overlap_decisions_updated_at)
             VALUES (764730, 764700, 'Alpha Flight', 'target', 'loose', NOW(),
                     '2026-12-20 22:00:00.123456+00'::timestamptz, NOW());
-            INSERT INTO public.cbl_sources
-              (id, repository, revision_sha, synced_at, created_at, updated_at)
-            VALUES (764749, 'example/repo', 'rev-source-7647', NOW(), NOW(), NOW());
-            INSERT INTO public.cbl_source_lists
-              (id, source_id, source_path, name, declared_issue_count,
-               content_hash, revision_sha, active, created_at, updated_at)
-            VALUES (764750, 764749, 'lists/alpha-flight.cbl', 'Alpha Flight', 3,
-                    'hash-7647', 'rev-7647', true, NOW(), NOW());
             "#,
         )
         .await

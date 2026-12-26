@@ -13,6 +13,7 @@ export const LEGACY_READER_WORD_FILES: readonly string[] = [
   'src/components/CblReplaceReviewPanel.tsx',
   'src/components/CblSourceDetailPanel.tsx',
   'src/components/ComicVineSearchDialog.tsx',
+  'src/components/CompactIssueCardTrigger.tsx',
   'src/components/CreatorShowcaseWall.tsx',
   'src/components/CustomCBLBuilder.tsx',
   'src/components/DependencyBuilder.tsx',

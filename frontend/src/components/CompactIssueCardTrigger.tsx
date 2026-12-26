@@ -45,7 +45,7 @@ function ExpandedIssueCard({
     <div className="mt-2 space-y-2">
       {fetched.isError && card == null && (
         <div role="alert" className="text-xs text-[var(--theme-danger)]">
-          Could not load comic details: {getApiErrorDetail(fetched.error)}
+          Could not load issue metadata: {getApiErrorDetail(fetched.error)}
           <button
             type="button" onClick={() => void fetched.refetch()}
             className="ml-2 min-h-9 font-semibold underline"
@@ -95,7 +95,7 @@ export default function CompactIssueCardTrigger({
     <div className="min-w-0" data-testid={`issue-card-trigger-${issueId}`}>
       <button
         type="button"
-        aria-label={actionLabel ?? `Reading and ComicVine match actions for ${title} #${number}`}
+        aria-label={actionLabel ?? `Reading and mapping actions for ${title} #${number}`}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         className="flex min-h-11 max-w-full items-center gap-2 rounded-lg p-1 text-left text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"

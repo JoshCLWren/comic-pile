@@ -220,7 +220,7 @@ describe('CblComicFinder', () => {
     await userEvent.click(screen.getByTestId('cbl-comic-open'))
     const actions = await screen.findByTestId('cbl-comic-owned-issue-actions')
     const trigger = within(actions).getByRole('button', {
-      name: 'Reading and ComicVine match actions for Ultimate Spider-Man #1',
+      name: 'Reading and mapping actions for Ultimate Spider-Man #1',
     })
     expect(within(trigger).getByRole('img')).toHaveAttribute(
       'src', 'https://comicvine.gamespot.com/a/ultimate-spider-man-1.jpg',

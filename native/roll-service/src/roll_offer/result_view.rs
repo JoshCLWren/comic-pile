@@ -74,11 +74,11 @@ fn result_view_sql() -> String {
                 ARRAY(
                     SELECT v.name FROM (
                         SELECT DISTINCT tg.id, tg.name, tg.scope, tg.normalized_name
-                        FROM tag_assignments_arc a JOIN tags tg ON tg.id = a.tag_id
+                        FROM tag_assignments a JOIN tags tg ON tg.id = a.tag_id
                         WHERE (tg.scope = 'global' OR tg.owner_user_id = $1)
-                          AND (a.issue_id = i.id
-                            OR a.thread_id = i.thread_id
-                            OR (a.custom_cbl_list_id IN (
+                          AND ((a.target_type = 'Issue' AND a.target_id = i.id)
+                            OR (a.target_type = 'Thread' AND a.target_id = i.thread_id)
+                            OR (a.target_type = 'ReadingList' AND a.target_id IN (
                                 SELECT l.id FROM custom_cbl_lists l
                                 JOIN custom_cbl_entries e ON e.list_id = l.id
                                 WHERE e.issue_id = i.id AND l.user_id = $1)))

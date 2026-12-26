@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Fail when retired JSON columns are still referenced outside migrations.
+"""Fail when retired JSON columns are still referenced outside migrations (#7662).
 
-The drop contracts retire these legacy columns:
-  - recommendation_contexts.candidate_factors (#7660)
-  - reading_abandonment_operations.preview (#7662)
-  - delivery_records.metadata_json (#7662)
-  - issue_duplicate_reconciliations.details (#7662)
-  - issue_duplicate_reconciliations.undo_snapshot (#7662)
-  - release_sync_runs.failures (#7662)
-  - release_sync_runs.user_failures (#7662)
-  - snapshots.session_state (#7656)
-  - snapshots.thread_states (#7656)
+The #7662 contract retires these legacy columns:
+  - reading_abandonment_operations.preview
+  - delivery_records.metadata_json
+  - issue_duplicate_reconciliations.details
+  - issue_duplicate_reconciliations.undo_snapshot
+  - release_sync_runs.failures
+  - release_sync_runs.user_failures
 
 #7658 retires ``evidence_json`` on the five mapping tables
 (issue_external_identity_mappings, global_comicvine_issue_mappings,
@@ -42,12 +39,10 @@ SKIP_PREFIXES = [
 SELF = pathlib.Path(__file__).resolve()
 
 LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
-    "recommendation_contexts": ("candidate_factors",),
     "reading_abandonment_operations": ("preview",),
     "delivery_records": ("metadata_json",),
     "issue_duplicate_reconciliations": ("details", "undo_snapshot"),
     "release_sync_runs": ("failures", "user_failures"),
-    "snapshots": ("session_state", "thread_states"),
     # #7658: typed `mapping_evidence` rows replace these documents.
     "issue_external_identity_mappings": ("evidence_json",),
     "global_comicvine_issue_mappings": ("evidence_json",),
@@ -207,11 +202,11 @@ def main() -> int:
                 continue
             hits.extend(file_hits(path, text))
     if hits:
-        print("legacy JSON column references remain (#7656, #7660, #7662):", file=sys.stderr)
+        print("legacy JSON column references remain (#7662):", file=sys.stderr)
         for hit in hits:
             print(f"  {hit}", file=sys.stderr)
         return 1
-    print("ok: no legacy JSON column references (#7656, #7660, #7662)")
+    print("ok: no legacy JSON column references (#7662)")
     return 0
 
 

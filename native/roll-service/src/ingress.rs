@@ -70,12 +70,6 @@ pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response
     let started = std::time::Instant::now();
     let method = request.method().clone();
     let route = request.uri().path().to_owned();
-    let agent = crate::db::transfer::summary::agent_class(
-        request
-            .headers()
-            .get(axum::http::header::USER_AGENT)
-            .and_then(|value| value.to_str().ok()),
-    );
     let request_id = request
         .headers()
         .get("x-vercel-id")
@@ -87,9 +81,7 @@ pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response
     let session_wait = crate::auth::SessionWait::default();
     request.extensions_mut().insert(session_wait.clone());
     let work = crate::db::snapshot_cost::measure(next.run(request));
-    let (((response, snapshot), db_bytes), phases) =
-        request_phase::measure(crate::db::transfer::measure(work)).await;
-    crate::db::transfer::summary::record(&route, db_bytes);
+    let ((response, snapshot), phases) = request_phase::measure(work).await;
     // Only a duration leaves the session guard: never a token, cookie or user.
     let session_ms = session_wait.elapsed().map(|wait| wait.as_millis() as u64);
     tracing::info!(
@@ -98,8 +90,6 @@ pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response
         %route,
         status = response.status().as_u16(),
         elapsed_ms = started.elapsed().as_millis() as u64,
-        db_bytes,
-        agent,
         db_snapshot_result_bytes = snapshot.result_bytes,
         db_snapshot_queries = snapshot.queries,
         session_ms,
@@ -123,19 +113,6 @@ pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response
             db_snapshot_queries = snapshot.queries,
             budget_bytes = SNAPSHOT_BYTE_BUDGET,
             "reading snapshot results exceeded the per-action byte budget"
-        );
-    }
-    if db_bytes > SNAPSHOT_BYTE_BUDGET {
-        // The same per-action budget, measured on the wire for every
-        // statement the request ran, not only the snapshot reads (#7614).
-        tracing::warn!(
-            %request_id,
-            %method,
-            %route,
-            agent,
-            db_bytes,
-            budget_bytes = SNAPSHOT_BYTE_BUDGET,
-            "request read more database bytes than the per-action budget"
         );
     }
     if session_ms.is_some_and(|wait| wait >= SESSION_WAIT_MS) {
