@@ -2,7 +2,6 @@
 //! Handler-level HTTP regressions for the native v2 issue read-state, position
 //! and reader-context resources (moved from the retired v1 action URLs). The
 //! reader-context payload regressions live in `reader_context_http.rs`.
-//!
 //! Exercises auth, ownership scoping, ordering and error mapping through the
 //! mounted router against the canonical disposable PostgreSQL schema. Requires
 //! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
@@ -18,7 +17,8 @@ use tower::ServiceExt;
 
 #[path = "issue_read_state_v2_http/position_graph.rs"]
 mod position_graph;
-
+#[path = "issue_read_state_v2_http/undo_event_keys.rs"]
+mod undo_event_keys;
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1351,7 +1351,7 @@ async fn bulk_read_operation_can_be_undone_without_reverting_unrelated_changes()
     // #5 is unread again after undo, so the dependent series is blocked.
     assert!(thread_row(&conn, dependent_thread).await.blocked);
 
-    // Audit preserved plus compensating correction events.
+    undo_event_keys::assert_compensating_read_keys(&conn, user_id, operation_id).await;
     let history = events(&conn, user_id).await;
     assert_eq!(
         history
