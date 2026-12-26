@@ -303,6 +303,11 @@ describe('#4276 Roll and Queue request budget', () => {
     const [sagaCard, paperCard] = activeCards
     expect(within(sagaCard).getByText('#1')).toBeInTheDocument()
     expect(within(sagaCard).getByText('Next #5')).toBeInTheDocument()
+    // Collapsed rows keep detail data out of the row until it expands (#7827).
+    expect(within(sagaCard).queryByText('3 issues remaining')).not.toBeInTheDocument()
+    await app.perform('expand Saga details', () => {
+      fireEvent.click(within(sagaCard).getByRole('button', { name: 'Show details for Saga' }))
+    })
     expect(within(sagaCard).getByText('3 issues remaining')).toBeInTheDocument()
     expect(within(sagaCard).getByText('2012')).toBeInTheDocument()
     expect(within(sagaCard).getByText('Vol. 1')).toBeInTheDocument()
@@ -328,6 +333,9 @@ describe('#4276 Roll and Queue request budget', () => {
     // Paper Girls is blocked on Saga #5: boundary summary, named requirement,
     // the editor link, and the recovery action all render from the one batch.
     expect(within(paperCard).getByText('Blocked')).toBeInTheDocument()
+    await app.perform('expand Paper Girls details', () => {
+      fireEvent.click(within(paperCard).getByRole('button', { name: 'Show details for Paper Girls' }))
+    })
     const blockedDetail = screen.getByTestId('queue-thread-blocked-detail')
     expect(blockedDetail).toHaveTextContent('Paper Girls #1 waits for Saga #5')
     expect(blockedDetail).toHaveTextContent('Read Saga #5 first.')

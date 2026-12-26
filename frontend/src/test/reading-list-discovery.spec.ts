@@ -306,6 +306,7 @@ test('comic reading-order references open the exact saved list by id', async ({ 
     await page.goto(queueUrl)
     const row = page.locator('[data-testid="queue-thread-item"]').filter({ hasText: series[1] })
     await expect(row).toBeVisible()
+    await row.getByRole('button', { name: `Show details for ${series[1]}` }).click()
     const links = row.getByTestId('reading-order-reference-link')
     await expect(links).toHaveCount(2)
     expect(await links.allTextContents()).toEqual([name, name])
@@ -326,6 +327,7 @@ test('comic reading-order references open the exact saved list by id', async ({ 
 
     await page.goBack()
     await expect(page).toHaveURL(/\/queue\?focus=reading-order#queue$/)
+    await row.getByRole('button', { name: `Show details for ${series[1]}` }).click()
     await expect(row.getByTestId('reading-order-reference-link')).toHaveCount(2)
 
     await page.goForward()

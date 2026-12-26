@@ -283,7 +283,7 @@ export default function VirtualizedThreadList<T>({
                 {isGallery ? (
                   <div
                     data-testid="queue-gallery-row"
-                    className="grid gap-3 sm:gap-4"
+                    className="grid items-start gap-3 sm:gap-4"
                     style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }}
                   >
                     {threads

@@ -28,16 +28,16 @@ for (const [width, height] of [[1793, 832], [1440, 900], [390, 844]]) {
     await search.press('Enter')
     const cards = page.getByTestId('queue-thread-item')
     await expect(cards).toHaveCount(2)
-    await expect(cards.first()).toHaveCSS('flex-direction', 'row')
     const scroll = () => page.locator('#root').evaluate(root => root.scrollTop)
     const anchor = await scroll()
     for (const [index, row] of rows.entries()) {
       const card = cards.nth(index)
+      // Search rows are short wide rows too (#7827); each starts collapsed.
+      const toggle = card.getByRole('button', { name: `Show details for ${row.title}` })
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
       const title = card.getByRole('heading', { name: row.title })
       await expect(title).toBeInViewport({ ratio: 1 })
       await expect(card.getByText(`Next #${row.next_unread_issue_number}`)).toBeInViewport({ ratio: 1 })
-      await expect(card.getByText(`${row.issues_remaining} issues remaining`)).toBeInViewport({ ratio: 1 })
-      await expect(card.getByTestId('series-unmapped')).toBeInViewport({ ratio: 1 })
       const cover = await card.getByTestId('queue-thread-series-cover').boundingBox()
       expect(cover).not.toBeNull()
       expect(cover!.width / cover!.height).toBeCloseTo(2 / 3, 1)
@@ -54,6 +54,13 @@ for (const [width, height] of [[1793, 832], [1440, 900], [390, 844]]) {
       await expect(actions).toBeFocused()
       expect(await scroll()).toBe(anchor)
       await expect(search).toHaveValue('black pa')
+
+      // Details stay out of the compact row until the reader expands it.
+      await toggle.click()
+      await expect(card.getByText(`${row.issues_remaining} issues remaining`)).toBeVisible()
+      await expect(card.getByTestId('series-unmapped')).toBeVisible()
+      await card.getByRole('button', { name: `Hide details for ${row.title}` }).click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     }
   })
 }

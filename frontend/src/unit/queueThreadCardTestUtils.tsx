@@ -52,6 +52,7 @@ export function renderCard(
     onReposition: vi.fn(),
     onEdit: vi.fn(),
     onDependencies: vi.fn(),
+    defaultExpanded: true,
     ...overrides,
   }
   return {

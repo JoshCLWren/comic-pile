@@ -643,12 +643,13 @@ describe('QueueThreadCard', () => {
     const { unmount } = renderCard(thread)
 
     const titleButton = screen.getByRole('button', { name: `Open ${thread.title}` })
-    expect(titleButton).toHaveClass('min-w-24', 'flex-1')
+    expect(titleButton).toHaveClass('min-w-0', 'flex-1')
 
-    // The card is a cover-first vertical tile at every width. It must not switch
-    // to the retired horizontal row from the list container's @2xl width (#2284).
+    // The card owns one column (short row plus optional details below). It must
+    // not switch to the retired horizontal row from the list container (#2284).
     const card = screen.getByTestId('queue-thread-item')
     expect(card).toHaveClass('flex-col')
+    expect(card).not.toHaveClass('h-full')
     expect(card).not.toHaveClass('md:flex-row')
     expect(card).not.toHaveClass('@2xl:flex-row')
 
@@ -1185,3 +1186,4 @@ describe('series Stop reading (#6746)', () => {
     expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
   })
 })
+

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '../test/renderWithQueryClient'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
@@ -83,6 +83,11 @@ function Harness() {
   return <>{threads.map((thread, index) => renderThreadCard(thread, index))}</>
 }
 
+
+async function expandDetails(title: string) {
+  fireEvent.click(await screen.findByRole('button', { name: `Show details for ${title}` }))
+}
+
 function renderQueue() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -141,6 +146,8 @@ describe('Queue recovery links batch their cards (#6158)', () => {
 
   it('renders the blocker cover before clicking with no per-row requests', async () => {
     renderQueue()
+    await expandDetails('Saga')
+    await expandDetails('Other')
 
     const cover = await screen.findByRole('img', { name: 'Cover for Saga #57' })
     expect(cover).toHaveAttribute('src', 'https://example.test/cover57.jpg')
@@ -159,6 +166,8 @@ describe('Queue recovery links batch their cards (#6158)', () => {
       return serveCards(request)
     }
     renderQueue()
+    await expandDetails('Saga')
+    await expandDetails('Other')
     try {
       const trigger = await screen.findByTestId('issue-card-trigger-57')
       expect(trigger).not.toHaveTextContent('No cover')
@@ -183,6 +192,7 @@ describe('Queue recovery links batch their cards (#6158)', () => {
       },
     })
     renderQueue()
+    await expandDetails('Saga')
 
     const trigger = await screen.findByTestId('issue-card-trigger-57')
     await waitFor(() => expect(trigger).toHaveTextContent('No cover'))
@@ -196,6 +206,7 @@ describe('Queue recovery links batch their cards (#6158)', () => {
       data: { detail: 'cards unavailable' },
     })
     const queryClient = renderQueue()
+    await expandDetails('Saga')
 
     const trigger = await screen.findByTestId('issue-card-trigger-57')
     // Wait until the batch query itself has settled in error, not merely
@@ -230,6 +241,7 @@ describe('Queue recovery links batch their cards (#6158)', () => {
 
   it('renders the boundary- and card-derived links the Reading List reader renders', async () => {
     renderQueue()
+    await expandDetails('Saga')
 
     // Boundary-derived: order editor link.
     const orderLink = await screen.findByTestId('recovery-review-reading-order')
