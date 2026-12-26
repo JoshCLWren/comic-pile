@@ -291,7 +291,9 @@ function CreatorShowcaseWallInner({
     : undefined
 
   const controls = browse || defaultArtToggle ? (
-    <div className="roll-showcase-controls flex gap-2">{[browse, defaultArtToggle].filter(Boolean)}</div>
+    <div className="roll-showcase-controls flex flex-col items-end gap-1 md:flex-row md:items-center md:gap-2">
+      {[browse, defaultArtToggle].filter(Boolean)}
+    </div>
   ) : null
 
   return (
