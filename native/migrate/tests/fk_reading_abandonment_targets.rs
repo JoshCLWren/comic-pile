@@ -19,7 +19,7 @@ async fn seed(client: &Client) {
         .batch_execute(
             "CREATE TABLE public.users (id integer PRIMARY KEY);
              CREATE TABLE public.threads (id integer PRIMARY KEY, user_id integer NOT NULL REFERENCES public.users(id));
-             CREATE TABLE public.issues (id integer PRIMARY KEY, thread_id integer NOT NULL REFERENCES public.threads(id));
+             CREATE TABLE public.issues (id integer PRIMARY KEY, thread_id integer NOT NULL REFERENCES public.threads(id) ON DELETE CASCADE);
              CREATE TABLE public.reading_abandonment_operations (id integer PRIMARY KEY, user_id integer NOT NULL, list_id integer NOT NULL);
              CREATE TABLE public.reading_abandonment_targets (
                  id integer PRIMARY KEY,
