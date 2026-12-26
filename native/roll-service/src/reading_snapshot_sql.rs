@@ -54,7 +54,7 @@ pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT COALESCE(
 // constraints can use different owner-id sources: every owned row filters by the
 // single `me` CTE the caller declares (verified owner id, or folded authentication
 // for the single-statement resource loader).
-pub(crate) fn snapshot_ctes() -> String {
+pub fn snapshot_ctes() -> String {
     // Each capped CTE keeps an arbitrary cap + 1 rows: the cap exists to stop
     // the scan early, and an over-cap snapshot is rejected from its count, so
     // the retained subset is never evaluated. The projection below still
@@ -359,7 +359,7 @@ pub(crate) fn snapshot_budget_api_error(check: SnapshotCountCheck) -> crate::Api
 /// canonical snapshot constant, so the full graph is never materialized
 /// unbounded in PostgreSQL before the Rust recovery budgets apply; the
 /// `snapshot_counts` totals name any truncation for the loader to reject.
-pub(crate) fn snapshot_projection() -> String {
+pub fn snapshot_projection() -> String {
     format!(
         r#"snapshot AS (
     SELECT jsonb_build_object(

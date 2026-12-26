@@ -5,12 +5,16 @@
 //! unused columns and sends each row as an array of values in a fixed order.
 //!
 //! The pre-change statement is the literal full-snapshot text from before
-//! #7783; the current statement is the projection #7783 ships. Both run over
-//! the shared deterministic fixture library (the same one every READ_ONCE
-//! child measures) and are accounted with `octet_length(value::text)`, the
-//! same payload bytes the C1 counter records for the projection row. The
-//! after number is pinned as the budget: any growth of this projection for
-//! this library fails here first.
+//! #7783 (the historical baseline, kept fixed). The after measurement runs
+//! the current projection through the production query
+//! (`reading_snapshot_sql::{snapshot_ctes, snapshot_projection}`, the same
+//! statement `option_inputs` loads) instead of a hand-copied literal, so any
+//! extra field or duplicate payload the real projection emits changes the
+//! measured bytes here first. Both run over the shared deterministic fixture
+//! library (the same one every READ_ONCE child measures) and are accounted
+//! with `octet_length(value::text)`, the same payload bytes the C1 counter
+//! records for the projection row. The after number is pinned as the budget:
+//! any growth of this projection for this library fails here first.
 //!
 //! `PINNED_WIRE_BYTES` is a regression ceiling, not the plan target. C6's
 //! per-action goal in `docs/READ_ONCE_PLAN.md` (and `READ_ONCE_BYTE_BUDGET`
@@ -19,15 +23,13 @@
 //! The later READ_ONCE children that ship subgraph/slices reads (C7-C12) own
 //! closing the remaining gap; this pin only guarantees nothing regresses
 //! while they land.
-//!
-//! When the projection changes, regenerate both literals from the matching
-//! source revision and re-pin the budget in the same change.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[path = "support/snapshot_loads.rs"]
 mod snapshot_loads;
 
+use comicpile_roll_service::reading_snapshot_sql::{snapshot_ctes, snapshot_projection};
 use snapshot_loads::Library;
 
 /// The full-snapshot statement exactly as it shipped before #7783
