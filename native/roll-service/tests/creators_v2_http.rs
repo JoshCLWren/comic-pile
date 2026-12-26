@@ -1,8 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! PostgreSQL-backed HTTP regressions for the native `/api/v2/creators` reads
 //! (#4836). Seeds real `integer` rows (issues, threads, events, external
-//! identities, mappings) so the library loader's column decoding, SQL scoping
-//! and set-based coverage are exercised against the canonical schema. Requires
+//! identities, mappings) to exercise column decoding, SQL scoping and coverage. Requires
 //! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 use axum::{
@@ -21,9 +20,10 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
+#[path = "creators_v2_http/keyset.rs"]
+mod keyset;
 #[path = "creators_v2_http/support.rs"]
 mod support;
-
 use support::{register_extra_user, setup_user};
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {

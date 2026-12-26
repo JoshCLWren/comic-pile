@@ -104,12 +104,17 @@ export interface TagInsightsDialogProps {
  * with a `key` per tag so paging resets when the viewer opens another tag.
  */
 export function TagInsightsDialog({ tag, onClose }: TagInsightsDialogProps) {
-  const [offset, setOffset] = useState(0)
-  const insights = useTagInsights(tag.id, TAG_INSIGHTS_PAGE_SIZE, offset)
+  // Cursors of the pages already opened: the last one is the current page.
+  // The API pages by the last comic's sort key, so Previous goes back a step.
+  const [cursors, setCursors] = useState<Array<string | null>>([null])
+  const cursor = cursors[cursors.length - 1] ?? null
+  const insights = useTagInsights(tag.id, TAG_INSIGHTS_PAGE_SIZE, cursor)
   const data = insights.data
   const identity = data?.tag ?? tag
-  const from = data && data.comics.length > 0 ? data.offset + 1 : 0
-  const to = data ? data.offset + data.comics.length : 0
+  const pageStart = (cursors.length - 1) * TAG_INSIGHTS_PAGE_SIZE
+  const from = data && data.comics.length > 0 ? pageStart + 1 : 0
+  const to = data ? pageStart + data.comics.length : 0
+  const nextCursor = data?.next_cursor ?? null
 
   return (
     <Modal
@@ -179,20 +184,20 @@ export function TagInsightsDialog({ tag, onClose }: TagInsightsDialogProps) {
                   ))}
                 </ul>
               )}
-              {(offset > 0 || data.has_more) && (
+              {(cursors.length > 1 || data.has_more) && (
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => setOffset(Math.max(0, offset - TAG_INSIGHTS_PAGE_SIZE))}
-                    disabled={offset === 0}
+                    onClick={() => setCursors((opened) => (opened.length > 1 ? opened.slice(0, -1) : opened))}
+                    disabled={cursors.length === 1}
                     className="action-quiet rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40"
                   >
                     Previous
                   </button>
                   <button
                     type="button"
-                    onClick={() => setOffset(offset + TAG_INSIGHTS_PAGE_SIZE)}
-                    disabled={!data.has_more}
+                    onClick={() => { if (nextCursor) setCursors((opened) => [...opened, nextCursor]) }}
+                    disabled={!data.has_more || nextCursor == null}
                     className="action-quiet rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40"
                   >
                     Next
