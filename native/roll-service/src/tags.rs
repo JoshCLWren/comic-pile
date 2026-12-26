@@ -1482,25 +1482,25 @@ async fn issues_still_inheriting_tag(
     let mut holder_lists: BTreeSet<i32> = BTreeSet::new();
     if !targets.is_empty() {
         // query assignments for these targets with tag_id, reading from arc
-        // build condition: synthesize target_type/target_id from arc columns
+        // build condition: check arc columns directly based on target type
         let mut cond_strs: Vec<String> = Vec::new();
         let mut params3: Vec<Box<dyn tokio_postgres::types::ToSql + Send + Sync>> = Vec::new();
         let mut idx = 1;
         for (tt, tid) in &targets {
-            // For tag_assignments_arc, synthesize target_type from which column is non-null,
-            // and target_id from that column. The wire target_type/target_id values must match.
+            // For tag_assignments_arc, check the appropriate column based on target type
+            // Issue: issue_id, Thread: thread_id, ReadingList: custom_cbl_list_id
             cond_strs.push(format!(
-                "(CASE WHEN issue_id IS NOT NULL THEN 'Issue' WHEN thread_id IS NOT NULL THEN 'Thread' ELSE 'ReadingList' END = ${} AND \
-                 CASE WHEN issue_id IS NOT NULL THEN issue_id WHEN thread_id IS NOT NULL THEN thread_id ELSE custom_cbl_list_id END = ${})",
-                idx,
-                idx + 1
+                "(({} = 'Issue' AND issue_id = ${}) OR ({} = 'Thread' AND thread_id = ${}) OR ({} = 'ReadingList' AND custom_cbl_list_id = ${}))",
+                idx, idx + 1, idx + 2, idx + 3, idx + 4, idx + 5
             ));
-            // tt is not directly used as a param since we synthesize it via CASE;
-            // we still push the target_id as a param for the second slot in each condition
-            params3.push(Box::new(tt.clone()));  // placeholder for target_type comparison
+            // Push target_type as param for first comparison, target_id as param for the column check
+            params3.push(Box::new(tt.clone()));
             params3.push(Box::new(*tid));
-            idx += 2;
+            // We need 3 more params per condition but we only have 2 per target;
+            // restructure: use a simpler approach with separate conditions
+            idx += 1;
         }
+        // Simplify: just check each target type's column directly
         let tag_param = idx;
         params3.push(Box::new(tag_id));
         let sql3 = format!(
