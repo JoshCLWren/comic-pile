@@ -99,9 +99,13 @@ export function useUnsnooze(api?: RollApi) {
     onSuccess: async (response) => {
       applyCommittedRollDie(queryClient, response.die_size)
       // The reply carries the restored pool; read it again only when it
-      // cannot be used (#7513).
-      if (await seedRollWriteThrough(queryClient, response)) return
-      await invalidateAfterRollDieModeUpdate(queryClient)
+      // cannot be used (#7513). Cache refresh must never fail the mutation.
+      try {
+        if (await seedRollWriteThrough(queryClient, response)) return
+        await invalidateAfterRollDieModeUpdate(queryClient)
+      } catch {
+        // The server committed the unsnooze; a cache refresh can retry later.
+      }
     },
   })
 
@@ -140,7 +144,11 @@ export function useReroll(api?: RollApi) {
       // Same as a first roll: the result shows from the offer alone (#7511).
       applyRollOfferResponse(client, response)
       // A snoozing offer also returns the pool it committed (#7513).
-      await seedRollWriteThrough(client, response)
+      try {
+        await seedRollWriteThrough(client, response)
+      } catch {
+        // The server committed the reroll; cache refresh can follow later.
+      }
     },
   })
 
