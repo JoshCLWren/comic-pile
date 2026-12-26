@@ -66,11 +66,11 @@ async fn setup() -> Fixture {
          VALUES ({OTHER_USER_ID}, 'issue-search-other', false, NOW());
          INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status,
-            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+            is_test, is_blocked, queue_position_is_manual, created_at)
          VALUES ({own_thread_id}, {user_id}, 'Saga', 1, 1, 'active',
-                 '[]'::json, false, false, false, NOW()),
+                 false, false, false, NOW()),
                 ({other_thread_id}, {OTHER_USER_ID}, 'Saga', 1, 1, 'active',
-                 '[]'::json, false, false, false, NOW()),
+                 false, false, false, NOW()),
                 ({exiles_thread_id}, {user_id}, 'Exiles', 1, 2, 'active',
                  '[]'::json, false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
@@ -474,9 +474,9 @@ async fn overlap_decisions_accept_non_numeric_comicvine_volume_keys() {
     conn.batch_execute(&format!(
         "INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status,
-            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+            is_test, is_blocked, queue_position_is_manual, created_at)
          VALUES (930101, {}, 'Alpha Series', 0, 930101, 'active',
-                 '[]'::json, false, false, false, NOW()),
+                 false, false, false, NOW()),
                 (930102, {}, 'Beta Series', 0, 930102, 'active',
                  '[]'::json, false, false, false, NOW());
          INSERT INTO external_identities
@@ -556,9 +556,9 @@ async fn issue_search_returns_each_issue_once_and_keeps_same_titled_series_disti
     conn.batch_execute(&format!(
         "INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status,
-            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+            is_test, is_blocked, queue_position_is_manual, created_at)
          VALUES (910301, {user_id}, 'Mutant X', 2, 2, 'active',
-                 '[]'::json, false, false, false, NOW()),
+                 false, false, false, NOW()),
                 (910302, {user_id}, 'Mutant X', 1, 3, 'active',
                  '[]'::json, false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
