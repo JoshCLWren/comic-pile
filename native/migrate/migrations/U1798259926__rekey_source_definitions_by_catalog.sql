@@ -42,16 +42,16 @@ BEGIN
                                         COALESCE(se.publication_year::text, '') || '|' ||
                                         COALESCE(esi.external_id, '')
                                 END AS comic
-                            FROM cbl_source_entries se
-                            LEFT JOIN external_identities ei ON ei.id = se.external_issue_identity_id
-                            LEFT JOIN external_identities esi ON esi.id = se.external_series_identity_id
+                            FROM public.cbl_source_entries se
+                            LEFT JOIN public.external_identities ei ON ei.id = se.external_issue_identity_id
+                            LEFT JOIN public.external_identities esi ON esi.id = se.external_series_identity_id
                             WHERE se.list_id = d.source_cbl_source_list_id
                         ) c
                     ),
                     '[]'::jsonb
                 )::text
             ) AS catalog_key
-        FROM global_cbl_definitions d
+        FROM public.global_cbl_definitions d
         WHERE d.definition_key LIKE 'source_list:%'
           AND d.source_cbl_source_list_id IS NOT NULL
     )
@@ -59,29 +59,29 @@ BEGIN
     FROM catalog c
     WHERE c.definition_key <> c.catalog_key
       AND NOT EXISTS (
-          SELECT 1 FROM global_cbl_definitions other
+          SELECT 1 FROM public.global_cbl_definitions other
           WHERE other.definition_key = c.catalog_key
       )
-      AND EXISTS (SELECT 1 FROM cbl_source_entries se WHERE se.list_id = c.source_list_id)
+      AND EXISTS (SELECT 1 FROM public.cbl_source_entries se WHERE se.list_id = c.source_list_id)
       AND NOT EXISTS (
-          SELECT 1 FROM cbl_source_entries se
+          SELECT 1 FROM public.cbl_source_entries se
           WHERE se.list_id = c.source_list_id AND se.external_issue_identity_id IS NULL
       )
       AND NOT EXISTS (
-          SELECT 1 FROM global_cbl_definition_entries e
+          SELECT 1 FROM public.global_cbl_definition_entries e
           WHERE e.definition_id = c.definition_id AND e.external_issue_identity_id IS NULL
       )
       AND NOT EXISTS (
-          SELECT 1 FROM global_cbl_definition_unresolved_references u
+          SELECT 1 FROM public.global_cbl_definition_unresolved_references u
           WHERE u.definition_id = c.definition_id
       )
       AND (
           SELECT array_agg(e.external_issue_identity_id ORDER BY e."position", e.id)
-          FROM global_cbl_definition_entries e
+          FROM public.global_cbl_definition_entries e
           WHERE e.definition_id = c.definition_id
       ) = (
           SELECT array_agg(se.external_issue_identity_id ORDER BY se."position", se.id)
-          FROM cbl_source_entries se
+          FROM public.cbl_source_entries se
           WHERE se.list_id = c.source_list_id
       )
     ORDER BY c.catalog_key, c.definition_id;
@@ -92,27 +92,27 @@ BEGIN
     FROM tmp_rekey_7111 r
     JOIN LATERAL (
         SELECT e.id, row_number() OVER (ORDER BY e."position", e.id) AS rank
-        FROM global_cbl_definition_entries e
+        FROM public.global_cbl_definition_entries e
         WHERE e.definition_id = r.definition_id
     ) e ON TRUE
     JOIN LATERAL (
         SELECT se."position", row_number() OVER (ORDER BY se."position", se.id) AS rank
-        FROM cbl_source_entries se
+        FROM public.cbl_source_entries se
         WHERE se.list_id = r.source_list_id
     ) se ON se.rank = e.rank;
 
     -- Two steps, because (definition_id, position) is unique at every row.
-    UPDATE global_cbl_definition_entries e
+    UPDATE public.global_cbl_definition_entries e
     SET "position" = -1 - p.catalog_position
     FROM tmp_rekey_7111_positions p
     WHERE e.id = p.entry_id;
 
-    UPDATE global_cbl_definition_entries e
+    UPDATE public.global_cbl_definition_entries e
     SET "position" = p.catalog_position, issue_id = NULL
     FROM tmp_rekey_7111_positions p
     WHERE e.id = p.entry_id;
 
-    UPDATE global_cbl_definitions d
+    UPDATE public.global_cbl_definitions d
     SET definition_key = r.catalog_key, updated_at = NOW()
     FROM tmp_rekey_7111 r
     WHERE d.id = r.definition_id;
