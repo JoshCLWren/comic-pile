@@ -33,7 +33,10 @@ pub(super) fn summary_ids(keys: &[String]) -> Vec<i64> {
         .collect()
 }
 
-pub(super) fn drilldown_page(page: Option<i64>, page_size: Option<i64>) -> Result<(i64, i64), ApiError> {
+pub(super) fn drilldown_page(
+    page: Option<i64>,
+    page_size: Option<i64>,
+) -> Result<(i64, i64), ApiError> {
     let page = page.unwrap_or(1);
     let page_size = page_size.unwrap_or(50);
     if page < 1 || !(1..=200).contains(&page_size) {
@@ -70,15 +73,24 @@ pub async fn list_creators(
                 value
             }
         });
-    let library = load_library(&state, user_id, LibraryScope::Full, false).await?;
-    Ok(Json(build_list(
-        &library,
-        search.as_deref(),
-        &sort,
-        limit,
-        offset,
-        min_ratings as usize,
-    )))
+    if query.cursor.is_some() && offset != 0 {
+        return Err(bad_request("Use cursor or legacy offset, not both"));
+    }
+    Ok(Json(
+        list_page::list_creators_page(
+            &state,
+            user_id,
+            list_page::ListPageQuery {
+                search: search.as_deref(),
+                requested_sort: &sort,
+                limit: limit as i64,
+                min_ratings,
+                cursor_token: query.cursor.as_deref(),
+                legacy_offset: offset as i64,
+            },
+        )
+        .await?,
+    ))
 }
 
 /// Summarize the requested creators.
@@ -128,6 +140,12 @@ pub async fn get_detail(
         return Err(bad_request("Invalid creator key format"));
     };
     let (limit, offset) = page_params(query.limit, query.offset, 50, 100)?;
+    let page = match query.cursor.as_deref() {
+        None => DetailPage::Legacy(offset),
+        Some(_) if offset != 0 => return Err(bad_request("Use cursor or legacy offset, not both")),
+        Some("") => DetailPage::Seek(None),
+        Some(token) => DetailPage::Seek(Some(page_cursor::DetailCursor::decode(token)?)),
+    };
     let user_id = resolve_user_id(&state, &claims).await?;
     let library = load_library(
         &state,
@@ -144,7 +162,7 @@ pub async fn get_detail(
         creator_id,
         &owner,
         limit,
-        offset,
+        page,
     )))
 }
 
@@ -174,6 +192,12 @@ pub async fn get_series_issues(
         return Err(bad_request("Invalid series key format"));
     };
     let (limit, offset) = page_params(query.limit, query.offset, 50, 100)?;
+    let page = match query.cursor.as_deref() {
+        None => IssuePage::Legacy(offset),
+        Some(_) if offset != 0 => return Err(bad_request("Use cursor or legacy offset, not both")),
+        Some("") => IssuePage::Seek(None),
+        Some(token) => IssuePage::Seek(Some(page_cursor::decode_issue_cursor(token)?)),
+    };
     let user_id = resolve_user_id(&state, &claims).await?;
     let library = load_library(
         &state,
@@ -187,7 +211,7 @@ pub async fn get_series_issues(
             "Creator {creator_key} not found in your library"
         )));
     }
-    let response = build_series_issues(&library, creator_id, thread_id, limit, offset)
+    let response = build_series_issues(&library, creator_id, thread_id, limit, page)
         .ok_or_else(|| not_found(format!("Series {series_key} not found in your library")))?;
     Ok(Json(response))
 }
