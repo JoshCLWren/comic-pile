@@ -1,0 +1,1 @@
+INSERT INTO pg_temp.cbl_seed_input VALUES ('{"books": [[1, "Batman", "8071", 2016, 2017, "42721", "467595"]]}', 'declared': 1, 'hash': 'a1b2c3d4e5f67890', 'name': '[DC Comics] Batman- Issue 8071 (WEB-CBRO)', 'path': 'DC/Events/CBRO/2016-2017 - New 52/[DC Comics] Batman- Issue 8071 (WEB-CBRO).cbl'')::jsonb;
