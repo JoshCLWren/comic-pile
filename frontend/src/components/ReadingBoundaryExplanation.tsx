@@ -36,6 +36,20 @@ function BoundaryIssueActions({ issue, card, coverPending }: { issue: BoundaryIs
   />
 }
 
+/**
+ * An issue absent from a declared batch is still loading while that batch is
+ * in flight; once the batch has settled, an absent id is omitted and its
+ * "No cover" is final.
+ */
+function coverPendingFor(
+  cardsByIssue: ReadonlyMap<number, IssueCard> | undefined,
+  issueId: number,
+  coversFromBatch: boolean | undefined,
+  coversSettled: boolean | undefined,
+): boolean {
+  return coversFromBatch === true && coversSettled !== true && !(cardsByIssue?.has(issueId) ?? false)
+}
+
 interface Props {
   explanation?: Explanation
   isPending?: boolean
@@ -45,6 +59,8 @@ interface Props {
   cardsByIssue?: ReadonlyMap<number, IssueCard>
   /** This owner loads prerequisite cards in a batch; missing data is not a missing cover. */
   coversFromBatch?: boolean
+  /** The owning batch has resolved; ids absent from it are omitted, not pending. */
+  coversSettled?: boolean
   /**
    * Legacy availability explanation for deployments where the canonical
    * evaluator is switched off.
@@ -64,19 +80,20 @@ interface Props {
 const UNAVAILABLE = <p className="text-sm text-[var(--theme-text-muted)]">Reading boundaries are unavailable.</p>
 
 function CompactReadingRequirements({
-  primaryIssue, editor, allRequirements, cardsByIssue, coversFromBatch,
+  primaryIssue, editor, allRequirements, cardsByIssue, coversFromBatch, coversSettled,
 }: {
   primaryIssue: BoundaryIssue
   editor?: BoundaryEditorTarget | null
   allRequirements: ReactNode
   cardsByIssue?: ReadonlyMap<number, IssueCard>
   coversFromBatch?: boolean
+  coversSettled?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
   return (
     <>
       <p>Read <IssueLabel issue={primaryIssue} /> first.</p>
-      <BoundaryIssueActions issue={primaryIssue} card={cardsByIssue?.get(primaryIssue.issue_id)} coverPending={!coversFromBatch || cardsByIssue?.has(primaryIssue.issue_id)} />
+      <BoundaryIssueActions issue={primaryIssue} card={cardsByIssue?.get(primaryIssue.issue_id)} coverPending={coverPendingFor(cardsByIssue, primaryIssue.issue_id, coversFromBatch, coversSettled)} />
       <EditorLink editor={editor} />
       <button
         type="button"
@@ -93,7 +110,7 @@ function CompactReadingRequirements({
 
 /** Present the evaluator's result; only current canonical requirements are presented. */
 export function ReadingBoundaryExplanation({
-  explanation, isPending, isError, onRetry, fallback, compact = false, showNext = true, editorial = false, cardsByIssue, coversFromBatch = false,
+  explanation, isPending, isError, onRetry, fallback, compact = false, showNext = true, editorial = false, cardsByIssue, coversFromBatch = false, coversSettled,
 }: Props) {
   if (isError) return <div role="alert" className="text-sm text-[var(--theme-error)]"><p>Reading boundaries could not be loaded.</p><button type="button" className="min-h-11 underline" onClick={onRetry}>Retry reading boundaries</button></div>
   if (isPending) return <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading reading boundaries…</p>
@@ -114,7 +131,7 @@ export function ReadingBoundaryExplanation({
             {blocker.waiting_on?.map((issue) => (
               <li key={issue.issue_id}>
                 <IssueLabel issue={issue} />
-                <BoundaryIssueActions issue={issue} card={cardsByIssue?.get(issue.issue_id)} coverPending={coversFromBatch && !cardsByIssue?.has(issue.issue_id)} />
+                <BoundaryIssueActions issue={issue} card={cardsByIssue?.get(issue.issue_id)} coverPending={coverPendingFor(cardsByIssue, issue.issue_id, coversFromBatch, coversSettled)} />
               </li>
             ))}
           </ul>
@@ -129,7 +146,7 @@ export function ReadingBoundaryExplanation({
       {showNext && explanation.next && (
         <div>
           <p>Next: <IssueLabel issue={explanation.next.issue} /></p>
-          <BoundaryIssueActions issue={explanation.next.issue} card={cardsByIssue?.get(explanation.next.issue.issue_id)} />
+          <BoundaryIssueActions issue={explanation.next.issue} card={cardsByIssue?.get(explanation.next.issue.issue_id)} coverPending={coverPendingFor(cardsByIssue, explanation.next.issue.issue_id, coversFromBatch, coversSettled)} />
           <EditorLink editor={explanation.next.editor} />
         </div>
       )}
@@ -139,7 +156,7 @@ export function ReadingBoundaryExplanation({
   const requirements = (
     <>
       {compact && explanation.state === 'blocked' && primaryIssue ? (
-        <CompactReadingRequirements primaryIssue={primaryIssue} editor={primaryBlocker?.editor} allRequirements={allRequirements} cardsByIssue={cardsByIssue} coversFromBatch={coversFromBatch} />
+        <CompactReadingRequirements primaryIssue={primaryIssue} editor={primaryBlocker?.editor} allRequirements={allRequirements} cardsByIssue={cardsByIssue} coversFromBatch={coversFromBatch} coversSettled={coversSettled} />
       ) : allRequirements}
     </>
   )
