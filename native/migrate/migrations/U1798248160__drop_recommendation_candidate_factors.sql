@@ -3,14 +3,15 @@
 -- The additive move (#7646) copied the column into
 -- recommendation_candidates / recommendation_candidate_factors and the app
 -- no longer reads or writes the JSON column. This migration refuses to drop
--- while any row's JSON is missing from the typed tables, then drops exactly
--- the listed column. Nothing else.
+-- while any row's JSON is not represented by the typed tables, then drops
+-- exactly the listed column. Nothing else.
 
 SET LOCAL lock_timeout = '5s';
 
 DO $drop_guard$
 DECLARE
-    missing_count bigint;
+    candidate_missing bigint;
+    factor_missing bigint;
 BEGIN
     WITH expected_candidates AS (
         SELECT
@@ -81,15 +82,18 @@ BEGIN
                                EXCEPT SELECT * FROM actual_candidates) AS d1)
       + (SELECT count(*) FROM (SELECT * FROM actual_candidates
                                EXCEPT SELECT * FROM expected_candidates) AS d2)
-      + (SELECT count(*) FROM (SELECT * FROM expected_factors
+        AS candidate_missing,
+        (SELECT count(*) FROM (SELECT * FROM expected_factors
                                EXCEPT SELECT * FROM actual_factors) AS d3)
       + (SELECT count(*) FROM (SELECT * FROM actual_factors
                                EXCEPT SELECT * FROM expected_factors) AS d4)
-        INTO missing_count;
-    IF missing_count > 0 THEN
+        AS factor_missing
+    INTO candidate_missing, factor_missing;
+    IF candidate_missing > 0 OR factor_missing > 0 THEN
         RAISE EXCEPTION
-            'refusing to drop recommendation_contexts.candidate_factors: % typed row(s) missing or not represented by the JSON rollback copy',
-            missing_count;
+            'refusing to drop recommendation_contexts.candidate_factors: % candidate row(s) missing or not represented, % factor row(s) missing or not represented',
+            candidate_missing,
+            factor_missing;
     END IF;
 END
 $drop_guard$;
