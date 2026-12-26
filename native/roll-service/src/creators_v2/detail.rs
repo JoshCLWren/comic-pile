@@ -53,6 +53,7 @@ fn issue_page(
     limit: usize,
 ) -> (Vec<CreatorIssueRow>, Option<i64>) {
     let mut ids: Box<dyn Iterator<Item = &i64> + '_> = match page {
+        // not-pagination: legacy offset only for clients older than keyset paging (#8058); remove with that rollout
         IssuePage::Legacy(offset) => Box::new(ids.iter().rev().skip(*offset)),
         IssuePage::Seek(None) => Box::new(ids.iter().rev()),
         IssuePage::Seek(Some(last)) => Box::new(ids.range(..*last).rev()),
