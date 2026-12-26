@@ -1227,7 +1227,7 @@ pub async fn bulk_assign_tag(
         }
         match tx
             .execute(
-                "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at) VALUES ($1,$2,$3,NOW())",
+                "INSERT INTO tag_assignments_arc (tag_id, target_type, target_id, created_at) VALUES ($1,$2,$3,NOW())",
                 &[&tag_id, &req.target_type, tid],
             )
             .await
