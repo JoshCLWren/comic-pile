@@ -2,11 +2,10 @@
 -- replacement snapshot is owned by its reader and names the target list and
 -- the CBL source list it replaced; the snapshot is an owned row, so deleting
 -- its owner list or source list cascades to the snapshot, the same way
--- global CBL migration snapshots cascade on their owner (#7833). user_id is
--- already led by ix_cbl_replacement_snapshot_lookup (rule 3); list_id and
--- source_list_id get their own indexes below. Never erase or reinterpret
--- existing orphans: if any reference names no row, stop and report the count
--- with no rows changed, following the collection-exclusions slice (#7969).
+-- global CBL migration snapshots cascade on their owner (#7833). Every FK
+-- column gets a leading index (rule 3). Never erase or reinterpret existing
+-- orphans: if any reference names no row, stop and report the count with no
+-- rows changed, following the collection-exclusions slice (#7969).
 LOCK TABLE public.custom_cbl_replacement_snapshots IN SHARE ROW EXCLUSIVE MODE;
 
 DO $$
@@ -43,6 +42,8 @@ CREATE INDEX ix_custom_cbl_replacement_snapshots_list_id
     ON public.custom_cbl_replacement_snapshots(list_id);
 CREATE INDEX ix_custom_cbl_replacement_snapshots_source_list_id
     ON public.custom_cbl_replacement_snapshots(source_list_id);
+CREATE INDEX ix_custom_cbl_replacement_snapshots_user_id
+    ON public.custom_cbl_replacement_snapshots(user_id);
 COMMENT ON COLUMN public.custom_cbl_replacement_snapshots.list_id IS NULL;
 COMMENT ON COLUMN public.custom_cbl_replacement_snapshots.source_list_id IS NULL;
 COMMENT ON COLUMN public.custom_cbl_replacement_snapshots.user_id IS NULL;
