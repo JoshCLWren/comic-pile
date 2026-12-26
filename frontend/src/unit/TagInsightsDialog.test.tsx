@@ -43,8 +43,7 @@ function comic(issueId: number): TagInsightsComic {
   }
 }
 
-function insights(cursor: string | undefined): TagInsights {
-  const first = cursor === undefined ? 0 : 50
+function insights(offset: number): TagInsights {
   return {
     tag,
     assignments_by_target_type: { Issue: 2, ReadingList: 1, Thread: 1 },
@@ -59,10 +58,10 @@ function insights(cursor: string | undefined): TagInsights {
       minimum: 0.5,
       maximum: 5,
     },
-    comics: [comic(first + 1), comic(first + 2)],
+    comics: [comic(offset + 1), comic(offset + 2)],
     limit: 50,
-    next_cursor: cursor === undefined ? 'after-page-1' : null,
-    has_more: cursor === undefined,
+    offset,
+    has_more: offset === 0,
   }
 }
 
@@ -73,7 +72,7 @@ describe('tag insights dialog (#7753)', () => {
     setAccessToken('test-token')
     const handlers: HandlerMap = {
       'GET /api/v2/tags/7/insights': (request) => ({
-        data: insights(request.query.cursor?.[0]),
+        data: insights(Number(request.query.offset?.[0] ?? 0)),
       }),
     }
     transport = installReadingListTransport(handlers)
@@ -110,7 +109,7 @@ describe('tag insights dialog (#7753)', () => {
     expect(screen.getByText('Not rated')).toBeInTheDocument()
   })
 
-  it('pages the comic list with the cursor the API returns', async () => {
+  it('pages the comic list through the bounded offset', async () => {
     const user = userEvent.setup()
     render(<TagInsightsDialog tag={tag} onClose={() => {}} />)
 
@@ -122,8 +121,7 @@ describe('tag insights dialog (#7753)', () => {
     expect(await screen.findByText('51–52 of 60')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
     const pages = transport.calls('GET /api/v2/tags/7/insights')
-    expect(pages.map((page) => page.query.cursor)).toEqual([undefined, ['after-page-1']])
-    expect(pages.every((page) => page.query.offset === undefined)).toBe(true)
+    expect(pages.map((page) => page.query.offset)).toEqual([['0'], ['50']])
     expect(pages.map((page) => page.query.limit)).toEqual([['50'], ['50']])
 
     await user.click(screen.getByRole('button', { name: 'Previous' }))
