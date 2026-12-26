@@ -956,7 +956,13 @@ pub async fn get_tag_usage(
         .get(0);
     let rows = conn
         .query(
-            "SELECT target_type, COUNT(*)::bigint FROM tag_assignments WHERE tag_id = $1 GROUP BY target_type",
+            "SELECT CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+              WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+              ELSE 'ReadingList' END AS target_type,
+              COUNT(*)::bigint
+             FROM tag_assignments_arc ta
+             WHERE ta.tag_id = $1
+             GROUP BY ta.issue_id IS NOT NULL, ta.thread_id IS NOT NULL",
             &[&tag_id],
         )
         .await
@@ -1030,7 +1036,9 @@ pub async fn assign_tag(
     // insert if not exists
     let existing = tx
         .query_opt(
-            "SELECT id, created_at::text FROM tag_assignments WHERE tag_id=$1 AND target_type=$2 AND target_id=$3",
+            "SELECT id, created_at::text FROM tag_assignments_arc WHERE tag_id=$1 AND issue_id IS NOT NULL AND target_type='Issue' AND target_id=$3
+              OR tag_id=$1 AND thread_id IS NOT NULL AND target_type='Thread' AND target_id=$3
+              OR tag_id=$1 AND custom_cbl_list_id IS NOT NULL AND target_type='ReadingList' AND target_id=$3",
             &[&tag_id, &req.target_type, &req.target_id],
         )
         .await
