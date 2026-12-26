@@ -99,11 +99,11 @@ async function expectOneReadingSurface(page: Page, state: string): Promise<void>
     const painted = Array.from(main.querySelectorAll<HTMLElement>('.cover-wall-reading-surface'))
       .filter(element => element.getBoundingClientRect().height > 1)
     const first = painted[0]
-    const pageColor = document.createElement('div')
-    pageColor.style.color = 'var(--theme-bg-page)'
-    document.body.append(pageColor)
-    const page = getComputedStyle(pageColor).color
-    pageColor.remove()
+    const probe = document.createElement('div')
+    probe.className = 'cover-wall-backing'
+    document.body.append(probe)
+    const page = getComputedStyle(probe).backgroundColor
+    probe.remove()
     const bounds = first?.getBoundingClientRect() ?? { left: 0, right: 0 }
     return {
       count: painted.length,
