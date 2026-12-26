@@ -171,7 +171,7 @@ jobs:
           for _ in $(seq 1 45); do
             if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' \
               http://127.0.0.1:8010/api/v2/threads || true)" = "401" ] \
-              && curl -fsS http://127.0.0.1:9000/health >/dev/null; then
+              && curl -fsS http://127.0.0.1:9000/api/v2/health >/dev/null; then
               ready=1
               break
             fi
