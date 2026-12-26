@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
-import { setTimeout as delay } from 'node:timers/promises'
 import { test } from './fixtures'
+import { gateRollOffers } from './gatedRollOffers'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
 function scene(name: string, base: number) {
@@ -43,15 +43,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         next_page_token: token === null ? 'page-two' : null,
       } })
     })
-    let delayedPosts = 0
-    await page.route('**/api/v2/roll/offer', async (route) => {
-      if (route.request().method() === 'POST') {
-        delayedPosts += 1
-        await delay(2000)
-      }
-      await route.fallback()
-    })
-
     await openRollPage(page, viewport, { value: 20 }, { coverUrl: FIXTURE_COVER_URL })
     const wall = page.getByTestId('creator-showcase-wall')
     const credit = wall.getByTestId('creator-showcase-meta')
@@ -70,14 +61,19 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(credit).toContainText('Creator C')
     expect(pages).toEqual([null, 'page-two'])
 
+    const offerGates = await gateRollOffers(page)
+    const [offerGate] = offerGates
     const offer = page.waitForResponse((response) =>
       response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v2/roll/offer',
     )
     await page.locator('#main-die-3d').click()
+    await offerGate.requested
+    // The offer is still held: the credit must remain on Creator C while roll is pending.
     await expect(credit).toContainText('Creator C')
+    offerGate.release()
     expect((await offer).ok()).toBe(true)
     await expect(page.getByTestId('read-offer')).toBeVisible()
-    expect(delayedPosts).toBe(1)
+    expect(offerGates.posts()).toBe(1)
     expect(pages).toEqual([null, 'page-two'])
   })
 }

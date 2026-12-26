@@ -27,8 +27,6 @@ const VIEWPORTS = [
 ] as const
 
 const TITLES = ['Reposition A', 'Reposition B', 'Reposition C', 'Reposition D', 'Reposition E'] as const
-/** Held PATCH: the dialog must close well before this answers. */
-const PATCH_HOLD_MS = 1500
 
 async function queueOrder(page: Page): Promise<string[]> {
   const headers = await authHeaders(page)
@@ -56,12 +54,19 @@ for (const viewport of VIEWPORTS) {
     await waitForQueueReady(page)
     expect(await queueOrder(page)).toEqual([...TITLES])
 
-    // Hold every reposition PATCH so "closes immediately" is observable.
+    // Hold every reposition PATCH until the test releases it, so "closes
+    // immediately" is observable without a real sleep.
+    const patchReleases: Array<() => void> = []
     await page.route('**/api/v2/queue-entries/**', async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback()
-      await new Promise((resolve) => setTimeout(resolve, PATCH_HOLD_MS))
+      await new Promise<void>((resolve) => { patchReleases.push(resolve) })
       await route.continue()
     })
+    const releasePatch = (index: number): void => {
+      const release = patchReleases[index]
+      if (!release) throw new Error(`No held reposition PATCH at index ${index}`)
+      release()
+    }
 
     const openReposition = async (title: string) => {
       const row = page.getByTestId('queue-thread-item').filter({ hasText: title })
@@ -90,7 +95,11 @@ for (const viewport of VIEWPORTS) {
         && response.url().includes('/api/v2/queue-entries/'),
     )
     await modal.getByTestId('position-slider-confirm').click()
-    await expect(modal).toBeHidden({ timeout: PATCH_HOLD_MS / 2 })
+    await expect(modal).toBeHidden()
+    // The PATCH dispatch trails the dialog close by a few milliseconds, so wait
+    // for the route to hold it instead of sampling the array once.
+    await expect.poll(() => patchReleases.length).toBe(1)
+    releasePatch(0)
     const downRequest = (await patchResponse).request()
     expect(downRequest.postDataJSON()).toEqual({ position: 2 })
     await expect.poll(() => queueOrder(page), { timeout: 15_000 }).toEqual([
@@ -112,7 +121,9 @@ for (const viewport of VIEWPORTS) {
         && response.url().includes('/api/v2/queue-entries/'),
     )
     await modal.getByTestId('position-slider-confirm').click()
-    await expect(modal).toBeHidden({ timeout: PATCH_HOLD_MS / 2 })
+    await expect(modal).toBeHidden()
+    await expect.poll(() => patchReleases.length).toBe(2)
+    releasePatch(1)
     const upRequest = (await patchResponse).request()
     expect(upRequest.postDataJSON()).toEqual({ position: 1 })
     await expect.poll(() => queueOrder(page), { timeout: 15_000 }).toEqual([...TITLES])

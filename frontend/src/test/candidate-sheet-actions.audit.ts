@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
@@ -75,12 +74,10 @@ test('candidate actions have single meanings and defer optional requests', async
   })
   await page.route('**/api/v2/creators/summaries*', async (route) => {
     observed.add('creators')
-    await delay(3000)
     await route.fulfill({ json: { summaries: {}, coverage: null } })
   })
   await page.route('**/api/v2/issues/10/affinity*', async (route) => {
     observed.add('affinity')
-    await delay(3000)
     await route.fulfill({ json: { issue_id: 10, status: 'insufficient_history', estimate: null, contributions: [] } })
   })
   await page.route(/\/api\/v2\/issues\/10$/, async (route) => {
@@ -131,10 +128,15 @@ test('Stop reading shows pending, closes the sheet, updates Candidates, and offe
   const removedThreads = new Set<number>()
   let stopPosts = 0
   let resumePosts = 0
+  let releaseStop: (() => void) | undefined
+  let stopArrived!: () => void
+  const stopRequested = new Promise<void>((resolve) => { stopArrived = resolve })
+  const stopGate = new Promise<void>((resolve) => { releaseStop = resolve })
   await installDynamicPool(page, removedThreads)
   await page.route('**/api/v2/queue-exclusions:stopReadingSeries', async (route) => {
     stopPosts += 1
-    await delay(2000)
+    stopArrived()
+    await stopGate
     removedThreads.add(1)
     await route.fulfill({
       json: {
@@ -162,12 +164,14 @@ test('Stop reading shows pending, closes the sheet, updates Candidates, and offe
   await sheet.getByRole('button', { name: 'Stop reading Stage Comic 1', exact: true }).click()
   await page.getByRole('button', { name: 'Stop reading “Stage Comic 1”', exact: true }).click()
 
+  await stopRequested
   await expect(page.getByRole('button', { name: 'Stopping…', exact: true })).toBeDisabled()
   expect(stopPosts).toBe(1)
   await expect(sheet).toBeVisible()
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
   await expect(page.getByText('Stopped Stage Comic 1.')).toHaveCount(0)
 
+  releaseStop?.()
   await expect(sheet).toHaveCount(0)
   expect(stopPosts).toBe(1)
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (5)')
@@ -180,6 +184,10 @@ test('Stop reading shows pending, closes the sheet, updates Candidates, and offe
 test('Mark read shows pending, closes the sheet, updates Candidates, and offers Undo', async ({ page }, info) => {
   const removedThreads = new Set<number>()
   let patchPosts = 0
+  let releasePatch: (() => void) | undefined
+  let patchArrived!: () => void
+  const patchRequested = new Promise<void>((resolve) => { patchArrived = resolve })
+  const patchGate = new Promise<void>((resolve) => { releasePatch = resolve })
   await installDynamicPool(page, removedThreads)
   await page.route(/\/api\/v2\/issues\/10$/, async (route) => {
     const request = route.request()
@@ -188,9 +196,10 @@ test('Mark read shows pending, closes the sheet, updates Candidates, and offers 
     }
     if (request.method() !== 'PATCH') return route.fallback()
     patchPosts += 1
+    patchArrived()
     // SAFETY: this fixture route only receives the direct issue PATCH body with optional status and rating fields.
     const body = request.postDataJSON() as { status?: string; rating?: number }
-    await delay(2000)
+    await patchGate
     const markedUnread = body.status === 'unread'
     if (markedUnread) removedThreads.delete(1)
     else removedThreads.add(1)
@@ -229,12 +238,14 @@ test('Mark read shows pending, closes the sheet, updates Candidates, and offers 
   await panel.getByRole('slider').press('ArrowRight')
   await panel.getByRole('button', { name: 'Mark read & save' }).click()
 
+  await patchRequested
   await expect(panel.getByRole('button', { name: 'Saving…', exact: true })).toBeDisabled()
   expect(patchPosts).toBe(1)
   await expect(sheet).toBeVisible()
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
   await expect(page.getByText('Marked Stage Comic 1 #1 read.')).toHaveCount(0)
 
+  releasePatch?.()
   await expect(sheet).toHaveCount(0)
   expect(patchPosts).toBe(1)
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (5)')
