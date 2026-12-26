@@ -33,7 +33,7 @@ const MAX_FLUSHES = 500
 /** One event-loop turn: the macrotask boundary drains every pending microtask. */
 async function flush(): Promise<void> {
   await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise<void>(resolve => { setImmediate(resolve) })
   })
 }
 

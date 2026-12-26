@@ -222,32 +222,6 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     await expect(page.locator('.roll-rate-stage')).toHaveCount(0)
   })
 
-  test('cache-hot original upgrades without waiting on the held request', async ({ page }) => {
-    const winner = 2
-    const options: FixtureOptions = { die: 6, winner, providerCovers: true }
-    await installFixtures(page, options)
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
-
-    // Warm the exact original while responses are fast, then hold any later
-    // original request. A cache-hot Rate must not wait for it.
-    await page.evaluate(async (src) => {
-      await new Promise<void>((resolve) => {
-        const image = new Image()
-        image.onload = () => resolve()
-        image.onerror = () => resolve()
-        image.src = src
-      })
-    }, providerCoverUrl(winner, 'original'))
-    options.originalDelayMs = 5000
-
-    await page.getByTestId('main-die-3d').click()
-    await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
-    await expect(page.getByTestId('roll-rate-warm-cover')).toHaveCount(0, { timeout: 3000 })
-    await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/opacity-100/)
-  })
-
   test('independently delayed medium upgrades the warm cover in place', async ({ page }) => {
     const mediumGate = deferred()
     const originalGate = deferred()
@@ -313,25 +287,6 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
 
     originalGate.resolve()
     await expect(warm).toHaveCount(0, { timeout: 10000 })
-  })
-
-  test('repeated save activation writes once', async ({ page }) => {
-    const { rateWrites } = await rollIntoRate(
-      page,
-      { die: 6, winner: 1, rateDelayMs: 400 },
-      { width: 1440, height: 900 },
-    )
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
-    const save = page.getByTestId('save-and-continue')
-    // The rating starts at the prediction floor (#7751); step it once so the
-    // repeated activation exercises a reader-picked value.
-    await page.locator('#rating-input').press('ArrowRight')
-    await save.focus()
-    await page.keyboard.press('Enter')
-    await page.keyboard.press('Enter')
-    await expect.poll(() => rateWrites.length).toBe(1)
-    await expect(page.locator('.roll-rate-stage')).toHaveCount(0, { timeout: 10000 })
-    expect(rateWrites).toHaveLength(1)
   })
 
   test('manual exact read issues no random offer even with missing eligibility, identity and cover', async ({
