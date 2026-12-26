@@ -102,14 +102,6 @@ pub(super) async fn commit_source_link(
 ) -> Result<(JsonValue, i32), SourceLinkWriteError> {
     let overlap_rows =
         overlap_decision_rows(commit.overlap_decisions).map_err(SourceLinkWriteError::Overlap)?;
-    let selections = serde_json::json!({
-        "entry_decisions": commit.entry_decisions,
-        "series_decisions": commit.series_decisions,
-        "series_overrides": commit.series_overrides,
-        "adopted_issue_ids": commit.adopted_issue_ids,
-        "created_artifacts": commit.created_artifacts,
-    });
-
     // The link's list ID is immutable on conflict: a concurrent or stale write
     // can never silently re-point this source at another Reading List. The
     // reader-row lock above serializes adoption writers, so the returned ID
@@ -122,16 +114,13 @@ pub(super) async fn commit_source_link(
             "WITH link AS (
                INSERT INTO custom_cbl_source_links
                  (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-                  source_content_hash, list_version, selections_json, overlap_decisions_json,
-                  created_at, updated_at)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
+                  source_content_hash, list_version, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,NOW(),NOW())
                ON CONFLICT (user_id, cbl_source_list_id)
                DO UPDATE SET
                   source_revision_sha = EXCLUDED.source_revision_sha,
                   source_content_hash = EXCLUDED.source_content_hash,
                   list_version = EXCLUDED.list_version,
-                  selections_json = EXCLUDED.selections_json,
-                  overlap_decisions_json = EXCLUDED.overlap_decisions_json,
                   updated_at = NOW()
                RETURNING id, custom_cbl_list_id
              ),
@@ -171,8 +160,6 @@ pub(super) async fn commit_source_link(
                 &commit.revision_sha,
                 &commit.content_hash,
                 &commit.list_version,
-                &selections,
-                &commit.overlap_decisions,
             ],
         )
         .await

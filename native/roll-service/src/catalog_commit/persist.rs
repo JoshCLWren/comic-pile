@@ -324,15 +324,14 @@ pub(super) async fn persist_commit_series_mapping_handler(
     let receipt = match tx
         .query_one(
             "INSERT INTO catalog_commit_receipts
-             (user_id, idempotency_key, endpoint, request_fingerprint, response_json, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+             (user_id, idempotency_key, endpoint, request_fingerprint, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, NOW(), NOW())
              RETURNING id",
             &[
                 &user_id,
                 &idempotency_key,
                 &COMMIT_ENDPOINT,
                 &request_fingerprint,
-                &response_json,
             ],
         )
         .await

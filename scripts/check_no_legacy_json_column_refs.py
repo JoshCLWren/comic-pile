@@ -37,6 +37,20 @@ LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
     "delivery_records": ("metadata_json",),
     "issue_duplicate_reconciliations": ("details", "undo_snapshot"),
     "release_sync_runs": ("failures", "user_failures"),
+    "custom_cbl_replacement_snapshots": (
+        "before_state_json",
+        "after_state_json",
+        "response_json",
+        "undo_response_json",
+    ),
+    "catalog_commit_receipts": ("response_json",),
+    "cbl_adoption_receipts": ("response_json",),
+    "custom_cbl_source_links": ("selections_json", "overlap_decisions_json"),
+    "global_cbl_personal_state_snapshots": (
+        "personal_state_json",
+        "definition_identity_sequence",
+    ),
+    "global_cbl_migration_snapshots": ("snapshot_json",),
 }
 
 # References that sit far from their SQL statement (Rust parameter lists and

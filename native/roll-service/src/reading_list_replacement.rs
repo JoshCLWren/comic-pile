@@ -783,13 +783,6 @@ pub async fn commit_replacement(
         &series_names,
     );
     let final_ids: Vec<i32> = after_entries.iter().map(|entry| entry.issue_id).collect();
-    let before_state = state_json(
-        &list_row.get::<_, String>(0),
-        list_row.get::<_, Option<String>>(1).as_deref(),
-        &list_row.get::<_, String>(2),
-        &old,
-        &overlaps,
-    );
     let new_overlaps = request
         .overlap_decisions
         .clone()
@@ -818,16 +811,6 @@ pub async fn commit_replacement(
         .await
         .map_err(db::query_error)?
         .get(0);
-    let mut after_state = state_json(
-        &list_row.get::<_, String>(0),
-        list_row.get::<_, Option<String>>(1).as_deref(),
-        &list_row.get::<_, String>(2),
-        &after_entries,
-        &new_overlaps,
-    );
-    if let JsonValue::Object(map) = &mut after_state {
-        map.insert("updated_at".to_string(), json!(updated_at));
-    }
     let response = ReplacementCommitResponse {
         target_list_id: list_id,
         snapshot_id: 0,
@@ -841,9 +824,8 @@ pub async fn commit_replacement(
             r#"
             INSERT INTO custom_cbl_replacement_snapshots
               (user_id, list_id, source_list_id, source_revision_sha, source_content_hash,
-               idempotency_key, list_version_before, list_version_after,
-               before_state_json, after_state_json, response_json, created_at)
-            VALUES ($1,$2,$3,$4,$5,$6,0,1,$7::jsonb,$8::jsonb,$9::jsonb,NOW())
+               idempotency_key, list_version_before, list_version_after, created_at)
+            VALUES ($1,$2,$3,$4,$5,$6,0,1,NOW())
             RETURNING id
             "#,
             &[
@@ -853,9 +835,6 @@ pub async fn commit_replacement(
                 &projection.revision_sha,
                 &projection.content_hash,
                 &request.idempotency_key,
-                &tokio_postgres::types::Json(&before_state),
-                &tokio_postgres::types::Json(&after_state),
-                &tokio_postgres::types::Json(&response),
             ],
         )
         .await
@@ -916,12 +895,6 @@ pub async fn commit_replacement(
         &response.preserved_manual_issue_ids,
     )
     .await?;
-    tx.execute(
-        "UPDATE custom_cbl_replacement_snapshots SET response_json = $1::jsonb WHERE id = $2",
-        &[&tokio_postgres::types::Json(&response), &snapshot_id],
-    )
-    .await
-    .map_err(db::query_error)?;
     // #7111: link the replaced list into the shared-definition contract in
     // this transaction. Catalog identity ignores the reader's final entries,
     // and an existing adoption link is never re-pointed.
@@ -1120,12 +1093,11 @@ pub async fn undo_replacement(
     snapshot_state::write_undo_response(&tx, snapshot_id, &response.updated_at).await?;
     tx.execute(
         "UPDATE custom_cbl_replacement_snapshots
-         SET undone_at = NOW(), undo_idempotency_key = $2, undo_response_json = $3::jsonb
+         SET undone_at = NOW(), undo_idempotency_key = $2
          WHERE id = $1",
         &[
             &snapshot_id,
             &request.idempotency_key,
-            &tokio_postgres::types::Json(&response),
         ],
     )
     .await
