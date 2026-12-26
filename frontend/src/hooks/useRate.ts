@@ -8,8 +8,8 @@ import type { RatePayload, RateResponsePayload } from '../types'
 import {
   isAuthenticationMutationFailure,
   recoverProtectedRollMutation,
+  refetchRollScopedResources,
 } from './rollMutationReconciliation'
-import { isRollPoolCurrent, refreshRollScopedResourcesAfterMutation } from '../query/rollCacheEffects'
 import { addRollSnooze } from '../services/api-roll'
 import { useLikedPreference } from './useLikedThreshold'
 import { preferencesApi } from '../services/api-preferences'
@@ -99,29 +99,17 @@ export function useRate(deps: RateDeps = {}) {
     const finishCommittedRate = async (
       result: Awaited<ReturnType<typeof protectedRollApi.rate>>,
     ): Promise<RateMutationOutcome> => {
-      // Write the browser snooze before cache effects run so any pool
-      // invalidation reads the new snooze list (#7512).
-      const snoozeAdded = shouldSnoozeAfterRating(
-        data,
-        result?.issues_remaining,
-        await likedThresholdPromise,
-      )
-      if (snoozeAdded) addRollSnooze(data.thread_id)
-
       if (result?.die_after != null) {
         applyCommittedDie(client, result.die_after)
       }
-      // If the cache effect treats the pool as current, it skips its own
-      // invalidation, so a newly added snooze needs an explicit refresh.
-      const poolSkippedByCacheEffects = isRollPoolCurrent(client, result?.pool_version)
       await applyCache(client, result)
 
+      if (shouldSnoozeAfterRating(data, result?.issues_remaining, await likedThresholdPromise)) {
+        addRollSnooze(data.thread_id)
+      }
+
       try {
-        // #7512: the response already seeded die-state, the updated card and
-        // last-read; refresh only the resources it did not carry.
-        await refreshRollScopedResourcesAfterMutation(client, result, {
-          forcePoolRefresh: snoozeAdded && poolSkippedByCacheEffects,
-        })
+        await refetchRollScopedResources(client)
         return { rate: result, refreshed: true }
       } catch (reconciliationError: unknown) {
         console.error(
