@@ -40,6 +40,7 @@ pub struct CBLCatalogListItem {
     pub source_path: String,
     pub source_repository: String,
     pub declared_issue_count: Option<i32>,
+    pub entry_count: Option<i32>,
     pub content_hash: String,
     pub revision_sha: String,
 }
@@ -477,6 +478,7 @@ pub(crate) fn map_item(row: &Row) -> CBLCatalogListItem {
         source_path: row.get(2),
         source_repository: public_cbl_repository(&repository),
         declared_issue_count: row.get(4),
+        entry_count: Some(row.get(7)),
         content_hash: row.get(5),
         revision_sha: row.get(6),
     }
@@ -516,7 +518,8 @@ async fn browse_items(
         let rows = conn
             .query(
                 "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
-                    l.declared_issue_count, l.content_hash, l.revision_sha
+                    l.declared_issue_count, l.content_hash, l.revision_sha,
+                    (SELECT COUNT(*)::int FROM cbl_source_entries e WHERE e.list_id = l.id) AS entry_count
              FROM cbl_source_lists l
              JOIN cbl_sources s ON s.id = l.source_id
              WHERE l.active IS TRUE
@@ -562,7 +565,8 @@ async fn browse_items(
         let rows = conn
             .query(
                 "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
-                    l.declared_issue_count, l.content_hash, l.revision_sha
+                    l.declared_issue_count, l.content_hash, l.revision_sha,
+                    (SELECT COUNT(*)::int FROM cbl_source_entries e WHERE e.list_id = l.id) AS entry_count
              FROM cbl_source_lists l
              JOIN cbl_sources s ON s.id = l.source_id
              WHERE l.active IS TRUE

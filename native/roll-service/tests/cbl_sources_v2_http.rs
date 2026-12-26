@@ -338,6 +338,22 @@ async fn all_filter_discovers_sources_across_every_folder() {
 }
 
 #[tokio::test]
+async fn discovery_card_count_uses_actual_entries_not_the_manifest_count() {
+    let (state, token, _guard) = setup().await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources?filter=all&page_size=50").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let item = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == 1)
+        .unwrap_or_else(|| panic!("list 1 missing from {body}"));
+    // The fixture manifest declares 5 issues but only 2 entries exist.
+    assert_eq!(item["declared_issue_count"], 5);
+    assert_eq!(item["entry_count"], 2);
+}
+
+#[tokio::test]
 async fn search_is_literal_and_never_leaks_a_private_reader_list() {
     let (state, token, _guard) = setup().await;
     // `%` must be a literal character, not a LIKE wildcard.
