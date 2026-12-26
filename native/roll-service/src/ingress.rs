@@ -40,7 +40,7 @@ pub struct BuildInfo {
 }
 
 /// Preserve the ingress runtime header without wrapping the probe handler.
-async fn mark_ingress_probe(request: Request, next: Next) -> Response {
+async fn mark_ingress_probe(mut request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     if response.status() == StatusCode::OK {
         response
