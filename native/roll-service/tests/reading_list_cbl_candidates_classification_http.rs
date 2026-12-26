@@ -282,8 +282,8 @@ async fn reordered_repeats_and_unresolved_identities_are_never_exact() {
     let conn = fixture.state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-         (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) \
-         VALUES (104001, $1, 'confirmed', 'test', '{}'::json, NOW(), NOW())",
+         (issue_id, external_identity_id, status, evidence_source, created_at, updated_at) \
+         VALUES (104001, $1, 'confirmed', 'test', NOW(), NOW())",
         &[&conflict_identity],
     )
     .await

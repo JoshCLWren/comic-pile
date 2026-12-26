@@ -1,4 +1,4 @@
-# Queue "Map series" repair
+# My Comics "Map series" repair
 
 **Entry:** `/queue` → Map series, select a ComicVine volume → preview owned issue matches → approve. Volume selection alone never writes mappings.
 
@@ -6,7 +6,7 @@
 
 **Setup:** QA thread with several numbered issues and zero confirmed ComicVine mappings; a correct provider volume has unique exact issue-number matches.
 
-**Test:** Open Map series, select that volume, inspect proposed matches, approve all safe rows, then reload Queue and thread.
+**Test:** Open Map series, select that volume, inspect proposed matches, approve all safe rows, then reload My Comics and thread.
 
 **Expected:** The origin issue can establish the first safe mapping and other safely matching owned issues can be approved in the same operation. No need for a separate first-issue repair. Counts and identities persist. Ambiguous, conflicting and special-number matches remain unconfirmed for review.
 

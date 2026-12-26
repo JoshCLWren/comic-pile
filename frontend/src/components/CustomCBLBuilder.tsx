@@ -1134,7 +1134,7 @@ export default function CustomCBLBuilder({
                 </div>
               )}
               {entries.length === 0 && <p className="text-sm text-[var(--theme-text-muted)]">This custom CBL is empty. Search for issues above to build it.</p>}
-              <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue hides it from this list only: it keeps its saved place, reading history and ratings, stays in your collection and other lists, and is distinct from a global queue exclusion. Skipped issues never need a per-issue Remove; restore them from “Manage skipped issues” above. Use your collection exclusions to remove a comic everywhere.</p>
+              <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue hides it from this list only: it keeps its saved place, reading history and ratings, stays in your collection and other lists, and is distinct from a global exclusion from My Comics. Skipped issues never need a per-issue Remove; restore them from “Manage skipped issues” above. Use your collection exclusions to remove a comic everywhere.</p>
 
               <button
                 type="button"

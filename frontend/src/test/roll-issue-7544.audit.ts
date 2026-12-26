@@ -26,7 +26,7 @@ test('the reader sees the exact comic, queue change and die before saving', asyn
   await expect(slider).toBeEnabled()
   await slider.press('End')
   await expect(slider).toHaveValue('5')
-  await expect(slider).toHaveAccessibleDescription(/Rate Stage Comic 1 #1 to finish\. Moves this series to the front of the queue\. Your next die gets smaller\./)
+  await expect(slider).toHaveAccessibleDescription(/Rate Stage Comic 1 #1 to finish\. Moves this series to the front of My Comics\. Your next die gets smaller\./)
   await slider.press('Home')
   await expect(slider).toHaveValue('0.5')
   await expect(slider).toHaveAccessibleDescription(/beyond the next roll range\. Your next die gets bigger\./)
