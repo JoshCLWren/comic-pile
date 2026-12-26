@@ -168,41 +168,34 @@ fn inventory_overlap() -> Value {
     json!([{"overlap_id": "pair-inventory", "choice": "protect_order"}])
 }
 
-async fn seed_links(fixture: &Fixture, selections: &Value, overlap: &Value) {
+async fn seed_links(fixture: &Fixture, _selections: &Value, _overlap: &Value) {
     let conn = fixture.state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO custom_cbl_source_links
            (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-            source_content_hash, list_version, selections_json, overlap_decisions_json,
-            created_at, updated_at)
-         VALUES (765040, $1, 765021, 765030, 'rev', 'hash', 3, $2, $3, NOW(), NOW())",
-        &[&fixture.user_id, selections, overlap],
+            source_content_hash, list_version, created_at, updated_at)
+         VALUES (765040, $1, 765021, 765030, 'rev', 'hash', 3, NOW(), NOW())",
+        &[&fixture.user_id],
     )
     .await
     .expect("seed full source link");
-    let inventory_selections_value = inventory_selections();
-    let inventory_overlap_value = inventory_overlap();
+    let _inventory_selections_value = inventory_selections();
+    let _inventory_overlap_value = inventory_overlap();
     conn.execute(
         "INSERT INTO custom_cbl_source_links
            (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-            source_content_hash, list_version, selections_json, overlap_decisions_json,
-            created_at, updated_at)
-         VALUES (765043, $1, 765024, 765033, 'rev', 'hash', 3, $2, $3, NOW(), NOW())",
-        &[
-            &fixture.user_id,
-            &inventory_selections_value,
-            &inventory_overlap_value,
-        ],
+            source_content_hash, list_version, created_at, updated_at)
+         VALUES (765043, $1, 765024, 765033, 'rev', 'hash', 3, NOW(), NOW())",
+        &[&fixture.user_id],
     )
     .await
     .expect("seed inventory source link");
     conn.batch_execute(&format!(
         "INSERT INTO custom_cbl_source_links
            (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-            source_content_hash, list_version, selections_json, overlap_decisions_json,
-            created_at, updated_at)
-         VALUES (765041, {user}, 765022, 765031, 'rev', 'hash', 1, NULL, NULL, NOW(), NOW()),
-                (765042, {user}, 765023, 765032, 'rev', 'hash', 1, '{{}}'::jsonb, '[]'::jsonb, NOW(), NOW())",
+            source_content_hash, list_version, created_at, updated_at)
+         VALUES (765041, {user}, 765022, 765031, 'rev', 'hash', 1, NOW(), NOW()),
+                (765042, {user}, 765023, 765032, 'rev', 'hash', 1, NOW(), NOW())",
         user = fixture.user_id
     ))
     .await

@@ -132,7 +132,7 @@ INSERT INTO reading_order_items (id,reading_order_id,thread_id,position,issue_nu
 -- NEXT_STATEMENT
 INSERT INTO thread_release_follows (id,thread_id,external_identity_id,append_list_id,enabled,last_synced_at,created_at,updated_at) SELECT f.id+10000000,f.thread_id+10000000,f.external_identity_id,CASE WHEN f.append_list_id IS NULL THEN NULL ELSE f.append_list_id+10000000 END,f.enabled,f.last_synced_at,f.created_at,f.updated_at FROM thread_release_follows f JOIN threads t ON t.id=f.thread_id WHERE t.user_id=1
 -- NEXT_STATEMENT
-INSERT INTO cbl_adoption_receipts (id,user_id,cbl_source_list_id,custom_cbl_list_id,request_fingerprint,created_at,response_json) SELECT id+10000000,23199,cbl_source_list_id,CASE WHEN custom_cbl_list_id IS NULL THEN NULL ELSE custom_cbl_list_id+10000000 END,request_fingerprint,created_at,pg_temp.qa_rewrite_json(response_json) FROM cbl_adoption_receipts WHERE user_id=1
+INSERT INTO cbl_adoption_receipts (id,user_id,cbl_source_list_id,custom_cbl_list_id,request_fingerprint,created_at) SELECT id+10000000,23199,cbl_source_list_id,CASE WHEN custom_cbl_list_id IS NULL THEN NULL ELSE custom_cbl_list_id+10000000 END,request_fingerprint,created_at FROM cbl_adoption_receipts WHERE user_id=1
 -- NEXT_STATEMENT
 INSERT INTO tags (id,name,normalized_name,scope,owner_user_id,color,created_at,updated_at) SELECT id+10000000,name,normalized_name,scope,23199,color,created_at,updated_at FROM tags WHERE owner_user_id=1
 -- NEXT_STATEMENT
