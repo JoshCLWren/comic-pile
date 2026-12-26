@@ -1,4 +1,3 @@
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
@@ -37,10 +36,6 @@ const VIEWPORTS = [{ width: 390, height: 844 }, { width: 1440, height: 900 }]
 for (const viewport of VIEWPORTS) {
   test(`#7751 starts the rating at the prediction at ${viewport.width}px`, async ({ page }) => {
     await openRollPage(page, viewport)
-    await page.route('**/api/v2/roll/offer', async route => {
-      if (route.request().method() === 'POST') await delayResponse(2000)
-      await route.fallback()
-    })
     const requested = deferred()
     const release = deferred()
     await page.route('**/api/v2/issues/10/affinity', async route => {
@@ -69,10 +64,6 @@ for (const viewport of VIEWPORTS) {
 
   test(`#7751 a late prediction never overwrites a reader pick at ${viewport.width}px`, async ({ page }) => {
     await openRollPage(page, viewport)
-    await page.route('**/api/v2/roll/offer', async route => {
-      if (route.request().method() === 'POST') await delayResponse(2000)
-      await route.fallback()
-    })
     const requested = deferred()
     const release = deferred()
     await page.route('**/api/v2/issues/10/affinity', async route => {
@@ -112,10 +103,6 @@ for (const viewport of VIEWPORTS) {
     allowExpectedBrowserFailures.allow({ category: 'console', message: '422' })
     allowExpectedBrowserFailures.allow({ category: 'console', message: 'affinity' })
     await openRollPage(page, viewport)
-    await page.route('**/api/v2/roll/offer', async route => {
-      if (route.request().method() === 'POST') await delayResponse(2000)
-      await route.fallback()
-    })
     // 422 is deterministic, so the query does not retry.
     await page.route('**/api/v2/issues/10/affinity', route => route.fulfill({
       status: 422,
