@@ -229,17 +229,6 @@ export function resolveRollLandingSequence(
   }
 }
 
-/**
- * Last-resort landing for a committed Roll Again (#7387). A reroll steps the
- * die on the server and may expose faces the pre-command mapping never had.
- * The normal path rebuilds the snapshot from the committed plan before calling
- * `resolveRollLandingSequence`; if a partially refreshed card batch still
- * cannot name the returned identity, the die's own result remains the physical
- * face it landed on. One bounded settle on the committed die preserves the
- * required bounce/tumble instead of silently skipping to Rate. The winner is
- * always the authoritative response, never this numeric face. A plain Roll
- * never uses this path: it fails safe instead.
- */
 /** The reader-facing identity of the comic the server saved for an offer. */
 function responseIdentityLabel(response: RollOfferSequence): string | null {
   const title = typeof response.title === 'string' && response.title.length > 0
@@ -255,7 +244,7 @@ function responseIdentityLabel(response: RollOfferSequence): string | null {
  * pre-command mapping can put another comic on that physical face; the result
  * shown as rolled must still be the response's comic and cover.
  */
-export function withAuthoritativeRerollFace(
+function withAuthoritativeRerollFace(
   faces: readonly DiceFaceArt[] | null | undefined,
   response: RollOfferSequence,
   face: number,
@@ -272,7 +261,18 @@ export function withAuthoritativeRerollFace(
   return [...faces.filter((entry) => entry.face !== face), authoritative]
 }
 
-export function resolveCommittedRerollLanding(
+/**
+ * Last-resort landing for a committed Roll Again (#7387). A reroll steps the
+ * die on the server and may expose faces the pre-command mapping never had.
+ * The normal path rebuilds the snapshot from the committed plan before calling
+ * `resolveRollLandingSequence`; if a partially refreshed card batch still
+ * cannot name the returned identity, the die's own result remains the physical
+ * face it landed on. One bounded settle on the committed die preserves the
+ * required bounce/tumble instead of silently skipping to Rate. The winner is
+ * always the authoritative response, never this numeric face. A plain Roll
+ * never uses this path: it fails safe instead.
+ */
+function resolveCommittedRerollLanding(
   snapshot: RollFaceSnapshot,
   response: RollOfferSequence,
 ): RollLandingSequence | null {
@@ -357,4 +357,27 @@ export function passedComicLabel(
   if (face?.identityLabel) return face.identityLabel
   if (previous?.id !== passedId) return 'Series'
   return previous.title + (previous.issue_number != null ? ` #${previous.issue_number}` : '')
+}
+
+/**
+ * Resolve a Roll Again landing. When the captured mapping cannot present the
+ * response, put the server's saved comic on the resolving face before the die
+ * lands, because another comic can sit on that face (#8106).
+ */
+export function resolveRerollLanding<P extends { faceArt: readonly DiceFaceArt[] | null | undefined; sides: number }>(
+  presentation: P,
+  snapshot: RollFaceSnapshot,
+  response: RollOfferSequence,
+) {
+  const sequence = resolveRollLandingSequence(snapshot, response)
+  if (sequence != null) return { presentation, snapshot, sequence }
+  const fallback = resolveCommittedRerollLanding(snapshot, response)
+  const faceArt = fallback && withAuthoritativeRerollFace(presentation.faceArt, response, fallback.resolvingFace)
+  if (faceArt == null) return { presentation, snapshot, sequence: fallback }
+  const rebuilt = snapshotRollFaces(faceArt, presentation.sides)
+  return {
+    presentation: { ...presentation, faceArt },
+    snapshot: rebuilt,
+    sequence: resolveCommittedRerollLanding(rebuilt, response),
+  }
 }

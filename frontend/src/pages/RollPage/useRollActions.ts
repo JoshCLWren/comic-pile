@@ -11,10 +11,9 @@ import { createDiceLaunchContext } from '../../components/diceThrowMotion'
 import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity, passedComicLabel,
-  resolveCommittedRerollLanding,
+  resolveRerollLanding,
   resolveRollLandingSequence,
   snapshotRollFaces,
-  withAuthoritativeRerollFace,
   withoutSnoozedSeries,
   type RollLandingStep,
 } from './rollSpin'
@@ -343,7 +342,7 @@ export function useRollActions({
         : await rerollMutation.mutate(passedThreadId)
       if (attemptRef.current !== attempt) return
       // Rebuild from the committed die, never the old mapping (#7387).
-      let presentation = isReroll
+      const presentation = isReroll
         ? { faceArt: withoutSnoozedSeries(getFaceArt(), response.snoozed_thread_id), sides: response.die_size }
         : idlePresentation
       let snapshot = snapshotRollFaces(presentation.faceArt, presentation.sides)
@@ -360,27 +359,11 @@ export function useRollActions({
           return
         }
       }
-      let sequence = resolveRollLandingSequence(snapshot, response)
-      if (isReroll && sequence == null) {
-        const fallback = resolveCommittedRerollLanding(snapshot, response)
-        if (fallback != null) {
-          // The stale mapping may hold another comic at the resolving face.
-          // Put the server's saved comic on it before the die lands (#8106).
-          const faceArt = withAuthoritativeRerollFace(
-            presentation.faceArt,
-            response,
-            fallback.resolvingFace,
-          )
-          if (faceArt != null) {
-            presentation = { ...presentation, faceArt }
-            snapshot = snapshotRollFaces(faceArt, presentation.sides)
-            sequence = resolveCommittedRerollLanding(snapshot, response)
-          } else {
-            sequence = fallback
-          }
-        }
-      }
-      if (isReroll) setRerollPresentation(presentation)
+      const { sequence, ...landing } = isReroll
+        ? resolveRerollLanding(presentation, snapshot, response)
+        : { presentation, snapshot, sequence: resolveRollLandingSequence(snapshot, response) }
+      if (isReroll) setRerollPresentation(landing.presentation)
+      snapshot = landing.snapshot
       if (sequence == null || sequence.steps.length === 0) {
         // Never seed pending from an unpresentable response (#7387).
         failOffer('The roll result could not be matched to a die face. Please roll again.', {
