@@ -48,8 +48,7 @@ pub async fn discover_cbl_source_lists(
     let sql = if term.is_empty() {
         r#"
         SELECT csl.id, csl.name, csl.source_path, cs.repository,
-               csl.declared_issue_count, csl.content_hash, csl.revision_sha,
-               (SELECT COUNT(*)::int FROM cbl_source_entries e WHERE e.list_id = csl.id) AS entry_count
+               csl.declared_issue_count, csl.content_hash, csl.revision_sha
         FROM cbl_source_lists csl
         JOIN cbl_sources cs ON cs.id = csl.source_id
         WHERE csl.active = true
@@ -59,8 +58,7 @@ pub async fn discover_cbl_source_lists(
     } else {
         r#"
         SELECT csl.id, csl.name, csl.source_path, cs.repository,
-               csl.declared_issue_count, csl.content_hash, csl.revision_sha,
-               (SELECT COUNT(*)::int FROM cbl_source_entries e WHERE e.list_id = csl.id) AS entry_count
+               csl.declared_issue_count, csl.content_hash, csl.revision_sha
         FROM cbl_source_lists csl
         JOIN cbl_sources cs ON cs.id = csl.source_id
         WHERE csl.active = true
@@ -92,7 +90,6 @@ pub async fn discover_cbl_source_lists(
             source_path: row.get(2),
             source_repository: public_cbl_repository(row.get::<_, &str>(3)),
             declared_issue_count: row.get(4),
-            entry_count: Some(row.get(7)),
             content_hash: row.get(5),
             revision_sha: row.get(6),
         })

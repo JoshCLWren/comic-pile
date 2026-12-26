@@ -12,8 +12,8 @@ Areas:
   drift guard is the Rust ingress job.
 - ``rust``: ``native/`` and the ``api/`` entrypoint. Root workspace files
   (``Cargo.toml``/``Cargo.lock``/root ``build.rs``) are deliberately not here.
-- ``guards``: ``docs/`` except ``docs/api/route-fragments/`` (they feed the
-  route census and force ``full``), and ``.file-size-baseline/``. These add no job of their own:
+- ``guards``: ``docs/`` except ``docs/api/`` (its route fragments feed the
+  route census), and ``.file-size-baseline/``. These add no job of their own:
   the quick guards that read them run for every change.
 """
 from __future__ import annotations
@@ -53,12 +53,7 @@ def _area(path: str) -> str:
     """Return the CI area owning ``path``; ``full`` when no area owns it."""
     if any(pattern.fullmatch(path) for pattern in ALLOWED):
         return "factory"
-    if path.startswith("frontend/src/generated/"):
-        # Generated API snapshot tree is excluded from the frontend area;
-        # its drift guard is the Rust ingress job.
-        return FULL
-    if path.startswith("docs/api/route-fragments/"):
-        # Route fragment catalogs are cross-area guards; they force full CI.
+    if path.startswith(("frontend/src/generated/", "docs/api/")):
         return FULL
     if path.startswith("frontend/"):
         return "frontend"

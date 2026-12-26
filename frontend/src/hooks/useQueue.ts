@@ -5,7 +5,6 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination'
 import { invalidateAfterQueueMovement, invalidateAfterQueueMutation } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
-import { reconcileQueueWrite, type QueueWriteThrough } from '../query/queueWriteThroughCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { queueApi } from '../services/api-queue'
 import { threadsApi } from '../services/api-threads'
@@ -23,13 +22,8 @@ export const QUEUE_PAGE_SIZE = 50
  * bounded newest-first page is the whole contract. */
 export const EXCLUDED_PAGE_SIZE = 50
 
-/** Queue API surface the movement mutations depend on. A write without a
- * reply falls back to the old invalidation (#7514). */
-export type QueueApi = {
-  [K in 'moveToPosition' | 'moveToFront' | 'moveToBack' | 'shuffle']: (
-    ...args: Parameters<(typeof queueApi)[K]>
-  ) => Promise<QueueWriteThrough | void>
-}
+/** Queue API surface the movement mutations depend on. */
+export type QueueApi = Pick<typeof queueApi, 'moveToPosition' | 'moveToFront' | 'moveToBack' | 'shuffle'>
 
 /** Thread API surface the restore mutations depend on. */
 export type RestoreThreadApi = Pick<typeof threadsApi, 'restore' | 'restoreExclusionGroup'>
@@ -293,8 +287,8 @@ export function useMoveToPosition(deps: QueueMutationDeps = {}) {
   const { api = queueApi, invalidate = invalidateAfterQueueMovement } = deps
   const mutation = useMutation({
     mutationFn: async ({ id, position }: MoveToPositionPayload) => {
-      // The reply carries what changed; read again only when it cannot be used (#7514).
-      await reconcileQueueWrite(queryClient, await api.moveToPosition(id, position), queueThreadsQueryOptions().queryKey, invalidate)
+      await api.moveToPosition(id, position)
+      await invalidate(queryClient)
     },
     onError: (error) => {
       console.error('Failed to move thread to position:', getApiErrorDetail(error))
@@ -318,8 +312,8 @@ export function useMoveToFront(deps: QueueMutationDeps = {}) {
   const { api = queueApi, invalidate = invalidateAfterQueueMovement } = deps
   const mutation = useMutation({
     mutationFn: async (id: number) => {
-      // The reply carries what changed; read again only when it cannot be used (#7514).
-      await reconcileQueueWrite(queryClient, await api.moveToFront(id), queueThreadsQueryOptions().queryKey, invalidate)
+      await api.moveToFront(id)
+      await invalidate(queryClient)
     },
     onError: (error) => {
       console.error('Failed to move thread to front:', getApiErrorDetail(error))
@@ -439,8 +433,8 @@ export function useMoveToBack(deps: QueueMutationDeps = {}) {
   const { api = queueApi, invalidate = invalidateAfterQueueMovement } = deps
   const mutation = useMutation({
     mutationFn: async (id: number) => {
-      // The reply carries what changed; read again only when it cannot be used (#7514).
-      await reconcileQueueWrite(queryClient, await api.moveToBack(id), queueThreadsQueryOptions().queryKey, invalidate)
+      await api.moveToBack(id)
+      await invalidate(queryClient)
     },
     onError: (error) => {
       console.error('Failed to move thread to back:', getApiErrorDetail(error))
@@ -463,8 +457,8 @@ export function useShuffleQueue(deps: QueueMutationDeps = {}) {
   const { api = queueApi, invalidate = invalidateAfterQueueMovement } = deps
   const mutation = useMutation({
     mutationFn: async () => {
-      // The reply carries what changed; read again only when it cannot be used (#7514).
-      await reconcileQueueWrite(queryClient, await api.shuffle(), queueThreadsQueryOptions().queryKey, invalidate)
+      await api.shuffle()
+      await invalidate(queryClient)
     },
     onError: (error) => {
       console.error('Failed to shuffle queue:', getApiErrorDetail(error))

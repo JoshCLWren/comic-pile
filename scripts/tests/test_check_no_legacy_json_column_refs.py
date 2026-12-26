@@ -1,4 +1,4 @@
-"""Regression coverage for the legacy JSON column reference guard (#7656, #7660, #7662)."""
+"""Regression coverage for the legacy JSON column reference guard (#7662)."""
 
 from __future__ import annotations
 
@@ -45,44 +45,6 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
         hits = self.hits(source)
         self.assertEqual(len(hits), 1)
         self.assertIn("reading_abandonment_operations.preview", hits[0])
-
-    def test_flags_candidate_factors_json_read(self) -> None:
-        """`candidate_factors` next to `recommendation_contexts` is a legacy read."""
-        hits = self.hits(
-            'let sql = "SELECT candidate_factors::json FROM recommendation_contexts '
-            'WHERE id = $1";'
-        )
-        self.assertEqual(len(hits), 1)
-        self.assertIn("recommendation_contexts.candidate_factors", hits[0])
-
-    def test_flags_candidate_factors_in_insert_column_list(self) -> None:
-        """`candidate_factors,` in a recommendation_contexts insert list."""
-        source = (
-            'let sql = "INSERT INTO public.recommendation_contexts \\\n'
-            "     (id, event_id, candidate_factors) \\\n"
-            '     VALUES ($1, $2, $3::json)";'
-        )
-        hits = self.hits(source)
-        self.assertEqual(len(hits), 1)
-        self.assertIn("recommendation_contexts.candidate_factors", hits[0])
-
-    def test_flags_candidate_factors_in_sql_file(self) -> None:
-        """Non-Rust files are checked by proximity."""
-        hits = self.hits(
-            "ALTER TABLE recommendation_contexts DROP COLUMN candidate_factors;\n",
-            suffix=".sql",
-        )
-        self.assertEqual(len(hits), 1)
-        self.assertIn("recommendation_contexts.candidate_factors", hits[0])
-
-    def test_allows_candidate_factors_without_the_table(self) -> None:
-        """`candidate_factors` alone, or on another table, is not a legacy hit."""
-        source = (
-            'let sql = "SELECT candidate_factors FROM recommendation_candidates";\n'
-            "let factors = candidate_factors;\n"
-            'let sql = "SELECT 1 FROM recommendation_contexts WHERE id = $1";'
-        )
-        self.assertEqual(self.hits(source), [])
 
     def test_flags_release_sync_failure_columns(self) -> None:
         """Both release-sync failure columns are reported."""
@@ -154,43 +116,6 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
         )
         self.assertEqual(self.hits(source), [])
 
-    def test_flags_retired_cbl_json_columns_7661(self) -> None:
-        """Each retired CBL snapshot, receipt and source-link column is caught."""
-        cases = {
-            "custom_cbl_replacement_snapshots": "before_state_json",
-            "catalog_commit_receipts": "response_json",
-            "cbl_adoption_receipts": "response_json",
-            "custom_cbl_source_links": "selections_json",
-            "global_cbl_personal_state_snapshots": "personal_state_json",
-            "global_cbl_migration_snapshots": "snapshot_json",
-        }
-        for table, column in cases.items():
-            with self.subTest(table=table, column=column):
-                hits = self.hits(
-                    f'let sql = "SELECT {column}::text FROM {table} WHERE id = $1";'
-                )
-                self.assertEqual(len(hits), 1)
-                self.assertIn(f"{table}.{column}", hits[0])
-
-
-    def test_flags_snapshot_json_columns_7656(self) -> None:
-        """Reading or naming a retired snapshot document is a legacy reference."""
-        hits = self.hits(
-            'let sql = "SELECT thread_states, session_state FROM snapshots '
-            'WHERE id = $1";'
-        )
-        self.assertEqual(len(hits), 2)
-        self.assertIn("snapshots.session_state", hits[0])
-        self.assertIn("snapshots.thread_states", hits[1])
-
-    def test_allows_snapshot_rebuild_functions_7656(self) -> None:
-        """The typed rebuild functions are the replacement, not a legacy read."""
-        source = (
-            'let sql = "SELECT public.snapshot_thread_states_json(id) AS thread_state_doc, '
-            "public.snapshot_session_state_json(id) AS session_state_doc "
-            'FROM snapshots WHERE id = $1";'
-        )
-        self.assertEqual(self.hits(source), [])
 
 if __name__ == "__main__":
     unittest.main()

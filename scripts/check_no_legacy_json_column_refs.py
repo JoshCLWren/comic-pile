@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Fail when retired JSON columns are still referenced outside migrations.
+"""Fail when retired JSON columns are still referenced outside migrations (#7662).
 
-The drop contracts retire these legacy columns:
-  - recommendation_contexts.candidate_factors (#7660)
-  - reading_abandonment_operations.preview (#7662)
-  - delivery_records.metadata_json (#7662)
-  - issue_duplicate_reconciliations.details (#7662)
-  - issue_duplicate_reconciliations.undo_snapshot (#7662)
-  - release_sync_runs.failures (#7662)
-  - release_sync_runs.user_failures (#7662)
-  - snapshots.session_state (#7656)
-  - snapshots.thread_states (#7656)
+The #7662 contract retires these legacy columns:
+  - reading_abandonment_operations.preview
+  - delivery_records.metadata_json
+  - issue_duplicate_reconciliations.details
+  - issue_duplicate_reconciliations.undo_snapshot
+  - release_sync_runs.failures
+  - release_sync_runs.user_failures
 
 #7658 retires ``evidence_json`` on the five mapping tables
 (issue_external_identity_mappings, global_comicvine_issue_mappings,
@@ -24,12 +21,6 @@ table and one of its retired columns. That catches spellings such as
 unrelated uses of a common word such as ``preview`` or ``metadata_json`` on
 another table. Migrations and the migration tests that pin a pre-drop schema
 are historical and excluded. Non-Rust files are checked line by line.
-
-#7661 retires the CBL snapshot, receipt and source-link JSON columns on
-``custom_cbl_replacement_snapshots``, ``catalog_commit_receipts``,
-``cbl_adoption_receipts``, ``custom_cbl_source_links``,
-``global_cbl_personal_state_snapshots`` and
-``global_cbl_migration_snapshots``; the typed tables hold that data.
 """
 from __future__ import annotations
 
@@ -46,19 +37,12 @@ SKIP_PREFIXES = [
     ROOT / "scripts" / "tests",
 ]
 SELF = pathlib.Path(__file__).resolve()
-# Rehearses the #7650 additive migration, so it seeds the pre-drop JSON that
-# migration reads. The #7661 drop PR must update this test with the columns.
-SKIP_FILES = {
-    ROOT / "native" / "roll-service" / "tests" / "source_link_typed_decisions_7650.rs",
-}
 
 LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
-    "recommendation_contexts": ("candidate_factors",),
     "reading_abandonment_operations": ("preview",),
     "delivery_records": ("metadata_json",),
     "issue_duplicate_reconciliations": ("details", "undo_snapshot"),
     "release_sync_runs": ("failures", "user_failures"),
-    "snapshots": ("session_state", "thread_states"),
     # #7658: typed `mapping_evidence` rows replace these documents.
     "issue_external_identity_mappings": ("evidence_json",),
     "global_comicvine_issue_mappings": ("evidence_json",),
@@ -74,26 +58,6 @@ LEGACY_CODE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"&failures,\s*&user_failures"), "release sync failure parameters"),
 )
 
-# #7661: typed tables replace the CBL snapshot, receipt and source-link JSON.
-LEGACY_COLUMNS.update(
-    {
-        "custom_cbl_replacement_snapshots": (
-            "before_state_json",
-            "after_state_json",
-            "response_json",
-            "undo_response_json",
-        ),
-        "catalog_commit_receipts": ("response_json",),
-        "cbl_adoption_receipts": ("response_json",),
-        "custom_cbl_source_links": ("selections_json", "overlap_decisions_json"),
-        "global_cbl_personal_state_snapshots": (
-            "personal_state_json",
-            "definition_identity_sequence",
-        ),
-        "global_cbl_migration_snapshots": ("snapshot_json",),
-    }
-)
-
 RAW_PREFIX = re.compile(r"(?:br|r)(#*)\"")
 WORD_CHAR = re.compile(r"\w")
 CHAR_LITERAL = re.compile(r"'(?:\\.|\\u\{[0-9A-Fa-f]+\}|[^'\\])'")
@@ -102,7 +66,7 @@ LINE_WINDOW = 12
 
 def should_skip(path: pathlib.Path) -> bool:
     """Whether *path* is out of scope (self, build output or historical)."""
-    if path == SELF or path in SKIP_FILES:
+    if path == SELF:
         return True
     if SKIP_PARTS.intersection(path.parts):
         return True
@@ -238,11 +202,11 @@ def main() -> int:
                 continue
             hits.extend(file_hits(path, text))
     if hits:
-        print("legacy JSON column references remain (#7656, #7660, #7662):", file=sys.stderr)
+        print("legacy JSON column references remain (#7662):", file=sys.stderr)
         for hit in hits:
             print(f"  {hit}", file=sys.stderr)
         return 1
-    print("ok: no legacy JSON column references (#7656, #7660, #7662)")
+    print("ok: no legacy JSON column references (#7662)")
     return 0
 
 

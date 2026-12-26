@@ -235,10 +235,10 @@ SELECT json_build_object(
                     'color', tg.color,
                     'created_at', {tag_created_timestamp},
                     'updated_at', {tag_updated_timestamp}
-                ) ORDER BY tg.scope DESC, tg.normalized_name)
-                FROM tag_assignments_arc ta
+                ) ORDER BY tg.scope DESC, tg.normalized_name, ta.target_type)
+                FROM tag_assignments ta
                 JOIN tags tg ON tg.id = ta.tag_id
-                WHERE ta.thread_id = p.id
+                WHERE ta.target_type = 'Thread' AND ta.target_id = p.id
                   AND (tg.scope = 'global'
                        OR tg.owner_user_id = (SELECT user_id FROM me))
             ), '[]'::json),
@@ -351,10 +351,7 @@ pub fn build_threads_sql(
         )
         .replace("{maintenance_predicate}", &browse.predicate("mi"))
         .replace("{affected_rank_predicate}", &browse.source_predicate())
-        .replace(
-            "{confirmed_identity_exists}",
-            &confirmed_identity_exists("i"),
-        )
+        .replace("{confirmed_identity_exists}", &confirmed_identity_exists("i"))
         .replace("{typed_cover_join}", TYPED_COVER_JOIN)
         .replace("{maintenance_limit}", &MAINTENANCE_ISSUE_LIMIT.to_string())
         .replace("{cover_url_expr}", &cover_url_expression())
@@ -435,7 +432,10 @@ mod tests {
                 QueueBrowseFilter::Unmapped,
                 "NOT confirmed.has_confirmed_identity",
             ),
-            (QueueBrowseFilter::MissingCover, "ic.cover_url IS NULL"),
+            (
+                QueueBrowseFilter::MissingCover,
+                "ic.cover_url IS NULL",
+            ),
         ] {
             let sql = active_sql(browse);
             // The bound applies to matching issues, not to a series' whole

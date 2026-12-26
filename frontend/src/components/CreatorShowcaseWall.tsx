@@ -155,8 +155,6 @@ function CreatorShowcaseWallInner({
   )
 
   const [committed, setCommitted] = useState<{ key: string; signature: string } | null>(null)
-  const [showDefaultArt, setShowDefaultArt] = useState(false)
-  const [pendingCreatorRestore, setPendingCreatorRestore] = useState(false)
   const committedExhibit = committed
     ? eligible.find(
         (exhibit) => exhibit.key === committed.key && exhibit.signature === committed.signature,
@@ -166,13 +164,6 @@ function CreatorShowcaseWallInner({
   useEffect(() => {
     if (committed && !committedExhibit) setCommitted(null)
   }, [committed, committedExhibit])
-
-  useEffect(() => {
-    if (pendingCreatorRestore && eligible.length === 0) {
-      setPendingCreatorRestore(false)
-      setShowDefaultArt(false)
-    }
-  }, [pendingCreatorRestore, eligible.length])
 
   const committedKey = committedExhibit ? exhibitKey(committedExhibit) : undefined
   const { paused } = useAmbientWall()
@@ -187,24 +178,19 @@ function CreatorShowcaseWallInner({
     keys: sceneKeys,
     paging,
     commitKey: committedKey,
-    holdAutoAdvance: holdAutoAdvance || paused || showDefaultArt || pendingCreatorRestore,
+    holdAutoAdvance: holdAutoAdvance || paused,
   })
 
   const target = eligible[activeSlideshow.index] ?? eligible[0]
-  const restoreTarget = committedExhibit ?? target
   const staging =
     !hidden &&
     !suspended &&
-    (pendingCreatorRestore
-      ? restoreTarget
-      : showDefaultArt
-        ? null
-        : target &&
-          (!committedExhibit ||
-            committedExhibit.key !== target.key ||
-            committedExhibit.signature !== target.signature)
-          ? target
-          : null)
+    target &&
+    (!committedExhibit ||
+      committedExhibit.key !== target.key ||
+      committedExhibit.signature !== target.signature)
+      ? target
+      : null
   useEffect(() => {
     setHoldAutoAdvance(staging !== null)
   }, [staging])
@@ -219,20 +205,12 @@ function CreatorShowcaseWallInner({
   stagingTokenRef.current = stagingToken
   const targetRef = useRef<CreatorExhibit | undefined>(undefined)
   targetRef.current = target
-  const restoreTargetRef = useRef<CreatorExhibit | undefined>(undefined)
-  restoreTargetRef.current = restoreTarget
-  const pendingRestoreRef = useRef(false)
-  pendingRestoreRef.current = pendingCreatorRestore
 
   const commitStaging = useCallback((token: string | null) => {
     if (token === null || stagingTokenRef.current !== token) return
-    const current = pendingRestoreRef.current ? restoreTargetRef.current : targetRef.current
+    const current = targetRef.current
     if (!current) return
     setCommitted({ key: current.key, signature: current.signature })
-    if (pendingRestoreRef.current) {
-      setPendingCreatorRestore(false)
-      setShowDefaultArt(false)
-    }
   }, [])
 
   const committedCovers = useMemo(
@@ -240,37 +218,24 @@ function CreatorShowcaseWallInner({
     [committedExhibit],
   )
   const wallScene = useMemo<CreatorWallScene>(
-    () =>
-      showDefaultArt
+    () => ({
+      art: committedExhibit
         ? {
-            art: null,
-            next: staging
-              ? {
-                  key: exhibitKey(staging),
-                  covers: stagingCovers,
-                  onCoverError: (src) => markBroken(staging.key, src),
-                  onReady: () => commitStaging(stagingToken),
-                }
-              : null,
+            key: exhibitKey(committedExhibit),
+            covers: committedCovers,
+            onCoverError: (src) => markBroken(committedExhibit.key, src),
           }
-        : {
-            art: committedExhibit
-              ? {
-                  key: exhibitKey(committedExhibit),
-                  covers: committedCovers,
-                  onCoverError: (src) => markBroken(committedExhibit.key, src),
-                }
-              : null,
-            next: staging
-              ? {
-                  key: exhibitKey(staging),
-                  covers: stagingCovers,
-                  onCoverError: (src) => markBroken(staging.key, src),
-                  onReady: () => commitStaging(stagingToken),
-                }
-              : null,
-          },
-    [showDefaultArt, committedExhibit, committedCovers, staging, stagingCovers, stagingToken, markBroken, commitStaging],
+        : null,
+      next: staging
+        ? {
+            key: exhibitKey(staging),
+            covers: stagingCovers,
+            onCoverError: (src) => markBroken(staging.key, src),
+            onReady: () => commitStaging(stagingToken),
+          }
+        : null,
+    }),
+    [committedExhibit, committedCovers, staging, stagingCovers, stagingToken, markBroken, commitStaging],
   )
   useCreatorWall(wallScene)
   const canNavigate = eligible.length > 1 || (paging !== undefined && !paging.isSinglePage)
@@ -278,7 +243,7 @@ function CreatorShowcaseWallInner({
   // issue allows one clearly labelled browse control instead of that trio, so
   // this is the only control the wall renders.
   const browse =
-    committedExhibit && canNavigate && !showDefaultArt && !pendingCreatorRestore ? (
+    committedExhibit && canNavigate ? (
       <button
         type="button"
         onClick={activeSlideshow.next}
@@ -286,35 +251,6 @@ function CreatorShowcaseWallInner({
         className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-3"
       >
         Browse the pool
-      </button>
-    ) : null
-  const defaultArtToggle =
-    committedExhibit || ((showDefaultArt || pendingCreatorRestore) && eligible.length > 0) ? (
-      <button
-        type="button"
-        disabled={suspended}
-        aria-disabled={suspended || undefined}
-        onClick={() => {
-          if (suspended) return
-          if (showDefaultArt || pendingCreatorRestore) {
-            setPendingCreatorRestore(true)
-            setShowDefaultArt(true)
-          } else {
-            setPendingCreatorRestore(false)
-            setShowDefaultArt(true)
-            // Returning to the reader's covers drops any pending browse; point
-            // the slideshow back at the committed creator once art resumes.
-            if (committedExhibit) {
-              const at = eligible.indexOf(committedExhibit)
-              if (at >= 0) activeSlideshow.setIndex(at)
-            }
-          }
-        }}
-        data-testid="showcase-default-art"
-        aria-pressed={showDefaultArt || pendingCreatorRestore}
-        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:cursor-not-allowed disabled:opacity-60 md:px-3"
-      >
-        Show my covers
       </button>
     ) : null
 
@@ -339,12 +275,6 @@ function CreatorShowcaseWallInner({
       }: ${issueLabel(committedExhibit.issues[0])}.`
     : undefined
 
-  const controls = browse || defaultArtToggle ? (
-    <div className="roll-showcase-controls flex flex-row items-center gap-1 md:flex-row md:items-center md:gap-2">
-      {[browse, defaultArtToggle].filter(Boolean)}
-    </div>
-  ) : null
-
   return (
     <section
       className={`roll-showcase ${className}`}
@@ -355,11 +285,11 @@ function CreatorShowcaseWallInner({
       onFocus={onFocus}
       onBlur={onBlur}
     >
-      {committedExhibit && !showDefaultArt ? (
+      {committedExhibit ? (
         <>
           <div className="roll-showcase-foreground">
             <CreatorSceneMeta exhibit={committedExhibit} />
-            {controls}
+            {browse ? <div className="roll-showcase-controls">{browse}</div> : null}
           </div>
           <ul className="sr-only" data-testid="creator-showcase-issue-list">
             {committedExhibit.issues.map((issue) => (
@@ -372,10 +302,6 @@ function CreatorShowcaseWallInner({
             </p>
           ) : null}
         </>
-      ) : showDefaultArt && eligible.length > 0 ? (
-        <div className="roll-showcase-foreground">
-          {controls}
-        </div>
       ) : null}
     </section>
   )

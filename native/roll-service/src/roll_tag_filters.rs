@@ -294,7 +294,7 @@ pub async fn put_tag_filters(
     Json(request): Json<UpdateRollTagFiltersRequest>,
 ) -> Result<Json<RollTagFiltersResponse>, ApiError> {
     let selection = validate_request(&request)?;
-    let snoozed = crate::thread_snoozes::parse_snoozed(query.snoozed.as_deref())?;
+    let snoozed = crate::roll_resources::parse_snoozed(query.snoozed.as_deref())?;
     let mut conn = db::checkout(&state).await?;
     let user_id = user.id();
     require_visible_tags(&conn, user_id, &selection).await?;

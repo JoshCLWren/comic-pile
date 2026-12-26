@@ -2,8 +2,8 @@
 //! HTTP round-trip proof for manual creator credits through the typed
 //! `thread_manual_credits` table (#7586).
 //!
-//! Writers write only the typed table, and every reader reads it. The legacy
-//! JSON column keeps its `[]` default until its drop step (#7776). These tests drive the mounted router against the canonical
+//! The JSON column stays dual-written for the transition; every reader reads
+//! the typed table. These tests drive the mounted router against the canonical
 //! disposable PostgreSQL schema and hard-fail without
 //! `RUST_ROLL_TEST_DATABASE_URL`.
 
@@ -98,9 +98,7 @@ async fn typed_rows(
     .collect()
 }
 
-/// The legacy `threads.manual_creator_credits` column. No writer sets it
-/// (#7776), so it keeps its `[]` default.
-async fn legacy_json(conn: &deadpool_postgres::Object, thread_id: i32) -> Value {
+async fn stored_json(conn: &deadpool_postgres::Object, thread_id: i32) -> Value {
     conn.query_one(
         "SELECT manual_creator_credits FROM threads WHERE id = $1",
         &[&thread_id],
@@ -138,9 +136,9 @@ async fn manual_credits_round_trip_through_the_typed_table() {
     {
         let conn = ctx.state.pool.get().await.unwrap();
         assert_eq!(
-            legacy_json(&conn, id).await,
-            json!([]),
-            "create must not write the legacy JSON column"
+            stored_json(&conn, id).await,
+            expected_created,
+            "the JSON column is still dual-written"
         );
         assert_eq!(
             typed_rows(&conn, id).await,
@@ -152,7 +150,7 @@ async fn manual_credits_round_trip_through_the_typed_table() {
         );
     }
 
-    // Editing manual credits replaces the typed rows only.
+    // Editing manual credits replaces both the JSON column and the typed rows.
     let path = format!("/api/v2/threads/{id}");
     let expected_patched = json!([
         {"name": "New Writer", "roles": ["Colorist", "Letterer"]}
@@ -172,11 +170,7 @@ async fn manual_credits_round_trip_through_the_typed_table() {
     assert_eq!(patched["manual_creator_credits"], expected_patched);
     {
         let conn = ctx.state.pool.get().await.unwrap();
-        assert_eq!(
-            legacy_json(&conn, id).await,
-            json!([]),
-            "patch must not write the legacy JSON column"
-        );
+        assert_eq!(stored_json(&conn, id).await, expected_patched);
         assert_eq!(
             typed_rows(&conn, id).await,
             vec![
@@ -186,7 +180,8 @@ async fn manual_credits_round_trip_through_the_typed_table() {
         );
     }
 
-    // Readers read the typed table: clearing the rows makes responses empty.
+    // Readers read the typed table, not the JSON column: clearing the rows
+    // while the JSON column still holds the credits makes responses empty.
     {
         let conn = ctx.state.pool.get().await.unwrap();
         conn.execute(
