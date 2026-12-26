@@ -56,7 +56,8 @@ async fn snapshot_reader_has_an_index_path_for_every_guarded_table() {
 }
 
 /// The pre-#7887 owner predicate of `enforced_prerequisites`.
-const OLD_OWNER_PREDICATE: &str = "      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
+const OLD_OWNER_PREDICATE: &str =
+    "      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
         OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
     LIMIT";
 
@@ -67,7 +68,12 @@ fn pre_change_statement() -> String {
         .find("      -- #7887: one indexed lookup per edge end.")
         .expect("current owner predicate");
     let end = start + current[start..].find("    LIMIT").expect("probe limit") + "    LIMIT".len();
-    format!("{}{}{}", &current[..start], OLD_OWNER_PREDICATE, &current[end..])
+    format!(
+        "{}{}{}",
+        &current[..start],
+        OLD_OWNER_PREDICATE,
+        &current[end..]
+    )
 }
 
 #[tokio::test]
@@ -119,11 +125,8 @@ async fn enforced_prerequisites_match_the_pre_change_predicate() {
         snapshots.push(value["prerequisites"].clone());
     }
     assert_eq!(snapshots[1], snapshots[0]);
-    let ids: Vec<i64> = snapshots[1]
-        .as_array()
-        .expect("prerequisites array")
-        .iter()
-        .map(|row| row["id"].as_i64().expect("id"))
-        .collect();
+    let prerequisites: Vec<crate::option_inputs::PrerequisiteRow> =
+        serde_json::from_value(snapshots[1].clone()).expect("prerequisite wire rows");
+    let ids: Vec<i32> = prerequisites.iter().map(|row| row.id).collect();
     assert_eq!(ids, vec![98801, 98802, 98803]);
 }
