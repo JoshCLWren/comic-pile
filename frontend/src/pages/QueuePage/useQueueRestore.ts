@@ -26,13 +26,13 @@ export function useQueueRestore(): UseQueueRestoreResult {
         await restoreMutation.mutate(threadId)
         showToast(
           title
-            ? `Restored "${title}" at the top of the queue.`
-            : 'Restored the series at the top of the queue.',
+            ? `Restored "${title}" at the top of My Comics.`
+            : 'Restored the series at the top of My Comics.',
           'success',
         )
       } catch {
         setRestoreError(
-          'Could not restore that series to the queue. Check your connection and try again.',
+          'Could not restore that series to My Comics. Check your connection and try again.',
         )
       }
     },
@@ -44,10 +44,10 @@ export function useQueueRestore(): UseQueueRestoreResult {
       setRestoreError(null)
       try {
         await restoreGroupMutation.mutate(groupId)
-        showToast('Restored the removed group at the top of the queue.', 'success')
+        showToast('Restored the removed group at the top of My Comics.', 'success')
       } catch {
         setRestoreError(
-          'Could not restore that group to the queue. Check your connection and try again.',
+          'Could not restore that group to My Comics. Check your connection and try again.',
         )
       }
     },

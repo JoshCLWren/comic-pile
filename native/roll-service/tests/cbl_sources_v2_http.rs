@@ -16,6 +16,9 @@ use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt;
 
+#[path = "cbl_sources_v2_http/public_7518.rs"]
+mod public_7518;
+
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
 const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
 const MIRROR_SOURCE_PATH: &str =
