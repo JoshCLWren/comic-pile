@@ -290,6 +290,10 @@ function CreatorShowcaseWallInner({
       }: ${issueLabel(committedExhibit.issues[0])}.`
     : undefined
 
+  const controls = browse || defaultArtToggle ? (
+    <div className="roll-showcase-controls flex gap-2">{[browse, defaultArtToggle].filter(Boolean)}</div>
+  ) : null
+
   return (
     <section
       className={`roll-showcase ${className}`}
@@ -300,11 +304,11 @@ function CreatorShowcaseWallInner({
       onFocus={onFocus}
       onBlur={onBlur}
     >
-      {committedExhibit ? (
+      {committedExhibit && !showDefaultArt ? (
         <>
           <div className="roll-showcase-foreground">
             <CreatorSceneMeta exhibit={committedExhibit} />
-            {browse ? <div className="roll-showcase-controls">{browse}</div> : null}
+            {controls}
           </div>
           <ul className="sr-only" data-testid="creator-showcase-issue-list">
             {committedExhibit.issues.map((issue) => (
@@ -317,6 +321,10 @@ function CreatorShowcaseWallInner({
             </p>
           ) : null}
         </>
+      ) : showDefaultArt && eligible.length > 0 ? (
+        <div className="roll-showcase-foreground">
+          {controls}
+        </div>
       ) : null}
     </section>
   )

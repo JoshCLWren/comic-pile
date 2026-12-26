@@ -357,4 +357,20 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     expect(screen.queryByTestId('ambient-cover-tile')).toBeNull()
     expect(screen.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
   })
+
+  it('lets the reader return to their own covers and back to creator art', async () => {
+    renderWall(makeShowcase([SCENE_A, SCENE_B]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show my covers' }))
+    expect(screen.queryByRole('group', { name: 'Creator A' })).toBeNull()
+    expect(screen.queryByTestId('creator-showcase-meta')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show creator art' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show creator art' }))
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show my covers' })).toHaveAttribute('aria-pressed', 'false')
+  })
 })
