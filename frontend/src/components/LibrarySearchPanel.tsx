@@ -285,7 +285,7 @@ function LibrarySearchPanelForReader({
                       : 'border-[var(--theme-border)] text-[var(--theme-text-muted)]'
                   }`}
                 >
-                  {value === 'library' ? 'Library' : 'Queue'}
+                  {value === 'library' ? 'Library' : 'My Comics'}
                 </button>
               ))}
             </div>
@@ -356,7 +356,7 @@ function LibrarySearchPanelForReader({
                     className="text-sm text-[var(--theme-text-muted)]"
                     data-testid="library-search-empty-collection"
                   >
-                    No owned comics in your {scope === 'queue' ? 'Queue' : 'library'} yet.
+                    No owned comics in {scope === 'queue' ? 'My Comics' : 'your library'} yet.
                   </p>
                 )
               )}

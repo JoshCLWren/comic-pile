@@ -135,11 +135,11 @@ test('renders retained navigation links when authenticated', async () => {
     expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
-  expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
+  expect(within(mobileNav).getByRole('link', { name: /my comics page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /reading lists page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByText('Roll')).toBeVisible()
-  expect(within(mobileNav).getByText('Queue')).toBeVisible()
+  expect(within(mobileNav).getByText('My Comics')).toBeVisible()
   expect(within(mobileNav).getByText('History')).toBeVisible()
   const mobileLists = within(mobileNav).getByRole('link', { name: /reading lists page/i })
   expect(mobileLists).toHaveTextContent('Lists')
@@ -153,7 +153,7 @@ test('renders retained navigation links when authenticated', async () => {
 
 test.each([
   ['/', 'Roll page'],
-  ['/queue', 'Queue page'],
+  ['/queue', 'My Comics page'],
   ['/history', 'History page'],
   ['/reading-lists', 'Reading Lists page'],
 ])('marks the correct mobile link as current on %s', async (path, name) => {
@@ -324,7 +324,7 @@ test('renders desktop navigation sections on a desktop viewport', async () => {
   await waitFor(() => {
     expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   })
-  expect(within(desktopNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
+  expect(within(desktopNav).getByRole('link', { name: /my comics page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /reading lists page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
   expect(within(desktopNav).getByRole('link', { name: /creators page/i })).toBeInTheDocument()

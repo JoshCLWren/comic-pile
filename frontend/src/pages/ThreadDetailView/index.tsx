@@ -425,7 +425,7 @@ export default function ThreadDetailView() {
 
         {thread.status === 'active' && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Queue Position</h2>
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Position in My Comics</h2>
             <p className="text-sm text-[var(--theme-text-primary)]">Position #{thread.queue_position}</p>
           </div>
         )}

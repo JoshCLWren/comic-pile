@@ -146,7 +146,7 @@ test.describe('Auth Outage Recovery', () => {
     await expect(page.locator('text=Service Unavailable')).not.toBeVisible()
     await expect(page.getByRole('button', { name: 'Try again' })).not.toBeVisible()
     await expect(page.getByLabel('Desktop navigation')).toBeVisible() // Still authenticated
-    await expect(page.locator('h1')).toContainText('Queue')
+    await expect(page.locator('h1')).toContainText('My Comics')
     expect(refreshCalls).toBe(0)
     expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBe('test-access-token')
   })

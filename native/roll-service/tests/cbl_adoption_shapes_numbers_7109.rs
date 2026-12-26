@@ -286,9 +286,9 @@ async fn adoption_unresolved_conflict_sibling_reported_and_replays_7109() {
           (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
         VALUES (7199401, 7109704, 'confirmed', 'test', NOW(), NOW());
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (7199411, 7109701, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()),
-               (7199412, 7109703, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (7199411, 7109701, 'confirmed', 'test', NOW(), NOW()),
+               (7199412, 7109703, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await

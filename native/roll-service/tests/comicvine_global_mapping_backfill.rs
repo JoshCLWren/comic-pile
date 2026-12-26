@@ -86,9 +86,9 @@ async fn global_comicvine_mapping_backfill_runs_and_is_idempotent() {
         INSERT INTO public.thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
         VALUES (1, 100, 9001, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
                (2, 101, 9002, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
-        INSERT INTO public.issue_external_identity_mappings (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-        VALUES (1, 1000, 9101, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json),
-               (2, 1001, 9102, 'confirmed', 'comicvine', 1.0, NOW(), NOW(), '{}'::json);
+        INSERT INTO public.issue_external_identity_mappings (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+        VALUES (1, 1000, 9101, 'confirmed', 'comicvine', 1.0, NOW(), NOW()),
+               (2, 1001, 9102, 'confirmed', 'comicvine', 1.0, NOW(), NOW());
         "#,
     )
     .await
