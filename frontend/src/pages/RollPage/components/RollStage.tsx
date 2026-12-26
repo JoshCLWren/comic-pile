@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
-import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
 import { useHeldWall } from '../../../contexts/AmbientWallContext'
-import { computeHeroDieSize, hasAmbientWallSpace } from '../rollStageLayout'
+import { computeHeroDieSize } from '../rollStageLayout'
 
 interface RollStageProps {
   /** Authoritative ordered pool; never reordered here. */
@@ -115,10 +114,6 @@ export function RollStage({
   // rotation without taking its art off the wall (#6936); only the credit and
   // control leave with the rating workspace.
   useHeldWall(isRolling)
-  const showcaseEligible = hasAmbientWallSpace(stageBox.width, stageBox.height)
-  const showcaseSuspended = isRolling || isRatingView
-  const showcaseShown = showcaseEligible && !isRatingView
-
   // SAFETY: `--roll-hero-size` is a custom CSS property accepted by React's
   // CSSProperties index signature; the value is a bounded pixel string.
   // Until the first layout measurement the stylesheet default (320px) stays
@@ -129,14 +124,6 @@ export function RollStage({
 
   return (
     <div className="roll-stage" data-testid="roll-stage" ref={stageRef} style={stageStyle}>
-      {showcaseEligible && (
-        <AmbientCoverGallery
-          variant="wall"
-          ownerId={ownerId}
-          suspended={showcaseSuspended}
-          className={showcaseShown ? '' : 'hidden'}
-        />
-      )}
       <div className="roll-die-hero">{dieSlot}</div>
       <div className="roll-stage-meta">
         <button
