@@ -700,10 +700,8 @@ pub async fn unsnooze(
                 .map(|row| row.get(0))
                 .unwrap_or(false);
             if thread == request.thread_id && still_active {
-                // #3230: the restored pending selection is carried by the
-                // unsnooze event alone; the retired session bridge is not
-                // written. The unsnooze event below is what every
-                // event-derived pending reader consumes.
+                // #3230: the unsnooze event restores pending selection;
+                // the retired session bridge is not written.
                 let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
                 let context = json!({
                     "dice_command_key": unsnooze_key,
@@ -711,14 +709,15 @@ pub async fn unsnooze(
                 });
                 tx.execute(
                     "INSERT INTO events
-                       (user_id, type, timestamp, die, die_after, thread_id, context)
-                     VALUES ($1, 'unsnooze', clock_timestamp(), $2, $3, $4, $5::text::json)",
+                       (user_id, type, timestamp, die, die_after, thread_id, context, dice_command_key)
+                     VALUES ($1, 'unsnooze', clock_timestamp(), $2, $3, $4, $5::text::json, $6)",
                     &[
                         &user.id(),
                         &die_before,
                         &die_before,
                         &request.thread_id,
                         &context.to_string(),
+                        &unsnooze_key,
                     ],
                 )
                 .await
