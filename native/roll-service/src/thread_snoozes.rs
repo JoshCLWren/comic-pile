@@ -1,11 +1,57 @@
 //! Durable thread snoozes (#7903): the offer transaction is the first writer
 //! of `thread_snoozes`, so a snooze becomes server state with an expiry
 //! instead of only a browser-cookie hint. Every statement about the table
-//! lives here; `roll_offer` gains only the call site. Nothing reads the
-//! table yet: the cookie stays the exclusion authority until a later slice
-//! switches the read path.
+//! lives here; `roll_offer` adds only the read/write call sites. Browser
+//! ids remain exclusion hints alongside the active durable rows.
 
 use crate::{db, ApiError};
+use std::collections::HashSet;
+
+/// Exclude only this reader's unexpired snoozes in the current eligible frontier.
+pub(crate) async fn active_exclusions(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    eligible: &HashSet<i32>,
+) -> Result<Vec<i32>, ApiError> {
+    let rows = tx
+        .query(
+            "SELECT thread_id FROM thread_snoozes WHERE user_id = $1 AND snoozed_until > now()",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows
+        .iter()
+        .map(|row| row.get::<_, i32>(0))
+        .filter(|id| eligible.contains(id))
+        .collect())
+}
+
+/// Remove one snooze in the caller's unsnooze transaction.
+pub(crate) async fn remove_snooze(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    thread_id: i32,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "DELETE FROM thread_snoozes WHERE user_id = $1 AND thread_id = $2",
+        &[&user_id, &thread_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
+
+/// Remove the reader's snoozes in a new Reset Dice event transaction.
+pub(crate) async fn clear_snoozes(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+) -> Result<(), ApiError> {
+    tx.execute("DELETE FROM thread_snoozes WHERE user_id = $1", &[&user_id])
+        .await
+        .map_err(db::query_error)?;
+    Ok(())
+}
 
 /// Record one snooze inside the caller's offer transaction, purging the
 /// reader's expired rows in the same transaction (retention on write, no
