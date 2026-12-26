@@ -291,17 +291,6 @@
             "format": "int32",
             "description": "Die after this rating, when source is \"roll_offer\". Null for \"direct\" source."
           },
-          "die_state": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollDieStateResponse",
-                "description": "Current logical die and last roll after this write, as the GET returns it (#7512)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "final_rating": {
             "type": [
               "number",
@@ -311,25 +300,6 @@
           },
           "issue": {
             "$ref": "#/components/schemas/IssueCard"
-          },
-          "last_read": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollLastRead",
-                "description": "The issue this write read, in Roll last-read shape. Present only when this\nsave created a read event, so a rating correction cannot replace a newer record (#7512)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "pool_version": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Reader's Roll pool version after this write, when the write committed alone (#7512)."
           },
           "rating_event_created": {
             "type": "boolean"
@@ -342,136 +312,6 @@
           },
           "thread": {
             "$ref": "#/components/schemas/ThreadProgress"
-          }
-        }
-      },
-      "RollDieStateResponse": {
-        "type": "object",
-        "description": "The reader's current logical die and the approved ladder.",
-        "required": [
-          "die",
-          "ladder",
-          "default_die"
-        ],
-        "properties": {
-          "default_die": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The die an explicit reset returns to."
-          },
-          "die": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The current logical die."
-          },
-          "ladder": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32"
-            },
-            "description": "The approved dice ladder, smallest to largest."
-          },
-          "last_roll": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollLastRoll",
-                "description": "The most recent recorded roll, when the reader has rolled."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "RollLastRead": {
-        "type": "object",
-        "description": "The reader's Roll last-read record, carried by a rating/read response (#7512).",
-        "required": [
-          "issue_id",
-          "issue_number",
-          "thread_id",
-          "thread_title"
-        ],
-        "properties": {
-          "cover_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issue_id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "read_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "thread_id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "thread_title": {
-            "type": "string"
-          }
-        }
-      },
-      "RollLastRoll": {
-        "type": "object",
-        "description": "The most recent Roll recorded for this reader.",
-        "properties": {
-          "die": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The die that produced the roll."
-          },
-          "issue_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The rolled issue."
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The rolled issue number."
-          },
-          "result": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The recorded roll result."
-          },
-          "rolled_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When the roll was recorded."
-          },
-          "thread_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The rolled thread."
           }
         }
       },
