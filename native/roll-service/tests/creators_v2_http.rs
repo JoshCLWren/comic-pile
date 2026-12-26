@@ -90,7 +90,7 @@ async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits:
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+         created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
         &[&issue_id, &identity],
     )
     .await
@@ -367,8 +367,8 @@ async fn two_reader_shared_identity_creator_projection_is_owner_isolated() {
     for issue_id in [a1, b1] {
         conn.execute(
             "INSERT INTO issue_external_identity_mappings \
-             (issue_id, external_identity_id, status, created_at, updated_at, evidence_json) \
-             VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             (issue_id, external_identity_id, status, created_at, updated_at) \
+             VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &shared],
         )
         .await
@@ -472,8 +472,8 @@ async fn compare_coverage_numerators_never_exceed_denominators_with_duplicate_jo
     let b_unread = issue(&conn, thread_b, "1", 1, "unread").await;
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) \
-         SELECT $1, e.id, 'confirmed', NOW(), NOW(), '{}'::json \
+         created_at, updated_at) \
+         SELECT $1, e.id, 'confirmed', NOW(), NOW() \
          FROM external_identities e WHERE e.external_id = '910025'",
         &[&b_unread],
     )
