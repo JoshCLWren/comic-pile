@@ -102,6 +102,7 @@ pub(crate) fn map_item(row: &tokio_postgres::Row) -> CBLCatalogListItem {
         source_path: row.get(2),
         source_repository: crate::cbl_catalog::public_cbl_repository(&repository),
         declared_issue_count: row.get(4),
+        entry_count: Some(row.get(7)),
         content_hash: row.get(5),
         revision_sha: row.get(6),
         preview_covers: Vec::new(),

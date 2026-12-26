@@ -177,7 +177,8 @@ pub(super) async fn query_source_page(
     let limit_index = params.len();
     let sql = format!(
         "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
-                l.declared_issue_count, l.content_hash, l.revision_sha
+                l.declared_issue_count, l.content_hash, l.revision_sha,
+                (SELECT COUNT(*)::int FROM cbl_source_entries e WHERE e.list_id = l.id) AS entry_count
          FROM cbl_source_lists l
          JOIN cbl_sources s ON s.id = l.source_id
          {where_sql}

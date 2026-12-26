@@ -1298,6 +1298,13 @@
               "null"
             ]
           },
+          "entry_count": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "format": "int32",
             "type": "integer"
@@ -2456,6 +2463,13 @@
             "type": "string"
           },
           "declared_issue_count": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "entry_count": {
             "format": "int32",
             "type": [
               "integer",
