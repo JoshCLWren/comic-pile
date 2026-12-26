@@ -17918,12 +17918,9 @@
             "format": "int64",
             "type": "integer"
           },
-          "next_cursor": {
-            "description": "Pass as `cursor` to read the next page; null on the last page.",
-            "type": [
-              "string",
-              "null"
-            ]
+          "offset": {
+            "format": "int64",
+            "type": "integer"
           },
           "ratings": {
             "$ref": "#/components/schemas/TagRatingStats"
@@ -17954,8 +17951,8 @@
           "ratings",
           "comics",
           "limit",
-          "has_more",
-          "next_cursor"
+          "offset",
+          "has_more"
         ],
         "type": "object"
       },
@@ -31345,12 +31342,13 @@
             }
           },
           {
-            "description": "Opaque `next_cursor` from the previous page. Omit for the first page.",
+            "description": "Comics to skip before the page (default 0).",
             "in": "query",
-            "name": "cursor",
+            "name": "offset",
             "required": false,
             "schema": {
-              "type": "string"
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],
