@@ -106,7 +106,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     await waitFor(() => expect(result.current.isPending).toBe(false))
 
     expect(getDetail).toHaveBeenCalledTimes(1)
-    expect(getDetail).toHaveBeenCalledWith('creator:7', { limit: 50 })
+    expect(getDetail).toHaveBeenCalledWith('creator:7', { limit: 50, cursor: '' })
     expect(result.current.summary?.display_name).toBe('Test Creator')
     expect(result.current.ratedIssues).toHaveLength(1)
     expect(result.current.seriesGroups).toHaveLength(1)
@@ -121,6 +121,23 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
       'writer',
     ])
     expect(result.current.hasMore).toBe(false)
+  })
+
+  it('treats missing legacy series groups as empty and appends later groups', async () => {
+    const legacyPage = makePage({ next_cursor: 'opaque-detail-key' })
+    // Older wire responses omitted this field entirely.
+    Reflect.deleteProperty(legacyPage, 'series_groups')
+    getDetail.mockResolvedValueOnce(legacyPage).mockResolvedValueOnce(makePage())
+
+    const { result } = renderHook(() => useCreatorDetail('creator:7', 50, detailApi), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.hasMore).toBe(true))
+    expect(result.current.seriesGroups).toEqual([])
+
+    await result.current.loadMore()
+    await waitFor(() => expect(result.current.hasMore).toBe(false))
+    expect(result.current.seriesGroups.map((group) => group.series_key)).toEqual(['thread:1'])
   })
 
   it('does not fetch for a missing creator key', async () => {
@@ -151,7 +168,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     insights: null,
     })
     getDetail
-      .mockResolvedValueOnce(makePage({ next_cursor: '50' }))
+      .mockResolvedValueOnce(makePage({ next_cursor: 'opaque-detail-key' }))
       .mockResolvedValueOnce(secondPage)
 
     const wrapper = createWrapper()
@@ -163,7 +180,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     await result.current.loadMore()
     await waitFor(() => expect(result.current.ratedIssues).toHaveLength(2))
     expect(getDetail).toHaveBeenCalledTimes(2)
-    expect(getDetail).toHaveBeenNthCalledWith(2, 'creator:7', { limit: 50, offset: 50 })
+    expect(getDetail).toHaveBeenNthCalledWith(2, 'creator:7', { limit: 50, cursor: 'opaque-detail-key' })
     expect(result.current.ratedIssues.map((row) => row.issue_id)).toEqual([11, 12])
     expect(result.current.hasMore).toBe(false)
   })
@@ -205,7 +222,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     expect(result.current.isPending).toBe(true)
     expect(result.current.summary).toBeNull()
     expect(result.current.ratedIssues).toEqual([])
-    await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:8', { limit: 50 }))
+    await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:8', { limit: 50, cursor: '' }))
   })
 
   it('surfaces fetch errors', async () => {

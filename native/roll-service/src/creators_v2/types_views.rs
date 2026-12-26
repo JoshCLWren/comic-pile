@@ -266,6 +266,7 @@ pub struct CreatorListQuery {
     pub sort: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    pub cursor: Option<String>,
     pub min_ratings: Option<i64>,
 }
 
@@ -280,6 +281,7 @@ pub struct CreatorKeysQuery {
 pub struct CreatorPageQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    pub cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -287,6 +289,7 @@ pub struct CreatorPageQuery {
 pub struct CreatorSeriesIssuesQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    pub cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
