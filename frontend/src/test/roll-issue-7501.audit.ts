@@ -99,7 +99,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         if (phone) await die.tap()
         else await die.click()
         await offers[0].requested
-        await page.clock.runFor(OFFER_DELAY_MS)
+        // Jump the page clock instead of stepping every Three.js frame for 2 s:
+        // a busy software renderer can turn runFor into a real-time wait long
+        // enough for the offer client to time out and replay the POST.
+        await page.clock.fastForward(OFFER_DELAY_MS)
         await expect(die).toHaveAttribute('aria-busy', 'true')
         await expect(page.getByTestId('read-offer')).toHaveCount(0)
       } finally {
