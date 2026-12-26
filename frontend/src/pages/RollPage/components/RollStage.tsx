@@ -2,9 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { IssueCard } from '../../../services/issueCardsApi'
+import type { CreatorShowcaseWallProps } from '../../../components/CreatorShowcaseWall'
 import type { RollPoolThread } from '../../../types/roll'
 import { useHeldWall } from '../../../contexts/AmbientWallContext'
 import { computeHeroDieSize } from '../rollStageLayout'
+import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 
 interface RollStageProps {
   /** Authoritative ordered pool; never reordered here. */
@@ -125,6 +127,12 @@ export function RollStage({
   return (
     <div className="roll-stage" data-testid="roll-stage" ref={stageRef} style={stageStyle}>
       <div className="roll-die-hero">{dieSlot}</div>
+      {ownerId && (
+        <CreatorShowcaseWall
+          suspended={isRolling || isRatingView}
+          ownerId={ownerId}
+        />
+      )}
       <div className="roll-stage-meta">
         <button
           type="button"
