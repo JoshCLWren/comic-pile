@@ -140,12 +140,41 @@ class Hit:
 ALLOWLIST: tuple[AllowEntry, ...] = ()
 
 
-def strip_comments(lines: list[str]) -> list[str]:
+def string_quotes(path: str) -> str:
+    """Return the string quote characters of the file's language.
+
+    Rust uses ``'`` for lifetimes as well as characters, so only ``"`` opens a
+    Rust string. TypeScript strings open with ``'``, ``"`` or a backtick.
+    """
+    return "\"" if path.endswith(".rs") else "'\"`"
+
+
+def string_end(line: str, start: int) -> int:
+    """Return the index after the string that opens at ``start``.
+
+    A backslash escapes the next character. A string with no closing quote
+    on this line runs to the end of the line.
+    """
+    quote = line[start]
+    index = start + 1
+    while index < len(line):
+        if line[index] == "\\":
+            index += 2
+        elif line[index] == quote:
+            return index + 1
+        else:
+            index += 1
+    return len(line)
+
+
+def strip_comments(lines: list[str], quotes: str = "") -> list[str]:
     """Blank out ``//`` and ``/* */`` comments, preserving line count.
 
     Nesting depth is tracked so Rust block comments behave; ``//`` after a
     ``:`` (as in ``https://`` inside a string) is not treated as a comment.
-    String literals are left untouched (documented v1 limitation).
+    A string that opens with one of ``quotes`` is kept as written and its
+    contents never start a comment, so a glob such as ``'/assets/**'`` does
+    not hide the code after it (#7759). Strings stay scanned for patterns.
     """
     result: list[str] = []
     depth = 0
@@ -173,6 +202,10 @@ def strip_comments(lines: list[str]) -> list[str]:
             elif line.startswith("//", index) and (index == 0 or line[index - 1] != ":"):
                 chars.append(" " * (len(line) - index))
                 index = len(line)
+            elif line[index] in quotes:
+                end = string_end(line, index)
+                chars.append(line[index:end])
+                index = end
             else:
                 chars.append(line[index])
                 index += 1
@@ -208,7 +241,7 @@ def scan_lines(
 ) -> list[Hit]:
     """Return pattern hits in ``lines[start:]`` with 1-based positions."""
     hits: list[Hit] = []
-    stripped = strip_comments(lines)
+    stripped = strip_comments(lines, string_quotes(path))
     for offset in range(start, len(lines)):
         for pattern, regex in patterns:
             if regex.search(stripped[offset]):
@@ -248,7 +281,7 @@ def call_argument(text: str, open_paren: int) -> str:
 
 def scan_pause_at_calls(path: str, lines: list[str]) -> list[Hit]:
     """Return hits where an audit ``pauseAt`` target reads a moving clock."""
-    stripped = strip_comments(lines)
+    stripped = strip_comments(lines, string_quotes(path))
     text = "\n".join(stripped)
     hits: list[Hit] = []
     for match in PAUSE_AT_CALL_RE.finditer(text):

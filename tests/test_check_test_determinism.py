@@ -274,6 +274,31 @@ class TestDeterminismGuardTests(unittest.TestCase):
         self.assertEqual(len(failures), 3)
         self.assertIn("non-allowlisted fe-audit-real-sleep", failures[0])
 
+    def test_comment_marker_in_string_does_not_hide_code(self) -> None:
+        """A glob like '/**' in a string must not hide a later sleep (#7759)."""
+        root = self.temporary_root()
+        write(
+            root / "frontend/src/test/glob.audit.ts",
+            "await page.route('https://cdn.example.test/**', (route) => route.fulfill())\n"
+            "await page.waitForTimeout(200)\n"
+            "const path = \"a/*b\" // a /* real */ comment\n"
+            "await page.waitForTimeout(100)\n",
+        )
+        write(
+            root / "native/roll-service/tests/glob.rs",
+            "fn f<'a>(x: &'a str) { let g = \"/assets/**\"; }\n"
+            "std::thread::sleep(Duration::from_millis(5));\n",
+        )
+        hits = guard.collect_hits(root)
+        self.assertEqual(
+            sorted((hit.path.rsplit("/", 1)[-1], hit.line, hit.pattern) for hit in hits),
+            [
+                ("glob.audit.ts", 2, guard.FE_WAITFORTIMEOUT),
+                ("glob.audit.ts", 4, guard.FE_WAITFORTIMEOUT),
+                ("glob.rs", 2, guard.RUST_SLEEP),
+            ],
+        )
+
     def test_comment_mentions_pass(self) -> None:
         """Prose mentioning a banned call is not a hit."""
         root = self.temporary_root()
