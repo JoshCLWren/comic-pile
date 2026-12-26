@@ -87,7 +87,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           const observer = new MutationObserver(() => {
             const rating = document.querySelector('[data-testid="read-offer"]')
             if (!rating || rating.getBoundingClientRect().height === 0) return
-            performance.measure('roll-7501:activation-to-offer', { start: at, end: performance.now() })
+            document.documentElement.setAttribute('data-activation-to-offer-ms', String(performance.now() - at))
             observer.disconnect()
           })
           observer.observe(document.body, { childList: true, subtree: true, attributes: true })
@@ -106,9 +106,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         offers[0].release()
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
-      const elapsed = await page.evaluate(() =>
-        performance.getEntriesByName('roll-7501:activation-to-offer')[0]?.duration,
-      )
+      await expect.poll(() => page.evaluate(() =>
+        document.documentElement.getAttribute('data-activation-to-offer-ms'),
+      )).not.toBeNull()
+      const elapsed = await page.evaluate(() => Number(
+        document.documentElement.getAttribute('data-activation-to-offer-ms'),
+      ))
       expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })

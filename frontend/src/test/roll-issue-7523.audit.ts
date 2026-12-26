@@ -33,11 +33,13 @@ async function watchThrow(page: Page, trigger: Locator, offer: RollOfferGate, me
         const die = document.querySelector('#main-die-3d')
         const result = document.querySelector('[data-testid="roll-rate-stage"]')
         if (frames && result?.getBoundingClientRect().height && !result.hasAttribute('hidden')) {
-          performance.measure(name, {
-            start, end: performance.now(), detail: {
-              frames, brokenFrames, firstVisibleAt, lastVisibleAt,
-            },
-          })
+          document.documentElement.setAttribute(`data-audit-${name}`, JSON.stringify({
+            duration: performance.now() - start,
+            frames,
+            brokenFrames,
+            firstVisibleAt,
+            lastVisibleAt,
+          }))
           return
         }
         if (die?.getBoundingClientRect().height) {
@@ -58,17 +60,27 @@ async function watchThrow(page: Page, trigger: Locator, offer: RollOfferGate, me
     }, { once: true, capture: true })
   }, measurement)
   await rollThroughHeldOffer(page, offer, OFFER_DELAY_MS, () => trigger.click())
-  await expect.poll(() => page.evaluate(name => performance.getEntriesByName(name, 'measure').length, measurement), {
+  await expect.poll(() => page.evaluate(name =>
+    document.documentElement.getAttribute(`data-audit-${name}`), measurement,
+  ), {
     timeout: 20_000,
-  }).toBe(1)
+  }).not.toBeNull()
   const observation = await page.evaluate(name => {
-    const record = performance.getEntriesByType('measure').find(entry => entry.name === name)
-    if (!(record instanceof PerformanceMeasure)) throw new Error('missing throw observation')
+    const raw = document.documentElement.getAttribute(`data-audit-${name}`)
+    if (!raw) throw new Error('missing throw observation')
+    // SAFETY: watchThrow writes these fields from its own frame-loop counters.
+    const record = JSON.parse(raw) as {
+      duration: number
+      frames: number
+      brokenFrames: number
+      firstVisibleAt?: number
+      lastVisibleAt?: number
+    }
     return {
       duration: record.duration,
-      frames: Number(record.detail.frames),
-      broken: Number(record.detail.brokenFrames),
-      sampledSpan: Number(record.detail.lastVisibleAt) - Number(record.detail.firstVisibleAt),
+      frames: record.frames,
+      broken: record.brokenFrames,
+      sampledSpan: (record.lastVisibleAt ?? 0) - (record.firstVisibleAt ?? 0),
     }
   }, measurement)
   expect(observation.duration).toBeGreaterThanOrEqual(OFFER_DELAY_MS)
