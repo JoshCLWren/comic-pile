@@ -429,8 +429,8 @@ export default function QueueMapSeriesDialog({
             data-testid="queue-map-series-incomplete-warning"
             className="mb-3 rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-bg-panel)] p-3 text-sm text-[var(--theme-text-primary)]"
           >
-            Part of the queue could not be loaded, so this run may not cover every series that
-            needs a ComicVine match. Reopen Map Series once the queue finishes loading to include
+            Part of My Comics could not be loaded, so this run may not cover every series that
+            needs a ComicVine match. Reopen Map Series once My Comics finishes loading to include
             the rest.
           </p>
         )}

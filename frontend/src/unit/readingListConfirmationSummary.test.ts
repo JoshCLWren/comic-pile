@@ -35,7 +35,7 @@ describe('summarizeWaitConfirmation', () => {
     // claim that every unread issue in the series was removed.
     expect(intent).not.toContain('24')
     expect(intent).not.toContain('all')
-    expect(summary.cautionLines.join(' ')).toContain('queue or collection')
+    expect(summary.cautionLines.join(' ')).toContain('My Comics or your collection')
     expect(summary.cautionLines.join(' ')).toContain('Read history and ratings are not changed')
   })
 

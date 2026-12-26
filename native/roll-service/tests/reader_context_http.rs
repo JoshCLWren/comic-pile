@@ -70,8 +70,8 @@ async fn reader_context_reports_series_crossovers_local_chain_and_edges() {
             .get(0);
         conn.execute(
             "INSERT INTO issue_external_identity_mappings
-                 (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-             VALUES ($1, $2, $3, '{}'::json, NOW(), NOW())",
+                 (issue_id, external_identity_id, status, created_at, updated_at)
+             VALUES ($1, $2, $3, NOW(), NOW())",
             &[&issue_id, &identity, &confirmed],
         )
         .await
@@ -250,8 +250,8 @@ async fn confirm_volume(conn: &Conn, issue_id: i32, volume: i64) {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-             (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', '{}'::json, NOW(), NOW())",
+             (issue_id, external_identity_id, status, created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', NOW(), NOW())",
         &[&issue_id, &identity],
     )
     .await
