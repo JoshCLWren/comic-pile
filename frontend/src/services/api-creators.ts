@@ -44,7 +44,6 @@ export type CreatorInsights = NonNullable<CreatorDetailResponse['insights']>
 
 export interface CreatorDetailPageParams {
   limit?: number
-  cursor?: string
   offset?: number
 }
 
@@ -55,7 +54,6 @@ export interface CreatorListParams {
   search?: string
   sort?: 'name' | 'ratings_count' | 'average_rating'
   limit?: number
-  cursor?: string
   offset?: number
   min_ratings?: number
 }
@@ -122,9 +120,6 @@ export function createCreatorsApi(client: HttpClient) {
       if (params.limit !== undefined) {
         queryParams.limit = params.limit
       }
-      if (params.cursor !== undefined) {
-        queryParams.cursor = params.cursor
-      }
       if (params.offset !== undefined && params.offset > 0) {
         queryParams.offset = params.offset
       }
@@ -142,9 +137,6 @@ export function createCreatorsApi(client: HttpClient) {
       const queryParams: Record<string, string | number> = {}
       if (params.limit !== undefined) {
         queryParams.limit = params.limit
-      }
-      if (params.cursor !== undefined) {
-        queryParams.cursor = params.cursor
       }
       if (params.offset !== undefined && params.offset > 0) {
         queryParams.offset = params.offset
@@ -166,9 +158,6 @@ export function createCreatorsApi(client: HttpClient) {
       }
       if (params.limit !== undefined) {
         queryParams.limit = params.limit
-      }
-      if (params.cursor !== undefined) {
-        queryParams.cursor = params.cursor
       }
       if (params.offset !== undefined && params.offset > 0) {
         queryParams.offset = params.offset
