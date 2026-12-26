@@ -256,7 +256,7 @@ SELECT octet_length(value::text)::bigint FROM snapshot"#;
 /// after number aligned with the real projection #7783 ships.
 fn current_snapshot_statement() -> String {
     format!(
-        "WITH me AS (SELECT $1::int AS user_id),\n{},\n{}\nSELECT value::text FROM snapshot",
+        "WITH me AS (SELECT $1::int AS user_id),\n{},\n{}\nSELECT octet_length(value::text)::bigint FROM snapshot",
         snapshot_ctes(),
         snapshot_projection()
     )
