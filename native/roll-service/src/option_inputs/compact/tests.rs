@@ -288,14 +288,29 @@ fn write_library(sql: &mut String, user: i32, rng: &mut StdRng) {
                 let _ = writeln!(sql, "DELETE FROM {table} WHERE id = {target};");
             }
         }
-        let (include, exclude) = [("{1}", "{}"), ("{1,2}", "{}"), ("{}", "{2}"), ("{1}", "{2}")]
-            [rng.random_range(0..4)];
+        let (mode, include, exclude) = [
+            ("any", &[1i32][..], &[][..]),
+            ("all", &[1, 2][..], &[][..]),
+            ("any", &[][..], &[2][..]),
+            ("all", &[1][..], &[2][..]),
+        ][rng.random_range(0..4)];
         let _ = writeln!(
             sql,
-            "INSERT INTO roll_tag_filters (user_id, include_mode, include_tag_ids, exclude_tag_ids)
-             VALUES ({user}, '{}', '{include}', '{exclude}');",
-            ["any", "all"][rng.random_range(0..2)]
+            "INSERT INTO roll_tag_filters (user_id, include_mode, updated_at)
+             VALUES ({user}, '{mode}', NOW());"
         );
+        for tag in include {
+            let _ = writeln!(
+                sql,
+                "INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode) VALUES ({user}, {tag}, 'include');"
+            );
+        }
+        for tag in exclude {
+            let _ = writeln!(
+                sql,
+                "INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode) VALUES ({user}, {tag}, 'exclude');"
+            );
+        }
     }
     // An entry whose issue was merged away is an unresolved reference.
     if rng.random_bool(0.05) && issues.len() > 1 {
@@ -466,8 +481,11 @@ async fn both_snapshots_refuse_the_same_number_of_tag_matches() {
             FROM generate_series(1, 2) u, generate_series(1, {at_cap} + u - 1) n;
             INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
             SELECT t, 'Thread', u, NOW() FROM generate_series(1, 2) u, generate_series(1, 2) t;
-            INSERT INTO roll_tag_filters (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
-            SELECT u, 'any', ARRAY[1, 2], ARRAY[]::int[], NOW() FROM generate_series(1, 2) u;",
+            INSERT INTO roll_tag_filters (user_id, include_mode, updated_at)
+            SELECT u, 'any', NOW() FROM generate_series(1, 2) u;
+            INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode)
+            SELECT u, tag_id, 'include'
+            FROM generate_series(1, 2) u, unnest(ARRAY[1, 2]) AS tag_id;",
             shared_rows()
         ))
         .await
