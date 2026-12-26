@@ -19,6 +19,13 @@ const HIDE_TEXT = `*, *::before, *::after {
   transition: none !important; animation-play-state: paused !important;
 }`
 
+// Keep transitions off while the hidden style is removed. Otherwise controls
+// with `transition-colors` animate back from transparent, so a second reading
+// in the same test can measure a half-faded color.
+const RESTORE_WITHOUT_TRANSITIONS = `*, *::before, *::after {
+  transition: none !important;
+}`
+
 /** Measures every enabled text line of `selector` that is on screen now. */
 export async function measureTextContrast(page: Page, selector: string): Promise<TextContrast[]> {
   const lines = await page.evaluate(rootSelector => {
@@ -67,6 +74,12 @@ export async function measureTextContrast(page: Page, selector: string): Promise
 
   const style = await page.addStyleTag({ content: HIDE_TEXT })
   const screenshot = await page.screenshot({ scale: 'css' })
+  await style.evaluate((element, content) => {
+    element.textContent = content
+  }, RESTORE_WITHOUT_TRANSITIONS)
+  await page.evaluate(() => {
+    void document.body.offsetHeight
+  })
   await style.evaluate(element => element.parentNode?.removeChild(element))
 
   return page.evaluate(async ({ measured, png }) => {
