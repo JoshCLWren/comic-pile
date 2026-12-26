@@ -68,10 +68,10 @@ async fn seed_snapshot_fixture(
 
         INSERT INTO global_cbl_personal_state_snapshots
             (id, definition_id, adoption_id, user_id, custom_cbl_list_id,
-             definition_key, captured_at, definition_identity_sequence, personal_state_json)
+             definition_key, captured_at)
         VALUES
             ({snapshot_id}, {definition_id}, {adoption_id}, {owner_user_id}, {list_id},
-             'def-{definition_id}', NOW(), '[]'::jsonb, '[]'::jsonb);
+             'def-{definition_id}', NOW());
         "#
     ))
     .await
