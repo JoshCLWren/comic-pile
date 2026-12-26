@@ -155,6 +155,7 @@ function CreatorShowcaseWallInner({
   )
 
   const [committed, setCommitted] = useState<{ key: string; signature: string } | null>(null)
+  const [showDefaultArt, setShowDefaultArt] = useState(false)
   const committedExhibit = committed
     ? eligible.find(
         (exhibit) => exhibit.key === committed.key && exhibit.signature === committed.signature,
@@ -218,28 +219,29 @@ function CreatorShowcaseWallInner({
     [committedExhibit],
   )
   const wallScene = useMemo<CreatorWallScene>(
-    () => ({
-      art: committedExhibit
-        ? {
-            key: exhibitKey(committedExhibit),
-            covers: committedCovers,
-            onCoverError: (src) => markBroken(committedExhibit.key, src),
-          }
-        : null,
-      next: staging
-        ? {
-            key: exhibitKey(staging),
-            covers: stagingCovers,
-            onCoverError: (src) => markBroken(staging.key, src),
-            onReady: () => commitStaging(stagingToken),
-          }
-        : null,
-    }),
-    [committedExhibit, committedCovers, staging, stagingCovers, stagingToken, markBroken, commitStaging],
+    () => showDefaultArt
+      ? { art: null, next: null }
+      : {
+          art: committedExhibit
+            ? {
+                key: exhibitKey(committedExhibit),
+                covers: committedCovers,
+                onCoverError: (src) => markBroken(committedExhibit.key, src),
+              }
+            : null,
+          next: staging
+            ? {
+                key: exhibitKey(staging),
+                covers: stagingCovers,
+                onCoverError: (src) => markBroken(staging.key, src),
+                onReady: () => commitStaging(stagingToken),
+              }
+            : null,
+        },
+    [showDefaultArt, committedExhibit, committedCovers, staging, stagingCovers, stagingToken, markBroken, commitStaging],
   )
   useCreatorWall(wallScene)
   const canNavigate = eligible.length > 1 || (paging !== undefined && !paging.isSinglePage)
-  const [showDefaultArt, setShowDefaultArt] = useState(false)
   // #7536: the approved Ready wireframe keeps prev/pause/next off screen. The
   // issue allows one clearly labelled browse control instead of that trio, so
   // this is the only control the wall renders.
