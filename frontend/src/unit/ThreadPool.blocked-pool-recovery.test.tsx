@@ -95,7 +95,7 @@ describe('Roll all-blocked empty state recovery (#6156)', () => {
     const review = screen.getByTestId('recovery-review-reading-order')
     expect(review).toHaveAttribute('href', '/reading-lists/9')
     expect(review).toHaveClass('min-h-11')
-    expect(screen.getByRole('button', { name: 'Go to Queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to My Comics' })).toBeInTheDocument()
     expect(screen.getByText(/Series are waiting on earlier issues/i)).toBeInTheDocument()
     expect(screen.queryByText(/501/)).not.toBeInTheDocument()
   })
