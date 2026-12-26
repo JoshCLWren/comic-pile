@@ -10,6 +10,7 @@ import { ToastProvider } from '../contexts/ToastProvider'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { ThreadListItem } from '../types'
+import { queryKeys } from '../query/queryKeys'
 
 let transport: ReadingListTransport
 
@@ -24,14 +25,21 @@ const threads: ThreadListItem[] = [
 function boundaryFor(threadId: number, issueId: number, reason: string) {
   const waitingOn = threadId === 1
     ? [{
+        issue_id: issueId + 1,
+        thread_id: threadId,
+        issue_number: `${issueId + 1}`,
+        thread_title: `Series ${threadId}`,
+        label: `Series ${threadId} #${issueId + 1}`,
+        reading_lists: [{ list_id: 12, name: 'Julix', mode: 'strict' as const }],
+      }]
+    : [{
         issue_id: issueId,
         thread_id: threadId,
         issue_number: `${issueId}`,
         thread_title: `Series ${threadId}`,
         label: `Series ${threadId} #${issueId}`,
-        reading_lists: [{ list_id: 12, name: 'Julix', mode: 'strict' as const }],
+        reading_lists: [],
       }]
-    : []
   return {
     thread_id: threadId,
     state: 'blocked' as const,
@@ -77,7 +85,7 @@ function Harness() {
 
 function renderQueue() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <PositionMenuProvider>
@@ -88,6 +96,7 @@ function renderQueue() {
       </ToastProvider>
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 beforeEach(() => {
@@ -105,6 +114,7 @@ beforeEach(() => {
       const body = jsonBody<{ issue_ids: number[] }>(request)
       const owned = [
         { issue_id: 56, thread_id: 1, thread_title: 'Saga', issue_number: '56', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null },
+        { issue_id: 57, thread_id: 1, thread_title: 'Saga', issue_number: '57', status: 'unread', mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: 'https://example.test/cover57.jpg' },
         { issue_id: 90, thread_id: 2, thread_title: 'Other', issue_number: '90', status: 'unread', mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: null },
       ]
       return { data: { items: owned.filter((card) => body.issue_ids.includes(card.issue_id)) } }
@@ -126,7 +136,81 @@ describe('Queue recovery links batch their cards (#6158)', () => {
 
     await waitFor(() => expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1))
     // Both blocked rows share a single batch; the unblocked row adds no id.
-    expect(jsonBody<{ issue_ids: number[] }>(transport.calls('POST /api/v2/issues/cards')[0]!).issue_ids).toEqual([56, 90])
+    expect(jsonBody<{ issue_ids: number[] }>(transport.calls('POST /api/v2/issues/cards')[0]!).issue_ids).toEqual([56, 57, 90])
+  })
+
+  it('renders the blocker cover before clicking with no per-row requests', async () => {
+    renderQueue()
+
+    const cover = await screen.findByRole('img', { name: 'Cover for Saga #57' })
+    expect(cover).toHaveAttribute('src', 'https://example.test/cover57.jpg')
+    expect(screen.queryByLabelText('No cover for Saga #57')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('No cover for Other #90')).toBeInTheDocument()
+    expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
+    expect(jsonBody<{ issue_ids: number[] }>(transport.calls('POST /api/v2/issues/cards')[0]!).issue_ids).toEqual([56, 57, 90])
+  })
+
+  it('does not announce missing artwork while the single batch is in flight', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const serveCards = transport.handlers['POST /api/v2/issues/cards']!
+    transport.handlers['POST /api/v2/issues/cards'] = async (request) => {
+      await gate
+      return serveCards(request)
+    }
+    renderQueue()
+    try {
+      const trigger = await screen.findByTestId('issue-card-trigger-57')
+      expect(trigger).not.toHaveTextContent('No cover')
+      expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
+    } finally {
+      release()
+    }
+
+    expect(await screen.findByRole('img', { name: 'Cover for Saga #57' })).toBeInTheDocument()
+    expect(await screen.findByLabelText('No cover for Other #90')).toBeInTheDocument()
+    expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
+  })
+
+  it('shows "No cover" for a waiting issue that the settled batch leaves out', async () => {
+    // Issue 57 has no card in this answer, so the batch settles without it.
+    transport.handlers['POST /api/v2/issues/cards'] = () => ({
+      data: {
+        items: [
+          { issue_id: 56, thread_id: 1, thread_title: 'Saga', issue_number: '56', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null },
+          { issue_id: 90, thread_id: 2, thread_title: 'Other', issue_number: '90', status: 'unread', mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: null },
+        ],
+      },
+    })
+    renderQueue()
+
+    const trigger = await screen.findByTestId('issue-card-trigger-57')
+    await waitFor(() => expect(trigger).toHaveTextContent('No cover'))
+    expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
+  })
+
+  it('does not announce "No cover" when the single batch fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    transport.handlers['POST /api/v2/issues/cards'] = () => ({
+      status: 500,
+      data: { detail: 'cards unavailable' },
+    })
+    const queryClient = renderQueue()
+
+    const trigger = await screen.findByTestId('issue-card-trigger-57')
+    // Wait until the batch query itself has settled in error, not merely
+    // until its request was recorded, so the assertion runs after the
+    // settled state would have been derived.
+    await waitFor(() => {
+      const state = queryClient.getQueryCache().findAll({
+        queryKey: queryKeys.issueCards.list([56, 57, 90]),
+      })[0]?.state
+      expect(state?.status).toBe('error')
+    })
+    expect(trigger).not.toHaveTextContent('No cover')
+    expect(screen.queryByLabelText('No cover for Saga #57')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('No cover for Other #90')).not.toBeInTheDocument()
+    expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1)
   })
 
   it('renders the snooze action with its plain label and no emoji icon', async () => {
