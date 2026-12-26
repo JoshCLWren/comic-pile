@@ -94,7 +94,6 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
         "an unapplied Undo has no stored undo response"
     );
 
-
     let latest_uri = format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacement-snapshots/latest");
     let (status, latest) = get(&fixture, &latest_uri).await;
     assert_eq!(status, StatusCode::OK, "{status} {latest}");

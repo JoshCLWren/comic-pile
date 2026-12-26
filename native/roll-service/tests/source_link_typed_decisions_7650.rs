@@ -186,9 +186,7 @@ async fn seed_links(fixture: &Fixture, selections: &Value, overlap: &Value) {
            (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
             source_content_hash, list_version, created_at, updated_at)
          VALUES (765043, $1, 765024, 765033, 'rev', 'hash', 3, NOW(), NOW())",
-        &[
-            &fixture.user_id,
-        ],
+        &[&fixture.user_id],
     )
     .await
     .expect("seed inventory source link");
