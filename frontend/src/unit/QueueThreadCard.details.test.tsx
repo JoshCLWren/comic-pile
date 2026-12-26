@@ -14,7 +14,7 @@ describe('Queue row details on expand (#7827)', () => {
         series_metadata: { year: 2012, volume: 'Vol. 1', publisher: 'Image Comics' },
       }),
       {
-        defaultExpanded: false,
+        expanded: false,
         readingListReferences: [{ listId: 12, name: 'Ultimate Universe' }],
       },
     )

@@ -68,10 +68,14 @@ interface QueueThreadCardProps {
    */
   readingListReferences?: readonly ReadingListReference[]
   /**
-   * Open the details region on first render. Product rows start collapsed so
-   * the Queue stays a short, wide list (#7827); tests may opt in.
+   * Whether the details region is open. Owned by the queue row list; product
+   * rows start collapsed so the Queue stays a short, wide list (#7827).
    */
-  defaultExpanded?: boolean
+  expanded?: boolean
+  /**
+   * Toggle the details region. Owned by the queue row list (#7827).
+   */
+  onToggleExpanded?: () => void
 }
 
 export default function QueueThreadCard({
@@ -106,7 +110,8 @@ export default function QueueThreadCard({
   sortBy = 'position',
   recoveryLinks = [],
   readingListReferences = [],
-  defaultExpanded = false,
+  expanded = false,
+  onToggleExpanded = () => {},
 }: QueueThreadCardProps) {
   const canonicalBlockerLabels =
     readingBoundary?.blockers?.flatMap((blocker) => blocker.waiting_on?.map((issue) => issue.label) ?? []) ?? []
@@ -127,7 +132,6 @@ export default function QueueThreadCard({
     onCardClick()
   }
 
-  const [expanded, setExpanded] = useState(defaultExpanded)
   const [repairOpen, setRepairOpen] = useState(false)
   const [issueCardOpen, setIssueCardOpen] = useState(false)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
@@ -220,7 +224,7 @@ export default function QueueThreadCard({
           expanded={expanded}
           detailsId={detailsId}
           onOpenThread={openThread}
-          onToggleExpanded={() => setExpanded((open) => !open)}
+          onToggleExpanded={onToggleExpanded}
           onRead={(origin) => openIssueSheet(origin)}
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}

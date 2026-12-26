@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
+import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
@@ -83,9 +83,19 @@ function Harness() {
   return <>{threads.map((thread, index) => renderThreadCard(thread, index))}</>
 }
 
-
 async function expandDetails(title: string) {
   fireEvent.click(await screen.findByRole('button', { name: `Show details for ${title}` }))
+}
+
+// Expand several blocked rows in one batched update so their detail requests
+// are combined into a single bounded cards batch (#6158).
+async function expandBlocked(...titles: string[]) {
+  const toggles = await Promise.all(titles.map((title) =>
+    screen.findByRole('button', { name: `Show details for ${title}` })),
+  )
+  act(() => {
+    for (const toggle of toggles) fireEvent.click(toggle)
+  })
 }
 
 function renderQueue() {
@@ -136,18 +146,27 @@ afterEach(() => {
 })
 
 describe('Queue recovery links batch their cards (#6158)', () => {
-  it('issues one bounded cards request for every visible blocked row', async () => {
+  it('requests no cards for collapsed blocked rows, then one bounded batch on expand', async () => {
     renderQueue()
 
-    await waitFor(() => expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1))
+    // Collapsed rows never request detail data that is only shown expanded (#7827).
+    expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(0)
+
+    const sagaToggle = await screen.findByRole('button', { name: 'Show details for Saga' })
+    const otherToggle = await screen.findByRole('button', { name: 'Show details for Other' })
+    act(() => {
+      fireEvent.click(sagaToggle)
+      fireEvent.click(otherToggle)
+    })
+
     // Both blocked rows share a single batch; the unblocked row adds no id.
+    await waitFor(() => expect(transport.calls('POST /api/v2/issues/cards')).toHaveLength(1))
     expect(jsonBody<{ issue_ids: number[] }>(transport.calls('POST /api/v2/issues/cards')[0]!).issue_ids).toEqual([56, 57, 90])
   })
 
   it('renders the blocker cover before clicking with no per-row requests', async () => {
     renderQueue()
-    await expandDetails('Saga')
-    await expandDetails('Other')
+    await expandBlocked('Saga', 'Other')
 
     const cover = await screen.findByRole('img', { name: 'Cover for Saga #57' })
     expect(cover).toHaveAttribute('src', 'https://example.test/cover57.jpg')
@@ -166,8 +185,7 @@ describe('Queue recovery links batch their cards (#6158)', () => {
       return serveCards(request)
     }
     renderQueue()
-    await expandDetails('Saga')
-    await expandDetails('Other')
+    await expandBlocked('Saga', 'Other')
     try {
       const trigger = await screen.findByTestId('issue-card-trigger-57')
       expect(trigger).not.toHaveTextContent('No cover')
@@ -214,7 +232,7 @@ describe('Queue recovery links batch their cards (#6158)', () => {
     // settled state would have been derived.
     await waitFor(() => {
       const state = queryClient.getQueryCache().findAll({
-        queryKey: queryKeys.issueCards.list([56, 57, 90]),
+        queryKey: queryKeys.issueCards.list([56, 57]),
       })[0]?.state
       expect(state?.status).toBe('error')
     })
