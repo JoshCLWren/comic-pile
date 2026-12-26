@@ -160,7 +160,8 @@ async fn source_rows_carry_distinct_safe_covers_and_declared_years() {
         .iter()
         .map(|cover| cover["position"].as_i64().unwrap())
         .collect();
-    assert_eq!(positions, [2, 4, 6]);
+    // pos 4 repeats pos 2's image, so the second distinct cover is pos 5.
+    assert_eq!(positions, [2, 5, 6]);
     let first = &johns["preview_covers"][0];
     assert_eq!(first["position"], 2);
     assert_eq!(first["series_name"], "Green Lantern");
