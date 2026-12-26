@@ -185,7 +185,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
 
   if (!authState || authState.status === 'unauthenticated') return null
   const degraded = authState.status === 'service_unavailable' || authState.status === 'network_error'
-  if (degraded && !authState.user) return null
+  // Preserve sidebar during degraded states; do not return null
 
   const effectiveCollapsed = isTablet ? true : collapsed
 
