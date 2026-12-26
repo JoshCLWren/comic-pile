@@ -122,9 +122,9 @@ function ReadingListEditorPageContent() {
 
   if (id === undefined) {
     return (
-      <div className="space-y-4 p-3 md:p-4">
-        <h1 className="cover-wall-backing w-fit text-2xl font-bold text-[var(--theme-text-primary)]">Reading Lists</h1>
-        <nav aria-label="Reading List views" className="cover-wall-backing flex w-fit gap-3 px-1 font-bold">
+      <div className="cover-wall-backing cover-wall-reading-surface space-y-4 p-3 md:p-4">
+        <h1 className="w-fit text-2xl font-bold text-[var(--theme-text-primary)]">Reading Lists</h1>
+        <nav aria-label="Reading List views" className="flex w-fit gap-3 font-bold">
           <Link className="inline-flex min-h-11 items-center px-3 aria-[current=page]:underline" aria-current={!discover ? 'page' : undefined} to="/reading-lists">Following</Link>
           <Link className="inline-flex min-h-11 items-center px-3 aria-[current=page]:underline" aria-current={discover ? 'page' : undefined} to="?view=discover">Discover</Link>
         </nav>
@@ -133,7 +133,7 @@ function ReadingListEditorPageContent() {
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="cover-wall-backing w-fit px-1 text-lg font-black text-[var(--theme-text-primary)]">Following</h2>
+              <h2 className="w-fit text-lg font-black text-[var(--theme-text-primary)]">Following</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   ref={addReadingListRef}
@@ -172,13 +172,13 @@ function ReadingListEditorPageContent() {
   }
 
   if (!valid) {
-    return <p role="alert" className="cover-wall-backing w-fit px-1">Reading List not found.</p>
+    return <p role="alert" className="cover-wall-backing cover-wall-reading-surface w-fit">Reading List not found.</p>
   }
 
   return (
-    <div className="space-y-4 p-3 md:p-4">
-      <Link to="/reading-lists" className="cover-wall-backing w-fit px-1 text-sm font-bold text-[var(--theme-text-primary)] underline">All Reading Lists</Link>
-      <h1 className="cover-wall-backing w-fit text-2xl font-bold text-[var(--theme-text-primary)]">Edit Reading List</h1>
+    <div className="cover-wall-backing cover-wall-reading-surface space-y-4 p-3 md:p-4">
+      <Link to="/reading-lists" className="w-fit text-sm font-bold text-[var(--theme-text-primary)] underline">All Reading Lists</Link>
+      <h1 className="w-fit text-2xl font-bold text-[var(--theme-text-primary)]">Edit Reading List</h1>
       {listQuery.data && readActionLabel && (
         <section
           aria-label="Reading progress for this Reading List"

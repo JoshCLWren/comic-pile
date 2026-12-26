@@ -5,12 +5,23 @@
    own hover state still wins. */
 @layer base {
   /* Words never touch the edge of their backing (#8015); a page's own padding wins. */
+  /* #8015: the paint is opaque so a control still wears its panel colour, a
+     column still hides the art's lettering, and translation is the only
+     property that differs between the two states below. */
   .cover-wall-backing {
     padding: 0.125rem 0.5rem;
+    background: var(--theme-bg-page);
   }
 }
 
 .cover-wall-backing {
-  background: color-mix(in srgb, var(--theme-bg-page) 90%, transparent);
   border-radius: 0.5rem;
+}
+
+/* #8015: text-heavy content (a whole page column, the comic details over Roll's
+   enlarged cover) keeps one reading surface that the covers stay faintly
+   visible through. The art's own lettering never reaches the words, which is
+   why this is a heavier page colour rather than a blur or a dimmed viewport. */
+.cover-wall-reading-surface {
+  background: color-mix(in srgb, var(--theme-bg-page) 96%, transparent);
 }
