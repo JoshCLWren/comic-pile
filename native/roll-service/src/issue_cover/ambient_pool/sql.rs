@@ -13,17 +13,13 @@ use std::sync::LazyLock;
 /// branches. The previous single query probed `events` with a correlated
 /// `EXISTS` for every owned issue behind an `OR`, so a large library paid one
 /// event lookup per issue and the planner could not use one index path.
-///
-/// `MATERIALIZED` is required, not a hint. The URL patterns make PostgreSQL
-/// expect very few covers. Merged into the joins, that estimate made it build
-/// `owned` again for every mapped cover: 20 seconds on a large library.
 pub(super) static COVER_POOL_SQL: LazyLock<String> = LazyLock::new(|| {
     // #7877: read the typed column filled at import (#7577). The archive
     // `metadata_json` is not read here.
-    let cover = crate::issue_cover::typed_cover_sql("cover_image_url");
+    let cover = crate::issue_cover::typed_cover_sql("cv.cover_image_url");
     format!(
         r#"
-WITH owned AS MATERIALIZED (
+WITH owned AS (
   SELECT i.id AS issue_id, i.issue_number
   FROM threads t
   JOIN issues i ON i.thread_id = t.id
@@ -36,8 +32,8 @@ WITH owned AS MATERIALIZED (
   WHERE e.user_id = $1 AND t.user_id = $1
     AND e.type = 'rate' AND e.rating IS NOT NULL
 ),
-stored_covers AS MATERIALIZED (
-  SELECT o.issue_id, o.issue_number, ei.id AS identity_id, cv.cover_image_url
+cover_candidates AS (
+  SELECT o.issue_id, o.issue_number, ei.id AS identity_id, ({cover}) AS image_url
   FROM owned o
   JOIN issue_external_identity_mappings iem
     ON iem.issue_id = o.issue_id AND iem.status = 'confirmed'
@@ -45,10 +41,6 @@ stored_covers AS MATERIALIZED (
     ON ei.id = iem.external_identity_id
    AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
   JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
-),
-cover_candidates AS (
-  SELECT issue_id, issue_number, identity_id, ({cover}) AS image_url
-  FROM stored_covers
 ),
 cover_rows AS (
   -- Rank usable art first, then pick one row per issue. An issue whose
