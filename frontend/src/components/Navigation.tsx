@@ -184,14 +184,9 @@ export default function Navigation({ onBugReportSubmit, preserveDegradedShell = 
     navigate('/login')
   }, [logout, navigate])
 
-  // A transient auth/bootstrap failure (service_unavailable / network_error)
-  // keeps the signed-in shell mounted while the dependency recovers (#7944).
-  // Only a definitive unauthenticated state removes navigation; a degraded
-  // bootstrap with no resolved user stays off the guest layout unless the
-  // authenticated shell is explicitly preserved (#8151).
   if (!authState || authState.status === 'unauthenticated') return null
   const degraded = authState.status === 'service_unavailable' || authState.status === 'network_error'
-  if (degraded && !preserveDegradedShell && !authState.user) return null
+  if (degraded && !authState.user && !preserveDegradedShell) return null
 
   const effectiveCollapsed = isTablet ? true : collapsed
 
