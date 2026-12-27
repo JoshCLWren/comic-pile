@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { useEffect } from 'react'
+import { AxiosError } from 'axios'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import App, { AuthProvider, AppRoutes, useAuth } from '../App'
 import type { AuthContextValue } from '../App'
@@ -19,7 +20,7 @@ const POOL = [
   { id: 1, title: 'Saga', issueId: 101 },
   { id: 2, title: 'X-Men', issueId: 201 },
 ]
-type AuthMode = 'user' | 'unauthenticated' | 'unavailable' | 'held'
+type AuthMode = 'user' | 'unauthenticated' | 'unavailable' | 'timeout' | 'network' | 'held'
 let transport: ReadingListTransport
 let authMode: AuthMode
 let authDetail: string
@@ -50,6 +51,8 @@ beforeEach(() => {
       if (authMode === 'held' && heldArm && heldAuth) { heldArm = false; return heldAuth.then((user) => ({ data: user })) }
       if (authMode === 'user') return { data: { username: 'testuser', email: 'test@test.com' } }
       if (authMode === 'unavailable') return { status: 503, data: { detail: 'service unavailable' } }
+      if (authMode === 'timeout') throw new AxiosError('timeout of 10000ms exceeded', 'ECONNABORTED')
+      if (authMode === 'network') throw new AxiosError('Network Error', 'ERR_NETWORK')
       return { status: 401, data: { detail: authDetail } }
     },
     'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'refresh rejected' } }),
@@ -191,6 +194,12 @@ function signIn() {
   window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
 }
 
+async function settleAuthenticatedRoute() {
+  await waitFor(() => expect(authContextValue?.isAuthenticated).toBe(true))
+  // Authentication starts the real route import; settle it before inspecting Suspense's output.
+  await act(async () => { await vi.dynamicImportSettled() })
+}
+
 test('renders retained navigation labels', async () => {
   signIn()
   // #7685 paints the signed-in frame while the session probe is pending, so a
@@ -199,6 +208,7 @@ test('renders retained navigation labels', async () => {
   // lightweight authenticated route instead of the heavyweight Roll stage
   // (the re-query pattern in Navigation.test.tsx).
   renderWithAuth('/history')
+  await settleAuthenticatedRoute()
   await screen.findByRole('heading', { name: /^history$/i })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
@@ -279,6 +289,7 @@ test('loads each retained authenticated lazy route', async () => {
   ]
   for (const [path, heading] of routes) {
     const { unmount } = renderWithAuth(path)
+    await settleAuthenticatedRoute()
     await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
     unmount()
   }
@@ -290,6 +301,7 @@ test.each([
 ])('routes %s to the %s at %s', async (entry, location, heading) => {
   signIn()
   renderWithAuth(entry)
+  await settleAuthenticatedRoute()
   await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent(location)
 })
@@ -343,18 +355,60 @@ describe('route guards', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeInTheDocument()
   })
 
-  test('keeps the authenticated shell at root while auth is degraded instead of showing the landing page', async () => {
-    authMode = 'unavailable'
-    window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
-    renderWithAuth('/')
-    await waitFor(() => {
-      expect(authContextValue?.authState.status).toBe('service_unavailable')
+  describe.each([390, 1440])('auth bootstrap at %ipx', width => {
+    beforeEach(() => {
+      vi.stubGlobal('innerWidth', width)
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: width >= Number(query.match(/min-width: (\d+)px/)?.[1] ?? 0)
+          && width <= Number(query.match(/max-width: (\d+)px/)?.[1] ?? Infinity),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
     })
-    await waitFor(() => {
-      expect(screen.getByTestId('degraded-service-state')).toBeInTheDocument()
+
+    test.each([
+      ['unavailable', 'service_unavailable'],
+      ['timeout', 'service_unavailable'],
+      ['network', 'network_error'],
+    ] as const)('keeps the real root shell mounted through %s and recovery', async (mode, degraded) => {
+      authMode = mode
+      window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
+      renderWithAuth('/')
+      await waitFor(() => expect(authContextValue?.authState.status).toBe(degraded))
+      const overlay = await screen.findByTestId('degraded-service-state')
+      const main = screen.getByRole('main')
+      const shell = main.closest('[data-authenticated-shell]')
+      expect(shell).not.toBeNull()
+      expect(screen.queryByRole('heading', { name: /welcome to comic pile/i })).not.toBeInTheDocument()
+      const name = width === 1440 ? 'Desktop navigation' : 'Mobile navigation'
+      const nav = screen.getByRole('navigation', { name })
+      const collapsed = nav.getAttribute('data-nav-collapsed')
+      expect(shell).toContainElement(nav)
+
+      authMode = 'user'
+      await act(async () => within(overlay).getByRole('button', { name: /try again/i }).click())
+      await waitFor(() => expect(authContextValue?.authState.status).toBe('authenticated'))
+      expect(screen.queryByTestId('degraded-service-state')).not.toBeInTheDocument()
+      expect(screen.getByRole('main')).toBe(main)
+      expect(main.closest('[data-authenticated-shell]')).toBe(shell)
+      expect(screen.getByRole('navigation', { name })).toBe(nav)
+      expect(nav.getAttribute('data-nav-collapsed')).toBe(collapsed)
+      expect(await screen.findAllByRole('button', { name: /^Roll the d6$/ })).toEqual([screen.getByTestId('main-die-3d')])
     })
-    expect(screen.getAllByRole('button', { name: /^Roll the d6$/ })).toEqual([screen.getByTestId('main-die-3d')])
-    expect(screen.queryByRole('heading', { name: /welcome to comic pile/i })).not.toBeInTheDocument()
+
+    test.each([
+      ['/login', 'unavailable', 'service_unavailable', /welcome back|welcome to comic pile/i],
+      ['/register', 'network', 'network_error', /create account/i],
+    ] as const)('keeps the guest %s page free of signed-in navigation during %s', async (path, mode, status, heading) => {
+      authMode = mode
+      window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
+      renderWithAuth(path)
+      await waitFor(() => expect(authContextValue?.authState.status).toBe(status))
+      expect(authContextValue?.authState.user).toBeNull()
+      expect((await screen.findByRole('heading', { name: heading })).closest('[data-public-shell]')).not.toBeNull()
+      expect(screen.queryAllByRole('navigation', { name: /(?:desktop|mobile) navigation/i })).toHaveLength(0)
+      expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument()
+    })
   })
 
   test('allows unauthenticated users to access /login', async () => {
@@ -453,7 +507,7 @@ describe('auth-loading shell handoff (issue #1245)', () => {
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
     expect(readyShell?.textContent).toContain('Loading')
-    expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: /mobile navigation/i })).not.toBeInTheDocument()
     await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
   })
 })

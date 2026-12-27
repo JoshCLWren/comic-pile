@@ -103,9 +103,9 @@ async fn seed_thread(ctx: &Ctx, user_id: i32, title: &str) -> i32 {
         .unwrap()
         .get(0);
     // Credits live in the typed table (#7776), not the legacy JSON column.
-    let credits = json!([{"name": "Jane Doe", "roles": ["Writer"]}]);
-    let sync = "SELECT public.thread_manual_credits_sync($1, $2::json)";
-    conn.execute(sync, &[&id, &credits]).await.unwrap();
+    let insert = "INSERT INTO thread_manual_credits (thread_id, name, role, \"position\")
+                  VALUES ($1, 'Jane Doe', 'Writer', 0)";
+    conn.execute(insert, &[&id]).await.unwrap();
     id
 }
 
