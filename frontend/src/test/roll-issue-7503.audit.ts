@@ -184,6 +184,7 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   // The die is visible, sized and clickable before the roll.
   const die = page.getByTestId('main-die-3d')
   await expect(die).toBeEnabled({ timeout: 15_000 })
+  await expect(die).toBeVisible({ timeout: 15_000 })
   const dieBox = await die.boundingBox()
   expect(dieBox).not.toBeNull()
   expect(dieBox!.width).toBeGreaterThan(40)
