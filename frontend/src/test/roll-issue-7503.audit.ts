@@ -183,8 +183,9 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
 
   // The die is visible, sized and clickable before the roll.
   const die = page.getByTestId('main-die-3d')
-  const dieModel = die.locator('.dice-3d')
+  await expect(die).toBeVisible({ timeout: 15_000 })
   await expect(die).toBeEnabled({ timeout: 15_000 })
+  const dieModel = die.locator('.dice-3d')
   // The 3D faces can still settle after the button is enabled; clicking before
   // the idle model is stable makes Playwright fail the actionability check on a
   // slow phone viewport (main Rendered UI Audit race). The lazy dice chunk can
@@ -216,6 +217,9 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
     offers[0].release()
     // The response can arrive after this turn; let its landing animation finish.
     await page.clock.resume()
+    // runFor flushes timer-driven promise chains so React re-renders the
+    // offered comic before assertions run (matches #8162 / #7759 pattern).
+    await page.clock.runFor(5_000)
   }
 
   // The offer arrives after the held 2 s with the matching issue.
