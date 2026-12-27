@@ -21,9 +21,9 @@ async fn annual_and_fractional_issue_moves_keep_history_and_unread_progress() {
     runner.set_migration_table_name("public.refinery_schema_history");
     runner.run_async(&mut client).await.unwrap();
     client.batch_execute("RESET ALL").await.unwrap();
-    // The migrated template may seed the shared CBL catalog, including rows for these
-    // real ComicVine identities. Remove seeded copies so the fixture owns
-    // them (`cbl_source_entries` FKs SET NULL); fixture ids are 8000xxx.
+    // A fresh full migration may seed the shared CBL catalog, including rows
+    // for these real ComicVine identities. Remove seeded copies so the fixture
+    // owns them (`cbl_source_entries` FKs SET NULL); fixture ids are 8000xxx.
     client
         .batch_execute(
             "DELETE FROM public.external_identities \
