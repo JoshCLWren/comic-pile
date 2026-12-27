@@ -338,22 +338,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The rendered screen audit runs once a night, not on pull requests (#8193).
-  rendered-audit:
-    name: Rendered UI Audit (Chromium)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      UI_AUDIT_IMAGE: comicpile-ui-audit:${{ github.sha }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/ui-audit
-        with:
-          suites: rendered
-
   # The rendered screen audit and P0 browser tests run once a night, never in
   # CI (#8193).
   rendered-audit:
