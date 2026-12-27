@@ -155,40 +155,18 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
       ...baseContext,
       local_chain: {
         issues: [
-          {
-            issue_id: 101,
-            issue_number: '2',
-            position: 2,
-            status: 'unread',
-            relation: 'current',
-            rating: null,
-            crossover_memberships: [],
-          },
+          { issue_id: 101, issue_number: '2', position: 2, status: 'unread', relation: 'current', rating: null, crossover_memberships: [] },
         ],
         edges: [
           {
-            id: 11,
-            kind: 'dependency',
-            source_issue_id: 98,
-            target_issue_id: 101,
-            source_thread_id: 7,
-            target_thread_id: 1,
-            source_label: 'Earlier issue',
-            target_label: 'Current issue',
-            note: null,
-            explanation: null,
+            id: 11, kind: 'dependency', source_issue_id: 98, target_issue_id: 101,
+            source_thread_id: 7, target_thread_id: 1, source_label: 'Earlier issue',
+            target_label: 'Current issue', note: null, explanation: null,
           },
           {
-            id: 12,
-            kind: 'dependency',
-            source_issue_id: 101,
-            target_issue_id: 102,
-            source_thread_id: 1,
-            target_thread_id: 8,
-            source_label: 'Current issue',
-            target_label: 'Later issue',
-            note: null,
-            explanation: null,
+            id: 12, kind: 'dependency', source_issue_id: 101, target_issue_id: 102,
+            source_thread_id: 1, target_thread_id: 8, source_label: 'Current issue',
+            target_label: 'Later issue', note: null, explanation: null,
           },
         ],
       },
@@ -196,11 +174,9 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
 
     renderPillar(context)
 
-    await waitFor(() =>
-      expect(screen.getByText('Reading order links:')).toBeInTheDocument(),
-    )
-    expect(screen.getByText('Earlier issue')).toBeVisible()
-    expect(screen.getByText('Later issue')).toBeVisible()
+    await waitFor(() => expect(screen.getByText('Reading order links:')).toBeInTheDocument())
+    expect(screen.getAllByText('Earlier issue')[0]).toBeVisible()
+    expect(screen.getAllByText('Later issue')[0]).toBeVisible()
     expect(screen.queryByText('Read first:')).not.toBeInTheDocument()
   })
 

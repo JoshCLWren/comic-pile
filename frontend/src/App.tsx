@@ -593,11 +593,7 @@ function declaredRouteElement(
   if (authState.isLoading) {
     switch (route.layout) {
       case 'root':
-        return (
-          <AuthenticatedLayout wide roll onBugReportSubmit={submit}>
-            {rollPage ?? <RollLoading isRetrying={false} onRetry={() => undefined} />}
-          </AuthenticatedLayout>
-        )
+        return <AuthenticatedLayout wide roll onBugReportSubmit={submit}>{rollPage ?? <RollLoading isRetrying={false} onRetry={() => undefined} />}</AuthenticatedLayout>
       case 'demo':
         // DemoRollPage paints its own seeding skeleton until the answer
         // arrives, so its guest sign-in CTA cannot flash at a signed-in reader.
