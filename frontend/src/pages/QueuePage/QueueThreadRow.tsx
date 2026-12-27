@@ -112,16 +112,16 @@ export default function QueueThreadRow({
             data-queue-thread-title={thread.id}
           >
             <MarqueeTitle title={thread.title} />
-            {isBlocked && (
-              <Tooltip content={blockerLabels[0] ?? 'Waiting for reading requirements'}>
-                <LockClosedIcon className="h-4 w-4 shrink-0 text-[var(--theme-continuity-accent)]" role="img" aria-label="Blocked series" />
-              </Tooltip>
-            )}
           </button>
           {thread.next_unread_issue_number != null && (
             <span className="shrink-0 text-sm font-semibold text-[var(--theme-text-primary)]">
               Next #{thread.next_unread_issue_number}
             </span>
+          )}
+          {isBlocked && (
+            <Tooltip content={blockerLabels[0] ?? 'Waiting for reading requirements'}>
+              <LockClosedIcon className="h-4 w-4 shrink-0 text-[var(--theme-continuity-accent)]" role="img" aria-label="Blocked series" />
+            </Tooltip>
           )}
           {isBlocked && (
             <span className="shrink-0 rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
