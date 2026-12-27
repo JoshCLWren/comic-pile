@@ -93,6 +93,9 @@ pub struct RollOfferResponse {
     /// Thread snoozed by this request so the browser can extend its cookie.
     #[schema(required)]
     pub snoozed_thread_id: Option<i32>,
+    /// This reader's active, non-expired snoozed thread ids, ascending.
+    /// The browser replaces its cookie with this refreshed cache (#7907).
+    pub snoozed_thread_ids: Option<Vec<i32>>,
     /// Display data for the offered comic, from stored data only (#7497).
     /// The server always sends it, and null only when the offer names no
     /// issue. The schema keeps it optional so the change stays additive for
@@ -221,6 +224,7 @@ fn response(
     die: i32,
     result: i32,
     snoozed_thread_id: Option<i32>,
+    snoozed_thread_ids: Option<Vec<i32>>,
     sequence: &OfferSequence,
 ) -> RollOfferResponse {
     let OfferDisplay {
@@ -248,6 +252,7 @@ fn response(
         explanation: None,
         last_rolled_result: Some(result),
         snoozed_thread_id,
+        snoozed_thread_ids,
         result_view,
         write_through: Default::default(),
     }
@@ -383,6 +388,7 @@ pub async fn offer(
         existing_offer(tx.client(), user, &request.idempotency_key).await?
     ) {
         tx.rollback().await.map_err(db::query_error)?;
+        let active_snoozed = Some(thread_snoozes::active_ids(&*pending.connection(), user.id()).await?);
         let display = timed!(
             phases,
             Phase::Metadata,
@@ -403,6 +409,7 @@ pub async fn offer(
             stored.die,
             stored.result,
             stored.snoozed_thread_id,
+            active_snoozed,
             &stored.sequence,
         )));
     }
@@ -535,7 +542,8 @@ pub async fn offer(
     );
     pending.release();
     phases.log(total_started.elapsed());
-    let mut body = response(display, Some(selected.issue_id), issue_number, die, result, snoozed_thread_id, &sequence);
+    let active_snoozed = Some(thread_snoozes::active_ids(&*pending.connection(), user.id()).await?);
+    let mut body = response(display, Some(selected.issue_id), issue_number, die, result, snoozed_thread_id, active_snoozed, &sequence);
     if let Some(thread) = snoozed_thread_id {
         let snoozed = write_through::after_snooze(&request.snoozed_thread_ids, thread);
         body.write_through = write_through::project(&state, &claims, snoozed, snoozed_pool).await;
