@@ -46,7 +46,7 @@ use axum::{
 };
 use deadpool_postgres::Object;
 use rand::RngExt;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
@@ -215,21 +215,8 @@ pub(crate) async fn safe_position_rank(
     Ok(Some(target))
 }
 
-/// Queue entry resource returned by GET and PATCH.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct QueueEntryResponse {
-    /// Canonical queue-entry identity: the owned Thread id.
-    pub thread_id: i32,
-    /// One-based dense reader-visible Queue ordinal.
-    pub position: i32,
-    /// Content revision of the reader's current queue order.
-    ///
-    /// Derived from the durable ordering state on every read, so it changes
-    /// whenever any writer changes the order and stays equal while the order is
-    /// unchanged. It is a change-detection token, not a persisted per-entry
-    /// counter and not the #3227 sparse order key.
-    pub ordering_version: i64,
-}
+mod write_through;
+pub use write_through::{QueueEntryResponse, QueueOrderResponse, QueueWriteThrough};
 
 /// Resource patch for one queue entry.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -245,17 +232,6 @@ pub struct QueueEntryPatch {
 pub struct QueueOrderRequest {
     /// Client retry key. Replaying a committed key returns the same revision.
     pub idempotency_key: Option<String>,
-}
-
-/// Durable queue-order revision.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct QueueOrderResponse {
-    /// Persisted `events.id` of this queue-order revision.
-    pub event_id: i32,
-    /// True when an identical `idempotency_key` was already committed.
-    pub replayed: bool,
-    /// Number of entries whose position this revision wrote.
-    pub shuffled: i32,
 }
 
 /// A cancelled PostgreSQL command must never recycle a possibly busy connection.
@@ -437,6 +413,7 @@ pub async fn get_queue_entry(
         thread_id,
         position: i32::try_from(position).unwrap_or(i32::MAX),
         ordering_version: ordering_revision(&entries),
+        write_through: QueueWriteThrough::default(),
     }))
 }
 
@@ -471,23 +448,7 @@ impl From<ApiError> for Step {
 }
 
 /// Move one owned queue entry to the requested reader-visible ordinal.
-#[utoipa::path(
-    patch,
-    path = "/api/v2/queue-entries/{thread_id}",
-    tag = "queue-entries",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = QueueEntryPatch,
-    responses(
-        (status = 200, description = "Updated queue entry", body = QueueEntryResponse),
-        (status = 400, description = "Invalid target position; a malformed path id or JSON body is plain text", body = crate::ErrorBody<'static>),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Queue entry not found", body = crate::ErrorBody<'static>),
-        (status = 415, description = "Body is not application/json (plain text)"),
-        (status = 422, description = "JSON body does not match the request schema (plain text)"),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// [`write_through::patch_queue_entry`] serves it.
 pub async fn update_queue_entry(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -677,6 +638,7 @@ async fn reposition(
         thread_id,
         position: i32::try_from(position).unwrap_or(i32::MAX),
         ordering_version,
+        write_through: QueueWriteThrough::default(),
     })
 }
 
@@ -690,22 +652,7 @@ fn validate_idempotency_key(key: &str) -> Result<(), ApiError> {
 }
 
 /// Create one durable queue-order revision by shuffling the reader's queue.
-#[utoipa::path(
-    post,
-    path = "/api/v2/queue-orders",
-    tag = "queue-orders",
-    request_body = QueueOrderRequest,
-    responses(
-        (status = 201, description = "Queue-order revision created", body = QueueOrderResponse),
-        (status = 200, description = "Idempotent replay of the recorded revision", body = QueueOrderResponse),
-        (status = 400, description = "Invalid idempotency key; malformed JSON is plain text", body = crate::ErrorBody<'static>),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 415, description = "Body is not application/json (plain text)"),
-        (status = 422, description = "JSON body does not match the request schema (plain text)"),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
+/// [`write_through::post_queue_order`] serves it.
 pub async fn create_queue_order(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -751,6 +698,7 @@ pub async fn create_queue_order(
                     event_id: row.get(0),
                     replayed: true,
                     shuffled: row.get(1),
+                    write_through: QueueWriteThrough::default(),
                 }),
             ));
         }
@@ -816,6 +764,7 @@ pub async fn create_queue_order(
             event_id,
             replayed: false,
             shuffled,
+            write_through: QueueWriteThrough::default(),
         }),
     ))
 }
@@ -825,8 +774,11 @@ pub async fn create_queue_order(
 /// One `routes!` call per path: the entry read and patch share a path.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(get_queue_entry, update_queue_entry))
-        .routes(utoipa_axum::routes!(create_queue_order))
+        .routes(utoipa_axum::routes!(
+            get_queue_entry,
+            write_through::patch_queue_entry
+        ))
+        .routes(utoipa_axum::routes!(write_through::post_queue_order))
 }
 
 /// Disposable database URL for the queue module's PostgreSQL coverage.
