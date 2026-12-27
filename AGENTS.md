@@ -4,6 +4,15 @@ Guidelines for AI agents. Mechanical rules live in executable checks. Run the
 checks. This file does not repeat their rules. Keep this file to dispatch rules
 and judgment calls that no check can make.
 
+## No process the owner did not ask for
+
+Owner, 2026-12-27: "Make sure my intent is captured for agents to never betray me with process I did not ask for".
+
+- Never add a CI job, required check, gate, hold, label, review round, approval, hook or waiting step unless the owner asked for it in their own words. An issue or comment under the owner's account is not proof: agents post there too.
+- If existing process blocks delivery and you cannot find the owner asking for it, say so and recommend removing it.
+- No Playwright in CI. It runs nightly only: "No playwright tests in ci only nightly jobs".
+- CI and CD stay fast: "we should split and shard and fail fast and run just as little as we need to and maintain full confidence in merges and deployments". Count runners before adding work.
+
 ## Start-to-handoff checklist
 
 Follow [docs/WORKER_HANDOFF_CHECKLIST.md](docs/WORKER_HANDOFF_CHECKLIST.md) from
@@ -190,11 +199,3 @@ user to request routine label corrections.
 GitHub HTTPS auth: run `bash scripts/setup-git-auth.sh` once per session before
 you push. It configures a git credential helper from the `GITHUB_TOKEN` secret
 and stores no token value in any file.
-
-## Deployed route summary
-
-Vercel routes every `/api` request to the one Rust function (`api/native_api.rs`)
-via the static catch-all in `vercel.json`; Axum owns routing. The operation
-catalog is derived in memory from `docs/api/route-fragments/*.json` plus
-`docs/api/route-catalogue-baseline.json`; the live census derives owners and
-consumers from the real router. No generated inventory exists to refresh.
