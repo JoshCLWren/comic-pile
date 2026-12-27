@@ -73,7 +73,6 @@ async fn effective_tags_preserve_canonical_sources_timestamps_and_reader_visibil
     let global = tag(&c, "X-Men", "global", None).await;
     let own = tag(&c, "My Tags", "private", Some(reader)).await;
     let foreign = tag(&c, "Foreign Tag", "private", Some(other)).await;
-    let former_plan_tag = tag(&c, "Former Plan", "global", None).await;
     let other_list_tag = tag(&c, "Other List", "global", None).await;
     let only_unread = tag(&c, "Out of Population", "global", None).await;
     let list_id = list(&c, reader, "Canonical list", target).await;
@@ -88,8 +87,8 @@ async fn effective_tags_preserve_canonical_sources_timestamps_and_reader_visibil
     assign(&c, global, "ReadingList", second_list).await;
     let second_stamp: chrono::DateTime<chrono::Utc> = c
         .query_one(
-            "UPDATE tag_assignments SET created_at=created_at + interval '1 hour'
-         WHERE tag_id=$1 AND target_type='ReadingList' AND target_id=$2 RETURNING created_at",
+            "UPDATE tag_assignments_arc SET created_at=created_at + interval '1 hour'
+         WHERE tag_id=$1 AND custom_cbl_list_id=$2 RETURNING created_at",
             &[&global, &second_list],
         )
         .await
@@ -97,7 +96,7 @@ async fn effective_tags_preserve_canonical_sources_timestamps_and_reader_visibil
         .get(0);
     assign(&c, own, "Issue", duplicate).await;
     assign(&c, foreign, "Issue", target).await;
-    assign(&c, former_plan_tag, "ContinuityPlan", list_id).await;
+    // #7900: no ContinuityPlan assignment can exist after the legacy table is gone.
     assign(&c, other_list_tag, "ReadingList", other_list).await;
     assign(&c, only_unread, "Issue", unneeded).await;
     drop(c);
