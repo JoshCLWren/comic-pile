@@ -134,6 +134,7 @@ for (const look of LOOKS) {
       await expect(page.locator('html')).toHaveAttribute('data-appearance-palette', look.palette)
       await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', look.mode)
       await expect(page.getByTestId('rating-region-comic').getByText('222+ rated')).toBeVisible()
+      await expect(page.getByTestId('roll-rate-stage')).toHaveCSS('opacity', '1')
       await expect.poll(() => page.locator('.roll-rate-art img').evaluateAll(images =>
         images.length > 0 && images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
       )).toBe(true)
