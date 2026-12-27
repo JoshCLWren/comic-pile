@@ -123,10 +123,11 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let (archived_read, archived_unread): (i64, i64) = {
         let row = conn
             .query_one(
-                "SELECT count(*) FILTER (WHERE row_data->>'status' = 'read'), \
-                        count(*) FILTER (WHERE row_data->>'status' = 'unread') \
-                 FROM reader_history_records \
-                 WHERE source_table = 'issues' AND thread_id = $1",
+                "SELECT count(*) FILTER (WHERE i.status = 'read'), \
+                        count(*) FILTER (WHERE i.status = 'unread') \
+                 FROM reader_history_issues i \
+                 JOIN reader_history_records r ON r.id = i.history_record_id \
+                 WHERE r.source_table = 'issues' AND r.thread_id = $1",
                 &[&seeded.thread_id],
             )
             .await
@@ -141,8 +142,9 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
 
     let archived_title: String = conn
         .query_one(
-            "SELECT row_data->>'title' FROM reader_history_records \
-             WHERE source_table = 'threads' AND source_id = $1::int",
+            "SELECT t.title FROM reader_history_threads t \
+                 JOIN reader_history_records r ON r.id = t.history_record_id \
+                 WHERE r.source_table = 'threads' AND r.source_id = $1::int",
             &[&seeded.thread_id],
         )
         .await
