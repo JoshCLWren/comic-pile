@@ -200,11 +200,13 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   const offer = page.getByRole('region', { name: 'Your next comic' })
   const readIt = offer.getByRole('button', { name: 'Read it' })
   try {
-    // The 3D die's idle animation can keep Playwright's stability check from
-    // settling on a slow phone viewport; the size/enabled checks above prove
-    // it is clickable, so dispatch the click event directly (same pattern as
-    // other roll audit specs that actuate the 3D die).
-    await die.dispatchEvent('click')
+    // Use a real pointer at the measured button center. A synthetic click skips
+    // pointerdown (the tap timestamp) and can activate an obscured control.
+    const x = dieBox!.x + dieBox!.width / 2
+    const y = dieBox!.y + dieBox!.height / 2
+    expect(await die.evaluate((button, point) =>
+      button.contains(document.elementFromPoint(point.x, point.y)), { x, y })).toBe(true)
+    await page.mouse.click(x, y)
     await offers[0].requested
     await page.clock.fastForward(OFFER_DELAY_MS)
     await expect(readIt).toHaveCount(0)
