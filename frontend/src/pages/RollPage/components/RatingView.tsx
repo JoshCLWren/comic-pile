@@ -121,7 +121,7 @@ export function RatingView({
         data-testid="rating-pillars-grid"
       >
         {!embedded && (
-          <div className="cover-wall-backing min-w-0 p-3" data-testid="rating-region-comic">
+          <div className="reading-surface min-w-0 p-3" data-testid="rating-region-comic">
             <ComicPillar
               key={`comic-${optionalCardsKey}`}
               activeRatingThread={activeRatingThread}
