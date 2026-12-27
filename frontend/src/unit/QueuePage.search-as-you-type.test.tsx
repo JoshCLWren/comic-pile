@@ -152,4 +152,79 @@ describe('Queue search filters as you type (#7728)', () => {
     await flushWithClock(1000)
     expect(queueListCalls().slice(before).filter((r) => r.query.search?.[0] !== undefined)).toHaveLength(1)
   })
+
+  it('keeps the typed space and ignores a late answer for a two-word search (#8100)', async () => {
+    vi.useFakeTimers()
+    let resolveFirst!: (value: { data: unknown }) => void
+    const firstResponse = new Promise<{ data: unknown }>((resolve) => {
+      resolveFirst = resolve
+    })
+    transport.handlers['GET /api/v2/threads'] = (request) => {
+      const collection = request.query.collection?.[0]
+      if (collection === undefined || collection === 'queue') {
+        const search = request.query.search?.[0]?.toLowerCase() ?? ''
+        if (search === 'astro') return firstResponse
+        const all = [queueThread(4, 'Astro City', 1), queueThread(1, 'Saga', 2), queueThread(2, 'Spawn', 3)]
+        const threads = search ? all.filter((thread) => thread.title.toLowerCase().includes(search)) : all
+        return {
+          data: {
+            threads,
+            next_page_token: null,
+            total_count: all.length,
+            active_count: all.length,
+            filtered_count: threads.length,
+          },
+        }
+      }
+      return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
+    }
+
+    renderQueue()
+    for (let i = 0; i < 10 && !screen.queryByText('Saga'); i += 1) {
+      await flushWithClock()
+    }
+    expect(screen.getByText('Saga')).toBeInTheDocument()
+
+    const input = screen.getByLabelText('Search series')
+    fireEvent.change(input, { target: { value: 'Astro' } })
+    // The debounce fires while the reader taps the space bar for the next word.
+    act(() => {
+      vi.advanceTimersByTime(400)
+      fireEvent.change(input, { target: { value: 'Astro ' } })
+    })
+    expect(input).toHaveValue('Astro ')
+    await flushWithClock(0)
+    expect(queueListCalls().some((r) => r.query.search?.[0] === 'Astro')).toBe(true)
+
+    // Type the second word while the first request is still in flight.
+    fireEvent.change(input, { target: { value: 'Astro C' } })
+    fireEvent.change(input, { target: { value: 'Astro City' } })
+    expect(input).toHaveValue('Astro City')
+
+    await flushWithClock(400)
+    for (let i = 0; i < 20 && !screen.queryByText('Astro City'); i += 1) {
+      await flushWithClock()
+    }
+    expect(input).toHaveValue('Astro City')
+    expect(screen.getByText('Astro City')).toBeInTheDocument()
+    expect(screen.getByTestId('queue-result-count')).toHaveTextContent('1 of 3 series')
+
+    // The older search answer arrives late and must not replace the current results.
+    await act(async () => {
+      resolveFirst({
+        data: {
+          threads: [queueThread(9, 'Astro Boy', 9)],
+          next_page_token: null,
+          total_count: 1,
+          active_count: 1,
+          filtered_count: 1,
+        },
+      })
+      await Promise.resolve()
+    })
+    await flushWithClock(0)
+    expect(input).toHaveValue('Astro City')
+    expect(screen.getByText('Astro City')).toBeInTheDocument()
+    expect(screen.queryByText('Astro Boy')).not.toBeInTheDocument()
+  })
 })

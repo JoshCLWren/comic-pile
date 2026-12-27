@@ -24,6 +24,7 @@ test('#7541: one Reading order disclosure on the Roll result', async ({ authenti
     await expect(section).toHaveCount(0)
   } finally {
     offers[0].release()
+    await page.clock.fastForward(5_000)
   }
   const toggle = section.getByRole('button', { name: 'Reading order', exact: true })
   await expect(section).toHaveCount(1)

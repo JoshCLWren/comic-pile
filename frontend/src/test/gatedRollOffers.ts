@@ -31,7 +31,8 @@ export type RollOfferGate = Awaited<ReturnType<typeof gateRollOffers>>[number]
 // Start a roll, hold its offer while the fake page clock moves `ms`, then
 // release it. The page must call `page.clock.install()` before it loads, so
 // in-page `performance.now()` sees the full hold and a slow runner does not
-// change it. `whileHeld` runs while the offer is still pending.
+// change it. `whileHeld` runs while the offer is still pending. The clock is
+// resumed after the hold so the page can process the released response.
 export async function rollThroughHeldOffer(
   page: Page,
   gate: RollOfferGate,
@@ -42,9 +43,12 @@ export async function rollThroughHeldOffer(
   try {
     await start()
     await gate.requested
-    await page.clock.runFor(ms)
+    await page.clock.fastForward(ms)
     await whileHeld?.()
   } finally {
     gate.release()
+    // Advance the fake clock so the released response is processed (timers/RAF).
+    // Keep it controlled so a later held offer in the same test can runFor() again.
+    await page.clock.runFor(5_000)
   }
 }

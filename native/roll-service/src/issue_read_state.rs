@@ -1381,9 +1381,9 @@ pub async fn undo_issue_read_operation(
             .collect();
         let user_ids: Vec<i32> = vec![user.id(); undo_issue_ids.len()];
         tx.execute(
-            "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, context)
+            "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, issue_number, context, undo_of_issue_read_operation)
              SELECT t.event_type, NOW(), t.user_id, t.thread_id, t.issue_id, t.issue_number,
-                    jsonb_build_object('undo_of_issue_read_operation', $6::bigint)
+                    jsonb_build_object('undo_of_issue_read_operation', $6::bigint), $6::bigint
              FROM unnest($1::text[], $2::int[], $3::int[], $4::int[], $5::text[])
                   AS t(event_type, user_id, thread_id, issue_id, issue_number)",
             &[

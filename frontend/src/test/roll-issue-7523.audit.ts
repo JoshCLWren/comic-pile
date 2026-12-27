@@ -34,11 +34,7 @@ async function watchThrow(page: Page, trigger: Locator, offer: RollOfferGate, me
         const result = document.querySelector('[data-testid="roll-rate-stage"]')
         if (frames && result?.getBoundingClientRect().height && !result.hasAttribute('hidden')) {
           document.documentElement.setAttribute(`data-audit-${name}`, JSON.stringify({
-            duration: performance.now() - start,
-            frames,
-            brokenFrames,
-            firstVisibleAt,
-            lastVisibleAt,
+            duration: performance.now() - start, frames, brokenFrames, firstVisibleAt, lastVisibleAt,
           }))
           return
         }
@@ -60,29 +56,19 @@ async function watchThrow(page: Page, trigger: Locator, offer: RollOfferGate, me
     }, { once: true, capture: true })
   }, measurement)
   await rollThroughHeldOffer(page, offer, OFFER_DELAY_MS, () => trigger.click())
-  await expect.poll(() => page.evaluate(name =>
-    document.documentElement.getAttribute(`data-audit-${name}`), measurement,
-  ), {
-    timeout: 20_000,
-  }).not.toBeNull()
-  const observation = await page.evaluate(name => {
-    const raw = document.documentElement.getAttribute(`data-audit-${name}`)
-    if (!raw) throw new Error('missing throw observation')
-    // SAFETY: watchThrow writes these fields from its own frame-loop counters.
-    const record = JSON.parse(raw) as {
-      duration: number
-      frames: number
-      brokenFrames: number
-      firstVisibleAt?: number
-      lastVisibleAt?: number
-    }
-    return {
-      duration: record.duration,
-      frames: record.frames,
-      broken: record.brokenFrames,
-      sampledSpan: (record.lastVisibleAt ?? 0) - (record.firstVisibleAt ?? 0),
-    }
-  }, measurement)
+  const readThrow = () => page.evaluate(
+    name => document.documentElement.getAttribute(`data-audit-${name}`), measurement)
+  await expect.poll(readThrow, { timeout: 20_000 }).not.toBeNull()
+  const record: {
+    duration: number, frames: number, brokenFrames: number,
+    firstVisibleAt: number, lastVisibleAt: number,
+  } = JSON.parse(await readThrow() ?? '{}')
+  const observation = {
+    duration: record.duration,
+    frames: record.frames,
+    broken: record.brokenFrames,
+    sampledSpan: record.lastVisibleAt - record.firstVisibleAt,
+  }
   expect(observation.duration).toBeGreaterThanOrEqual(OFFER_DELAY_MS)
   // The held response alone cannot satisfy coverage: require visible samples
   // across most of the throw, with headroom for frames missed on a busy runner.

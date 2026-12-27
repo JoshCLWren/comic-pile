@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 /// The committed decision document rebuilt from the typed tables (#7650).
 ///
-/// `selections_json` stays dual-written until the drop step (#7661), but this
-/// query never reads it. `sl.id` is the source-link alias every caller joins. A
+/// `selections_json` is retired (#7661) and no longer read or written; this
+/// query uses only the typed rows. `sl.id` is the source-link alias every caller joins. A
 /// link with no saved decisions projects an empty document, exactly like the
 /// writer's all-empty object; no link projects SQL NULL. The overlap answers
 /// keep their committed order. The two included fragments are shared with the

@@ -61,7 +61,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toasts, showToast, removeToast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+      {/* Phones show messages at the top so they never cover the fixed bottom
+          navigation or a bottom-anchored primary action such as Roll's Read it;
+          from md up they keep the bottom-right desktop placement. */}
+      <div className="fixed left-3 right-3 top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex flex-col items-stretch gap-2 pointer-events-none md:bottom-4 md:left-auto md:right-4 md:top-auto md:items-end">
         {toasts.map((toast) => (
           <div
             key={toast.id}

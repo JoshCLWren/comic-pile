@@ -161,6 +161,19 @@ async fn undo_restore_http_is_event_keyed_and_owner_scoped() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
 
+    let conn = state.pool.get().await.unwrap();
+    let mark = conn
+        .query_one(
+            "SELECT undone_by_snapshot_id, context->>'undone_by_snapshot_id'
+             FROM events WHERE id = 9752 AND user_id = $1",
+            &[&owner],
+        )
+        .await
+        .unwrap();
+    assert_eq!(mark.get::<_, i32>(0), 9722);
+    assert_eq!(mark.get::<_, &str>(1), "9722");
+    drop(conn);
+
     // The expired delta snapshot (9721) and a foreign reader's
     // evidence (9723) are indistinguishable from missing evidence (#3230).
     for path in [

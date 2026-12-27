@@ -15,6 +15,7 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { gateRollOffers } from './gatedRollOffers'
+import { msSincePageTimer, startPageTimerOnClick } from './pageTimer'
 import { openRollPage } from './rollStageFixtures'
 
 const OFFER_DELAY_MS = 2000
@@ -82,39 +83,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       expect(bounds?.height).toBeGreaterThanOrEqual(44)
 
       // Measure activation to rating on the page's own clock.
-      await die.evaluate(button => {
-        const start = (at: number) => {
-          const observer = new MutationObserver(() => {
-            const rating = document.querySelector('[data-testid="read-offer"]')
-            if (!rating || rating.getBoundingClientRect().height === 0) return
-            document.documentElement.setAttribute('data-activation-to-offer-ms', String(performance.now() - at))
-            observer.disconnect()
-          })
-          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
-        }
-        button.addEventListener('click', () => start(performance.now()), { capture: true, once: true })
-      })
+      await startPageTimerOnClick(die, 'activation')
 
       try {
         if (phone) await die.tap()
         else await die.click()
         await offers[0].requested
-        // Jump the page clock instead of stepping every Three.js frame for 2 s:
-        // a busy software renderer can turn runFor into a real-time wait long
-        // enough for the offer client to time out and replay the POST.
         await page.clock.fastForward(OFFER_DELAY_MS)
         await expect(die).toHaveAttribute('aria-busy', 'true')
         await expect(page.getByTestId('read-offer')).toHaveCount(0)
       } finally {
         offers[0].release()
+        await page.clock.runFor(5_000)
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
-      await expect.poll(() => page.evaluate(() =>
-        document.documentElement.getAttribute('data-activation-to-offer-ms'),
-      )).not.toBeNull()
-      const elapsed = await page.evaluate(() => Number(
-        document.documentElement.getAttribute('data-activation-to-offer-ms'),
-      ))
+      const elapsed = await msSincePageTimer(page, 'activation')
       expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })

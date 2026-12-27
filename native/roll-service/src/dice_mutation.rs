@@ -186,11 +186,18 @@ pub async fn persist_in_transaction(
 
     // A retry is checked BEFORE reading the current die. It must never step
     // the ladder twice, even when a later distinct command already occurred.
+    // Prefer the typed key. The indexed NULL-only arm preserves collisions
+    // with older writers, including unsnooze until #7925 is deployed.
     let previous = tx
         .query_opt(
             "SELECT id, die, die_after, context::text
              FROM events
-             WHERE user_id = $1 AND context->>'dice_command_key' = $2
+             WHERE user_id = $1 AND dice_command_key = $2
+             UNION ALL
+             SELECT id, die, die_after, context::text
+             FROM events
+             WHERE user_id = $1 AND dice_command_key IS NULL
+               AND context->>'dice_command_key' = $2
              LIMIT 1",
             &[&user.id(), &idempotency_key],
         )
@@ -260,7 +267,9 @@ pub async fn persist_in_transaction(
     // for a rating. The stored command never carries it, so a replay of the
     // same key still compares equal after the reader changes the preference.
     let liked_threshold = match command {
-        DiceCommand::RollRating { .. } => crate::preferences::liked_threshold(tx, user.id()).await?,
+        DiceCommand::RollRating { .. } => {
+            crate::preferences::liked_threshold(tx, user.id()).await?
+        }
         _ => crate::preferences::DEFAULT_LIKED_THRESHOLD,
     };
     let before = dice_state::current_die(tx, user).await?;
@@ -279,8 +288,8 @@ pub async fn persist_in_transaction(
     let row = tx
         .query_one(
             "INSERT INTO events
-               (user_id, type, timestamp, die, die_after, thread_id, issue_id, rating, context)
-             VALUES ($1, $2, clock_timestamp(), $3, $4, $5, $6, $7, $8::text::json)
+               (user_id, type, timestamp, die, die_after, thread_id, issue_id, rating, context, dice_command_key)
+             VALUES ($1, $2, clock_timestamp(), $3, $4, $5, $6, $7, $8::text::json, $9)
              RETURNING id",
             &[
                 &user.id(),
@@ -291,6 +300,7 @@ pub async fn persist_in_transaction(
                 &command.issue_id(),
                 &command.rating(),
                 &context,
+                &idempotency_key,
             ],
         )
         .await

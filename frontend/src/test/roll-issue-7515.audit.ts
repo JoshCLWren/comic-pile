@@ -72,6 +72,7 @@ test('#7515 saving a tag filter changes the pool without a follow-up GET', async
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
+    // The response can arrive after this turn; let its landing animation finish.
     await page.clock.resume()
   }
   expect((await response).ok()).toBe(true)

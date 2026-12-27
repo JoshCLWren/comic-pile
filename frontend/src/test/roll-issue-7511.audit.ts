@@ -118,7 +118,7 @@ for (const viewport of VIEWPORTS) {
     try {
       await die.click()
       await offer.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
       await expect(reason).toHaveCount(0)
       offer.release()
       // Only advance the animation clock once the actual XHR has answered.
@@ -127,7 +127,7 @@ for (const viewport of VIEWPORTS) {
       await expect(reason).toBeVisible({ timeout: OFFER_DELAY_MS + 10_000 })
     } finally {
       offer.release()
-      await page.clock.resume()
+      await page.clock.runFor(5_000)
     }
     await expect(reason).toHaveText(RESULT_VIEW.reason)
     await expect(page.getByTestId('comic-header-title').first()).toContainText('Stage Comic 1')
@@ -161,13 +161,13 @@ for (const viewport of VIEWPORTS) {
     const tapAt = timeline.tapAt ?? 0
     const resultAt = timeline.resultAt ?? 0
     const offerDoneAt = timeline.offerDoneAt ?? 0
-    // Exactly one roll request between the tap and the rendered result.
-    // The ambient cover wall is background decoration and may refetch; it
-    // is hung by this test and must not be required for the result.
-    const between = timeline.requests
-      .filter((request) => request.at >= tapAt && request.at <= resultAt)
-      .filter((request) => !/\/ambientCovers(\?|$)/.test(request.url))
-    expect(between.map((request) => request.url.replace(/^(\w+) .*?(\/api\/.*?)(\?.*)?$/, '$1 $2'))).toEqual([
+    // Exactly one request between the tap and the rendered result.
+    const between = timeline.requests.filter((request) => request.at >= tapAt && request.at <= resultAt)
+    const requestNames = between
+      .map((request) => request.url.replace(/^(\w+) .*?(\/api\/.*?)(\?.*)?$/, '$1 $2'))
+      // Decorative ambient covers are not needed to render the result (#7511).
+      .filter((url) => !url.endsWith('/ambientCovers'))
+    expect(requestNames).toEqual([
       'POST /api/v2/roll/offer',
     ])
     // The offer was held for 2 s, and the result followed it within the throw budget.

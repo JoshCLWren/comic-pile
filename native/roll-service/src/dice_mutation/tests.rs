@@ -108,6 +108,15 @@ async fn concurrent_retries_are_exactly_once_and_other_commands_serialize() {
     assert_eq!(one.die_before, 6);
     assert_eq!(one.die_after, 8);
     assert_ne!(one.replayed, two.replayed);
+    let receipt = first
+        .query_one(
+            "SELECT dice_command_key, context->>'dice_command_key' FROM events WHERE id = $1",
+            &[&one.event_id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(receipt.get::<_, &str>(0), "same-client-key-001");
+    assert_eq!(receipt.get::<_, &str>(1), "same-client-key-001");
 
     let mut third = connect(&url).await;
     let mut fourth = connect(&url).await;
@@ -310,4 +319,115 @@ async fn idempotency_keys_are_scoped_to_the_reader() {
     assert_ne!(alice_receipt.event_id, bob_receipt.event_id);
     assert!(!bob_receipt.replayed);
     assert_eq!(bob_receipt.die_after, 4);
+}
+
+#[tokio::test]
+async fn undo_dice_backfill_copies_only_gaps_and_preserves_dice_replay() {
+    let _admin = crate::test_support::required_test_admin_url();
+    let url = crate::test_support::database_url().await;
+    let (mut client, _db) = seeded(&url).await;
+    let migration = include_str!(
+        "../../../migrate/migrations/U1798292210__event_context_backfill_undo_dice.sql"
+    );
+    let legacy = r#"{"dice_command_key":"legacy-dice-7923","dice_command":{"kind":"manual_select","die":12},"undone_by_snapshot_id":45,"undo_of_issue_read_operation":4294967338,"kept":"yes"}"#;
+    let event_id: i32 = client
+        .query_one(
+            "INSERT INTO events (user_id, type, timestamp, die, die_after, context)
+             VALUES (1, 'manual_die', NOW(), 6, 12, $1::text::json) RETURNING id",
+            &[&legacy],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let preexisting = client
+        .query_one(
+            r#"INSERT INTO events (user_id, type, timestamp, context, undone_by_snapshot_id)
+               VALUES (1, 'rate', NOW(), '{"undone_by_snapshot_id":44}'::json, 99)
+               RETURNING id"#,
+            &[],
+        )
+        .await
+        .unwrap();
+    let preexisting_id: i32 = preexisting.get(0);
+    let before = client
+        .query_one(
+            "SELECT dice_command_key FROM events WHERE id = $1",
+            &[&event_id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(before.get::<_, Option<String>>(0), None);
+    for _ in 0..2 {
+        client.batch_execute(migration).await.unwrap();
+        let row = client
+            .query_one(
+                "SELECT undone_by_snapshot_id, undo_of_issue_read_operation, dice_command_key,
+                        context::text FROM events WHERE id = $1",
+                &[&event_id],
+            )
+            .await
+            .unwrap();
+        assert_eq!(row.get::<_, i32>(0), 45);
+        assert_eq!(row.get::<_, i64>(1), 4_294_967_338);
+        assert_eq!(row.get::<_, &str>(2), "legacy-dice-7923");
+        assert_eq!(row.get::<_, &str>(3), legacy);
+        let row = client
+            .query_one(
+                "SELECT undone_by_snapshot_id FROM events WHERE id = $1",
+                &[&preexisting_id],
+            )
+            .await
+            .unwrap();
+        assert_eq!(row.get::<_, i32>(0), 99);
+    }
+
+    // Drop only the legacy key in this fixture so a JSON-only replay cannot pass.
+    client
+        .execute(
+            "UPDATE events SET context = (context::jsonb - 'dice_command_key')::json
+             WHERE id = $1",
+            &[&event_id],
+        )
+        .await
+        .unwrap();
+    let replay = execute_standalone(
+        &mut client,
+        AuthenticatedUser::for_test(1),
+        "legacy-dice-7923",
+        &DiceCommand::ManualSelect { die: 12 },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        replay,
+        DiceMutation {
+            event_id,
+            die_before: 6,
+            die_after: 12,
+            replayed: true
+        }
+    );
+
+    client
+        .batch_execute(
+            r#"INSERT INTO events (user_id, type, timestamp, context)
+               VALUES (1, 'unsnooze', NOW(), '{"dice_command_key":"legacy-unsnooze-7923","dice_command":{"kind":"unsnooze","thread_id":10}}'::json),
+                      (1, 'rate', NOW(), '{"undone_by_snapshot_id":"not-an-int"}'::json);"#,
+        )
+        .await
+        .unwrap();
+    let collision = execute_standalone(
+        &mut client,
+        AuthenticatedUser::for_test(1),
+        "legacy-unsnooze-7923",
+        &DiceCommand::Reset,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(collision, ApiError::Conflict(_)));
+    let invalid = client.batch_execute(migration).await.unwrap_err();
+    assert_eq!(
+        invalid.code(),
+        Some(&tokio_postgres::error::SqlState::INVALID_TEXT_REPRESENTATION)
+    );
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { gateRollOffers } from './gatedRollOffers'
+import { msSincePageTimer, startPageTimerOnClick } from './pageTimer'
 import { openRollPage } from './rollStageFixtures'
 
 /** The test holds the offer and moves the fake page clock this far. */
@@ -167,35 +168,20 @@ for (const viewport of viewports) {
 
     try {
       // Measure activation to the offer on the page's own (fake) clock.
-      await die.evaluate((button) => {
-        button.addEventListener('click', () => {
-          const start = performance.now()
-          const observer = new MutationObserver(() => {
-            const offer = document.querySelector('[data-testid="read-offer"]')
-            if (!offer || offer.getBoundingClientRect().height === 0) return
-            document.documentElement.setAttribute('data-activation-to-offer-ms', String(performance.now() - start))
-            observer.disconnect()
-          })
-          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
-        }, { capture: true, once: true })
-      })
+      await startPageTimerOnClick(die, 'activation')
       await die.click()
       await offers[0].requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
       await expect(wall).toBeVisible()
       await expect(showMyCovers).toBeVisible()
       await expect(page.getByTestId('read-offer')).toBeHidden()
 
       offers[0].release()
+      await page.clock.fastForward(5_000)
       await expect(page.getByTestId('read-offer')).toBeVisible()
       await expect(wall).toBeHidden()
       expect(offers.posts()).toBe(1)
-      await expect.poll(() => page.evaluate(() =>
-        document.documentElement.getAttribute('data-activation-to-offer-ms'),
-      )).not.toBeNull()
-      const elapsed = await page.evaluate(() => Number(
-        document.documentElement.getAttribute('data-activation-to-offer-ms'),
-      ))
+      const elapsed = await msSincePageTimer(page, 'activation')
       expect(elapsed, 'page-measured activation-to-offer includes the 2 s offer hold')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
     } finally {

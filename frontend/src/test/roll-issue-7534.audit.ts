@@ -91,9 +91,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       // The page records the tap and its acknowledgement while the test still
       // holds the offer, so the die does not wait for the network.
       await page.waitForFunction(() => window.__rollT0 !== undefined && window.__rollT1 !== undefined)
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
     } finally {
       offers[0].release()
+      await page.clock.fastForward(5_000)
+    }
     }
     await answered
     await page.evaluate(() => { window.__rollT2 = performance.now() })

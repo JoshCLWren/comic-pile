@@ -469,8 +469,8 @@ async fn invalidate_rating_events(
              SELECT id, thread_id, issue_id, context
              FROM events WHERE id = $1 AND user_id = $2
          )
-         UPDATE events e
-         SET context = (COALESCE(e.context::jsonb, '{}'::jsonb)
+         UPDATE events e SET undone_by_snapshot_id = $3::int,
+             context = (COALESCE(e.context::jsonb, '{}'::jsonb)
                         || jsonb_build_object('undone_by_snapshot_id', $3::int))::json
          FROM target
          WHERE e.user_id = $2 AND e.type = 'rate'

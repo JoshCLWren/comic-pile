@@ -85,3 +85,30 @@ async fn assert_written_through(reader: &super::Reader, body: &serde_json::Value
     );
     assert_eq!(ints(body, "snoozed_thread_ids"), snoozed.to_vec());
 }
+
+/// #7923: unsnooze is a dice command and must dual-write the typed key.
+#[tokio::test]
+async fn unsnooze_persists_typed_dice_command_key() {
+    let (reader, _) = reader_with_series(3).await;
+    let first = reader.fresh_offer(&[]).await;
+    let thread = first["thread_id"].as_i64().unwrap() as i32;
+    reader.offer(&[]).await; // snooze it
+    let undo = reader.unsnooze(thread).await;
+    assert_eq!(undo["unsnoozed_thread_id"], thread);
+
+    let conn = reader.state.pool.get().await.unwrap();
+    let row = conn
+        .query_one(
+            "SELECT dice_command_key, context->>'dice_command_key'
+             FROM events
+             WHERE user_id = $1 AND type = 'unsnooze' AND thread_id = $2
+             ORDER BY id DESC LIMIT 1",
+            &[&reader.user_id, &thread],
+        )
+        .await
+        .unwrap();
+    let typed: Option<String> = row.get(0);
+    let json_key: Option<String> = row.get(1);
+    assert!(typed.is_some(), "typed dice_command_key must be written");
+    assert_eq!(typed, json_key);
+}

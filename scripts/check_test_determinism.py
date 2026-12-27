@@ -29,11 +29,12 @@ Patterns (matched on comment-stripped lines):
   read from a clock that is still moving races on slow runners.
 * ``fe-waitfortimeout``: a ``waitForTimeout(`` call in a browser test or
   helper. Wait for the state itself with ``expect`` / ``expect.poll``.
-* ``fe-real-sleep``: a bare ``setTimeout(`` call or an import from ``timers``
-  / ``timers/promises`` in a browser test or helper. Hold a mocked response
-  with a gate the test releases, and move time on the fake page clock
-  (``page.clock.runFor``). ``test.setTimeout(`` (the Playwright test time
-  limit) is not a hit.
+* ``fe-real-sleep``: a real sleep in a browser test or helper (#7759): a
+  bare ``setTimeout(`` call or an import from ``timers`` /
+  ``timers/promises``. Hold a mocked response with a gate the test
+  releases (``gateRollOffers`` / ``rollThroughHeldOffer``), and move
+  time on the fake page clock (``page.clock.runFor``). ``test.setTimeout``
+  (the Playwright test time limit) is not a hit.
 
 Scopes: ``native/**/tests/**``, the ``#[cfg(test)]`` modules at the end of
 ``native/roll-service/src/db.rs``, every ``*.test``, ``*.spec`` and
@@ -84,8 +85,11 @@ FE_PAUSEAT_RUNNING_CLOCK = "fe-pauseat-running-clock"
 FE_WAITFORTIMEOUT = "fe-waitfortimeout"
 FE_WAITFORTIMEOUT_RE = re.compile(r"\bwaitForTimeout\s*\(")
 FE_REAL_SLEEP = "fe-real-sleep"
+# A bare or global-object timer is a real sleep. Other member calls, such as
+# `test.setTimeout`, are not.
 FE_REAL_SLEEP_RE = re.compile(
-    r"(?<![.\w$])setTimeout\s*\(|['\"](?:node:)?timers(?:/promises)?['\"]"
+    r"(?:(?<![.\w$])|(?<![\w$])(?:window|globalThis|self)\??\.)set(?:Timeout|Interval)\s*\("
+    r"|['\"](?:node:)?timers(?:/promises)?['\"]"
 )
 SCREEN_PATTERNS = (
     (FE_WAITFORTIMEOUT, FE_WAITFORTIMEOUT_RE),
