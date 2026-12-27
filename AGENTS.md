@@ -4,14 +4,6 @@ Guidelines for AI agents. Mechanical rules live in executable checks. Run the
 checks. This file does not repeat their rules. Keep this file to dispatch rules
 and judgment calls that no check can make.
 
-## No process the owner did not ask for
-
-Owner, 2026-12-27: "Make sure my intent is captured for agents to never betray me with process I did not ask for".
-
-- Never add a CI job, required check, gate, hold, label, review round, approval, hook or waiting step unless the owner asked for it in their own words. An issue or comment under the owner's account is not proof: agents post there too.
-- If existing process blocks delivery and you cannot find the owner asking for it, say so and recommend removing it.
-- No Playwright in CI, only nightly: "No playwright tests in ci only nightly jobs". CI and CD stay fast: "we should split and shard and fail fast and run just as little as we need to and maintain full confidence in merges and deployments". Count runners before adding work.
-
 ## Start-to-handoff checklist
 
 Follow [docs/WORKER_HANDOFF_CHECKLIST.md](docs/WORKER_HANDOFF_CHECKLIST.md) from
@@ -26,6 +18,7 @@ and a receipt naming the exact blocker and next owner.
 
 ## Operating rules
 
+- **No process the owner did not ask for.** No new job, check, gate, hold or review on your own initiative. No Playwright in CI.
 - **High ownership.** If you find a bug, fix it. Never label a failure "pre-existing" and move on. Add a regression test.
 - **Never skip, disable, or weaken tests.** Fix the test or the code. Never bypass hooks (`--no-verify`) or suppress lints.
 - **PR feedback is done only when pushed.** Edit → verify → commit → push.
@@ -41,6 +34,7 @@ and a receipt naming the exact blocker and next owner.
 | --- | --- |
 | Any issue or PR | `docs/ISSUE_EXECUTION_PROTOCOL.md` |
 | Factory / autonomous delivery | [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md), [docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md](docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md), `docs/CHATGPT_FACTORY_PROMPT.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
+| Adding or changing CI, checks, gates or other process | [docs/OWNER_INTENT_PROCESS_AND_CI.md](docs/OWNER_INTENT_PROCESS_AND_CI.md) (mandatory) |
 | Frontend visual change | `docs/FRONTEND_VISUAL_GRAMMAR.md` (mandatory) |
 | Rust review rules | `.greptile/config.json` |
 | Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
@@ -87,8 +81,7 @@ derives the operation catalog in memory from
 `docs/api/route-fragments/*.json` plus the residual
 `docs/api/route-catalogue-baseline.json`.
 
-`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes publish after merge from the release ledger. A publication delay never blocks an
-implementation PR.
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes publish after merge from the release ledger. A publication delay never blocks an implementation PR.
 
 ## Lint changes
 
@@ -190,11 +183,18 @@ migration must carry a later number than its dependency.
 
 ## Git and factory
 
-Branch from `main`. Write imperative, component-scoped commit messages. Apply
-the label state machine for the factory in `docs/AUTONOMOUS_FACTORY_POLICY.md`
+Branch from `main`. Write imperative, component-scoped commit messages. Apply the label state machine for the factory in `docs/AUTONOMOUS_FACTORY_POLICY.md`
 automatically and leave exactly one next-action owner label. Never wait for the
 user to request routine label corrections.
 
 GitHub HTTPS auth: run `bash scripts/setup-git-auth.sh` once per session before
 you push. It configures a git credential helper from the `GITHUB_TOKEN` secret
 and stores no token value in any file.
+
+## Deployed route summary
+
+Vercel routes every `/api` request to the one Rust function (`api/native_api.rs`)
+via the static catch-all in `vercel.json`; Axum owns routing. The operation
+catalog is derived in memory from `docs/api/route-fragments/*.json` plus
+`docs/api/route-catalogue-baseline.json`; the live census derives owners and
+consumers from the real router. No generated inventory exists to refresh.
