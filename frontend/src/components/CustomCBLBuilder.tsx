@@ -1248,8 +1248,8 @@ export default function CustomCBLBuilder({
                               {displayCblSourceTitle(source.name, source.source_path) ?? 'Reading list source'}
                             </span>
                             <span className="mt-1 block text-xs text-[var(--theme-text-dim)]">
-                              {source.declared_issue_count !== null
-                                ? `${source.declared_issue_count} source entries`
+                              {(source.entry_count ?? source.declared_issue_count) != null
+                                ? `${source.entry_count ?? source.declared_issue_count} source entries`
                                 : 'Source entries unavailable'}
                             </span>
                           </button>
