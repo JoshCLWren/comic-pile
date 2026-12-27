@@ -3,11 +3,11 @@
 //! (#7586).
 //!
 //! The migration is additive: it creates `thread_manual_credits`, a sync
-//! function, a dual-write trigger on `threads.manual_creator_credits` and the
+//! function, a dual-write trigger on the legacy JSON column and the
 //! `thread_manual_credits_json` read helper, then copies the existing JSON.
 //! These tests run the real migration SQL against a scratch database named by
 //! `MIGRATE_TEST_DATABASE_URL` with the minimal `threads` columns the
-//! migration reads (id and manual_creator_credits).
+//! migration reads (id and the legacy JSON column).
 
 use comicpile_migrate::connect;
 use std::path::Path;
@@ -42,7 +42,9 @@ fn migration_sql() -> String {
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if name.contains("thread_manual_credits") {
+        if name.contains("thread_manual_credits")
+            && !name.contains("drop_threads_manual_creator_credits")
+        {
             return std::fs::read_to_string(&path).expect("migration SQL");
         }
     }
