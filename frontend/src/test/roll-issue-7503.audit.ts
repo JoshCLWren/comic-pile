@@ -195,6 +195,9 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   const offer = page.getByRole('region', { name: 'Your next comic' })
   const readIt = offer.getByRole('button', { name: 'Read it' })
   try {
+    // Focus pauses the continuous idle animation so Playwright's click
+    // stability check does not race the 3D canvas.
+    await die.focus()
     await die.click()
     await offers[0].requested
     await page.clock.fastForward(OFFER_DELAY_MS)
