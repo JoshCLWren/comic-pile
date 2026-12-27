@@ -5,8 +5,8 @@ import type { CustomCBLEntry } from '../services/api-custom-cbl'
 function entry(overrides: Partial<CustomCBLEntry>): CustomCBLEntry {
   return {
     id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'Exiles',
-    issue_number: '53', status: 'unread', is_checkpoint: false,
-    checkpoint_target_issue_ids: [], gate: 'none', skipped: false,
+    issue_number: '53', status: 'unread',
+    gate: 'none', skipped: false,
     ...overrides,
   }
 }
@@ -25,12 +25,10 @@ describe('customCBLBuilderHelpers', () => {
   })
 
   it('sameEntries returns false when skipped differs', () => {
-    // SAFETY: Empty array is a valid number[] for the checkpoint_target_issue_ids field
-    const left = [{ id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'S', issue_number: '1', status: 'unread' as const, is_checkpoint: false,
-      checkpoint_target_issue_ids: [] as number[], gate: 'none' as const, skipped: false }]
-    // SAFETY: Empty array is a valid number[] for the checkpoint_target_issue_ids field
-    const right = [{ id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'S', issue_number: '1', status: 'unread' as const, is_checkpoint: false,
-      checkpoint_target_issue_ids: [] as number[], gate: 'none' as const, skipped: true }]
+    const left = [{ id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'S', issue_number: '1', status: 'unread' as const,
+      gate: 'none' as const, skipped: false }]
+    const right = [{ id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'S', issue_number: '1', status: 'unread' as const,
+      gate: 'none' as const, skipped: true }]
     expect(sameEntries(left, right)).toBe(false)
   })
 

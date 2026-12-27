@@ -116,14 +116,21 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
+/** Opens the Queue More menu and returns its Shuffle entry. */
+async function openShuffle(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'More' }))
+  return screen.findByRole('menuitem', { name: 'Shuffle' })
+}
+
 describe('Queue shuffle availability', () => {
   it('disables shuffle when fewer than two active threads are available', async () => {
+    const user = userEvent.setup()
     servedThreads = [queueThread(1, 'Saga', 1)]
     servedCounts = { active: 1, filtered: 1 }
 
     renderQueue()
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled())
+    expect(await openShuffle(user)).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('keeps shuffle disabled while a shuffle mutation is pending', async () => {
@@ -132,25 +139,27 @@ describe('Queue shuffle availability', () => {
     const user = userEvent.setup()
 
     renderQueue()
-    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
+    await user.click(await openShuffle(user))
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled())
+    expect(await openShuffle(user)).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('enables shuffle when at least two active threads are available and no shuffle is pending', async () => {
+    const user = userEvent.setup()
     renderQueue()
 
-    expect(await screen.findByRole('button', { name: 'Shuffle' })).toBeEnabled()
+    expect(await openShuffle(user)).not.toHaveAttribute('aria-disabled', 'true')
   })
 
   it('enables shuffle from the authoritative count even when only one thread is loaded', async () => {
+    const user = userEvent.setup()
     servedThreads = [queueThread(1, 'Saga', 1)]
     servedCounts = { active: 120, filtered: 1 }
 
     renderQueue()
 
-    expect(await screen.findByRole('button', { name: 'Shuffle' })).toBeEnabled()
+    expect(await openShuffle(user)).not.toHaveAttribute('aria-disabled', 'true')
   })
 })
 
@@ -168,11 +177,11 @@ describe('Queue shuffle confirmation', () => {
     const user = userEvent.setup()
     renderShuffleableQueue()
 
-    expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Shuffle My Comics' })).not.toBeInTheDocument()
 
-    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
+    await user.click(await openShuffle(user))
 
-    expect(await screen.findByRole('heading', { name: 'Shuffle Queue' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Shuffle My Comics' })).toBeInTheDocument()
     expect(screen.getByTestId('shuffle-queue-dialog')).toHaveTextContent(/reorders all 2 series/i)
     expect(shuffleCalls()).toEqual([])
   })
@@ -181,11 +190,11 @@ describe('Queue shuffle confirmation', () => {
     const user = userEvent.setup()
     renderShuffleableQueue()
 
-    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
+    await user.click(await openShuffle(user))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('heading', { name: 'Shuffle My Comics' })).not.toBeInTheDocument(),
     )
     expect(shuffleCalls()).toEqual([])
   })
@@ -194,12 +203,12 @@ describe('Queue shuffle confirmation', () => {
     const user = userEvent.setup()
     renderShuffleableQueue()
 
-    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
+    await user.click(await openShuffle(user))
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
 
     await waitFor(() => expect(shuffleCalls()).toHaveLength(1))
     await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('heading', { name: 'Shuffle My Comics' })).not.toBeInTheDocument(),
     )
   })
 })

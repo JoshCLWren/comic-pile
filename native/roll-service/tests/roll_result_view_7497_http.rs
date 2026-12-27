@@ -139,9 +139,9 @@ async fn confirmed_identity(conn: &Client, issue_id: i32, metadata: Value) {
     .await;
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-             (issue_id, external_identity_id, status, confidence, evidence_json,
+             (issue_id, external_identity_id, status, confidence, 
               created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', 0.9, '{}'::json, now(), now())",
+         VALUES ($1, $2, 'confirmed', 0.9, now(), now())",
         &[&issue_id, &identity_id],
     )
     .await

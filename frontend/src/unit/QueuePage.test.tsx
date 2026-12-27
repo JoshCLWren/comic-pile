@@ -14,6 +14,7 @@ import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { writeRollPendingSelection } from '../state/rollPendingSelection'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import { openCreateDialog } from './testUtils/queueAddFlow'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { ThreadCreatePayload, ThreadListItem } from '../types'
 import type { ReadingBoundaryBlocker, ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
@@ -278,24 +279,24 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-it('renders queue items and opens create modal', async () => {
+it('renders queue items and opens the single add flow', async () => {
   const user = userEvent.setup()
   renderQueue()
 
   expect((await screen.findAllByText('Saga')).length).toBeGreaterThan(0)
   expect(await screen.findByText('Descender')).toBeInTheDocument()
   expect(screen.getByText('#1')).toBeInTheDocument()
-
-  const addButtons = await screen.findAllByRole('button', { name: /add series/i })
-  await user.click(addButtons[0]!)
-  expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
+  await user.click(await screen.findByTestId('queue-add-series-desktop'))
+  expect(screen.getByRole('heading', { name: /add series from comicvine/i })).toBeInTheDocument()
+  await user.click(screen.getByTestId('add-series-type-in'))
+  expect(screen.getByRole('heading', { name: /^add series$/i })).toBeInTheDocument()
 })
 
 it('registers a restore target while the create modal is open', async () => {
   const user = userEvent.setup()
   renderQueue()
 
-  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+  await openCreateDialog(user)
   expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
 
   await user.click(screen.getByLabelText('Close modal'))
@@ -315,9 +316,10 @@ it('shuffles the queue from the header control', async () => {
   const user = userEvent.setup()
   renderQueue()
 
-  await user.click(await screen.findByRole('button', { name: /shuffle/i }))
+  await user.click(await screen.findByRole('button', { name: 'More' }))
+  await user.click(await screen.findByRole('menuitem', { name: /shuffle/i }))
 
-  expect(screen.getByRole('heading', { name: /shuffle queue/i })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /shuffle my comics/i })).toBeInTheDocument()
   expect(transport.calls('POST /api/v2/queue-orders')).toEqual([])
 
   await user.click(screen.getByTestId('confirm-shuffle-queue'))
@@ -474,7 +476,7 @@ it('creates a simple issue range and marks the requested issues read', async () 
   const user = userEvent.setup()
   servedActive = []
   renderQueue()
-  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+  await openCreateDialog(user)
   await user.type(screen.getByLabelText('Title'), 'New Series')
   await user.clear(screen.getByLabelText('Issues'))
   await user.type(screen.getByLabelText('Issues'), '1-5')
@@ -500,14 +502,13 @@ it('opens edit, reposition, dependency, and completed reactivation flows', async
   await user.click(await screen.findByRole('menuitem', { name: /reposition/i }))
   expect(screen.getByTestId('position-slider-modal')).toBeInTheDocument()
   await user.click(screen.getByTestId('position-slider-cancel'))
-  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
+  await user.click((await screen.findAllByRole('button', { name: /^add back to my comics$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
-  await user.click(screen.getByRole('button', { name: /add to queue/i }))
+  await user.click(screen.getByRole('button', { name: /add to my comics/i }))
   await waitFor(() => expect(transport.calls('POST /api/v2/threads/2:reactivate')).toHaveLength(1))
 })
 
 it('renders loading and empty queue states', async () => {
-  const user = userEvent.setup()
   firstPageHeld = true
   const first = renderQueue()
   expect(await screen.findByRole('status')).toBeInTheDocument()
@@ -520,10 +521,8 @@ it('renders loading and empty queue states', async () => {
   expect(await screen.findByTestId('queue-empty')).toBeInTheDocument()
   expect(screen.getByText('Nothing to roll yet')).toBeInTheDocument()
   expect(
-    screen.getByText('Your reading queue is empty — add some comic series to get started.'),
+    screen.getByText('My Comics is empty — add some comic series to get started.'),
   ).toBeInTheDocument()
-  await user.click(screen.getByTestId('queue-empty-add-series'))
-  expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
 })
 
 it('uses canonical boundary blockers for queue rows instead of legacy dependencies', async () => {
@@ -656,7 +655,7 @@ it('allows manual reading in blocked threads and offers no Delete Series (#6742)
   expect(readButton).toHaveAttribute('aria-label', 'Read & Rate')
   expect(screen.queryByText(/Cannot read yet/)).not.toBeInTheDocument()
   await user.click(await screen.findByRole('button', { name: /series actions/i }))
-  expect(await screen.findByRole('menuitem', { name: /remove from queue/i })).toBeInTheDocument()
+  expect(await screen.findByRole('menuitem', { name: /remove from my comics/i })).toBeInTheDocument()
   expect(screen.queryByRole('menuitem', { name: /delete/i })).not.toBeInTheDocument()
 })
 
@@ -747,7 +746,7 @@ it('offers position actions in all sorts with explanation outside Position sort 
     expect(screen.getByRole('separator', { name: /these actions change the saved position order/i })).toBeInTheDocument()
 
     // Unrelated row actions stay available.
-    await user.click(screen.getByRole('menuitem', { name: /remove from queue/i }))
+    await user.click(screen.getByRole('menuitem', { name: /remove from my comics/i }))
     expect(await screen.findByTestId('remove-thread-dialog')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /cancel/i }))
     await user.keyboard('{Escape}')
@@ -763,7 +762,8 @@ it('reports queue mutation failures and invalid reposition requests', async () =
     threadRow({ id: 2, title: 'Spawn', status: 'active', queue_position: 2, issues_remaining: 1 }),
   ]
   renderQueue()
-  await user.click(await screen.findByRole('button', { name: /shuffle/i }))
+  await user.click(await screen.findByRole('button', { name: 'More' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Shuffle' }))
   await user.click(await screen.findByTestId('confirm-shuffle-queue'))
   // The confirmation stays open on failure so the reason is visible inside it
   // instead of behind the dialog layer (PR #4226 review).
@@ -787,7 +787,7 @@ it('creates a literal issue range and reports create failures', async () => {
   servedActive = []
   servedCreateId = 55
   renderQueue()
-  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+  await openCreateDialog(user)
   await user.type(screen.getByLabelText('Title'), 'Annuals')
   await user.clear(screen.getByLabelText('Issues'))
   await user.type(screen.getByLabelText('Issues'), 'Annual 1, 5-7')
@@ -796,7 +796,7 @@ it('creates a literal issue range and reports create failures', async () => {
   await waitFor(() => expect(threadCreates()).toHaveLength(1))
 
   createFails = true
-  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+  await openCreateDialog(user)
   await user.type(screen.getByLabelText('Title'), 'Broken')
   await user.type(screen.getByLabelText('Issues'), '1')
   await user.click(screen.getByRole('button', { name: /create series/i }))
@@ -854,7 +854,7 @@ it('creates complex ranges and marks the requested issues read', async () => {
   servedCreateId = 77
   servedCreatedIssues = [{ id: 11 }, { id: 12 }]
   renderQueue()
-  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+  await openCreateDialog(user)
   await user.type(screen.getByLabelText('Title'), 'Complex')
   await user.type(screen.getByLabelText('Issues'), 'Annual 1, 5-7')
   await user.type(screen.getByLabelText(/Issues already read/i), '2')
@@ -871,7 +871,7 @@ it('creates a later single issue without requiring earlier issues', async () => 
   servedCreateId = 78
   servedCreatedIssues = [{ id: 71, issue_number: '71' }]
   renderQueue()
-  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+  await openCreateDialog(user)
   await user.type(screen.getByLabelText('Title'), 'Marvel Graphic Novel')
   await user.type(screen.getByLabelText('Issues'), '71')
 
@@ -895,7 +895,7 @@ it('reports a negative Already read count instead of silently coercing it (MQA-Q
   const user = userEvent.setup()
   servedActive = []
   renderQueue()
-  await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+  await openCreateDialog(user)
   await user.type(screen.getByLabelText('Title'), 'Negative Read')
   await user.type(screen.getByLabelText('Issues'), '1-3')
 
@@ -930,19 +930,19 @@ it('handles reactivation success and failure from completed threads', async () =
   servedActive = []
   servedCompleted = [threadRow({ id: 2, title: 'Done', status: 'completed', issues_remaining: 0 })]
   renderQueue()
-  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
+  await user.click((await screen.findAllByRole('button', { name: /^add back to my comics$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } })
-  await user.click(screen.getByRole('button', { name: /add to queue/i }))
+  await user.click(screen.getByRole('button', { name: /add to my comics/i }))
   await waitFor(() => expect(transport.calls('POST /api/v2/threads/2:reactivate')).toHaveLength(1))
   expect(jsonBody<{ issues_to_add?: number }>(transport.calls('POST /api/v2/threads/2:reactivate')[0]!).issues_to_add).toBe(3)
 
   reactivateFails = true
-  await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
+  await user.click((await screen.findAllByRole('button', { name: /^add back to my comics$/i }))[0]!)
   await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
-  await user.click(screen.getByRole('button', { name: /add to queue/i }))
+  await user.click(screen.getByRole('button', { name: /add to my comics/i }))
   await waitFor(() =>
-    expect(screen.getByRole('heading', { name: /add back to queue/i })).toBeInTheDocument(),
+    expect(screen.getByRole('heading', { name: /add back to my comics/i })).toBeInTheDocument(),
   )
 })
 
@@ -965,7 +965,7 @@ it('uses the virtualized queue without loading hidden blocked-thread reasons', a
   servedCompleted = []
   renderQueue()
   await waitFor(() => expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument())
-  expect(screen.getByRole('list', { name: 'Series queue' })).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: 'Series in My Comics' })).toBeInTheDocument()
   expect(transport.calls('GET /api/v2/dependencies/blocked')).toEqual([])
   vi.unstubAllGlobals()
 })
@@ -986,7 +986,7 @@ describe('Roll nudge after first thread creation', () => {
     renderQueue()
 
     // Open create modal
-    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+    await openCreateDialog(user)
     expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
 
     // Fill and submit form
@@ -1007,7 +1007,7 @@ describe('Roll nudge after first thread creation', () => {
     renderQueue()
 
     // Open create modal
-    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+    await openCreateDialog(user)
 
     // Fill and submit form
     await user.type(screen.getByLabelText('Title'), 'New Series')
@@ -1026,7 +1026,7 @@ describe('Roll nudge after first thread creation', () => {
     renderQueue()
 
     // Open create modal and submit
-    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+    await openCreateDialog(user)
     await user.type(screen.getByLabelText('Title'), 'New Series')
     await user.type(screen.getByLabelText('Issues'), '5')
     await user.click(screen.getByRole('button', { name: /create series/i }))
@@ -1046,7 +1046,7 @@ describe('Roll nudge after first thread creation', () => {
     renderQueue()
 
     // Open create modal and submit
-    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
+    await openCreateDialog(user)
     await user.type(screen.getByLabelText('Title'), 'New Series')
     await user.type(screen.getByLabelText('Issues'), '5')
     await user.click(screen.getByRole('button', { name: /create series/i }))

@@ -1,10 +1,10 @@
 /**
  * Issues #6515/#6870/#7225: creator cover showcase in the idle Roll workspace.
  *
- * The wall is one full-bleed creator-only exhibit behind the fixed die, with
- * the compact creator caption and controls in the foreground band. It never
- * requests or merges the generic ambient pool, keeps the held wall through a
- * roll, and mounts only when the measured stage has space.
+ * The creator's covers replace the reader's pool on the shell's one wall
+ * (#8014), with the compact creator caption and controls in the stage's
+ * foreground band. The held art stays through a roll, and the showcase mounts
+ * only when the measured stage has space.
  */
 import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -13,6 +13,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RollStage } from '../pages/RollPage/components/RollStage'
 import { queryKeys } from '../query/queryKeys'
+import { AmbientWallProvider } from '../contexts/AmbientWallContext'
 import api from '../services/api'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
 import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
@@ -31,8 +32,13 @@ function showcaseReads() {
   return ledger.requests().filter((request) => `${request.method} ${request.path}` === SHOWCASE)
 }
 
-function QueryWrapper({ children }: { children: ReactNode }) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+/** The signed-in shell, which owns the wall the showcase supplies with art. */
+function QueryWrapper({ children, ownerId = 1 }: { children: ReactNode; ownerId?: number }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AmbientWallProvider ownerId={ownerId}>{children}</AmbientWallProvider>
+    </QueryClientProvider>
+  )
 }
 
 class FakeMediaQueryList extends EventTarget implements MediaQueryList {
@@ -175,7 +181,7 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps the mosaic and accessible attribution without painting a creator card on the stage', async () => {
+  it('keeps the mosaic, shows the creator credit line, and keeps rating details for screen readers', async () => {
     renderStage()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
 
@@ -184,19 +190,24 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     expect(screen.queryByTestId('creator-showcase-bank-right')).toBeNull()
     expect(wall.querySelectorAll('[data-showcase-issue-id]')).toHaveLength(0)
     expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
-    expect(screen.getByTestId('creator-showcase-meta')).toHaveClass('sr-only')
+    const meta = screen.getByTestId('creator-showcase-meta')
+    expect(meta).not.toHaveClass('sr-only')
     expect(screen.queryByRole('link', { name: 'Grant Morrison' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('creator-showcase-meta')).toHaveTextContent('Grant Morrison · Writer')
-    expect(screen.getByText(/Avg 8.4\/5/)).toBeInTheDocument()
-    expect(screen.getByText(/12 rated comics/)).toBeInTheDocument()
-    expect(screen.getByText('Your ratings of these comics')).toBeInTheDocument()
+    const credit = screen.getByTestId('creator-showcase-credit')
+    expect(credit).not.toHaveClass('sr-only')
+    expect(credit).toHaveTextContent('Grant Morrison · Writer')
+    expect(meta).toHaveTextContent('Grant Morrison · Writer')
+    expect(screen.getByText(/Avg 8.4\/5/)).toHaveClass('sr-only')
+    expect(screen.getByText(/12 rated comics/)).toHaveClass('sr-only')
+    expect(screen.getByText('Your ratings of these comics')).toHaveClass('sr-only')
     expect(screen.getByTestId('creator-showcase-issue-list')).toHaveTextContent('Grant Morrison Series #0, rated 9.0')
     // #7536: the Ready wireframe keeps prev/pause/next off screen; only the
     // single labelled browse control is allowed in their place.
     expect(screen.getByRole('button', { name: 'Browse the pool' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Previous creator' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Next creator' })).not.toBeInTheDocument()
-    expect(ledger.requests().filter((request) => `${request.method} ${request.path}` === AMBIENT_POOL)).toEqual([])
+    expect(ledger.requests().filter((request) => `${request.method} ${request.path}` === AMBIENT_POOL).length)
+      .toBeLessThanOrEqual(1)
   })
 
   it('swaps the complete scene on Browse while the die stays fixed', async () => {

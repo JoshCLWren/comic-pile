@@ -323,8 +323,11 @@ it('opens the unified exact-issue action surface from a pool item', async () => 
 
   expect(await screen.findByTestId('roll-candidate-actions-modal')).toBeInTheDocument()
   expect(screen.getByText('Move to Front')).toBeInTheDocument()
-  expect(screen.getByText('Move to Back')).toBeInTheDocument()
   expect(screen.getByText('Snooze')).toBeInTheDocument()
+  expect(screen.queryByText('Move to Back')).not.toBeInTheDocument()
+  expect(screen.queryByText('Edit Series')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  expect(screen.getByText('Move to Back')).toBeInTheDocument()
   expect(screen.getByText('Edit Series')).toBeInTheDocument()
 })
 

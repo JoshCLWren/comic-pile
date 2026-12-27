@@ -31,7 +31,6 @@ interface UltEntry {
   issue_number: string
   status: string
   skipped: boolean
-  is_checkpoint: boolean
   gate: 'none'
 }
 
@@ -53,7 +52,6 @@ function ultimateEntries(): UltEntry[] {
       issue_number: isWolverine ? '1' : String(position),
       status: position < WOLVERINE_POSITION ? 'read' : 'unread',
       skipped: position === 35 || position === 75,
-      is_checkpoint: position === 40,
       gate: 'none' as const,
     }
   })
@@ -208,13 +206,13 @@ describe('ReadingListEntryCard compact rows (#6736)', () => {
 
     // Skipped rows are omitted from the default sequence entirely (#6735):
     // no row, placeholder or skipped badge; both skipped issues surface only
-    // through the explicit manage control. Read/checkpoint and long-title
+    // through the explicit manage control. Read and long-title
     // read+rated rows stay legible collapsed.
     expect(screen.queryByText('Ultimate Series 4 #35')).not.toBeInTheDocument()
     expect(screen.queryByText('Skipped in this list')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Manage skipped issues \(2\)/ })).toBeInTheDocument()
-    const checkpointRow = rowFor(screen.getByText('Ultimate Series 4 #40'))
-    expect(within(checkpointRow).getByText('Checkpoint')).toBeInTheDocument()
+    const readRow = rowFor(screen.getByText('Ultimate Series 4 #40'))
+    expect(within(readRow).getByText('Read')).toBeInTheDocument()
     const longRow = rowFor(screen.getByText(`${LONG_TITLE} #49`))
     expect(within(longRow).getByTestId('reading-list-entry-title')).toHaveTextContent(`${LONG_TITLE} #49`)
     expect(within(longRow).getByText('Read · Rated 4.5')).toBeInTheDocument()
@@ -227,7 +225,7 @@ describe('ReadingListEntryCard compact rows (#6736)', () => {
       .toHaveAttribute('aria-expanded', 'true')
     expect(within(wolverineRow).getByLabelText('Wait behavior for Ultimate Wolverine #1')).toBeInTheDocument()
     expect(within(wolverineRow).getByLabelText('Skip Ultimate Wolverine #1 in this list')).toBeInTheDocument()
-    expect(within(wolverineRow).getByRole('button', { name: 'Mark Ultimate Wolverine #1 as crossover checkpoint' })).toBeInTheDocument()
+    expect(within(wolverineRow).queryByRole('button', { name: /^Mark .* checkpoint/ })).not.toBeInTheDocument()
     expect(within(wolverineRow).getByRole('button', { name: 'Move Ultimate Wolverine #1 earlier' })).toBeInTheDocument()
     expect(within(wolverineRow).getByRole('button', { name: 'Insert before' })).toBeInTheDocument()
     expect(within(wolverineRow).getByRole('button', { name: 'Read now' })).toBeInTheDocument()

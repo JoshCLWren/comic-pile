@@ -50,6 +50,7 @@ function response(
     comicvine_issue_id: '100',
     outcome,
     retry_after_seconds: retryAfterSeconds,
+    provider_status: null,
   }
 }
 

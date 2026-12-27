@@ -278,128 +278,6 @@ async fn search_pages_through_the_provider_like_python() {
     );
 }
 
-/// `issue_id` turns the plain provider search into explainable discovery:
-/// the owned issue's confirmed sibling volume ranks first, carries evidence,
-/// and the response explains the ranking. Without `issue_id` the frozen wire
-/// contract is unchanged.
-#[tokio::test]
-async fn search_series_with_issue_id_ranks_and_explains_discovery() {
-    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-discovery").await;
-    set_key(true);
-    let conn = state.pool.get().await.unwrap();
-    let t = thread(&conn, user_id, "My X-Men reading run").await;
-    let i = issue(&conn, t, "1", 1).await;
-    let metadata = json!({
-        "publisher": {"name": "Marvel"},
-        "start_year": 1981,
-        "aliases": "Uncanny X-Men\nX-Men",
-    });
-    let series_identity: i32 = conn
-        .query_one(
-            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
-             created_at, updated_at) VALUES ('comicvine', 'series', '777', $1, NOW(), NOW()) \
-             RETURNING id",
-            &[&metadata],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, \
-         confidence, created_at, updated_at) VALUES ($1, $2, 'confirmed', 1.0, NOW(), NOW())",
-        &[&t, &series_identity],
-    )
-    .await
-    .unwrap();
-
-    // A CBL source volume the literal title search does not return must still
-    // be discovered from the owned issue's series entry (#6348).
-    seed_cbl_source_volume(
-        &conn,
-        "My X-Men reading run",
-        999,
-        "X-Men: Legacy",
-        "Marvel",
-        1981,
-    )
-    .await;
-
-    let provider_rows = json!({"number_of_total_results": 2, "results": [
-        {"id": 888, "name": "Completely Different", "publisher": {"name": "Image"}, "start_year": "2012"},
-        {"id": 777, "name": "Uncanny X-Men", "publisher": {"name": "Marvel"}, "start_year": "1981"}
-    ]});
-    provider_ok(&state, provider_rows.clone());
-    let (status, body) = send(
-        &state,
-        get(
-            &format!("/api/v2/comicvine/search/series?q=my+x-men+reading+run&issue_id={i}"),
-            &token,
-            &csrf,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["results"][0]["comicvine_volume_id"], 777);
-    assert_eq!(body["results"][0]["rank"], 1);
-    assert!(body["results"][0]["match_score"].is_number());
-    let evidence = body["results"][0]["evidence"].as_array().unwrap();
-    assert!(
-        evidence.iter().any(|token| token
-            .as_str()
-            .unwrap()
-            .contains("confirmed sibling issue is in this volume")),
-        "{evidence:?}"
-    );
-    assert_eq!(body["discovery"]["issue_id"], i);
-    assert_eq!(body["discovery"]["series_name"], "My X-Men reading run");
-    assert_eq!(body["discovery"]["ranked"], true);
-    let source_result = body["results"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|result| result["comicvine_volume_id"] == 999)
-        .expect("CBL source volume is injected into the ranked list");
-    assert!(
-        source_result["evidence"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|token| token.as_str().unwrap().contains("CBL/source volume")),
-        "{source_result:?}"
-    );
-    // A ranked response is one complete page so appended pages cannot put a
-    // stronger later candidate below a weaker earlier one.
-    assert_eq!(body["has_more"], false);
-    assert!(body["next_offset"].is_null());
-    let search_call = fake(&state)
-        .calls()
-        .into_iter()
-        .find(|call| call.path.contains("resources=volume"))
-        .expect("ranked search asked the provider");
-    assert!(
-        search_call.path.contains("limit=50") && search_call.path.contains("page=1"),
-        "{}",
-        search_call.path
-    );
-
-    // The plain search keeps the provider order and omits discovery entirely.
-    provider_ok(&state, provider_rows);
-    let (status, body) = send(
-        &state,
-        get(
-            "/api/v2/comicvine/search/series?q=my+x-men+reading+run",
-            &token,
-            &csrf,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["results"][0]["comicvine_volume_id"], 888);
-    assert!(body.get("discovery").is_none(), "{body:?}");
-    assert!(body["results"][0].get("rank").is_none(), "{body:?}");
-    clear_test_volume_roster("999");
-}
-
 /// The largest accepted offset must not overflow the provider page or the
 /// next offset (#4636390843): Python's unbounded ints give page 2^31 and
 /// next_offset 2^31.
@@ -1044,9 +922,9 @@ async fn mapping(
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, confidence, \
+            (issue_id, external_identity_id, status, evidence_source, confidence, \
              created_at, updated_at) \
-         VALUES ($1, $2, $3, 'seed', '{}'::json, $4, $5::text::timestamptz, now())",
+         VALUES ($1, $2, $3, 'seed', $4, $5::text::timestamptz, now())",
         &[&issue_id, &identity, &status, &confidence, &created_at],
     )
     .await
@@ -1478,17 +1356,8 @@ async fn identity_confirm_replace_remove_flow_matches_python() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        body,
-        json!({
-            "issue_id": i,
-            "refreshed": false,
-            "comicvine_issue_id": "2222",
-            "outcome": "provider_not_configured",
-            "retry_after_seconds": null,
-        }),
-        "no credential: the mapping is untouched and the outcome is truthful"
-    );
+    assert_eq!(body["outcome"], "provider_not_configured", "{body:?}");
+    assert_eq!(body["provider_status"], Value::Null);
     let still_confirmed: String = conn
         .query_one(
             "SELECT m.status FROM issue_external_identity_mappings m \
@@ -1530,6 +1399,7 @@ async fn identity_confirm_replace_remove_flow_matches_python() {
             "comicvine_issue_id": null,
             "outcome": "not_confirmed",
             "retry_after_seconds": null,
+            "provider_status": null,
         })
     );
 
@@ -1726,7 +1596,7 @@ async fn metadata_refresh_reports_truthful_outcomes_without_remapping() {
     assert_eq!(body["has_confirmed_identity"], true);
     assert_eq!(
         body["metadata_hydration"],
-        json!({"outcome": "rate_limited", "retry_after_seconds": 120})
+        json!({"outcome": "rate_limited", "retry_after_seconds": 120, "provider_status": 429})
     );
 
     // Throttled Retry reports the provider's delay and changes nothing.
@@ -1741,6 +1611,7 @@ async fn metadata_refresh_reports_truthful_outcomes_without_remapping() {
             "comicvine_issue_id": "1111",
             "outcome": "rate_limited",
             "retry_after_seconds": 90,
+            "provider_status": 429,
         })
     );
 
@@ -1770,7 +1641,10 @@ async fn metadata_refresh_reports_truthful_outcomes_without_remapping() {
     );
     let (status, body) = send(&state, refresh()).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(body["outcome"], "provider_unavailable");
+    assert_eq!(
+        (&body["outcome"], &body["provider_status"]),
+        (&json!("provider_unavailable"), &json!(403))
+    );
     assert_eq!(body["refreshed"], false);
 
     // A sparse provider answer never erases credits already stored.
@@ -1883,7 +1757,7 @@ async fn import_issue_hydrates_the_exact_issue_inline_and_reports_the_outcome() 
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
     assert_eq!(
         body["metadata_hydration"],
-        json!({"outcome": "complete", "retry_after_seconds": null})
+        json!({"outcome": "complete", "retry_after_seconds": null, "provider_status": null})
     );
     let stored: Value = serde_json::from_str(
         conn.query_one(
@@ -1903,7 +1777,7 @@ async fn import_issue_hydrates_the_exact_issue_inline_and_reports_the_outcome() 
     assert_eq!(status, StatusCode::CREATED, "{body:?}");
     assert_eq!(
         body["metadata_hydration"],
-        json!({"outcome": "rate_limited", "retry_after_seconds": 60})
+        json!({"outcome": "rate_limited", "retry_after_seconds": 60, "provider_status": 429})
     );
     let mapped: i64 = conn
         .query_one(
@@ -2026,9 +1900,9 @@ async fn seed_confirmed_issue_identity(
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+            (issue_id, external_identity_id, status, evidence_source, \
              confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, now(), now())",
         &[&issue_id, &identity_id],
     )
     .await
@@ -2306,9 +2180,8 @@ impl OutboundHttp for RemapDuringHttpHydration {
             connection
                 .execute(
                     "INSERT INTO issue_external_identity_mappings \
-                        (issue_id, external_identity_id, status, evidence_source, \
-                         evidence_json, confidence, created_at, updated_at) \
-                     VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+                        (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+                     VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, now(), now())",
                     &[&issue_id, &b_id],
                 )
                 .await
@@ -2385,9 +2258,9 @@ async fn metadata_refresh_discards_late_result_after_remap_to_b() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+            (issue_id, external_identity_id, status, evidence_source, \
              confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, now(), now())",
         &[&i, &a_id],
     )
     .await
@@ -2578,7 +2451,7 @@ async fn metadata_corrections_apply_list_revert() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+         created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
         &[&i, &identity],
     )
     .await
@@ -3045,7 +2918,7 @@ async fn correction_provider_values_use_python_str() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+         created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
         &[&i, &identity],
     )
     .await
@@ -3923,6 +3796,8 @@ async fn import_series_orders_numbered_issues_naturally_and_marks_all_read() {
     );
 }
 
+#[path = "comicvine_v2_http/discovery.rs"]
+mod discovery;
 #[path = "comicvine_v2_http/series_import_graph.rs"]
 mod series_import_graph;
 

@@ -10,8 +10,8 @@ use crate::reading_constraints::{
 };
 use serde::Deserialize;
 
-const LEGACY_CBL_NOTE_PREFIX: &str = "cbl-order:";
-const LEGACY_CANONICAL_NOTE_PREFIX: &str = "canonical:rule:";
+pub(crate) const LEGACY_CBL_NOTE_PREFIX: &str = "cbl-order:";
+pub(crate) const LEGACY_CANONICAL_NOTE_PREFIX: &str = "canonical:rule:";
 
 /// For dependencies with no declared origin, the snapshot uses these exact
 /// historical prefixes to keep inferred rows out of the executable graph.
@@ -21,22 +21,23 @@ pub(crate) fn inert_legacy_note(note: Option<&str>) -> bool {
     })
 }
 
-/// Raw `store_date` of the issue (aliased `i`) from its highest-confidence
+/// Provider `store_date` of the issue (aliased `i`) from its highest-confidence
 /// confirmed ComicVine exact-issue mapping (#6660), mirroring the identity
 /// precedence of `comicvine_issue`'s mapped CTE (`confidence DESC NULLS LAST,
-/// ei.id`). The value is returned unvalidated: the Rust loaders resolve the
+/// ei.id`). #7578: the day comes from the typed `comicvine_issues.store_date`
+/// column, which the import fills with `comicvine_safe_date`. The LEFT JOIN
+/// keeps the election: a winning mapping with no typed row gives NULL and
+/// never falls through to a lower mapping. The Rust loaders still resolve the
 /// effective date with `issue_on_sale_date::effective_on_sale_date`, so only
 /// a valid provider `store_date` day ever gates and missing/malformed values
 /// stay legacy-unknown. `cover_date` is deliberately never read. The snapshot
-/// CTEs below inline this exact expression (a `concat!` cannot splice a const
-/// into the statement literal), and the core transaction loader formats this
-/// const in, so both eligibility loaders resolve the same provider date; the
-/// persisted tests assert the two loaders agree.
-pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT COALESCE(
-           NULLIF(ei.metadata_json::jsonb ->> 'store_date', ''),
-           NULLIF(ei.metadata_json::jsonb -> 'raw_provider_payload' ->> 'store_date', ''))
+/// CTEs below and the core transaction loader interpolate this same
+/// expression, so both eligibility loaders resolve the same provider date;
+/// the persisted tests assert the two loaders agree.
+pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT ci.store_date::text
          FROM issue_external_identity_mappings iem
          JOIN external_identities ei ON ei.id = iem.external_identity_id
+         LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
          WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
            AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
          ORDER BY iem.confidence DESC NULLS LAST, ei.id
@@ -62,25 +63,14 @@ pub(crate) fn snapshot_ctes() -> String {
     format!(
         r#"owned_threads AS MATERIALIZED (
     SELECT id, status, title, next_unread_issue_id, is_blocked,
-           queue_position, catalog_series_id
+           queue_position
     FROM threads WHERE user_id = (SELECT user_id FROM me)
     LIMIT {threads_probe}
 ),
 owned_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
-           i.catalog_issue_id,
            to_char(i.on_sale_date, 'YYYY-MM-DD') AS on_sale_date,
-           -- #6660: inline copy of CONFIRMED_PROVIDER_STORE_DATE_SQL (see its
-           -- doc comment), keep the two expressions identical.
-           (SELECT COALESCE(
-              NULLIF(ei.metadata_json::jsonb ->> 'store_date', ''),
-              NULLIF(ei.metadata_json::jsonb -> 'raw_provider_payload' ->> 'store_date', ''))
-            FROM issue_external_identity_mappings iem
-            JOIN external_identities ei ON ei.id = iem.external_identity_id
-            WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
-              AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
-            ORDER BY iem.confidence DESC NULLS LAST, ei.id
-            LIMIT 1) AS provider_on_sale_date
+           {provider_store_date} AS provider_on_sale_date
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
@@ -111,8 +101,16 @@ enforced_prerequisites AS (
                AND (d.note IS NULL
                     OR (d.note NOT LIKE '{LEGACY_CBL_NOTE_PREFIX}%'
                         AND d.note NOT LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%'))))
-      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
-        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
+      -- #7887: one indexed lookup per edge end. The former
+      -- `EXISTS (source) OR EXISTS (target)` form had no index path and
+      -- scanned every dependency row.
+      AND d.id IN (
+          SELECT ds.id FROM owned_issues i
+          JOIN dependencies ds ON ds.source_issue_id = i.id
+          UNION
+          SELECT dt.id FROM owned_issues i
+          JOIN dependencies dt ON dt.target_issue_id = i.id
+      )
     LIMIT {prerequisites_probe}
 ),
 volume_evidence AS (
@@ -128,7 +126,8 @@ volume_evidence AS (
     -- such reader rows remain. Bounded by owned_threads and owner scope, with no title inference.
     SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
     FROM owned_threads t
-    JOIN catalog_series s ON s.id = t.catalog_series_id
+    JOIN threads th ON th.id = t.id
+    JOIN catalog_series s ON s.id = th.catalog_series_id
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
     LIMIT {evidence_probe}
 ),
@@ -151,15 +150,18 @@ exclusion_rows AS (
 issue_volume_rows AS (
     -- One confirmed-mapping scan yields both the series identity and the
     -- metadata volume evidence, and UNION keeps set semantics with the fallbacks.
+    -- #7578: the metadata volume comes from comicvine_issues.volume_comicvine_id
+    -- (bare digits, the same key as normalize_volume). Only issue identities
+    -- have a typed row, so a series identity contributes its own external_id.
     SELECT i.id AS issue_id, ei.provider, evidence.external_id
     FROM owned_issues i
     JOIN issue_external_identity_mappings ieim
       ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
     JOIN external_identities ei ON ei.id = ieim.external_identity_id
+    LEFT JOIN comicvine_issues cvi ON cvi.external_identity_id = ei.id
     CROSS JOIN LATERAL (VALUES
         (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-        (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
-                  NULLIF(ei.metadata_json->'volume'->>'id', '')))
+        (cvi.volume_comicvine_id::text)
     ) evidence(external_id)
     WHERE evidence.external_id IS NOT NULL
     UNION
@@ -176,20 +178,30 @@ issue_volume_rows AS (
     -- UNION deduplicates identical evidence already derived from mappings.
     SELECT i.id AS issue_id, e.provider, e.external_id
     FROM owned_issues i
-    JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
+    JOIN issues ii ON ii.id = i.id
+    JOIN catalog_issues ci ON ci.id = ii.catalog_issue_id
     JOIN catalog_series s ON s.id = ci.catalog_series_id
     JOIN external_identities e ON e.id = s.canonical_external_identity_id
     LIMIT {issue_volumes_probe}
 ),
+-- #7896: read tag ids from the join storage, in canonical ascending order,
+-- and assignment targets from the exclusive arc columns. The legacy arrays
+-- and target columns stay written for rollback but are never read here.
 roll_tag_filter_row AS (
-    SELECT include_mode, include_tag_ids, exclude_tag_ids
-    FROM roll_tag_filters
-    WHERE user_id = (SELECT user_id FROM me)
+    SELECT f.include_mode,
+           ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
+                 WHERE t.user_id = f.user_id AND t.mode = 'include'
+                 ORDER BY t.tag_id) AS include_ids,
+           ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
+                 WHERE t.user_id = f.user_id AND t.mode = 'exclude'
+                 ORDER BY t.tag_id) AS exclude_ids
+    FROM roll_tag_filters f
+    WHERE f.user_id = (SELECT user_id FROM me)
 ),
 roll_filter_tag_ids AS (
     SELECT DISTINCT tag_id
-    FROM roll_tag_filter_row,
-         LATERAL unnest(include_tag_ids || exclude_tag_ids) AS tag_id
+    FROM roll_tag_filter_tags
+    WHERE user_id = (SELECT user_id FROM me)
 ),
 visible_roll_filter_tag_ids AS (
     SELECT t.id AS tag_id
@@ -198,26 +210,26 @@ visible_roll_filter_tag_ids AS (
     WHERE t.scope = 'global' OR t.owner_user_id = (SELECT user_id FROM me)
 ),
 roll_filter_issue_tag_hits AS (
-    SELECT ta.target_id AS issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN owned_issues oi ON oi.id = ta.target_id
+    SELECT ta.issue_id, ta.tag_id
+    FROM tag_assignments_arc ta
+    JOIN owned_issues oi ON oi.id = ta.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'Issue'
+    WHERE ta.issue_id IS NOT NULL
     UNION
     SELECT oi.id AS issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN owned_threads ot ON ot.id = ta.target_id
+    FROM tag_assignments_arc ta
+    JOIN owned_threads ot ON ot.id = ta.thread_id
     JOIN owned_issues oi ON oi.thread_id = ot.id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'Thread'
+    WHERE ta.thread_id IS NOT NULL
     UNION
     SELECT e.issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN custom_cbl_lists l ON l.id = ta.target_id AND l.user_id = (SELECT user_id FROM me)
+    FROM tag_assignments_arc ta
+    JOIN custom_cbl_lists l ON l.id = ta.custom_cbl_list_id AND l.user_id = (SELECT user_id FROM me)
     JOIN custom_cbl_entries e ON e.list_id = l.id
     JOIN owned_issues oi ON oi.id = e.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'ReadingList'
+    WHERE ta.custom_cbl_list_id IS NOT NULL
     LIMIT {tag_hits_probe}
 ),
 -- Deterministic release-day clock: date-only comparison in the documented
@@ -232,6 +244,7 @@ release_context AS (
         // materialized owner graph and the counts over it are bounded by the
         // probe, never by the reader's full library. A count of cap + 1 is
         // enough for the loader to reject as over budget.
+        provider_store_date = CONFIRMED_PROVIDER_STORE_DATE_SQL,
         threads_probe = MAX_SNAPSHOT_THREADS.saturating_add(1),
         issues_probe = MAX_SNAPSHOT_ISSUES.saturating_add(1),
         lists_probe = MAX_SNAPSHOT_LISTS.saturating_add(1),
@@ -354,31 +367,31 @@ pub(crate) fn snapshot_projection() -> String {
     format!(
         r#"snapshot AS (
     SELECT jsonb_build_object(
-        'threads', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)
+        'threads', COALESCE((SELECT jsonb_agg(jsonb_build_array(t.id, t.status, t.title, t.next_unread_issue_id, t.is_blocked, t.queue_position) ORDER BY t.id)
                              FROM (SELECT * FROM owned_threads ORDER BY id LIMIT {threads_cap}) t), '[]'::jsonb),
-        'issues', COALESCE((SELECT jsonb_agg(to_jsonb(i)
+        'issues', COALESCE((SELECT jsonb_agg(jsonb_build_array(i.id, i.thread_id, i.position, i.status, i.issue_number, i.on_sale_date, i.provider_on_sale_date)
                              ORDER BY i.thread_id, i.position, i.id)
                             FROM (SELECT * FROM owned_issues ORDER BY thread_id, position, id LIMIT {issues_cap}) i), '[]'::jsonb),
-        'lists', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id)
+        'lists', COALESCE((SELECT jsonb_agg(jsonb_build_array(l.id, l.mode, l.name) ORDER BY l.id)
                            FROM (SELECT * FROM owned_lists ORDER BY id LIMIT {lists_cap}) l), '[]'::jsonb),
-        'entries', COALESCE((SELECT jsonb_agg(to_jsonb(e)
+        'entries', COALESCE((SELECT jsonb_agg(jsonb_build_array(e.id, e.list_id, e.issue_id, e.gate, e.skipped)
                              ORDER BY e.list_id, e.position, e.id)
-                             FROM (SELECT * FROM owned_entries ORDER BY list_id, position, id LIMIT {entries_cap}) e), '[]'::jsonb),
-        'prerequisites', COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id)
+                             FROM (SELECT id, list_id, issue_id, gate, skipped, position FROM owned_entries ORDER BY list_id, position, id LIMIT {entries_cap}) e), '[]'::jsonb),
+        'prerequisites', COALESCE((SELECT jsonb_agg(jsonb_build_array(p.id, p.source_issue_id, p.target_issue_id, p.origin, p.classification, p.provenance) ORDER BY p.id)
                                   FROM (SELECT * FROM enforced_prerequisites ORDER BY id LIMIT {prerequisites_cap}) p), '[]'::jsonb),
-        'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
+        'evidence', COALESCE((SELECT jsonb_agg(jsonb_build_array(v.thread_id, v.provider, v.external_id, v.entity_type) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
                              FROM (SELECT * FROM volume_evidence ORDER BY thread_id, provider, external_id, entity_type LIMIT {evidence_cap}) v), '[]'::jsonb),
-        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
-                             FROM (SELECT * FROM overlap_rows ORDER BY id LIMIT {overlaps_cap}) o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
+        'overlaps', COALESCE((SELECT jsonb_agg(jsonb_build_array(o.list_id, o.continuing_provider, o.continuing_external_id, o.waiting_provider, o.waiting_external_id) ORDER BY o.id)
+                             FROM (SELECT list_id, continuing_provider, continuing_external_id, waiting_provider, waiting_external_id, id FROM overlap_rows ORDER BY id LIMIT {overlaps_cap}) o), '[]'::jsonb),
+        'exclusions', COALESCE((SELECT jsonb_agg(jsonb_build_array(x.issue_id, x.thread_id, x.provider, x.external_volume_id) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
                                FROM (SELECT * FROM exclusion_rows ORDER BY issue_id, thread_id, provider, external_volume_id LIMIT {exclusions_cap}) x), '[]'::jsonb),
-        'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.issue_id, v.provider, v.external_id)
+        'issue_volumes', COALESCE((SELECT jsonb_agg(jsonb_build_array(v.issue_id, v.provider, v.external_id) ORDER BY v.issue_id, v.provider, v.external_id)
                                   FROM (SELECT * FROM issue_volume_rows ORDER BY issue_id, provider, external_id LIMIT {issue_volumes_cap}) v), '[]'::jsonb),
-        'roll_tag_filter', (SELECT to_jsonb(r) FROM (
-            SELECT include_mode, include_tag_ids, exclude_tag_ids
+        'roll_tag_filter', (SELECT jsonb_build_array(r.include_mode, r.include_ids, r.exclude_ids) FROM (
+            SELECT include_mode, include_ids, exclude_ids
             FROM roll_tag_filter_row
         ) r),
-        'roll_filter_issue_tag_hits', COALESCE((SELECT jsonb_agg(to_jsonb(h) ORDER BY h.issue_id, h.tag_id)
+        'roll_filter_issue_tag_hits', COALESCE((SELECT jsonb_agg(jsonb_build_array(h.issue_id, h.tag_id) ORDER BY h.issue_id, h.tag_id)
             FROM (SELECT issue_id, tag_id FROM roll_filter_issue_tag_hits ORDER BY issue_id, tag_id LIMIT {tag_hits_cap}) h), '[]'::jsonb),
         'snapshot_counts', jsonb_build_object(
             'threads', (SELECT count(*) FROM owned_threads),
@@ -410,8 +423,16 @@ pub(crate) fn snapshot_projection() -> String {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod arc_read_tests;
 
 #[cfg(test)]
 mod provider_release_gate_tests;
 #[cfg(test)]
 mod release_gate_tests;
+#[cfg(test)]
+mod store_date_parity_tests;
+#[cfg(test)]
+mod index_path_tests;
+#[cfg(test)]
+mod tag_hit_tests;

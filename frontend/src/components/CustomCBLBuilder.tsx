@@ -291,7 +291,7 @@ export default function CustomCBLBuilder({
       if (!selectedId) throw new Error('Choose a custom CBL first.')
       return customCBLApi.update(
         selectedId,
-        buildWritePayload(name, description, mode, entries, confirmed, null, persisted?.updated_at ?? null),
+        buildWritePayload(name, description, mode, entries, confirmed, persisted?.updated_at ?? null),
       )
     },
     onSettled: () => {
@@ -773,14 +773,6 @@ export default function CustomCBLBuilder({
     )
     setMessage(null)
   }
-  const toggleCheckpoint = (issueId: number) => {
-    setEntries((current) =>
-      current.map((entry) =>
-        entry.issue_id === issueId ? { ...entry, is_checkpoint: !entry.is_checkpoint } : entry,
-      ),
-    )
-    setMessage(null)
-  }
   const chooseList = (value: string) => {
     const next = value ? Number(value) : null
     if (next === selectedId) return
@@ -1112,7 +1104,6 @@ export default function CustomCBLBuilder({
                     moveTarget={moveTargets[entry.issue_id] ?? ''}
                     insertActive={insertAt?.index === index ? insertAt.position : null}
                     disabled={disabled || isPending}
-                    onCheckpoint={() => toggleCheckpoint(entry.issue_id)}
                     onMoveEarlier={() => moveIssue(index, -1)}
                     onMoveLater={() => moveIssue(index, 1)}
                     onRemove={() => removeIssue(entry.issue_id)}
@@ -1143,7 +1134,7 @@ export default function CustomCBLBuilder({
                 </div>
               )}
               {entries.length === 0 && <p className="text-sm text-[var(--theme-text-muted)]">This custom CBL is empty. Search for issues above to build it.</p>}
-              <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue hides it from this list only: it keeps its saved place, reading history and ratings, stays in your collection and other lists, and is distinct from a global queue exclusion. Skipped issues never need a per-issue Remove; restore them from “Manage skipped issues” above. Use your collection exclusions to remove a comic everywhere.</p>
+              <p className="text-xs text-[var(--theme-text-muted)]">Skipping an issue hides it from this list only: it keeps its saved place, reading history and ratings, stays in your collection and other lists, and is distinct from a global exclusion from My Comics. Skipped issues never need a per-issue Remove; restore them from “Manage skipped issues” above. Use your collection exclusions to remove a comic everywhere.</p>
 
               <button
                 type="button"
@@ -1257,8 +1248,8 @@ export default function CustomCBLBuilder({
                               {displayCblSourceTitle(source.name, source.source_path) ?? 'Reading list source'}
                             </span>
                             <span className="mt-1 block text-xs text-[var(--theme-text-dim)]">
-                              {source.declared_issue_count !== null
-                                ? `${source.declared_issue_count} source entries`
+                              {(source.entry_count ?? source.declared_issue_count) != null
+                                ? `${source.entry_count ?? source.declared_issue_count} source entries`
                                 : 'Source entries unavailable'}
                             </span>
                           </button>

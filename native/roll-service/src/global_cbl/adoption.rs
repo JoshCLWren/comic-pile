@@ -35,15 +35,20 @@ async fn load_participation_in_tx(
 ) -> Result<crate::reading_list::ReadingList, ApiError> {
     let row = tx
         .query_one(
-            r#"SELECT l.id, l.name, l.description, l.mode, l.created_at::text, l.updated_at::text,
+            concat!(
+                r#"SELECT l.id, l.name, l.description, l.mode, l.created_at::text, l.updated_at::text,
                       (SELECT count(*)::int FROM custom_cbl_entries e WHERE e.list_id = l.id),
                       COALESCE(sl.list_version, 0), sl.source_revision_sha,
-                      sl.source_content_hash, sl.selections_json::text,
-                      sl.overlap_decisions_json::text
+                      sl.source_content_hash, "#,
+                include_str!("../source_link_selections_text.sql"),
+                ", ",
+                include_str!("../source_link_overlap_text.sql"),
+                r#"
                FROM custom_cbl_lists l
                LEFT JOIN custom_cbl_source_links sl
                       ON sl.custom_cbl_list_id = l.id AND sl.user_id = l.user_id
-               WHERE l.id = $1 AND l.user_id = $2"#,
+               WHERE l.id = $1 AND l.user_id = $2"#
+            ),
             &[&list_id, &user_id],
         )
         .await
@@ -65,8 +70,9 @@ async fn load_participation_in_tx(
     let entries = load_entries(tx, list_id).await?;
     let pending_row = tx
         .query_one(
-            "SELECT count(*)::int FROM global_cbl_definition_unresolved_references \
-             WHERE custom_cbl_list_id = $1 AND evidence_json->>'scope' = 'adopter_participation'",
+            "SELECT count(*)::int FROM global_cbl_definition_unresolved_references ur \
+             JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id \
+             WHERE ur.custom_cbl_list_id = $1 AND me.scope = 'adopter_participation'",
             &[&list_id],
         )
         .await

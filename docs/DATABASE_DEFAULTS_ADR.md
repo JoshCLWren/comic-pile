@@ -70,15 +70,16 @@ depending on import vintage (credits in `creator_credits` / `person_credits` /
 `raw_provider_payload.person_credits`; volume in `volume_id` / `volume.id`) is
 what makes every read path slow and fragile.
 
-**Current violations (7 of 35 JSON columns; Appendix B has every column).**
+**Current violations (6 of 34 JSON columns; Appendix B has every column).**
 `external_identities.metadata_json`, `events.context`,
 `custom_cbl_entries.checkpoint_target_issue_ids`,
 `global_cbl_definition_entries.checkpoint_target_issue_ids`,
 `global_cbl_definition_unresolved_references.evidence_json`,
-`custom_cbl_source_links.selections_json`, `sessions.snoozed_thread_ids`.
+`custom_cbl_source_links.selections_json`.
 Four more columns are payloads with Rust-side key access and remain part of the
 owner decision: `events.recommendation_context`, `snapshots.session_state`,
-`snapshots.thread_states`, `threads.manual_creator_credits`.
+`snapshots.thread_states`, `threads.manual_creator_credits`. The two
+`snapshots` columns are now typed tables, and #7656 drops the JSON columns.
 
 **Enforcement.** #7592: any `json`/`jsonb` column fails unless its column
 comment starts with `legacy: #<issue>` pointing at an open issue (or an
@@ -119,11 +120,18 @@ absence), four are snapshot ledgers (open decision), one is an external Metron i
 Additionally, the surviving id-list columns are
 `custom_cbl_entries.checkpoint_target_issue_ids`,
 `global_cbl_definition_entries.checkpoint_target_issue_ids`,
-`sessions.snoozed_thread_ids`, `roll_tag_filters.include_tag_ids`,
+`roll_tag_filters.include_tag_ids`,
 `roll_tag_filters.exclude_tag_ids` (#7595, #7596, #7597), plus the undo-ledger
 payload `issue_duplicate_reconciliations.duplicate_issue_ids` (open decision).
 `threads.blocked_by_issue_ids` / `blocked_by_thread_ids` named in the epic are
-not present in the live DDL; they were already retired.
+still present in production as unused leftovers from the Python app; migration
+`U1797968542__drop_unused_thread_blocked_columns.sql` (#7594) drops them.
+`sessions.snoozed_thread_ids` is gone: migration
+`U1797800098__drop_obsolete_sessions_storage.sql` removed the `sessions` table
+and that column. The typed replacement is `thread_snoozes`
+(`U1798047996__thread_snoozes.sql`): foreign keys to `users` and `threads`,
+both `ON DELETE CASCADE`, primary key `(user_id, thread_id)`, an index on
+`(user_id, snoozed_until)`, and an index leading with `thread_id`.
 
 **Enforcement.** #7592: every `*_id`/`*_ids` column (integer, bigint, array,
 JSON) fails without an FK constraint, an `external-id` comment, or a
@@ -202,6 +210,11 @@ and `threads.next_unread_issue_id` (`thread_issues.rs:597`).
    reader-history journal is owner-maintenance-only by design
    (`V24__reader_history_protection.sql`): it is permanent archive, not
    disposable state.
+5. Retention policy for `reader_history_records` (#7618): the journal keeps
+   the rows of every live account with no time limit. A row leaves the
+   journal only when `purge_account` removes its account. `account_purges`
+   records each purge (reason, time and removed history rows). It holds no
+   account id and no reader data. It has no time limit.
 
 **Why.** `snapshots` grew to 193 MB with 18,679 expired rows because nothing
 deleted them (#7588). `revoked_tokens`, `issue_read_operations` and
@@ -226,6 +239,66 @@ Appendix E without a real purge carry `legacy: #7590` until the owner assigns a
 fix lane. The guard derives the table set from the catalog and the purge set
 from the code; it is not a new allowlist, so parallel lanes do not edit one
 shared file.
+
+### R6 - Keep automated test data out of production
+
+Run automated tests against disposable databases, never production. For
+authorized production QA, use a named QA account such as `torque`, not a
+generated user. [The cleanup receipt](https://github.com/JoshCLWren/comic-pile/issues/7589)
+records 21,476 generated accounts removed. Check the target database before
+running a fixture or cleanup; #7589 tracks the production-data safeguard.
+
+To remove a whole account, call `public.purge_account(user_id, reason)` from
+the migration role (#7618). It is the one sanctioned path past the
+reader-history and CBL snapshot guards:
+
+1. It refuses an empty reason, a missing account, and an account that authors
+   a reading-order definition that other readers adopted.
+2. It writes an `account_purges` row for its own transaction, then sets the
+   transaction-local `comic_pile.account_purge` setting. The row does not keep
+   the account id. Do not write an account id or name in the reason.
+3. The guards accept the setting only when that audit row exists. The setting
+   alone opens nothing, and PUBLIC cannot run the function or write the audit
+   table.
+4. It deletes the account and its private rows without an archive copy, then
+   deletes the account's earlier journal rows.
+
+Do not disable the triggers for a cleanup.
+
+### R7 - Page with keysets, not offsets
+
+List endpoints use a cursor with a stable tie-breaker. Seek after the last
+returned key rather than reading and discarding earlier rows with SQL `OFFSET`
+or Rust `.skip()`. #7605, #7606 and #7607 identify the affected list paths;
+#7608 owns the CI guard and its negative fixture.
+
+### R8 - Budget bytes per reader action
+
+On a 1,000-series fixture, a normal reader action must read at most **100 KB**
+from the database and return only a few KB to the browser. Assert the database
+budget with the per-request `db_bytes` counter (#7614), not a stopwatch or the
+size of the HTTP response. Those measure different things. Before this work,
+the Roll path transferred a roughly 2.4 MB library snapshot on one load.
+
+### R9 - Bound work by the requested page or die
+
+Use keyset pages and traverse only the relevant graph from those page or die
+items (#7616). With the same requested items and relevant edges, growing the
+library fixture tenfold must not increase `db_bytes`; #7614's counter makes
+that regression measurable. Do not hide a whole-library read behind a cache,
+projection table or materialized view. A plain view for readability is fine.
+
+### R10 - Expand first; drop separately
+
+Add the new schema without removing or rewriting existing rows. Copy existing
+data and keep both representations in sync during the transition; switch the
+reads and verify them before retiring the old representation. The first
+migration must not use `DROP`, `ALTER ... DROP`, `UPDATE` or `DELETE` against
+existing data or objects. A later, separate drop issue must prove no remaining
+references before removal. #7592 owns the guard: a migration containing a
+drop must be named `U*__drop_*.sql` and reference its drop issue. This is the
+[owner's amendment](https://github.com/JoshCLWren/comic-pile/issues/7617#issuecomment-7894589137),
+not authorization to perform a production migration.
 
 ## Exceptions and amendments
 
@@ -325,7 +398,7 @@ WHERE k.contype = 'f' AND NOT EXISTS (
 The third query is the shape #7592 should encode (with composite-FK handling
 spelled out).
 
-## Appendix B - JSON columns (35)
+## Appendix B - JSON columns (34)
 
 Verdicts: **Violation** = key-extracted for a relational access or used as an id
 list; **Payload** = read/written whole, no relational key access found;
@@ -334,8 +407,8 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 
 | # | Column | Type | Verdict | Evidence / owner |
 | --- | --- | --- | --- | --- |
-| 1 | `catalog_commit_receipts.response_json` | json | Payload | Normalized into `catalog_commit_receipt_*` (#7648); dual-written until the drop issue |
-| 2 | `cbl_adoption_receipts.response_json` | jsonb | Payload | Normalized into `cbl_adoption_receipt_*` (#7648); dual-written until the drop issue |
+| 1 | `catalog_commit_receipts.response_json` | json | Payload | Normalized into `catalog_commit_receipt_series`, `catalog_commit_receipt_issues`, `catalog_commit_receipt_covers` and `catalog_commit_receipt_refused_rows` (#7648, #7674); reads come from the typed rows and JSON stays as the dual-written rollback copy until drop issue #7661 |
+| 2 | `cbl_adoption_receipts.response_json` | jsonb | Payload | Normalized into `cbl_adoption_receipt_positions` and `cbl_adoption_receipt_overlap_decisions` (#7648, #7674); replay rebuilds from those rows plus the live list and JSON stays as the dual-written rollback copy until drop issue #7661 |
 | 3 | `custom_cbl_entries.checkpoint_target_issue_ids` | json | **Violation** | Issue-id list unnested in SQL (`V13:50`); parsed to gate entries (`reading_list_replacement.rs:214`) - #7596 |
 | 4 | `custom_cbl_replacement_snapshots.after_state_json` | jsonb | Payload | Write-once snapshot |
 | 5 | `custom_cbl_replacement_snapshots.before_state_json` | jsonb | Payload | Write-once snapshot |
@@ -343,34 +416,33 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 7 | `custom_cbl_replacement_snapshots.undo_response_json` | jsonb | Payload | Stored undo response, read whole |
 | 8 | `custom_cbl_source_links.overlap_decisions_json` | jsonb | Payload | Read whole (`native/roll-service/src/global_cbl/adoption.rs:41`) |
 | 9 | `custom_cbl_source_links.selections_json` | jsonb | **Violation** | `selections_json -> 'adopted_issue_ids'` (`native/roll-service/src/issue_identity_cbl_reading_graph_preview/source_update.rs:19`) |
-| 10 | `delivery_records.metadata_json` | json | Payload | No relational reader found; entries copied into `delivery_record_metadata` (#7653), column drops in #7662 |
+| 10 | `delivery_records.metadata_json` | json | Payload | No relational reader found; entries copied into `delivery_record_metadata` (#7653); column dropped by `drop_retired_json_columns` (#7662) |
 | 11 | `events.context` | json | **Violation** | Joined/filtered by key (`activity.rs:352-373`, `undo_apply.rs:458-460`); expression unique index `V1:3294` - #7602 |
 | 12 | `events.recommendation_context` | json | Borderline | Selected whole, projected in Rust (`recommendation_explanation.rs:345,396`) |
 | 13 | `events.rolling_recommendation_context` | json | Payload | No relational reader found |
 | 14 | `external_identities.metadata_json` | json | **Violation** | Key-extracted in hot SQL: `reading_snapshot_sql.rs:36-37,76-77,161-162`; `native/roll-service/src/library_search/sql.rs:23,121-124`; `native/roll-service/src/threads_maintenance/sql.rs:118-120`; `native/roll-service/src/series_publication/sql.rs:21`; `reading_boundary.rs:655` - #7575 |
 | 15 | `global_cbl_definition_entries.checkpoint_target_issue_ids` | json | **Violation** | Unnested and joined to `issues` (`native/roll-service/src/global_cbl/participation.rs:82`) - #7596 |
-| 16 | `global_cbl_definition_unresolved_references.evidence_json` | jsonb | **Violation** | Filtered by `->> 'scope'` (`native/roll-service/src/global_cbl/adoption.rs:69`; `domain.rs:159,370,384`) |
+| 16 | `global_cbl_definition_unresolved_references.evidence_json` | jsonb | **Violation** | Filtered by `->> 'scope'` (`native/roll-service/src/global_cbl/adoption.rs:69`; `domain.rs:159,370,384`) #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
 | 17 | `global_cbl_migration_snapshots.snapshot_json` | jsonb | Payload | Read whole (`native/roll-service/src/global_cbl/reconciliation_loader.rs:40,52`) |
 | 18 | `global_cbl_personal_state_snapshots.definition_identity_sequence` | jsonb | Payload | Snapshot payload |
 | 19 | `global_cbl_personal_state_snapshots.personal_state_json` | jsonb | Payload | Read whole into a struct (`reconciliation_loader.rs:155`) |
-| 20 | `global_comicvine_issue_mappings.evidence_json` | jsonb | Payload | Written/read as evidence, no key predicate |
-| 21 | `global_comicvine_mapping_conflicts.evidence_json` | jsonb | Payload | Evidence payload |
-| 22 | `global_comicvine_series_mappings.evidence_json` | jsonb | Payload | Evidence payload |
-| 23 | `issue_duplicate_reconciliations.details` | jsonb | Payload | Undo details |
-| 24 | `issue_duplicate_reconciliations.undo_snapshot` | jsonb | Payload | Undo payload |
-| 25 | `issue_external_identity_mappings.evidence_json` | json | Payload | Written as evidence (`release_sync.rs:407`), no key predicate |
+| 20 | `global_comicvine_issue_mappings.evidence_json` | jsonb | Payload | Written/read as evidence, no key predicate #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
+| 21 | `global_comicvine_mapping_conflicts.evidence_json` | jsonb | Payload | Evidence payload #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
+| 22 | `global_comicvine_series_mappings.evidence_json` | jsonb | Payload | Evidence payload #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
+| 23 | `issue_duplicate_reconciliations.details` | jsonb | Payload | Undo details; column dropped by `drop_retired_json_columns` (#7662) |
+| 24 | `issue_duplicate_reconciliations.undo_snapshot` | jsonb | Payload | Undo payload; column dropped by `drop_retired_json_columns` (#7662) |
+| 25 | `issue_external_identity_mappings.evidence_json` | json | Payload | Written as evidence (`release_sync.rs:407`), no key predicate #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
 | 26 | `reader_history_records.row_data` | jsonb | Payload | Archive copy of a row, read whole by the history view |
-| 27 | `reading_abandonment_operations.preview` | json | Payload | Normalized into `reading_abandonment_preview_*` (#7652); dual-written until #7662 |
-| 28 | `recommendation_contexts.candidate_factors` | json | Payload | No relational reader found |
-| 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
-| 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
-| 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:589-606`) |
-| 32 | `sessions.snoozed_thread_ids` | json | **Violation** | Thread-id list parsed into `Vec<i32>` (`roll_resources.rs:298`; `roll_offer.rs:43,297`) - #7595 |
-| 33 | `snapshots.session_state` | json | Borderline | Undo restore payload (`undo_apply.rs:372-401`) |
-| 34 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id (`native/roll-service/src/undo_apply/sessionless.rs:20-101`) |
-| 35 | `threads.manual_creator_credits` | json | Borderline | Credit array read/written whole (`threads.rs:648,732`) - #7586 plans a table |
+| 27 | `reading_abandonment_operations.preview` | json | Payload | Normalized into `reading_abandonment_preview_*` (#7652); column dropped by `drop_retired_json_columns` (#7662) |
+| 28 | `recommendation_contexts.candidate_factors` | json | Payload | Normalized into `recommendation_candidates` / `recommendation_candidate_factors` (#7646, #7670); column dropped by `drop_recommendation_candidate_factors` (#7660) |
+| 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655); column dropped by `drop_retired_json_columns` (#7662) |
+| 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655); column dropped by `drop_retired_json_columns` (#7662) |
+| 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:601-686`); dual-written beside the typed `release_provenance` tables (#7645) until the drop issue (#7656-7662) |
+| 32 | `snapshots.session_state` | json | Borderline | Undo restore payload. Normalized into the `snapshot_*` tables (#7639) and dropped (#7656) |
+| 33 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id. Normalized into the `snapshot_*` tables (#7639) and dropped (#7656) |
+| 34 | `threads.manual_creator_credits` | json | Borderline | Credit array read/written whole (`threads.rs:648,732`) - #7586 plans a table |
 
-Totals: **7 Violation, 4 Borderline, 24 Payload.**
+Totals: **6 Violation, 4 Borderline, 24 Payload.**
 
 ## Appendix C - `*_id` columns without a FK (20)
 
@@ -437,7 +509,6 @@ reading_abandonment_targets.collection_exclusion_id -> collection_exclusions(id)
 reading_order_items.reading_order_id -> reading_orders(id)
 reading_order_items.thread_id -> threads(id)
 reading_orders.user_id -> users(id)
-reading_plan_release_sources.external_identity_id -> external_identities(id)
 series_publication_status.external_identity_id -> external_identities(id)
 sessions.pending_issue_id -> issues(id)
 sessions.pending_thread_id -> threads(id)

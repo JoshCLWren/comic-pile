@@ -83,32 +83,16 @@ async fn replace_definition_entries(
         .iter()
         .map(|entry| entry.issue_id.unwrap_or(0))
         .collect();
-    let checkpoints: Vec<bool> = entries.iter().map(|entry| entry.is_checkpoint).collect();
-    let targets: Vec<String> = entries
-        .iter()
-        .map(|entry| {
-            serde_json::to_string(&entry.checkpoint_target_issue_ids)
-                .unwrap_or_else(|_| "[]".to_string())
-        })
-        .collect();
     let gates: Vec<String> = entries.iter().map(|entry| entry.gate.clone()).collect();
     tx.execute(
         r#"INSERT INTO global_cbl_definition_entries
              (definition_id, "position", issue_id, external_issue_identity_id,
-              is_checkpoint, checkpoint_target_issue_ids, gate, created_at)
-           SELECT $1, pos, NULLIF(issue_id, 0), NULLIF(external, 0), is_cp,
-                  targets::json, gate::varchar(14), NOW()
-           FROM unnest($2::int[], $3::int[], $4::int[], $5::bool[], $6::text[], $7::text[])
-             AS e(pos, issue_id, external, is_cp, targets, gate)"#,
-        &[
-            &definition_id,
-            &positions,
-            &issue_ids,
-            &externals,
-            &checkpoints,
-            &targets,
-            &gates,
-        ],
+              gate, created_at)
+           SELECT $1, pos, NULLIF(issue_id, 0), NULLIF(external, 0),
+                  gate::varchar(14), NOW()
+           FROM unnest($2::int[], $3::int[], $4::int[], $5::text[])
+             AS e(pos, issue_id, external, gate)"#,
+        &[&definition_id, &positions, &issue_ids, &externals, &gates],
     )
     .await
     .map_err(db::query_error)?;

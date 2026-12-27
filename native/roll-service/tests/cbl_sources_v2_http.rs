@@ -16,6 +16,9 @@ use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt;
 
+#[path = "cbl_sources_v2_http/public_7518.rs"]
+mod public_7518;
+
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
 const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
 const MIRROR_SOURCE_PATH: &str =
@@ -101,7 +104,8 @@ async fn seed_catalog(state: &Arc<AppState>) {
         VALUES
           (1, 'comicvine', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW()),
           (2, 'comicvine', 'series', '4050-9', '{{}}'::json, NOW(), NOW()),
-          (3, 'other-provider', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW());
+          -- Another allowed provider with the same external id (#7915).
+          (3, 'metron', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW());
 
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
@@ -331,6 +335,16 @@ async fn all_filter_discovers_sources_across_every_folder() {
     assert_eq!(body["items"].as_array().unwrap().len(), 5);
     // The discovery picker is catalog-wide, not limited to root-level lists.
     assert!(body["items"].to_string().contains("JLI"));
+}
+#[tokio::test]
+async fn discovery_card_count_uses_actual_entries_not_the_manifest_count() {
+    let (state, token, _guard) = setup().await;
+    let (status, body) = get(&state, &token, "/api/v2/cblSources?filter=all&page_size=50").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().unwrap();
+    let item = items.iter().find(|i| i["id"] == 1).unwrap();
+    assert_eq!(item["declared_issue_count"], 5);
+    assert_eq!(item["entry_count"], 2);
 }
 
 #[tokio::test]

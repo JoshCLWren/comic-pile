@@ -2,6 +2,26 @@
 
 use super::*;
 
+/// The reader's live issues, optionally limited to candidate threads.
+pub(super) const LIBRARY_ISSUES: &str = "SELECT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title,
+                    t.queue_position::bigint, i.position::bigint
+             FROM issues i JOIN threads t ON t.id = i.thread_id
+             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+                   AND ($2::bigint[] IS NULL OR i.thread_id = ANY($2::bigint[]))";
+
+/// Latest effective issue rating per owned issue.
+pub(super) const LIBRARY_RATINGS: &str = "SELECT DISTINCT ON (ev.issue_id) ev.issue_id::bigint, ev.rating, ev.timestamp
+             FROM events ev
+             JOIN issues i ON i.id = ev.issue_id
+             JOIN threads t ON t.id = i.thread_id
+             WHERE t.user_id = $1 AND ev.user_id = $1
+                   AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
+                   AND i.merged_into_issue_id IS NULL
+                   AND ev.rating IS NOT NULL
+                   AND ev.context->>'undone_by_snapshot_id' IS NULL
+                   AND ($2::bigint[] IS NULL OR ev.issue_id = ANY($2::bigint[]))
+             ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC";
+
 /// Loads the live reader library for creator analytics. Reconciliation
 /// duplicates are suppressed: their rating and mapping evidence has moved to
 /// the canonical issue, so projecting them would duplicate creator rows.
@@ -37,11 +57,7 @@ pub(super) async fn load_library(
     }
     let mut issues: Vec<OwnedIssue> = connection
         .query(
-            "SELECT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title,
-                    t.queue_position::bigint, i.position::bigint
-             FROM issues i JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
-                   AND ($2::bigint[] IS NULL OR i.thread_id = ANY($2::bigint[]))",
+            LIBRARY_ISSUES,
             &[&user_id, &thread_filter],
         )
         .await
@@ -67,57 +83,29 @@ pub(super) async fn load_library(
         .as_ref()
         .map(|_| issues.iter().map(|issue| issue.id).collect());
 
-    let mut thread_manual: HashMap<i64, String> = HashMap::new();
-    for row in connection
-        .query(
-            "SELECT id::bigint, manual_creator_credits::text FROM threads
-             WHERE user_id = $1 AND ($2::bigint[] IS NULL OR id = ANY($2::bigint[]))",
-            &[&user_id, &thread_filter],
-        )
-        .await
-        .map_err(query_error)?
-    {
-        if let Some(text) = row.try_get::<_, Option<String>>(1).map_err(query_error)? {
-            thread_manual.insert(row.get(0), text);
-        }
-    }
+    let thread_manual =
+        load_manual_credit_rows(&**connection, user_id, thread_filter.as_deref()).await?;
 
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut metadata_issues: HashSet<i64> = HashSet::new();
     for row in connection
         .query(
-            &format!(
-                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}
-             FROM issues i
-             JOIN threads t ON t.id = i.thread_id
-             JOIN issue_external_identity_mappings m ON m.issue_id = i.id
-             JOIN external_identities e ON e.id = m.external_identity_id
-             WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
-                   AND i.merged_into_issue_id IS NULL
-                   AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))"
-            ),
-            &[&user_id, &issue_filter],
+            creator_credits::READER_CREDITS,
+            &[&user_id, &issue_filter, &false],
         )
         .await
         .map_err(query_error)?
     {
         let issue_id: i64 = row.get(0);
-        let found = creator_credits::extract_credits_from_row(
-            &row,
-            creator_credits::CreditPurpose::Analytics,
-        )
-        .map_err(query_error)?;
-        if !found.is_empty() {
-            metadata_issues.insert(issue_id);
-            credits.entry(issue_id).or_default().extend(found);
-        }
+        metadata_issues.insert(issue_id);
+        credits.entry(issue_id).or_default().push(creator_credits::person(&row));
     }
     for issue in &issues {
         if credits.contains_key(&issue.id) {
             continue;
         }
-        if let Some(manual) = thread_manual.get(&issue.thread_id) {
-            let found = extract_manual_credits(Some(manual));
+        if let Some(rows) = thread_manual.get(&issue.thread_id) {
+            let found = extract_manual_credits(rows);
             if !found.is_empty() {
                 metadata_issues.insert(issue.id);
                 credits.insert(issue.id, found);
@@ -137,17 +125,7 @@ pub(super) async fn load_library(
     let mut rating_timestamps: HashMap<i64, DateTime<Utc>> = HashMap::new();
     for row in connection
         .query(
-            "SELECT DISTINCT ON (ev.issue_id) ev.issue_id::bigint, ev.rating, ev.timestamp
-             FROM events ev
-             JOIN issues i ON i.id = ev.issue_id
-             JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1 AND ev.user_id = $1
-                   AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
-                   AND i.merged_into_issue_id IS NULL
-                   AND ev.rating IS NOT NULL
-                   AND ev.context->>'undone_by_snapshot_id' IS NULL
-                   AND ($2::bigint[] IS NULL OR ev.issue_id = ANY($2::bigint[]))
-             ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC",
+            LIBRARY_RATINGS,
             &[&user_id, &issue_filter],
         )
         .await

@@ -1,17 +1,15 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { RollTagFiltersResponse } from '../services/api-roll'
+import { seedRollWriteThrough } from './rollWriteThroughCacheEffects'
 import { queryKeys } from './queryKeys'
 
-/**
- * Saved Roll tag filters (#6512): cache the PUT response, then refetch
- * die-state and the eligible pool once each. Bootstrap and the pending
- * selection are untouched, so a save can neither roll nor replace the comic.
- */
+/** Seed only a complete projection for the browser's current snoozes. */
 export async function applySavedRollTagFilters(
   client: QueryClient,
   saved: RollTagFiltersResponse,
 ): Promise<void> {
   client.setQueryData(queryKeys.roll.tagFilters(), saved)
+  if (await seedRollWriteThrough(client, saved)) return
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.roll.dieState() }),
     client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),

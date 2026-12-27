@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
@@ -80,6 +81,41 @@ describe('StopReadingDialog', () => {
     )
     expect(stopReadingSeries).toHaveBeenCalledTimes(1)
     expect(client.getQueryState(queryKeys.queue.activeCount())?.isInvalidated).toBe(true)
+  })
+
+  it('shows a pending state and refuses a second submit while stopping', async () => {
+    let resolveStop!: (value: Awaited<ReturnType<typeof threadsApi.stopReadingSeries>>) => void
+    stopReadingSeries.mockImplementationOnce(() => new Promise((resolve) => { resolveStop = resolve }))
+    const { props } = renderDialog()
+    const confirm = screen.getByRole('button', { name: 'Stop reading “Ultimate Black Panther”' })
+
+    act(() => {
+      confirm.click()
+      confirm.click()
+    })
+
+    await waitFor(() => expect(stopReadingSeries).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('button', { name: 'Stopping…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    expect(props.onStopped).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveStop({
+        thread_id: 7,
+        scope: 'auto',
+        collection_exclusion_id: 11,
+        already_stopped: false,
+        affected_thread_ids: [7],
+        excluded_thread_ids: [7],
+        abandoned_issue_ids: [13, 14, 15],
+        affected_list_ids: [],
+        newly_skipped_entry_count: 0,
+        bypassed_prerequisite_ids: [],
+      })
+    })
+
+    await waitFor(() => expect(props.onStopped).toHaveBeenCalledTimes(1))
+    expect(stopReadingSeries).toHaveBeenCalledTimes(1)
   })
 
   it('closes without calling the API on cancel', async () => {

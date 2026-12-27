@@ -104,8 +104,8 @@ async fn seed_6634_source(conn: &tokio_postgres::Client, user_id: i32) {
           (663411, 663410, '1', 'unread', NOW(), 1);
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at) VALUES
           (663410, 663402, 'confirmed', 'test', NOW(), NOW());
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) VALUES
-          (663411, 663401, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at) VALUES
+          (663411, 663401, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await

@@ -22,8 +22,8 @@ type PatchBody = { status?: 'read' | 'unread'; rating?: number; idempotency_key?
 
 const view: ReaderView = {
   list_id: 2, name: 'Julix', mode: 'strict', entries: [
-    { id: 1, position: 1, issue_id: 10, thread_id: 1, series_name: 'The Dead Remembered', issue_number: '2', status: 'unread', gate: 'none', skipped: false, is_checkpoint: false, availability: 'available', checkpoint_target_issue_ids: [] },
-    { id: 2, position: 2, issue_id: 20, thread_id: 2, series_name: 'King of Fear', issue_number: '1', status: 'unread', gate: 'none', is_checkpoint: false, availability: 'blocked', skipped: false, checkpoint_target_issue_ids: [],
+    { id: 1, position: 1, issue_id: 10, thread_id: 1, series_name: 'The Dead Remembered', issue_number: '2', status: 'unread', gate: 'none', skipped: false, availability: 'available' },
+    { id: 2, position: 2, issue_id: 20, thread_id: 2, series_name: 'King of Fear', issue_number: '1', status: 'unread', gate: 'none', availability: 'blocked', skipped: false,
       explanation: { is_blocked: true, blocking_reasons: [], blocking_dependencies: [
         { issue_id: 10, thread_id: 1, thread_title: 'The Dead Remembered', issue_number: '2', label: 'Strict order in Julix: waiting on The Dead Remembered #2' },
         { issue_id: 30, thread_id: 3, thread_title: 'Starman', issue_number: '55', label: 'Reader prerequisite: waiting on Starman #55' },
@@ -348,8 +348,8 @@ it('does not guess an issue ID or fetch an issue cover for thread-only prerequis
   mount('/queue')
   expect(await screen.findByTestId('reading-list-night-shift-hero')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Open Starman' })).toHaveAttribute('href', '/thread/3')
-  expect(screen.queryByRole('button', { name: 'Reading and mapping actions for Starman #55' })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Reading and mapping actions for The Dead Remembered #2' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Reading and ComicVine match actions for Starman #55' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for The Dead Remembered #2' })).toBeEnabled()
   await waitFor(() => expect(cardCalls()).toHaveLength(1))
   expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10, 20] })
 })

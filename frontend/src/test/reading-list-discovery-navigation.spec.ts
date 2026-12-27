@@ -20,15 +20,21 @@ for (const width of [390, 1440]) {
       if (['globalCblDefinitions', 'cblSources'].includes(key)) catalogs.push(url)
       const search = url.searchParams.get('filter') === 'q:Omega'
       const includeMine = url.searchParams.get('include_mine') === 'true'
+      const sharedPage = url.searchParams.get('page_token')
+      const sharedOrders = url.searchParams.get('q') === 'Omega'
+        ? sharedPage
+          ? [{ id: 102, name: 'Omega later order', source_cbl_source_list_id: null, my_adoption_id: null, my_custom_cbl_list_id: null, mode: 'strict', entry_count: 2 }]
+          : [
+            { id: 101, name: 'Omega standalone', source_cbl_source_list_id: null, my_adoption_id: null, my_custom_cbl_list_id: null, mode: 'strict', entry_count: 2 },
+            ...(includeMine ? [{ id: 100, name: 'Omega adapted', source_cbl_source_list_id: 91, my_custom_cbl_list_id: 7, my_adoption_id: 10, mode: 'loose', entry_count: 3 }] : []),
+          ]
+        : []
       const fixtures = {
         me: { id: 1, username: 'reader' },
         'reading-lists': Array.from({ length: 20 }, (_, i) => ({
           id: i + 1, name: 'List ' + (i + 1), issue_count: 1, mode: 'loose', read_count: 0, preview_issue_ids: [],
         })),
-        globalCblDefinitions: { definitions: url.searchParams.get('q') === 'Omega' && includeMine ? [{
-          id: 100, name: 'Omega adapted', source_cbl_source_list_id: 91, my_custom_cbl_list_id: 7,
-          my_adoption_id: 10, mode: 'loose', entry_count: 3,
-        }] : [] },
+        globalCblDefinitions: { definitions: sharedOrders, next_page_token: !sharedPage && sharedOrders.length ? 'after-omega' : null },
         cblSources: {
           scope: search ? 'search' : 'folder', query: search ? 'Omega' : null, folder: '', breadcrumbs: [],
           folders: [], page: 1, page_size: 50, total: Number(search), catalog_total: 100, total_pages: 1,
@@ -46,22 +52,31 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('heading', { name: 'List 20' })).toBeVisible()
     expect(catalogs).toHaveLength(0)
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
-    // The shared panel starts collapsed (#7355 / A2): reveal it once so the
-    // bounded request counts below describe the same navigation as before.
-    await page.getByRole('button', { name: 'Show shared lists' }).click()
+    await expect(page.getByRole('region', { name: 'Shared Reading Lists' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Browse shared orders' })).toBeVisible()
     const input = page.getByLabel('Search reading lists')
     await input.fill('Omega')
     await input.press('Enter')
-    await expect(page.getByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
     await expect(page.getByRole('button', { name: /Omega fork/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Browse shared orders' }).click()
+    await expect(page.getByRole('article', { name: 'Omega standalone' })).toBeVisible()
+    await expect(page.getByRole('article', { name: 'Omega adapted' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'More shared lists' }).click()
+    await expect(page.getByRole('article', { name: 'Omega later order' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'More shared lists' })).toHaveCount(0)
+    await expect(input).toHaveValue('Omega')
+    await expect(page.getByRole('button', { name: /Omega fork/ })).toHaveCount(0)
     // New-to-me is the default: the followed shared order stays hidden.
     await expect(page.getByRole('link', { name: 'Open my list' })).toHaveCount(0)
     const includeMine = page.getByLabel('Include my lists')
     await expect(includeMine).not.toBeChecked()
-    await includeMine.check()
+    await includeMine.click()
+    await expect(includeMine).toBeChecked()
     await expect(page).toHaveURL(/include=mine/)
     await expect(page.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    await expect(page.getByRole('article', { name: 'Omega later order' })).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await expect(page.getByRole('link', { name: /Omega fork|View original source/ })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&include=mine&list=91')
     expect(catalogs).toHaveLength(5)
     expect(catalogs.every(url => url.searchParams.get('page_size') === '50')).toBe(true)
     expect(writes).toEqual([])
@@ -70,5 +85,10 @@ for (const width of [390, 1440]) {
     await page.goForward()
     await expect(includeMine).toBeChecked()
     await expect(page.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    await page.getByRole('button', { name: 'Browse catalog folders' }).click()
+    await expect(input).toHaveValue('Omega')
+    await expect(page.getByRole('button', { name: /Omega fork/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Shared Reading Lists' })).toHaveCount(0)
+    expect(writes).toEqual([])
   })
 }

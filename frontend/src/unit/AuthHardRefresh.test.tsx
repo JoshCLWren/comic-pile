@@ -45,7 +45,9 @@ describe('hard refresh session bootstrap', () => {
     meRequests = []
     handlers = {
       [ME]: () => ({ data: testUser }),
-      'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'unauthenticated' } }),
+      'POST /api/v2/auth/refresh': () => ({
+        data: { access_token: 'refreshed-access-token', refresh_token: 'refreshed-refresh-token' },
+      }),
     }
     ledger = installNetworkLedger(api, { handlers })
     // SAFETY: the ledger installs an axios adapter on the client it is given.
@@ -68,12 +70,16 @@ describe('hard refresh session bootstrap', () => {
     expect(ledger.unhandled()).toEqual([])
     api.defaults.adapter = originalAdapter
     setAccessToken(null)
+    document.cookie = 'cp_session=; Path=/; Max-Age=0'
     window.history.replaceState({}, '', '/')
     vi.unstubAllGlobals()
   })
 
   test('validates a refresh-cookie session on a protected-route hard reload', async () => {
     window.history.replaceState({}, '', '/queue')
+    // A refresh-cookie session carries the readable hint the server sets
+    // beside the HttpOnly cookie; without it a cold boot is a cookieless guest.
+    document.cookie = 'cp_session=1; Path=/'
 
     render(
       <AuthProvider>

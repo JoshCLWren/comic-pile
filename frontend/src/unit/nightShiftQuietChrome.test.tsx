@@ -26,8 +26,7 @@ const controlProps = {
   shuffleDisabled: false,
   shufflePending: false,
   onShuffle: vi.fn(),
-  onCreateThread: vi.fn(),
-  onAddFromComicVine: vi.fn(),
+  onAddSeries: vi.fn(),
   onBulkMapSeries: vi.fn(),
   // SAFETY: 'position' is one of the three valid QueueSortBy options.
   sortBy: 'position' as QueueSortBy,
@@ -54,23 +53,24 @@ const pool: RollPoolThread[] = [
 ]
 
 describe('quiet secondary actions (#6043)', () => {
-  it('keeps Queue shuffle a reachable secondary action, not a danger control', () => {
+  it('keeps Queue maintenance reachable through the quiet More menu, not a danger control', () => {
     const onShuffle = vi.fn()
     render(<QueueControls {...controlProps} onShuffle={onShuffle} />)
 
-    const shuffle = screen.getByRole('button', { name: 'Shuffle' })
-    expect(shuffle.className).toContain('action-quiet')
-    expect(shuffle.className).not.toContain('theme-danger')
-    expect(shuffle.className).not.toContain('bg-[var(--theme-bg-panel)]')
+    const more = screen.getByRole('button', { name: 'More' })
+    expect(more.className).toContain('action-quiet')
+    expect(more.className).not.toContain('theme-danger')
+    expect(more.className).not.toContain('bg-[var(--theme-bg-panel)]')
 
-    fireEvent.click(shuffle)
+    fireEvent.click(more)
+    fireEvent.click(screen.getByRole('menuitem', { name: /shuffle/i }))
     expect(onShuffle).toHaveBeenCalledTimes(1)
 
     const unselectedSort = screen.getByRole('button', { name: 'Title' })
     expect(unselectedSort.className).toContain('action-quiet')
   })
 
-  it('keeps Shuffle queue out of the Roll pool row (#6939)', () => {
+  it('keeps Shuffle My Comics out of the Roll pool row (#6939)', () => {
     render(
       <MemoryRouter>
         <ThreadPool
@@ -88,8 +88,8 @@ describe('quiet secondary actions (#6043)', () => {
       </MemoryRouter>,
     )
 
-    // Shuffle queue now lives in the Roll header's More Roll actions menu.
-    expect(screen.queryByRole('button', { name: /shuffle queue/i })).not.toBeInTheDocument()
+    // Shuffle My Comics now lives in the Roll header's More Roll actions menu.
+    expect(screen.queryByRole('button', { name: /shuffle my comics/i })).not.toBeInTheDocument()
   })
 
   it('confirms a shuffle with comic emphasis instead of danger styling', () => {
@@ -106,7 +106,7 @@ describe('quiet secondary actions (#6043)', () => {
     )
 
     const confirm = screen.getByTestId('confirm-shuffle-queue')
-    expect(confirm).toHaveAccessibleName('Shuffle Queue')
+    expect(confirm).toHaveAccessibleName('Shuffle My Comics')
     expect(confirm.className).toContain('action-quiet')
     expect(confirm.className).toContain('action-quiet-emphasis')
     expect(confirm.className).not.toContain('bg-[var(--theme-danger)]')

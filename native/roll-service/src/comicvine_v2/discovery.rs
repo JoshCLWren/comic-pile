@@ -55,9 +55,15 @@ pub(super) async fn load_discovery_context(
     let mut volume_hint_ids = Vec::new();
     if let Ok(mappings) = connection
         .query(
-            "SELECT e.external_id, e.metadata_json::text
+            // Publisher and start year come from the typed volume row that the
+            // import fills (#7920). An identity with no typed row gives
+            // neither.
+            // metadata-json-archive-read: series aliases are not represented in typed tables
+            "SELECT e.external_id, v.publisher_name, v.start_year,
+                    (e.metadata_json -> 'aliases')::text
              FROM thread_external_series_mappings m
              JOIN external_identities e ON e.id = m.external_identity_id
+             LEFT JOIN comicvine_volumes v ON v.external_identity_id = e.id
              WHERE m.thread_id = $1 AND m.status = 'confirmed'
                AND e.provider = 'comicvine' AND e.entity_type = 'series'
              ORDER BY m.id LIMIT 20",
@@ -70,26 +76,17 @@ pub(super) async fn load_discovery_context(
             if let Ok(volume_id) = external_id.trim().parse::<i32>() {
                 volume_hint_ids.push(volume_id);
             }
-            let metadata: Value = mapping
-                .get::<_, Option<String>>(1)
-                .and_then(|raw| serde_json::from_str(&raw).ok())
-                .unwrap_or(Value::Null);
             if publisher.is_none() {
-                publisher = metadata
-                    .get("publisher")
-                    .and_then(|value| value.get("name"))
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
+                publisher = mapping.get::<_, Option<String>>(1);
             }
             if start_year.is_none() {
-                start_year = metadata.get("start_year").and_then(|value| match value {
-                    Value::Number(number) => number.as_i64().and_then(|n| i32::try_from(n).ok()),
-                    Value::String(text) => text.trim().parse::<i32>().ok(),
-                    _ => None,
-                });
+                start_year = mapping.get::<_, Option<i32>>(2);
             }
             if aliases.is_empty() {
-                aliases = crate::comicvine_discovery::provider_alias_list(metadata.get("aliases"));
+                let raw_aliases: Option<Value> = mapping
+                    .get::<_, Option<String>>(3)
+                    .and_then(|raw| serde_json::from_str(&raw).ok());
+                aliases = crate::comicvine_discovery::provider_alias_list(raw_aliases.as_ref());
             }
         }
     }

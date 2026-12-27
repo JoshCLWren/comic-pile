@@ -125,8 +125,8 @@ async fn seed_chew(
             VALUES ('comicvine', 'issue', '159233', '{{"name":"Taster''s Choice, Part 1: Appetizer","issue_number":"1","volume":{{"id":{volume},"name":"Chew"}}}}'::jsonb, now(), now())
             RETURNING id
         )
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, confidence, evidence_json, created_at, updated_at)
-        SELECT {issue1}, id, 'confirmed', 'manual', 1.0, '{{}}'::json, now(), now() {series_select}
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+        SELECT {issue1}, id, 'confirmed', 'manual', 1.0, now(), now() {series_select}
         "#,
         uid = ctx.user_id
     );

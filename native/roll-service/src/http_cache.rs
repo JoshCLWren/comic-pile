@@ -9,6 +9,10 @@ use axum::{
 };
 use sha2::{Digest, Sha256};
 
+mod library_version;
+#[cfg(test)]
+mod public_tests;
+
 const MAX_VALIDATED_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,7 +20,13 @@ enum Policy {
     NoStore,
     Revalidate,
     ProviderSearch,
+    /// Identical for every reader (#7518): the edge CDN may store it.
+    Public,
 }
+
+/// Edge freshness for public reads. The CDN serves a stored copy for a day
+/// and refreshes it in the background for a week after that.
+const PUBLIC_CACHE_CONTROL: &str = "public, s-maxage=86400, stale-while-revalidate=604800";
 
 fn policy(method: &Method, path: &str) -> Policy {
     if method != Method::GET {
@@ -28,6 +38,9 @@ fn policy(method: &Method, path: &str) -> Policy {
     let numeric = |id: &str| id.parse::<i32>().is_ok_and(|id| id > 0);
     let segments: Vec<_> = path.trim_start_matches('/').split('/').collect();
     match segments.as_slice() {
+        // #7518: the shared CBL catalog reads take no session.
+        ["api", "v2", "cblSources" | "cblOccurrences"] => Policy::Public,
+        ["api", "v2", "cblSources", id] if numeric(id) => Policy::Public,
         ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
             Policy::Revalidate
         }
@@ -80,7 +93,38 @@ pub(crate) fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
-/// Run authentication and the handler before evaluating any validator.
+/// Run version checks inside the request deadline/cancellation boundary, while
+/// the outer cache layer still owns error and fallback body-cache policies.
+pub(crate) async fn library_revalidation(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::AppState>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let request_headers = request.headers().clone();
+    let (request, validator) = match library_version::prepare(state, request).await {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            let mut response = axum::response::IntoResponse::into_response(error);
+            no_store(response.headers_mut());
+            return response;
+        }
+    };
+    if let Some(validator) = &validator {
+        if matches_validator(&request_headers, validator) {
+            return library_version::not_modified(validator);
+        }
+    }
+    let mut response = next.run(request).await;
+    if response.status() == StatusCode::OK && !response.headers().contains_key(header::SET_COOKIE) {
+        if let Some(validator) = validator {
+            library_version::set_validator(response.headers_mut(), &validator);
+        }
+    }
+    response
+}
+
+/// Authenticate before evaluating any validator. Selected library reads can
+/// skip materialization using the shared version; other reads hash the body.
 /// No positive freshness window is used for editable or reader-specific data.
 pub async fn apply(request: Request, next: Next) -> Response {
     let selected = policy(request.method(), request.uri().path());
@@ -109,6 +153,16 @@ async fn apply_response(
         || response.headers().contains_key(header::SET_COOKIE)
     {
         no_store(response.headers_mut());
+        return response;
+    }
+    // A handler that sets its own validator owns revalidation for this
+    // representation. Replacing it with the body digest would make the
+    // handler's cheap conditional path unreachable: the browser could only
+    // ever send the digest back, never the validator the handler compares
+    // against (#7501).
+    if response.headers().contains_key(header::ETAG)
+        && response.headers().contains_key(header::CACHE_CONTROL)
+    {
         return response;
     }
     // An explicit handler policy (for example the showcase's reader-day
@@ -162,17 +216,23 @@ async fn apply_response(
     parts.headers.insert(
         header::CACHE_CONTROL,
         handler_cache_control.unwrap_or_else(|| {
-            HeaderValue::from_static(if fresh {
+            HeaderValue::from_static(if selected == Policy::Public {
+                PUBLIC_CACHE_CONTROL
+            } else if fresh {
                 "private, max-age=300, must-revalidate"
             } else {
                 "private, no-cache"
             })
         }),
     );
-    parts.headers.append(
-        header::VARY,
-        HeaderValue::from_static("Authorization, Cookie"),
-    );
+    // A public body never depends on the credential. Vercel stores no response
+    // that varies on Cookie, so a public read sends no Vary at all (#7518).
+    if selected != Policy::Public {
+        parts.headers.append(
+            header::VARY,
+            HeaderValue::from_static("Authorization, Cookie"),
+        );
+    }
     parts.headers.insert(header::ETAG, header_value);
 
     if matches_validator(request_headers, &etag) {
@@ -221,18 +281,18 @@ mod tests {
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, max-age=120"),
         );
-        response.headers_mut().insert(
-            header::VARY,
-            HeaderValue::from_static("X-Reader-Timezone"),
-        );
+        response
+            .headers_mut()
+            .insert(header::VARY, HeaderValue::from_static("X-Reader-Timezone"));
         let first = apply_response(Policy::Revalidate, &headers, response).await;
-        assert_eq!(first.headers()[header::CACHE_CONTROL], "private, max-age=120");
-        assert!(
-            first.headers()[header::ETAG]
-                .to_str()
-                .unwrap_or_default()
-                .starts_with("W/\"")
+        assert_eq!(
+            first.headers()[header::CACHE_CONTROL],
+            "private, max-age=120"
         );
+        assert!(first.headers()[header::ETAG]
+            .to_str()
+            .unwrap_or_default()
+            .starts_with("W/\""));
         let vary: Vec<&str> = first
             .headers()
             .get_all(header::VARY)
@@ -251,8 +311,7 @@ mod tests {
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, max-age=120"),
         );
-        let revalidated =
-            apply_response(Policy::Revalidate, &conditional, handler_response).await;
+        let revalidated = apply_response(Policy::Revalidate, &conditional, handler_response).await;
         assert_eq!(revalidated.status(), StatusCode::NOT_MODIFIED);
         assert_eq!(
             revalidated.headers()[header::CACHE_CONTROL],
@@ -303,6 +362,45 @@ mod tests {
         let stripped = apply_response(Policy::NoStore, &headers, handler_304()).await;
         assert_eq!(stripped.headers()[header::CACHE_CONTROL], "no-store");
         assert!(!stripped.headers().contains_key(header::ETAG));
+    }
+
+    #[tokio::test]
+    async fn a_handler_validator_is_never_replaced_by_the_body_digest() {
+        let headers = HeaderMap::new();
+        let handler_owned = || {
+            let mut response = json(1);
+            response
+                .headers_mut()
+                .insert(header::ETAG, HeaderValue::from_static("W/\"pool-version\""));
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
+            response.headers_mut().append(
+                header::VARY,
+                HeaderValue::from_static("Authorization, Cookie"),
+            );
+            response
+        };
+
+        let kept = apply_response(Policy::Revalidate, &headers, handler_owned()).await;
+        assert_eq!(kept.status(), StatusCode::OK);
+        assert_eq!(kept.headers()[header::ETAG], "W/\"pool-version\"");
+        assert_eq!(kept.headers()[header::CACHE_CONTROL], "private, no-cache");
+        assert_eq!(kept.headers()[header::VARY], "Authorization, Cookie");
+
+        // A body digest the handler did not emit must not turn its response
+        // into a 304 behind the handler's back: the handler already decided
+        // revalidation from its own cheap validator.
+        let digested = apply_response(Policy::Revalidate, &headers, json(1)).await;
+        let mut conditional = HeaderMap::new();
+        conditional.insert(
+            header::IF_NONE_MATCH,
+            digested.headers()[header::ETAG].clone(),
+        );
+        let kept = apply_response(Policy::Revalidate, &conditional, handler_owned()).await;
+        assert_eq!(kept.status(), StatusCode::OK);
+        assert_eq!(kept.headers()[header::ETAG], "W/\"pool-version\"");
     }
 
     #[tokio::test]

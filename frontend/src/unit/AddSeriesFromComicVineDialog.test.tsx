@@ -442,7 +442,7 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
 
     expect(screen.getByTestId('add-series-confirm-card')).toHaveTextContent('Stormwatch')
     expect(
-      screen.getByText('This will create a new series in your queue with 12 issues from the ComicVine volume.'),
+      screen.getByText('This will create a new series in My Comics with 12 issues from the ComicVine volume.'),
     ).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('Search series title (e.g., Batman, Saga, One Piece)')).not.toBeInTheDocument()
     // Provider facts are supplied, so no manual title/issue-count entry is shown.
@@ -517,7 +517,7 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
     await waitFor(() => expect(screen.getByTestId('add-series-confirm-card')).toBeInTheDocument())
     expect(screen.queryByLabelText('Issues already read (optional)')).not.toBeInTheDocument()
     expect(
-      screen.getByText('This will create a new series in your queue with all issues from the ComicVine volume.'),
+      screen.getByText('This will create a new series in My Comics with all issues from the ComicVine volume.'),
     ).toBeInTheDocument()
   })
 
@@ -691,7 +691,7 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    expect(await screen.findByText('"Stormwatch" imported with 2 conflicts - check your queue for details')).toBeInTheDocument()
+    expect(await screen.findByText('"Stormwatch" imported with 2 conflicts - check My Comics for details')).toBeInTheDocument()
   })
 
   it('reports zero-added retries with import failures as incomplete, not up to date', async () => {
@@ -717,7 +717,7 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Series to ComicPile' }))
 
-    expect(await screen.findByText('"Stormwatch" imported but some issues couldn\'t be added - check your queue for details')).toBeInTheDocument()
+    expect(await screen.findByText('"Stormwatch" imported but some issues couldn\'t be added - check My Comics for details')).toBeInTheDocument()
   })
 
   it('does not promise a new series when the volume is already linked', async () => {
@@ -735,14 +735,14 @@ describe('AddSeriesFromComicVineDialog confirm and add', () => {
     expect(statusCalls().some((c) => c.path === '/api/v2/comicvine/series/42/import-status')).toBe(true)
     await waitFor(() =>
       expect(screen.getByTestId('add-series-confirm-card')).toHaveTextContent(
-        '"Stormwatch" is already in your queue',
+        '"Stormwatch" is already in My Comics',
       ),
     )
     expect(screen.getByTestId('add-series-confirm-card')).toContainHTML(
       'only missing issues are added to the existing series',
     )
     expect(
-      screen.queryByText(/This will create a new series in your queue/),
+      screen.queryByText(/This will create a new series in My Comics/),
     ).not.toBeInTheDocument()
   })
 })

@@ -17,9 +17,9 @@ async fn source_commit_preserves_personal_graph_and_receipt_on_cycle() {
            VALUES (722720,722710,'1','unread',NOW(),1),(722721,722711,'1','unread',NOW(),1);
            INSERT INTO thread_external_series_mappings (thread_id,external_identity_id,status,evidence_source,created_at,updated_at)
            VALUES (722710,722702,'confirmed','test',NOW(),NOW());
-           INSERT INTO issue_external_identity_mappings (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at)
-           VALUES (722720,722701,'confirmed','test','{{}}'::json,NOW(),NOW()),
-                  (722721,722703,'confirmed','test','{{}}'::json,NOW(),NOW());
+           INSERT INTO issue_external_identity_mappings (issue_id,external_identity_id,status,evidence_source,created_at,updated_at)
+           VALUES (722720,722701,'confirmed','test',NOW(),NOW()),
+                  (722721,722703,'confirmed','test',NOW(),NOW());
            INSERT INTO dependencies (source_issue_id,target_issue_id,origin,created_at)
            VALUES (722721,722720,'reader',NOW());"#
     )).await.unwrap();

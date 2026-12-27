@@ -26,8 +26,6 @@ Comic Pile supports **issue-level dependencies** that enable creating linear rea
 - `reading_progress`: "not_started" | "in_progress" | "completed"
 - `queue_position`: Position in reading queue
 - `status`: "active" | "completed" | "snoozed"
-- `blocked_by_thread_ids`: Denormalized list of blocking thread IDs
-- `blocked_by_issue_ids`: Denormalized list of blocking issue IDs
 - `is_blocked`: Boolean flag for quick filtering
 
 **Relationships:**
@@ -1230,8 +1228,6 @@ CREATE TABLE threads (
     total_issues INTEGER NULL,
     next_unread_issue_id INTEGER NULL REFERENCES issues(id) ON DELETE SET NULL,
     reading_progress VARCHAR(20) NULL,
-    blocked_by_thread_ids JSON NULL,
-    blocked_by_issue_ids JSON NULL,
     queue_position INTEGER NOT NULL,
     status VARCHAR(20) DEFAULT 'active',
     is_blocked BOOLEAN DEFAULT FALSE,

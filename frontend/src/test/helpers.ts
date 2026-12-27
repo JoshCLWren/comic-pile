@@ -20,7 +20,13 @@ export {
   setupAuthenticatedPage,
 } from './harness/auth';
 export { expectDefined, findByIssueNumber, findByTitle } from './harness/lookup';
-export { gotoQueue, queueThreadTitle, waitForQueueReady, waitForThreadInQueue } from './harness/queue';
+export {
+  gotoQueue,
+  openTypedAddSeriesForm,
+  queueThreadTitle,
+  waitForQueueReady,
+  waitForThreadInQueue,
+} from './harness/queue';
 export { startRequestLedger } from './harness/requestLedger';
 export type { RequestLedger } from './harness/requestLedger';
 export {

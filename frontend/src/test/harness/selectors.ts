@@ -8,7 +8,7 @@ export const SELECTORS = {
 	threadList: {
 		container: '#queue-container',
 		threadItem: '[data-testid="queue-thread-item"]',
-		newThreadButton: 'button:has-text("Add Series")',
+		newThreadButton: 'button:has-text("Add series")',
 		titleInput: 'label:has-text("Title") + input',
 		formatSelect: 'label:has-text("Format") + select',
 		issuesRemainingInput: 'label:has-text("Issues Remaining") + input, label:has-text("Issues") + input',

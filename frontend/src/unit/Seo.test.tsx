@@ -41,7 +41,7 @@ test('indexable landing page emits exactly one stable canonical URL', () => {
   expect(hrefs).toHaveLength(1)
   expect(hrefs[0]?.endsWith('/')).toBe(true)
   expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toContain(
-    'dice-driven reading queue',
+    'dice-driven reading stack',
   )
 })
 

@@ -1,13 +1,15 @@
+import { crossfadeReducedFace } from './diceReducedFaceFade'
+import './diceReducedFaceFade.css'
 import { advanceIdleHover } from './diceIdleHover'
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
-import { clampHeroCameraDistance } from './diceGeometryPrimitives'
+import { HERO_CAMERA_DISTANCE } from './diceGeometryPrimitives'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
 import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
 import { applyDiceCanvasSize, resolveDiceCanvasSize } from './diceCanvasSizing'
-import { renderThrowContactShadow } from './diceThrowContactShadow'
-import { fitThrowContactFloor, keepThrowPoseInStage } from './diceThrowFloor'
+import { isSameView, readDiceStage, type DiceStageView } from './diceStageView'
+import { ComicWallView, createDiceTable, placeCamera, type DiceTable } from './diceTable'
 import { DiceArtLayer } from './diceArtLayer'
 import type { FaceFrame } from './diceArtProjection'
 import { getFocusedFace, getShowcaseOrder } from './diceShowcase'
@@ -19,11 +21,10 @@ import {
 import type { Dice3DProps, DiceLaunchContext, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
-import { getProjectedCenterOffsetPx, getProjectedSolidOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
+import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
 import {
   getIdleRotation,
   hashIdleSeed,
-  SPIN_DURATION_MS,
   getSettledFaceRotation,
   prefersReducedMotionFallback,
   serializeDiceFaceArt,
@@ -31,90 +32,31 @@ import {
   type ActiveSpin,
   type DiceMotionPhase,
 } from './diceMotion'
-import {
-  createThrowLanding,
-  eulerFromQuaternion,
-  getThrowInitialVelocity,
-  getThrowTumbleAngularAcceleration,
-  getThrowTumbleAngularVelocity,
-  getThrowTumbleQuaternion,
-  quaternionFromEuler,
-  resolveThrowLandingDuration,
-  sampleThrowLandingQuaternion,
-  type Quaternion,
-  type RotationVector,
-  type ThrowLandingPlan,
-} from './diceThrowMotion'
-import {
-  computeThrowSpatialBounds,
-  createThrowSpatialLanding,
-  getThrowTumbleSpatialPosition,
-  getThrowTumbleSpatialVelocity,
-  sampleThrowSpatialLanding,
-  impactAngularTime,
-  THROW_CONTACT_PROGRESS,
-  type ThrowSpatialBounds,
-  type ThrowSpatialPlan,
-} from './diceThrowSpatial'
-import { isPendingAfterBudget } from './diceThrowPending'
+import { eulerFromQuaternion, quaternionFromEuler, resolveThrowSeed, type RotationVector } from './diceThrowMotion'
+import { ABOVE, DieThrow, ThrowPlans, PENDING_AFTER_MS, solidOfGeometry, TABLE_DEPTH, type DieFrame, type DieView } from './diceThrow'
 import { browserDiceResources } from './diceSceneResources'
 const FRAME_FALLBACK_MS = 16
+const FLAT_FACE_MS = 1000
 
-interface TumbleState {
-  base: Quaternion
+interface ThrowState {
+  motion: DieThrow
   launch: DiceLaunchContext | null
-  initialVelocity: RotationVector
   startedAt: number | null
-  home: RotationVector
-  bounds: ThrowSpatialBounds
 }
 
 interface LandingState {
   token: number
   face: number
   identity: ActiveSpin['identity']
-  plan: ThrowLandingPlan | null
-  startedAt: number | null
-  home: RotationVector
-  bounds: ThrowSpatialBounds | null
-  spatialPlan: ThrowSpatialPlan | null
+  aimed: boolean
 }
 
-function resolveGeometryRadius(geometry: THREE.BufferGeometry | undefined): number {
-  if (!geometry) return 1
-  geometry.computeBoundingSphere()
-  const radius = geometry.boundingSphere?.radius ?? 0
-  return Number.isFinite(radius) && radius > 0 ? radius : 1
-}
+/** Where the die waits: never where the last throw left it (#7364). */
+const HOME: RotationVector = { x: 0, y: 0, z: 0 }
 
 function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
   if (!mesh) return { x: 0, y: 0, z: 0 }
   return { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z }
-}
-
-/**
- * Keep the idle die's projected bounds centred in the renderer viewport.
- *
- * The settled presentation applies this optically by translating the canvas,
- * but the idle tour rotates the mesh about its rest origin, so on short phone
- * canvases the projected solid drifts toward the bottom edge and can clip
- * (#6045). Correct the projection through the camera instead: the mesh's rest
- * position and the throw's contact floor stay untouched.
- */
-function frameIdleInStage(
-  mesh: THREE.Mesh,
-  camera: THREE.PerspectiveCamera,
-  viewport: { w: number; h: number },
-): void {
-  const offset = getProjectedSolidOffsetPx(mesh, camera, viewport.w, viewport.h)
-  if (!Number.isFinite(offset.y)) return
-  const distance = Math.max(0.001, camera.position.z - mesh.position.z)
-  // SAFETY: three.js PerspectiveCamera always exposes fov; the local THREE
-  // declarations omit it, so this narrows to the real r170 surface.
-  const fov = (camera as THREE.PerspectiveCamera & { fov: number }).fov
-  const worldPerPixel = (2 * Math.tan((fov * Math.PI) / 360) * distance) / Math.max(1, viewport.h)
-  // Ease toward the centred projection; the measured bounds feed back next frame.
-  camera.position.y += offset.y * worldPerPixel * 0.25
 }
 
 export default function Dice3D({
@@ -127,7 +69,7 @@ export default function Dice3D({
   onRollComplete = null,
   renderConfig = null,
   faceArt = null,
-  cameraDistance = 4,
+  heroFov,
   spin = null,
   launch = null,
   onSettled = null,
@@ -141,7 +83,10 @@ export default function Dice3D({
   const [settledFace, setSettledFace] = useState<number | null>(null)
   const [settledIdentity, setSettledIdentity] = useState<ActiveSpin['identity'] | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const contactShadowRef = useRef<HTMLDivElement | null>(null)
+  const tableRef = useRef<DiceTable | null>(null)
+  const wallRef = useRef(new ComicWallView())
+  /** Where the throw has taken the camera; null when it is straight above. */
+  const dieViewRef = useRef<DieView | null>(null)
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
@@ -153,15 +98,21 @@ export default function Dice3D({
   const numberNormalsRef = useRef<NumberNormals | null>(null)
   const previousSidesRef = useRef<number>(sides)
   const opticalOffsetRef = useRef<ProjectedOffset>({ x: 0, y: 0 })
-  const viewportSizeRef = useRef({ w: 200, h: 200 })
+  /** Canvas size, and where the die's own box sits in it. */
+  const viewRef = useRef<DiceStageView>({ width: 200, height: 200, x: 0, y: 0, boxWidth: 200, boxHeight: 200 })
+  const syncSizeRef = useRef<(() => void) | null>(null)
+  const stageWideRef = useRef(false)
   const pixelRatioRef = useRef(1)
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
   const onSettledRef = useRef<((token: number, face: number) => void) | null>(onSettled)
   const faceArtRef = useRef(faceArt)
   const valueRef = useRef(value)
-  const cameraDistanceRef = useRef(cameraDistance)
+  const fovRef = useRef(heroFov ?? 50)
+  const hero = heroFov !== undefined
+  const zRef = useRef(hero ? HERO_CAMERA_DISTANCE : 4)
   const phaseRef = useRef<DiceMotionPhase>('idle')
+  const requestPaintRef = useRef<(() => void) | null>(null)
   const lastFrameAtRef = useRef<number | null>(null)
   const showcaseOrderRef = useRef<number[]>([])
   const previewFaceRef = useRef<number | null>(null)
@@ -170,10 +121,9 @@ export default function Dice3D({
   // Pose and clock of the current idle rotation; cleared whenever another phase moves the die (#7233).
   const idleMotionRef = useRef<{ base: FaceRotation; elapsed: number; seed: number } | null>(null)
   const idleSeedRef = useRef(0)
-  const tumbleRef = useRef<TumbleState | null>(null)
+  const throwRef = useRef<ThrowState | null>(null)
   const landingRef = useRef<LandingState | null>(null)
   const launchRef = useRef<DiceLaunchContext | null>(null)
-  const restPositionRef = useRef<RotationVector>({ x: 0, y: 0, z: 0 })
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
   const idleHoverRef = useRef({ progress: 0, x: 0, y: 0 })
@@ -186,7 +136,8 @@ export default function Dice3D({
   onSettledRef.current = onSettled;
   faceArtRef.current = faceArt;
   valueRef.current = value;
-  cameraDistanceRef.current = cameraDistance;
+  fovRef.current = heroFov ?? 50;
+  zRef.current = heroFov === undefined ? 4 : HERO_CAMERA_DISTANCE;
   idlePausedRef.current = idlePaused;
   reducedMotionRef.current = reducedMotion ?? prefersReducedMotionFallback();
   launchRef.current = launch ?? spin?.launch ?? null;
@@ -202,13 +153,12 @@ export default function Dice3D({
     const container = containerRef.current;
     const w = container.clientWidth || 200;
     const h = container.clientHeight || 200;
-    viewportSizeRef.current = { w, h };
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = resources.camera(w / h);
-    camera.position.set(0, 0, clampHeroCameraDistance(cameraDistanceRef.current));
+    const camera = resources.camera(w / h, fovRef.current);
+    camera.position.set(0, 0, zRef.current);
     cameraRef.current = camera;
 
     let renderer: THREE.WebGLRenderer;
@@ -230,33 +180,51 @@ export default function Dice3D({
     renderer.setClearColor(0x000000, 0);
     rendererRef.current = renderer;
 
+    // The die is framed by its own box but drawn on the whole stage, so a throw
+    // has the stage to cross (#7522).
+    const canvas = renderer.domElement;
     const applySize = () => {
-      const nextW = container.clientWidth;
-      const nextH = container.clientHeight;
-      if (!nextW || !nextH) return;
+      if (!container.clientWidth || !container.clientHeight) {
+        // The stage left the screen with the die on it; the shell's wall did not (#8014).
+        wallRef.current.reset();
+        return;
+      }
+      const view = readDiceStage(container, throwRef.current !== null || dieViewRef.current !== null || stageWideRef.current);
       // Re-resolve the pixel ratio on resize (zoom / display moves change it
       // alongside the CSS size) so the buffer and viewport stay pinned together.
-      const size = resolveDiceCanvasSize(nextW, nextH, window.devicePixelRatio);
-      const { w: currentW, h: currentH } = viewportSizeRef.current;
-      if (currentW === size.cssWidth && currentH === size.cssHeight && pixelRatioRef.current === size.pixelRatio) return;
-      viewportSizeRef.current = { w: size.cssWidth, h: size.cssHeight };
+      const size = resolveDiceCanvasSize(view.width, view.height, window.devicePixelRatio);
+      if (pixelRatioRef.current === size.pixelRatio && isSameView(viewRef.current, view)) return;
+      viewRef.current = view;
       pixelRatioRef.current = size.pixelRatio;
-      camera.aspect = size.cssWidth / size.cssHeight;
-      camera.updateProjectionMatrix();
+      camera.aspect = view.boxWidth / view.boxHeight;
+      camera.setViewOffset(view.boxWidth, view.boxHeight, view.x, view.y, view.width, view.height);
       applyDiceCanvasSize(renderer, size);
-      artLayerRef.current?.syncBox(size.cssWidth, size.cssHeight, '');
+      canvas.style.left = `calc(50% + ${view.x + (view.width - view.boxWidth) / 2}px)`;
+      canvas.style.top = `calc(50% + ${view.y + (view.height - view.boxHeight) / 2}px)`;
+      artLayerRef.current?.syncBox(view.width, view.height, '');
+      if (artLayerRef.current) Object.assign(artLayerRef.current.root.style, { left: canvas.style.left, top: canvas.style.top });
+      if (dieViewRef.current) wallRef.current.show(container, camera, view, zRef.current);
+      // A resized canvas is blank until it is drawn: do that before the next paint.
+      const mesh = meshRef.current;
+      if (mesh) {
+        renderer.render(scene, camera);
+        artLayerRef.current?.update(mesh, camera, view.width, view.height);
+      }
+      requestPaintRef.current?.()
     };
+    syncSizeRef.current = applySize;
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => applySize());
       resizeObserver.observe(container);
+      const stage = container.closest('.roll-stage');
+      if (stage) resizeObserver.observe(stage);
     }
 
     container.appendChild(renderer.domElement);
 
     // Center the canvas inside its position:relative container.
-    const canvas = renderer.domElement;
     canvas.style.position = 'absolute';
     canvas.style.top = '50%';
     canvas.style.left = '50%';
@@ -267,6 +235,8 @@ export default function Dice3D({
     const artLayer = new DiceArtLayer(container);
     artLayer.syncBox(w, h, canvas.style.transform);
     artLayerRef.current = artLayer;
+    viewRef.current = { width: w, height: h, x: 0, y: 0, boxWidth: w, boxHeight: h };
+    applySize();
 
     const handleContextLost = (event: Event) => {
       event.preventDefault();
@@ -280,6 +250,8 @@ export default function Dice3D({
     const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
     directionalLight.position.set(5, 5, 5);
     scene.add(directionalLight);
+    const table = createDiceTable(scene, renderer);
+    tableRef.current = table;
 
     const fillLight = new THREE.DirectionalLight(0xffffff, 0.3);
     fillLight.position.set(-3, -3, 3);
@@ -288,6 +260,10 @@ export default function Dice3D({
     return () => {
       if (resizeObserver) resizeObserver.disconnect();
       canvas.removeEventListener('webglcontextlost', handleContextLost);
+      syncSizeRef.current = null;
+      wallRef.current.reset();
+      table.dispose();
+      tableRef.current = null;
       artLayer.dispose();
       artLayerRef.current = null;
       if (container && renderer.domElement && renderer.domElement.parentNode) {
@@ -312,11 +288,11 @@ export default function Dice3D({
   // mesh rebuild below preserves its pose so geometry and mapping commit together.
   useEffect(() => {
     const camera = cameraRef.current
-    if (!camera || reducedMotion || lockMotion) {
-      camera?.position.set(0, 0, clampHeroCameraDistance(cameraDistance))
-      camera?.updateProjectionMatrix()
+    if (camera && (reducedMotion || lockMotion)) {
+      camera.fov = fovRef.current
+      camera.updateProjectionMatrix()
     }
-  }, [cameraDistance, lockMotion, reducedMotion])
+  }, [heroFov, lockMotion, reducedMotion])
 
   useEffect(() => {
     if (!sceneRef.current) return;
@@ -342,9 +318,8 @@ export default function Dice3D({
     // Read the current descriptors through a ref: this effect is keyed on their
     // serialized content, so an equal-but-fresh array never rebuilds the mesh.
     const currentFaceArt = faceArtRef.current
-    const atlasInfo = currentFaceArt === null
-      ? createTextureAtlas(sides, resolvedConfig)
-      : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt);
+    const comicAtlas = currentFaceArt === null ? null : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt, hero);
+    const atlasInfo = comicAtlas ?? createTextureAtlas(sides, resolvedConfig, hero);
     const { geometry } = atlasInfo
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
@@ -360,7 +335,9 @@ export default function Dice3D({
     if (artLayer && currentFaceArt !== null) {
       artLayer.setWinningFace(sides === 2 ? (valueRef.current === 2 ? 2 : 1) : valueRef.current)
       void artLayer
-        .setFaces(faceFramesRef.current, resolveDiceFaceArt(currentFaceArt, sides), sides)
+        .setFaces(faceFramesRef.current, resolveDiceFaceArt(currentFaceArt, sides), sides, (face) => {
+          if (artGenerationRef.current === artGeneration) comicAtlas?.coverFace(face)
+        }, atlasInfo.mirrors)
         .then(() => {
           if (artGenerationRef.current === artGeneration) setArtReady(true)
         })
@@ -384,20 +361,16 @@ export default function Dice3D({
     if (carriedPosition && !lockMotion) {
       mesh.position.set(carriedPosition.x, carriedPosition.y, carriedPosition.z)
     }
-    if (!tumbleRef.current && !landingRef.current) {
-      restPositionRef.current = restPositionOf(mesh)
-    }
     sceneRef.current.add(mesh);
     meshRef.current = mesh;
 
     previousSidesRef.current = sides;
-  }, [resources, sides, color, renderConfig, faceArtSignature]);
+  }, [resources, sides, color, renderConfig, faceArtSignature, hero]);
 
   useEffect(() => {
     if (!rendererRef.current) return;
 
     let animationFrameId: number | null = null
-    const contactShadowEl = contactShadowRef.current
     lastFrameAtRef.current = null
 
     const setPhase = (phase: DiceMotionPhase) => {
@@ -413,24 +386,61 @@ export default function Dice3D({
     document.addEventListener('visibilitychange', handleVisibility)
     hiddenRef.current = document.visibilityState === 'hidden'
 
-    const boundsFor = (meshInstance: THREE.Mesh): ThrowSpatialBounds => computeThrowSpatialBounds(
-      resolveGeometryRadius(meshInstance.geometry),
-      clampHeroCameraDistance(cameraDistanceRef.current),
-      viewportSizeRef.current.w / Math.max(1, viewportSizeRef.current.h),
-    )
+    const beginThrow = (meshInstance: THREE.Mesh): ThrowState => {
+      stageWideRef.current = true
+      syncSizeRef.current?.()
+      stageWideRef.current = false
+      const { x, y, width, height, boxWidth, boxHeight } = viewRef.current
+      const reach = zRef.current + TABLE_DEPTH
+      const pixel = (Math.tan((fovRef.current * Math.PI) / 360) / (boxHeight / 2)) * reach
+      const faces = new Map(Array.from({ length: sides }, (_, index) => [index + 1, quaternionFromEuler(
+        getSettledFaceRotation(index + 1, sides, numberNormalsRef.current, faceFramesRef.current),
+      )]))
+      return {
+        launch: launchRef.current,
+        startedAt: null,
+        motion: new DieThrow({
+          plans: new ThrowPlans(
+            solidOfGeometry(meshInstance.geometry.getAttribute('position')), sides, resolveThrowSeed(launchRef.current),
+          ),
+          faces,
+          table: {
+            x: Math.min(boxWidth / 2 - x, x + width - boxWidth / 2) * pixel,
+            y: Math.min(boxHeight / 2 - y, y + height - boxHeight / 2) * pixel,
+          },
+          seed: resolveThrowSeed(launchRef.current),
+        }, {
+          position: restPositionOf(meshInstance),
+          rotation: quaternionFromEuler(meshInstance.rotation),
+        }, dieViewRef.current ?? undefined),
+      }
+    }
 
-    const beginTumble = (meshInstance: THREE.Mesh): TumbleState => ({
-      base: quaternionFromEuler({
-        x: meshInstance.rotation.x,
-        y: meshInstance.rotation.y,
-        z: meshInstance.rotation.z,
-      }),
-      launch: launchRef.current,
-      initialVelocity: getThrowInitialVelocity(sides, launchRef.current),
-      startedAt: null,
-      home: restPositionOf(meshInstance),
-      bounds: boundsFor(meshInstance),
-    })
+    const showFrame = (meshInstance: THREE.Mesh, { position, rotation, view, thrown }: DieFrame) => {
+      const { x, y, z } = meshInstance.rotation
+      const pose = unwrapEulerNear(eulerFromQuaternion(rotation), { x, y, z })
+      meshInstance.rotation.set(pose.x, pose.y, pose.z)
+      meshInstance.position.set(position.x, position.y, position.z)
+      tableRef.current?.shade(position.z, thrown)
+      const camera = cameraRef.current
+      if (!camera || !containerRef.current) return
+      dieViewRef.current = view
+      containerRef.current.setAttribute('data-die-view', `${view.tilt.toFixed(5)},${view.distance.toFixed(4)},${view.x.toFixed(4)},${view.y.toFixed(4)}`)
+      placeCamera(camera, view, zRef.current)
+      wallRef.current.show(containerRef.current, camera, viewRef.current, zRef.current)
+    }
+
+    /** Back to the camera straight above and the die at home, when nothing is thrown. */
+    const resetView = () => {
+      if (dieViewRef.current === null) return
+      dieViewRef.current = null
+      meshRef.current?.position.set(HOME.x, HOME.y, HOME.z)
+      containerRef.current?.removeAttribute('data-die-view')
+      if (cameraRef.current) placeCamera(cameraRef.current, ABOVE, zRef.current)
+      wallRef.current.reset()
+      tableRef.current?.shade(0, 0)
+      syncSizeRef.current?.()
+    }
 
     const mesh = meshRef.current
     if (spin != null && settledTokenRef.current !== spin.token && mesh) {
@@ -438,35 +448,30 @@ export default function Dice3D({
         landingRef.current = {
           token: spin.token,
           face: spin.face,
-          plan: null,
-          startedAt: null,
+          aimed: false,
           identity: {
             issueId: spin.issueId,
             threadId: spin.threadId,
             identityLabel: spin.identityLabel,
           },
-          home: tumbleRef.current?.home ?? restPositionRef.current,
-          bounds: tumbleRef.current?.bounds ?? boundsFor(mesh),
-          spatialPlan: null,
         }
         setSettledFace(null)
         setSettledIdentity(null)
       }
       setPhase('spin')
     } else if (spin == null && isRolling) {
-      if (mesh && !tumbleRef.current && !landingRef.current) {
-        tumbleRef.current = beginTumble(mesh)
+      // A retry brings a new launch: throw the calm die again (#7522).
+      if (mesh && !landingRef.current && throwRef.current?.launch !== launchRef.current) {
+        throwRef.current = beginThrow(mesh)
       }
       // Reduced motion gets a still, clearly pending die instead of the tumble (#7413).
       setPhase(reducedMotionRef.current ? 'pending' : 'tumble')
     } else if (spin == null && settledTokenRef.current === null) {
       if (!isRolling) {
-        tumbleRef.current = null
+        throwRef.current = null
         landingRef.current = null
         if (mesh) {
-          mesh.position.set(
-            restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
-          )
+          mesh.position.set(HOME.x, HOME.y, HOME.z)
         }
       }
       setPhase(targetRotationRef.current ? 'target' : 'idle')
@@ -480,6 +485,7 @@ export default function Dice3D({
         animationFrameId = requestAnimationFrame(animate)
         return
       }
+      animationFrameId = null
       const currentMesh = meshRef.current
       if (!currentMesh) {
         animationFrameId = requestAnimationFrame(animate);
@@ -489,8 +495,6 @@ export default function Dice3D({
       const frameElapsedMs = previous == null ? 16 : Math.max(0, timestamp - previous)
       lastFrameAtRef.current = timestamp
       const reduced = reducedMotionRef.current
-      const contactShadow = contactShadowRef.current
-      if (contactShadow) contactShadow.hidden = true
       let isStable = false
       let settleCallback: (() => void) | null = null
 
@@ -499,11 +503,13 @@ export default function Dice3D({
       const camera = cameraRef.current
       // The idle framing offset is presentation-only; every other phase keeps
       // the camera on the stage axis.
-      if (camera && (phaseRef.current !== 'idle' || isRollingRef.current || spin != null)) {
+      if (!throwRef.current && phaseRef.current !== 'settled' && phaseRef.current !== 'spin' && !isRollingRef.current) resetView()
+      if (camera && dieViewRef.current === null && (phaseRef.current !== 'idle' || isRollingRef.current || spin != null)) {
         camera.position.y = 0
       }
-      if (camera && !reduced && !lockMotion) {
-        camera.position.z = lerp(camera.position.z, clampHeroCameraDistance(cameraDistanceRef.current), 0.12)
+      if (camera && !reduced && !lockMotion && Math.abs(camera.fov - fovRef.current) > 0.0001) {
+        camera.fov = lerp(camera.fov, fovRef.current, 0.12)
+        camera.updateProjectionMatrix()
       }
 
       if (lockMotion) {
@@ -512,21 +518,27 @@ export default function Dice3D({
           currentMesh.rotation.set(x, y, z);
           targetRotationRef.current = null;
         }
-        currentMesh.position.set(
-          restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
-        )
+        currentMesh.position.set(HOME.x, HOME.y, HOME.z)
         setPhase('settled')
         isStable = true;
       } else if (phaseRef.current === 'spin' && landingRef.current) {
         const landing = landingRef.current
         const target = getSettledFaceRotation(landing.face, sides, numberNormalsRef.current, faceFramesRef.current)
         if (reduced) {
-          // Reduced motion snaps to the exact commanded face without a decorative spin.
+          // The pending throw enlarged the canvas even without a camera view.
+          throwRef.current = null
+          resetView()
+          syncSizeRef.current?.()
+          // Capture the old pose in this frame: WebGL need not preserve its drawing buffer.
+          const renderer = rendererRef.current
+          if (renderer && sceneRef.current && camera) {
+            renderer.render(sceneRef.current, camera)
+            crossfadeReducedFace(renderer.domElement, artLayerRef.current?.root)
+          }
           currentMesh.rotation.set(target.x, target.y, target.z)
-          currentMesh.position.set(landing.home.x, landing.home.y, landing.home.z)
+          currentMesh.position.set(HOME.x, HOME.y, HOME.z)
           settledTokenRef.current = landing.token
           landingRef.current = null
-          tumbleRef.current = null
           setSettledFace(landing.face)
           setSettledIdentity(landing.identity)
           setPhase('settled')
@@ -534,103 +546,19 @@ export default function Dice3D({
           if (onSettle) settleCallback = () => onSettle(landing.token, landing.face)
           isStable = true
         } else {
-          if (landing.plan == null || landing.startedAt == null) {
-            const tumble = tumbleRef.current
-            let start: Quaternion
-            let initialVelocity: RotationVector
-            let initialAcceleration: RotationVector = { x: 0, y: 0, z: 0 }
-            let spatialStart: RotationVector = { x: 0, y: 0, z: 0 }
-            let spatialVelocity: RotationVector
-            let spatialHome: RotationVector
-            let spatialBounds: ThrowSpatialBounds
-            // The launch clock starts with the throw, not with the response.
-            let launchStartedAt = timestamp
-            if (tumble) {
-              spatialHome = tumble.home
-              spatialBounds = tumble.bounds
-              if (tumble.startedAt == null) {
-                // The response arrived before the first tumble frame: continue
-                // from the exact current pose and launch velocity.
-                start = tumble.base
-                initialVelocity = tumble.initialVelocity
-                spatialVelocity = getThrowTumbleSpatialVelocity(
-                  0, sides, tumble.launch, tumble.bounds,
-                )
-              } else {
-                launchStartedAt = tumble.startedAt
-                const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
-                start = getThrowTumbleQuaternion(
-                  throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
-                )
-                initialVelocity = getThrowTumbleAngularVelocity(
-                  throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
-                )
-                initialAcceleration = getThrowTumbleAngularAcceleration(
-                  throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
-                )
-                spatialStart = getThrowTumbleSpatialPosition(
-                  throwElapsed, sides, tumble.launch, tumble.bounds,
-                )
-                spatialVelocity = getThrowTumbleSpatialVelocity(
-                  throwElapsed, sides, tumble.launch, tumble.bounds,
-                )
-              }
-              tumbleRef.current = null
-            } else {
-              spatialHome = restPositionOf(currentMesh)
-              spatialBounds = landing.bounds ?? boundsFor(currentMesh)
-              spatialVelocity = getThrowTumbleSpatialVelocity(
-                0, sides, launchRef.current, spatialBounds,
-              )
-              start = quaternionFromEuler({
-                x: currentMesh.rotation.x,
-                y: currentMesh.rotation.y,
-                z: currentMesh.rotation.z,
-              })
-              initialVelocity = getThrowInitialVelocity(sides, launchRef.current)
-            }
-            const remaining = launchStartedAt + SPIN_DURATION_MS - timestamp
-            const duration = resolveThrowLandingDuration(
-              remaining,
-              start,
-              target,
-              initialVelocity,
-              sides,
-              launchRef.current,
-              initialAcceleration,
-            )
-            landing.plan = createThrowLanding(
-              start,
-              target,
-              initialVelocity,
-              duration,
-              sides,
-              launchRef.current,
-              initialAcceleration,
-            )
-            landing.home = spatialHome
-            landing.bounds = spatialBounds
-            landing.spatialPlan = createThrowSpatialLanding(
-              spatialStart,
-              spatialVelocity,
-              duration,
-              sides,
-              launchRef.current,
-              spatialBounds,
-            )
-            if (camera) {
-              fitThrowContactFloor(landing.spatialPlan, landing.plan, currentMesh.geometry, camera.position.z, spatialHome)
-            }
-            landing.startedAt = timestamp
+          // The die is in the hand until now: throw it, and leave it where it stops.
+          const roll = (throwRef.current ??= beginThrow(currentMesh))
+          roll.startedAt ??= timestamp - FRAME_FALLBACK_MS
+          const elapsed = Math.max(0, timestamp - roll.startedAt)
+          if (!landing.aimed) {
+            roll.motion.land(landing.face)
+            landing.aimed = true
           }
-          const elapsed = Math.max(0, timestamp - landing.startedAt)
-          const progress = Math.min(1, elapsed / landing.plan.duration)
-          if (progress >= 1) {
-            currentMesh.rotation.set(target.x, target.y, target.z)
-            currentMesh.position.set(landing.home.x, landing.home.y, landing.home.z)
+          if (elapsed >= roll.motion.endsAt) {
+            showFrame(currentMesh, roll.motion.sample(elapsed))
             settledTokenRef.current = landing.token
             landingRef.current = null
-            tumbleRef.current = null
+            throwRef.current = null
             setSettledFace(landing.face)
             setSettledIdentity(landing.identity)
             setPhase('settled')
@@ -638,70 +566,21 @@ export default function Dice3D({
             if (onSettle) settleCallback = () => onSettle(landing.token, landing.face)
             isStable = true
           } else {
-            const sampled = sampleThrowLandingQuaternion(landing.plan, impactAngularTime(elapsed, landing.plan.duration))
-            const pose = unwrapEulerNear(
-              eulerFromQuaternion(sampled),
-              { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
-            )
-            currentMesh.rotation.set(pose.x, pose.y, pose.z)
-            if (landing.spatialPlan) {
-              const sampledOffset = sampleThrowSpatialLanding(landing.spatialPlan, elapsed)
-              const offset = camera
-                ? keepThrowPoseInStage(sampledOffset, currentMesh.geometry, sampled, camera.position.z, landing.home)
-                : sampledOffset
-              currentMesh.position.set(
-                landing.home.x + offset.x,
-                landing.home.y + offset.y,
-                landing.home.z + offset.z,
-              )
-              if (contactShadow && camera && progress > 0.12 && progress < 0.9) {
-                const at = landing.plan.duration * THROW_CONTACT_PROGRESS
-                const poseAtContact = sampleThrowLandingQuaternion(landing.plan, impactAngularTime(at, landing.plan.duration))
-                const offsetAtContact = sampleThrowSpatialLanding(landing.spatialPlan, at)
-                renderThrowContactShadow(contactShadow, currentMesh.geometry, camera, viewportSizeRef.current,
-                  landing.home, offsetAtContact, poseAtContact, progress)
-              }
-            }
+            showFrame(currentMesh, roll.motion.sample(elapsed))
           }
         }
       } else if (phaseRef.current === 'settled') {
         // The winning face stays presented; no winner keeps spinning (#6046).
         isStable = true;
       } else if (isRollingRef.current) {
-        // The seeded throw starts immediately on activation and continues while
-        // the authoritative face is in flight. No fixed Euler increments or
-        // restart at response: the landing below starts from this exact pose
-        // and angular velocity (#7234).
-        if (!tumbleRef.current) {
-          tumbleRef.current = beginTumble(currentMesh)
-        }
-        const tumble = tumbleRef.current
-        if (tumble.startedAt == null) tumble.startedAt = timestamp - FRAME_FALLBACK_MS
-        const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
-        // A late face or reduced motion shows a calm pending die, never an
-        // endless tumble that reads like a result. Write it only on transition (#7413).
-        const pending = reduced || isPendingAfterBudget(throwElapsed)
+        // The tap picks the die up; it is shaken in the hand until its face is
+        // known. A very late answer, or reduced motion, is shown as pending (#7522).
+        const roll = (throwRef.current ??= beginThrow(currentMesh))
+        roll.startedAt ??= timestamp - FRAME_FALLBACK_MS
+        const elapsed = Math.max(0, timestamp - roll.startedAt)
+        const pending = reduced || elapsed > PENDING_AFTER_MS
         if (pending && containerRef.current?.getAttribute('data-motion') !== 'pending') setPhase('pending')
-        if (reduced) {
-          currentMesh.position.set(tumble.home.x, tumble.home.y, tumble.home.z)
-        } else {
-          const sampled = getThrowTumbleQuaternion(
-            throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
-          )
-          const pose = unwrapEulerNear(
-            eulerFromQuaternion(sampled),
-            { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
-          )
-          currentMesh.rotation.set(pose.x, pose.y, pose.z)
-          const spatial = getThrowTumbleSpatialPosition(
-            throwElapsed, sides, tumble.launch, tumble.bounds,
-          )
-          currentMesh.position.set(
-            tumble.home.x + spatial.x,
-            tumble.home.y + spatial.y,
-            tumble.home.z + spatial.z,
-          )
-        }
+        if (!reduced) showFrame(currentMesh, roll.motion.sample(elapsed))
       } else if (targetRotationRef.current && !hiddenRef.current) {
         // The phase attribute must tell the truth while the die eases toward
         // its commanded face: consumers (diagnostics, tests, the idle wait)
@@ -735,9 +614,7 @@ export default function Dice3D({
         }
       } else if (freeze || lockMotion || reduced || hiddenRef.current || idlePausedRef.current) {
         idleMotionRef.current = null
-        currentMesh.position.set(
-          restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
-        )
+        currentMesh.position.set(HOME.x, HOME.y, HOME.z)
         isStable = true;
       } else {
         setPhase('idle')
@@ -751,7 +628,9 @@ export default function Dice3D({
         const raw = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
         const pose = unwrapEulerNear({ x: raw.x + hover.tiltX, y: raw.y + hover.tiltY, z: raw.z }, { x, y, z })
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
-        if (camera) frameIdleInStage(currentMesh, camera, viewportSizeRef.current)
+        // Frame the physical pivot, not the rotating silhouette. A right-handed
+        // perspective camera looking down -Z shares the pivot's world Y.
+        if (camera) camera.position.y = HOME.y
       }
       if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
 
@@ -774,14 +653,14 @@ export default function Dice3D({
       )
 
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
+        const isIdleRotating = phaseRef.current === 'idle' && !isStable
         rendererRef.current.render(sceneRef.current, cameraRef.current);
         // Winner-only art stays hidden while the die tumbles or spins to its winner.
         artLayerRef.current?.setHidden(
           phaseRef.current === 'tumble' || phaseRef.current === 'pending' || phaseRef.current === 'spin',
         );
-        const isIdleRotating = phaseRef.current === 'idle' && !isStable;
-        if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating) {
-          const { w, h } = viewportSizeRef.current;
+        if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating && dieViewRef.current === null) {
+          const { width: w, height: h } = viewRef.current;
           const { x, y } = getProjectedCenterOffsetPx(meshRef.current, cameraRef.current, w, h);
           const easedX = lerp(opticalOffsetRef.current.x, x, 0.12);
           const easedY = lerp(opticalOffsetRef.current.y, y, 0.12);
@@ -791,24 +670,27 @@ export default function Dice3D({
         }
         // The art layer rides the same optical-centring transform as the canvas
         // and is re-projected from the freshly rendered mesh pose every frame.
-        const { w, h } = viewportSizeRef.current;
+        const { width: w, height: h } = viewRef.current;
         artLayerRef.current?.syncBox(w, h, rendererRef.current.domElement.style.transform);
         artLayerRef.current?.update(currentMesh, cameraRef.current, w, h);
       }
 
       // Hand off only after the final rendered pose and art are on screen.
       if (settleCallback) settleCallback()
-      animationFrameId = requestAnimationFrame(animate);
+      if (!reduced) animationFrameId = requestAnimationFrame(animate)
     };
 
-    animate();
+    requestPaintRef.current = () => {
+      if (animationFrameId === null) animationFrameId = requestAnimationFrame(animate)
+    }
+    requestPaintRef.current()
 
     return () => {
+      requestPaintRef.current = null
       if (animationFrameId !== null) {
         cancelAnimationFrame(animationFrameId);
       }
       document.removeEventListener('visibilitychange', handleVisibility)
-      if (contactShadowEl) contactShadowEl.hidden = true
       if (rendererRef.current?.domElement) {
         rendererRef.current.domElement.style.transform = 'translate(-50%, -50%)';
       }
@@ -816,6 +698,8 @@ export default function Dice3D({
     // A new spin token or motion preference restarts the loop with fresh clocks.
   }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launch, reducedMotion, idlePaused, idlePointer])
 
+  // A still canvas only needs another paint when its inputs actually change.
+  useEffect(() => { requestPaintRef.current?.() }, [artReady, faceArtSignature, value, renderConfig])
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An
   // active authoritative spin owns the target until it has settled.
@@ -843,18 +727,27 @@ export default function Dice3D({
     if (settledTokenRef.current == null && phaseRef.current !== 'settled') return
     settledTokenRef.current = null
     landingRef.current = null
-    tumbleRef.current = null
+    throwRef.current = null
     targetRotationRef.current = null
     if (meshRef.current) {
-      meshRef.current.position.set(
-        restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
-      )
+      meshRef.current.position.set(HOME.x, HOME.y, HOME.z)
     }
     setSettledFace(null)
     setSettledIdentity(null)
     phaseRef.current = 'idle'
     containerRef.current?.setAttribute('data-motion', 'idle')
   }, [spin, spinToken])
+
+  // Without 3D there is no landing to wait for: hand the result on after a
+  // moment to see the flat face.
+  useEffect(() => {
+    if (!showArtFallback || spin == null || settledTokenRef.current === spin.token) return
+    const timer = setTimeout(() => {
+      settledTokenRef.current = spin.token
+      onSettledRef.current?.(spin.token, spin.face)
+    }, FLAT_FACE_MS)
+    return () => clearTimeout(timer)
+  }, [showArtFallback, spin])
 
   const winningFace = getWinningDiceFaceArt(faceArt, sides, value)
   // Hold the die back until its cover art has resolved: the numeral atlas is a
@@ -874,16 +767,6 @@ export default function Dice3D({
       data-settled-label={settledFace != null ? settledIdentity?.identityLabel ?? undefined : undefined}
       style={{ width: '100%', height: '100%', position: 'relative', pointerEvents: 'none' }}
     >
-      <div
-        ref={contactShadowRef}
-        data-die-contact-shadow
-        aria-hidden="true"
-        hidden
-        style={{
-          position: 'absolute', left: '50%', top: '50%', height: '13px',
-          background: 'radial-gradient(ellipse, rgb(0 0 0 / 92%) 0%, rgb(0 0 0 / 55%) 36%, transparent 72%)',
-        }}
-      />
       {loadingArt && (
         <div className="dice-3d-loading-spinner" data-testid="dice-art-loading" role="status" aria-live="polite">
           <span className="dice-3d-loading-spinner-ring motion-reduce:animate-none" aria-hidden="true" />

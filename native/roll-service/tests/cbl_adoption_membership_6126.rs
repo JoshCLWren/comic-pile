@@ -43,6 +43,7 @@ async fn register_and_login(state: &Arc<AppState>, username: &str) -> (String, S
     (token, csrf)
 }
 
+/// Use the normal request deadline; a timeout must fail this test.
 async fn authed_json(
     state: &Arc<AppState>,
     method: &str,
@@ -127,8 +128,8 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         VALUES (650911, 650910, '1', 'unread', NOW(), 1);
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
         VALUES (650910, 650902, 'confirmed', 'test', NOW(), NOW());
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (650911, 650901, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (650911, 650901, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await
@@ -186,11 +187,14 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     );
 
     // The canonical source link carries provenance and the committed issue set.
+    // The typed rows are the read path; the JSON column is still dual-written
+    // complete until its drop step (#7661).
     let link = conn
         .query_one(
             "SELECT custom_cbl_list_id, list_version,
-                    jsonb_array_length(selections_json->'adopted_issue_ids')
-             FROM custom_cbl_source_links
+                    (SELECT count(*)::int FROM cbl_source_link_adopted_issues a
+                     WHERE a.link_id = sl.id)
+             FROM custom_cbl_source_links sl
              WHERE user_id = $1 AND cbl_source_list_id = 650901",
             &[&user_id],
         )

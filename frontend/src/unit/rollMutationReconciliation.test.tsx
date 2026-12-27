@@ -4,7 +4,6 @@ import {
   isAmbiguousNetworkFailure,
   reconcileAmbiguousRollMutation,
   reconcileAmbiguousRollOffer,
-  reconcileAmbiguousRollRating,
   recoverProtectedRollMutation,
   refetchRollScopedResources,
   rollEventAdvanced,
@@ -136,40 +135,6 @@ describe('Roll mutation reconciliation', () => {
 
     await expect(reconcileAmbiguousRollMutation(client)).resolves.toEqual({ committed: false })
     await expect(reconcileAmbiguousRollMutation(client, () => true)).resolves.toEqual({ committed: true })
-  })
-
-  it('proves an ambiguous rating only when the rated issue leaves the refetched pool', async () => {
-    let pool = [11, 12]
-    const harness = track(scopedClient({
-      dieState: async () => dieState(null),
-      eligible: async () => eligible(pool),
-    }))
-    const client = await harness.primed()
-
-    // Timed out before commit: the issue is still eligible, so it stays pending.
-    await expect(reconcileAmbiguousRollRating(11, client)).resolves.toEqual({ committed: false })
-
-    // Committed: the rated issue is read and no longer eligible.
-    pool = [12, 13]
-    await expect(reconcileAmbiguousRollRating(11, client)).resolves.toEqual({ committed: true })
-
-    // An issue that was never in the cached pool cannot be proven either way.
-    await expect(reconcileAmbiguousRollRating(99, client)).resolves.toEqual({ committed: false })
-  })
-
-  it('keeps an ambiguous rating unresolved when the pool refetch fails', async () => {
-    let failEligible = false
-    const harness = track(scopedClient({
-      dieState: async () => dieState(null),
-      eligible: async () => {
-        if (failEligible) throw new Error('eligible unavailable')
-        return eligible([11])
-      },
-    }))
-    const client = await harness.primed()
-    failEligible = true
-
-    await expect(reconcileAmbiguousRollRating(11, client)).rejects.toThrow('eligible unavailable')
   })
 
   it('records the passed snooze only when a newer roll event proves the offer', async () => {

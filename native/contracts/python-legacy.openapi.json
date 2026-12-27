@@ -2937,23 +2937,6 @@
         ]
       }
     },
-    "/health": {
-      "get": {
-        "description": "Public liveness check without opening a billable Neon connection.",
-        "operationId": "health_check_health_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Health Check"
-      }
-    },
     "/react": {
       "get": {
         "description": "Redirect /react to / for consistent routing.\n\nReturns:\n    RedirectResponse to root URL.",

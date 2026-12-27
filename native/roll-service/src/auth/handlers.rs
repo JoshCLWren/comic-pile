@@ -29,10 +29,15 @@ use crate::AppState;
 
 const REFRESH_COOKIE: &str = "refresh_token";
 const CSRF_COOKIE: &str = "csrf_token";
+const SESSION_HINT_COOKIE: &str = "cp_session";
 // The refresh cookie is scoped to /api so it is never attached to static
 // assets, and set/clear must use the identical path or logout cannot remove it.
 const REFRESH_COOKIE_PATH: &str = "/api";
 const CSRF_COOKIE_PATH: &str = "/";
+// The hint holds no credential and the SPA reads it from `/`, so it cannot be
+// path-scoped like the HttpOnly refresh cookie it stands beside.
+const SESSION_HINT_COOKIE_PATH: &str = "/";
+const SESSION_HINT_VALUE: &str = "1";
 const CSRF_COOKIE_MAX_AGE_SECONDS: i64 = 24 * 60 * 60;
 const FORGOT_PASSWORD_MESSAGE: &str = "If an account exists, a reset link has been sent.";
 const RESET_PASSWORD_MESSAGE: &str = "Password reset successfully.";
@@ -155,14 +160,28 @@ fn cookie(
     HeaderValue::from_str(&settings).expect("generated cookie value is header-safe")
 }
 
-fn cleared_refresh_cookie(secure: bool) -> HeaderValue {
-    let mut settings =
-        format!("{REFRESH_COOKIE}=; Path={REFRESH_COOKIE_PATH}; Max-Age=0; SameSite=Lax; HttpOnly");
+fn cleared_cookie(name: &str, path: &str, secure: bool) -> HeaderValue {
+    let mut settings = format!("{name}=; Path={path}; Max-Age=0; SameSite=Lax");
     if secure {
         settings.push_str("; Secure");
     }
     #[allow(clippy::expect_used)]
     HeaderValue::from_str(&settings).expect("static cookie value is header-safe")
+}
+
+fn cleared_refresh_cookie(secure: bool) -> HeaderValue {
+    cleared_cookie(REFRESH_COOKIE, REFRESH_COOKIE_PATH, secure)
+}
+
+fn cleared_session_hint_cookie(secure: bool) -> HeaderValue {
+    cleared_cookie(SESSION_HINT_COOKIE, SESSION_HINT_COOKIE_PATH, secure)
+}
+
+/// Clear both cookies that describe a session: the refresh credential and its
+/// readable hint. Logout and a rejected refresh share this exact pair.
+fn append_cleared_session_cookies(headers: &mut HeaderMap, secure: bool) {
+    headers.append(header::SET_COOKIE, cleared_refresh_cookie(secure));
+    headers.append(header::SET_COOKIE, cleared_session_hint_cookie(secure));
 }
 
 /// Append the refresh and double-submit CSRF cookies for a successful sign-in.
@@ -194,6 +213,19 @@ fn authentication_headers(
             &csrf_token,
             CSRF_COOKIE_PATH,
             CSRF_COOKIE_MAX_AGE_SECONDS,
+            false,
+            secure,
+        ),
+    );
+    // Non-secret hint for the SPA: it lets a cold boot skip auth probes when
+    // no session exists. The HttpOnly refresh cookie remains the only proof.
+    response_headers.append(
+        header::SET_COOKIE,
+        cookie(
+            SESSION_HINT_COOKIE,
+            SESSION_HINT_VALUE,
+            SESSION_HINT_COOKIE_PATH,
+            refresh_max_age_seconds,
             false,
             secure,
         ),
@@ -287,7 +319,7 @@ pub async fn login(
     request_body(content = Option<RefreshTokenRequest>, description = "Optional; the refresh cookie is used when the body is empty"),
     responses(
         (status = 200, description = "Refreshed bearer tokens issued and the refresh cookie rotated", body = TokenResponse),
-        (status = 401, description = "Missing, invalid, revoked or stale refresh token", body = crate::ErrorBody<'static>),
+        (status = 401, description = "Missing, invalid, revoked or stale refresh token; clears the refresh and session-hint cookies", body = crate::ErrorBody<'static>),
         (status = 429, description = "Rate limit exceeded", body = crate::ErrorBody<'static>),
         (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
     ),
@@ -295,6 +327,27 @@ pub async fn login(
 pub async fn refresh(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    match rotate_refresh_token(state, &headers, body).await {
+        Ok(response) => response.into_response(),
+        Err(error) => {
+            let unauthorized = error.status_and_detail().0 == StatusCode::UNAUTHORIZED;
+            let mut response = error.into_response();
+            if unauthorized {
+                // A rejected refresh is terminal: drop the refresh credential
+                // and the SPA's session hint so the next open probes nothing.
+                append_cleared_session_cookies(response.headers_mut(), is_secure_request(&headers));
+            }
+            response
+        }
+    }
+}
+
+/// Rotate the refresh credential, leaving terminal cookie clearing to [`refresh`].
+async fn rotate_refresh_token(
+    state: Arc<AppState>,
+    headers: &HeaderMap,
     body: axum::body::Bytes,
 ) -> AuthResult<(HeaderMap, Json<TokenResponse>)> {
     let body_token = if body.is_empty() {
@@ -305,7 +358,7 @@ pub async fn refresh(
             .map(|request| request.refresh_token)
     };
     let refresh_token = body_token
-        .or_else(|| cookie_value(&headers, REFRESH_COOKIE).map(str::to_owned))
+        .or_else(|| cookie_value(headers, REFRESH_COOKIE).map(str::to_owned))
         .ok_or(AuthError::MissingRefreshToken)?;
     enforce_rate_limit(
         &format!("refresh:{}", token_digest(&refresh_token)),
@@ -314,18 +367,18 @@ pub async fn refresh(
     )?;
     let refresh_max_age = refresh_cookie_max_age_seconds(&state);
     let tokens = AuthService::new(state).refresh(&refresh_token).await?;
-    let response_headers = authentication_headers(&headers, &tokens.refresh_token, refresh_max_age);
+    let response_headers = authentication_headers(headers, &tokens.refresh_token, refresh_max_age);
     Ok((response_headers, Json(tokens)))
 }
 
-/// Revoke the presented access token and clear the refresh cookie.
+/// Revoke the presented access token and clear the refresh and hint cookies.
 #[utoipa::path(
     post,
     path = "/api/v2/auth/logout",
     tag = "auth",
     operation_id = "auth_logout",
     responses(
-        (status = 200, description = "Bearer token revoked when present and the refresh cookie cleared", body = LogoutResponse),
+        (status = 200, description = "Bearer token revoked when present and the refresh and hint cookies cleared", body = LogoutResponse),
         (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
     ),
 )]
@@ -343,10 +396,7 @@ pub async fn logout(
         AuthService::new(state).logout(token).await?;
     }
     let mut response_headers = HeaderMap::new();
-    response_headers.append(
-        header::SET_COOKIE,
-        cleared_refresh_cookie(is_secure_request(&headers)),
-    );
+    append_cleared_session_cookies(&mut response_headers, is_secure_request(&headers));
     Ok((
         StatusCode::OK,
         response_headers,

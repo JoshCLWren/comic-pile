@@ -136,10 +136,9 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         Some("source-content-hash-2")
     );
 
-    let identity_sequence: Vec<(i32, String, bool, String, String)> = conn
+    let identity_sequence: Vec<(i32, String, String)> = conn
         .query(
-            "SELECT e.position, ei.external_id, e.is_checkpoint, \
-                    e.checkpoint_target_issue_ids::text, e.gate::text \
+            "SELECT e.position, ei.external_id, e.gate::text \
              FROM public.global_cbl_definition_entries e \
              JOIN public.global_cbl_definitions d ON d.id = e.definition_id \
              JOIN public.external_identities ei ON ei.id = e.external_issue_identity_id \
@@ -149,32 +148,18 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         .await
         .unwrap()
         .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4)))
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
         .collect();
     assert_eq!(
         identity_sequence,
         vec![
-            (
-                1,
-                "fixture-issue-1".to_string(),
-                false,
-                "[]".to_string(),
-                "none".to_string()
-            ),
+            (1, "fixture-issue-1".to_string(), "none".to_string()),
             (
                 2,
                 "fixture-annual-1".to_string(),
-                true,
-                "[628930]".to_string(),
                 "after_previous".to_string()
             ),
-            (
-                3,
-                "fixture-variant-a".to_string(),
-                false,
-                "[]".to_string(),
-                "hold".to_string()
-            ),
+            (3, "fixture-variant-a".to_string(), "hold".to_string()),
         ],
         "annuals and variants remain ordered as distinct canonical issue identities"
     );
@@ -221,9 +206,11 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
 
     let unresolved = conn
         .query_one(
-            "SELECT series_name, issue_number, evidence_json->>'reason' \
-             FROM public.global_cbl_definition_unresolved_references \
-             WHERE definition_id = (SELECT id FROM public.global_cbl_definitions \
+            "SELECT ur.series_name, ur.issue_number, \
+                    public.mapping_evidence_as_json(me.id)->>'reason' \
+             FROM public.global_cbl_definition_unresolved_references ur \
+             JOIN public.mapping_evidence me ON me.unresolved_reference_id = ur.id \
+             WHERE ur.definition_id = (SELECT id FROM public.global_cbl_definitions \
                                     WHERE authority_custom_cbl_list_id=629001)",
             &[],
         )
@@ -275,13 +262,18 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
     // be rewritten or dropped by the shared-definition backfill.
     let receipt = conn
         .query_one(
-            "SELECT response_json->>'plan_id' \
-             FROM public.cbl_adoption_receipts WHERE cbl_source_list_id = 628981",
+            "SELECT request_fingerprint \
+             FROM public.cbl_adoption_receipts \
+             WHERE id = 629020 AND user_id = 1 AND cbl_source_list_id = 628981",
             &[],
         )
         .await
         .unwrap();
-    assert_eq!(receipt.get::<_, String>(0), "629010");
+    assert_eq!(
+        receipt.get::<_, String>(0),
+        "fixture-request-fingerprint",
+        "shared-definition backfill keeps the source adoption receipt"
+    );
 }
 
 #[tokio::test]
@@ -294,7 +286,7 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
     let before = conn
         .query_one(
             "SELECT d.id, d.definition_key, a.definition_id, a.user_id, \
-                    s.snapshot_json->>'name' \
+                    public.global_cbl_migration_snapshot_json(s.id)->>'name' \
              FROM public.global_cbl_definitions d \
              JOIN public.global_cbl_definition_adoptions a ON a.definition_id=d.id \
              JOIN public.global_cbl_migration_snapshots s ON s.custom_cbl_list_id=a.custom_cbl_list_id \
@@ -345,7 +337,7 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
         .query_one(
             "SELECT d.id, d.definition_key, a.definition_id, \
                     d.source_revision_sha, d.source_content_hash, \
-                    s.snapshot_json->>'name' \
+                    public.global_cbl_migration_snapshot_json(s.id)->>'name' \
              FROM public.global_cbl_definitions d \
              JOIN public.global_cbl_definition_adoptions a ON a.definition_id=d.id \
              JOIN public.global_cbl_migration_snapshots s ON s.custom_cbl_list_id=a.custom_cbl_list_id \

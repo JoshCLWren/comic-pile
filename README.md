@@ -11,7 +11,7 @@ The demo uses a sample queue. You can roll and try a rating without signing in. 
 ## How it works
 
 - **Roll:** Roll the die to pick an eligible issue from your queue. Read it, log a rating, or pass on the pick and roll again.
-- **Queue:** See what's in your stack, check where you left off in a series, or choose what to read without rolling.
+- **My Comics:** See what's in your stack, check where you left off in a series, or choose what to read without rolling.
 - **Reading Lists:** Find a reading order or make your own. Follow a crossover in order while keeping track of the individual issues you've read.
 - **History:** See what you've read and how you rated it.
 

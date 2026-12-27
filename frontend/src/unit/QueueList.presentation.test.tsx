@@ -162,6 +162,30 @@ describe('QueueList search states', () => {
     expect(screen.getByText('No completed or removed series match this filter.')).toBeVisible()
   })
 
+  it('labels an empty blocked filter with a clear message', () => {
+    renderList({
+      isSearching: true,
+      filteredThreads: [],
+      browseFilter: 'blocked',
+      onClearBrowseFilter: vi.fn(),
+    })
+
+    expect(screen.getByText('No active series are blocked.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Show all comics' })).toBeVisible()
+    expect(screen.getByText('No completed or removed series match this filter.')).toBeVisible()
+  })
+
+  it('labels an empty ready filter with a clear message', () => {
+    renderList({
+      isSearching: true,
+      filteredThreads: [],
+      browseFilter: 'ready',
+    })
+
+    expect(screen.getByText('No active series are ready to read.')).toBeVisible()
+    expect(screen.getByText('No completed or removed series match this filter.')).toBeVisible()
+  })
+
   it('reports when neither the active nor the other collections match a search', () => {
     renderList({ isSearching: true, filteredThreads: [] })
 
@@ -181,19 +205,11 @@ describe('QueueList search states', () => {
 })
 
 describe('QueueList empty and error states', () => {
-  it('offers the create flow when the queue is empty', () => {
-    const onAddSeries = vi.fn()
-    renderList({ activeThreads: [], filteredThreads: [], onAddSeries })
-
-    fireEvent.click(screen.getByTestId('queue-empty-add-series'))
-    expect(onAddSeries).toHaveBeenCalledTimes(1)
-  })
-
-  it('renders copy only when the empty queue has no create handler', () => {
+  it('renders copy only when the queue is empty; the header owns the add control', () => {
     renderList({ activeThreads: [], filteredThreads: [] })
 
     expect(screen.getByTestId('queue-empty')).toBeVisible()
-    expect(screen.queryByTestId('queue-empty-add-series')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add series/i })).not.toBeInTheDocument()
   })
 
   it('surfaces a reorder error above the list', () => {

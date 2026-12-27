@@ -21,19 +21,27 @@ use axum::{
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::{
-    collections::HashSet,
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        OnceLock,
-    },
-};
+use std::{collections::HashSet, sync::OnceLock};
 
-/// Handler-level count of the cheap pool-version statement.
-///
-/// Same caveat as [`super::ELIGIBLE_STATEMENTS_ISSUED`]: it counts this
-/// handler's query, not every statement the server may execute.
-pub static POOL_VERSION_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+thread_local! {
+    /// Test-local count of pool-version statements, so parallel tests do not
+    /// see each other's reads.
+    static POOL_VERSION_STATEMENTS_ISSUED: std::cell::Cell<u64> =
+        const { std::cell::Cell::new(0) };
+}
+
+/// Record one pool-version statement on the current test thread.
+#[cfg(test)]
+fn record_pool_version_statement() {
+    POOL_VERSION_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+}
+
+/// Number of pool-version statements recorded on the current test thread.
+#[cfg(test)]
+pub(super) fn pool_version_statements_issued() -> u64 {
+    POOL_VERSION_STATEMENTS_ISSUED.with(|count| count.get())
+}
 
 /// The reader's pool version, for a statement that defines the `me` CTE.
 pub(super) const POOL_VERSION_SQL: &str = "COALESCE((SELECT version FROM roll_pool_versions \
@@ -63,6 +71,22 @@ pub async fn roll_pool_version(
     row.try_get(0).map_err(db::query_error)
 }
 
+/// Pool version visible inside a transaction before it commits.
+pub async fn roll_pool_version_in_transaction(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+) -> Result<i64, ApiError> {
+    let row = tx
+        .query_one(
+            "SELECT COALESCE((SELECT version FROM roll_pool_versions WHERE user_id = $1), 0) \
+             + COALESCE((SELECT version FROM roll_pool_catalog_version), 0)",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    row.try_get(0).map_err(db::query_error)
+}
+
 /// The deploy the response came from. A new deploy can change the answer for
 /// the same data, so it is part of the validator.
 fn build_id() -> &'static str {
@@ -76,7 +100,7 @@ fn build_id() -> &'static str {
 }
 
 /// The weak validator for one eligible-ids representation.
-pub(super) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> String {
+pub(crate) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> String {
     let mut snoozed: Vec<i32> = snoozed.iter().copied().collect();
     snoozed.sort_unstable();
     let snoozed = snoozed
@@ -121,19 +145,27 @@ pub(super) fn ok_response(
 #[derive(Debug, Deserialize)]
 struct VersionPayload {
     auth: Option<FoldedAuthRow>,
+    user_id: Option<i32>,
     pool_version: Option<i64>,
     as_of: Option<String>,
+    stale_boundary: Option<String>,
 }
 
 /// One statement: the folded authentication, the pool version and the date.
-fn version_statement() -> &'static str {
+pub(super) fn version_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         format!(
             "WITH {FOLDED_AUTH_CTES}\nSELECT jsonb_build_object(\
              'auth', (SELECT jsonb_build_object('password_epoch', password_epoch, 'revoked', revoked) FROM auth),\
+             'user_id', (SELECT user_id FROM me),\
              'pool_version', CASE WHEN EXISTS (SELECT 1 FROM me) THEN {POOL_VERSION_SQL} END,\
-             'as_of', {AS_OF_SQL})::text"
+             'as_of', {AS_OF_SQL}, \
+             'stale_boundary', CASE WHEN $4::int IS NOT NULL THEN \
+                 COALESCE((SELECT max(t.last_activity_at)::text FROM threads t \
+                 WHERE t.user_id = (SELECT user_id FROM me) \
+                 AND t.last_activity_at < NOW() - make_interval(days => $4::int)), '') \
+                 END)::text"
         )
     })
 }
@@ -152,13 +184,43 @@ pub(super) async fn not_modified(
     if !request_headers.contains_key(header::IF_NONE_MATCH) {
         return Ok(None);
     }
+    let (pool_version, as_of) = current(state, claims).await?;
+    let etag = etag(pool_version, &as_of, snoozed);
+    if !crate::http_cache::matches_validator(request_headers, &etag) {
+        return Ok(None);
+    }
+    let mut response = StatusCode::NOT_MODIFIED.into_response();
+    set_validator(response.headers_mut(), &etag)?;
+    Ok(Some(response))
+}
+
+/// Authenticate and read the shared reader/catalog version and release day in
+/// one small statement, without loading the library (#7634).
+pub(crate) async fn current(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+) -> Result<(i64, String), ApiError> {
+    let (_, version, day, _) = library_current(state, claims, None).await?;
+    Ok((version, day))
+}
+
+/// Stale membership also changes when the rolling cutoff passes a stored
+/// activity timestamp. Its greatest crossed timestamp identifies that frontier
+/// without loading a list/graph. NULL activities are always stale; writes that
+/// alter activities already bump the shared version.
+pub(crate) async fn library_current(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    stale_days: Option<i32>,
+) -> Result<(i32, i64, String, Option<String>), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
-    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
-        [&username, &jti, &expected_epoch];
+    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 4] =
+        [&username, &jti, &expected_epoch, &stale_days];
     let connection = db::checkout(state).await?;
-    POOL_VERSION_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
+    #[cfg(test)]
+    record_pool_version_statement();
     let row = db::query_one_optional(state, connection, version_statement(), &bindings)
         .await?
         .ok_or_else(super::invalid_projection)?;
@@ -168,16 +230,12 @@ pub(super) async fn not_modified(
         super::invalid_projection()
     })?;
     validate_folded_auth(claims, payload.auth.as_ref())?;
-    let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
+    let (Some(user_id), Some(pool_version), Some(as_of)) =
+        (payload.user_id, payload.pool_version, payload.as_of)
+    else {
         return Err(super::invalid_projection());
     };
-    let etag = etag(pool_version, &as_of, snoozed);
-    if !crate::http_cache::matches_validator(request_headers, &etag) {
-        return Ok(None);
-    }
-    let mut response = StatusCode::NOT_MODIFIED.into_response();
-    set_validator(response.headers_mut(), &etag)?;
-    Ok(Some(response))
+    Ok((user_id, pool_version, as_of, payload.stale_boundary))
 }
 
 #[cfg(test)]

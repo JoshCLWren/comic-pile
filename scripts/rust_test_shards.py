@@ -276,10 +276,26 @@ def _print_shard(args: argparse.Namespace, baseline_path: Path) -> None:
     pairs = parse_list_output(Path(args.list_json).read_text(encoding="utf-8"))
     if not pairs:
         raise ValueError("no tests discovered in nextest list output")
+    if args.only_file:
+        # Picker selection (#8022): assign only the selected names. A name
+        # the picker selected but discovery lacks is a hard error, never a
+        # silent drop; an empty shard is fine for a small selection.
+        selected = {
+            line.strip()
+            for line in Path(args.only_file).read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        }
+        discovered = {name for _, name in pairs}
+        if not selected or not selected <= discovered:
+            raise ValueError(
+                f"picker selection of {len(selected)} names is empty or "
+                f"outside the {len(discovered)} discovered tests"
+            )
+        pairs = [(binary, name) for binary, name in pairs if name in selected]
     durations = load_baseline(baseline_path)
     shards, sums, _weights = assign_shards(pairs, durations, args.shard_count)
     mine = shards[args.shard - 1]
-    if not mine:
+    if not mine and not args.only_file:
         raise ValueError(f"shard {args.shard}/{args.shard_count} would be empty")
     names = {name for _, name in pairs}
     unknown = sum(1 for name in names if name not in durations)
@@ -290,7 +306,8 @@ def _print_shard(args: argparse.Namespace, baseline_path: Path) -> None:
         f"unknown_durations={unknown}",
         file=sys.stderr,
     )
-    print("\n".join(mine))
+    if mine:
+        print("\n".join(mine))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -300,6 +317,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--shard-count", type=int, default=6)
     parser.add_argument("--baseline")
     parser.add_argument("--list-json")
+    parser.add_argument("--only-file",
+                        help="assign only test names listed in this file")
     parser.add_argument("--logs", nargs="*", default=[])
     parser.add_argument("--source")
     parser.add_argument("--update-baseline", action="store_true")

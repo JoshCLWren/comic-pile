@@ -2,7 +2,7 @@
  * Issue #4140: Roll → Queue navigation optimization.
  *
  * Acceptance contract (from the issue): after rolling and navigating to Queue
- * via the "Back to Queue" button, no HTTP request should be made to
+ * via the "Back to My Comics" button, no HTTP request should be made to
  * `/api/v2/roll/eligible-issue-ids` during navigation. When returning to Roll,
  * the pending selection should be preserved without a stale empty-dice flash.
  *
@@ -35,13 +35,14 @@ test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
     // 1. Roll once to enter the rating view
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     
     // The scoped pool was read while Roll mounted.
     const beforeNavigation = eligibleRequests
     expect(beforeNavigation).toBeGreaterThan(0)
 
-    // 2. Click the "Back to Queue" button
+    // 2. Click the "Back to My Comics" button
     await page.getByTestId('roll-back-to-queue').click()
 
     // Wait for navigation to complete
@@ -65,6 +66,7 @@ test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
     // 1. Roll once to enter the rating view
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     
     // 2. Start rating but don't save
@@ -75,7 +77,7 @@ test.describe('Issue #4140: Roll → Queue navigation optimization', () => {
       el.dispatchEvent(new Event('change', { bubbles: true }))
     }, '4')
     
-    // 3. Click the "Back to Queue" button
+    // 3. Click the "Back to My Comics" button
     await page.getByTestId('roll-back-to-queue').click()
 
     // Wait for navigation to complete

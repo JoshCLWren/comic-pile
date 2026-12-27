@@ -63,6 +63,7 @@ test.describe('ROLL-001: Roll selection', () => {
     await expect(page.getByTestId('comic-header-title')).toContainText('Rolled Thread', {
       timeout: 15000,
     })
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
@@ -164,12 +165,16 @@ test.describe('ROLL-001: Roll selection', () => {
     // Real move action: the second pool row moves to the front through the
     // action sheet; the settled pool order is the visible acceptance.
     await poolRows.nth(1).click()
-    const sheet = page.getByRole('dialog')
+    // The picker stays mounted beneath the sheet so Back closes one layer at a
+    // time (#7713), so an unscoped `getByRole('dialog')` matches both. Target
+    // the sheet by its own test id.
+    const sheet = page.getByTestId('roll-candidate-actions-modal')
     await expect(sheet).toBeVisible()
     await sheet.getByRole('button', { name: /Move to Front/ }).click()
+    // A completed action closes the whole inspection: the sheet and the picker
+    // underneath both go away. Reopen the picker to observe the settled order.
     await expect(sheet).toBeHidden({ timeout: 15000 })
-    // The picker closes when it hands off to the shared action sheet; reopen
-    // it to observe the settled authoritative order.
+    await expect(page.getByTestId('roll-candidates-dialog')).toBeHidden({ timeout: 15000 })
     await page.getByTestId('roll-candidates-trigger').click()
     await expect(poolRows.first()).toContainText('Move To Front Beta', { timeout: 15000 })
     await page.keyboard.press('Escape')
@@ -178,12 +183,10 @@ test.describe('ROLL-001: Roll selection', () => {
       page.getByText(/failed to move series to front/i),
     ).not.toBeVisible()
 
-    // Exactly one pool refresh per move — owned by the move mutation's
-    // queue-movement invalidation. The session was already resolved by the
-    // cold Roll load, so the refresh is the read-only GET alone (#4276): the
-    // retired explicit pool refetch used to append one more POST
-    // /v2/readingSessions and one more eligible-pool GET per move.
-    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(1)
+    // The move reply carries the Roll pool, so the move writes it through
+    // and starts no follow-up pool read (#7514). The session was already
+    // resolved by the cold Roll load, so no session POST either (#4276).
+    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(0)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
     expect(ledger.count('PATCH', `/api/v2/queue-entries/${beta.id}`) - before.movePatch).toBe(1)
   })
@@ -220,7 +223,7 @@ test.describe('ROLL-001: Roll selection', () => {
 
     // The whole-queue shuffle trigger is a More Roll actions menu item
     // (#6939), so it can never be confused with the dialog's confirm button.
-    await chooseRollMoreAction(page, 'Shuffle queue')
+    await chooseRollMoreAction(page, 'Shuffle My Comics')
     const confirmDialog = page.getByTestId('shuffle-queue-dialog')
     await expect(confirmDialog).toBeVisible()
 
@@ -232,13 +235,12 @@ test.describe('ROLL-001: Roll selection', () => {
     await expect(poolRows).toHaveCount(2)
     await expect(page.getByTestId('shuffle-queue-error')).not.toBeVisible()
 
-    // One whole-queue shuffle POST and one authoritative pool refresh —
-    // a refresh of the already-resolved session, so the read-only GET alone
-    // (#4276). The retired explicit pool refetch after the mutation
-    // used to spend a second refresh (POST /v2/readingSessions + GET
-    // eligible-pool refresh).
+    // One whole-queue shuffle POST and no follow-up pool read: the shuffle
+    // reply carries the Roll pool and the move writes it through (#7514).
+    // The retired explicit pool refetch after the mutation used to spend a
+    // second refresh (POST /v2/readingSessions + GET eligible-pool refresh).
     expect(ledger.count('POST', '/api/v2/queue-orders') - before.orders).toBe(1)
-    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(1)
+    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids') - before.eligible).toBe(0)
     expect(ledger.count('POST', '/api/v2/readingSessions') - before.sessionPost).toBe(0)
   })
 })

@@ -36,6 +36,9 @@ struct Ctx {
 mod support;
 
 use support::setup;
+#[path = "support/comicvine_fixture_id.rs"]
+mod comicvine_fixture_id;
+use comicvine_fixture_id::comicvine_fixture_id;
 
 async fn call(ctx: &Ctx, path: &str) -> (StatusCode, Value) {
     let request = Request::builder()
@@ -120,7 +123,7 @@ async fn confirm_identity(ctx: &Ctx, issue_id: i32, external_id: &str, cover_url
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json,
                                               created_at, updated_at)
              VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &metadata],
+            &[&comicvine_fixture_id(external_id), &metadata],
         )
         .await
         .unwrap()
@@ -132,8 +135,8 @@ async fn confirm_identity(ctx: &Ctx, issue_id: i32, external_id: &str, cover_url
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings
-                (issue_id, external_identity_id, status, created_at, updated_at, evidence_json)
-             VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+                (issue_id, external_identity_id, status, created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await
@@ -378,7 +381,7 @@ async fn unknown_browse_filter_is_rejected_with_the_bounded_vocabulary() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
     assert_eq!(
         body["detail"].as_str(),
-        Some("browse must be one of: all, unmapped, missing_cover, upcoming")
+        Some("browse must be one of: all, unmapped, missing_cover, upcoming, blocked, ready")
     );
 }
 
@@ -421,4 +424,75 @@ async fn browsing_never_changes_reading_state_or_queue_order() {
         "browsing must preserve authoritative queue order"
     );
     assert_eq!(all["active_count"].as_i64(), Some(4));
+}
+
+#[tokio::test]
+async fn thread_tag_payload_preserves_scope_order_and_assignment_kind() {
+    let ctx = setup("browse-tag-arc").await;
+    let (_read, thread_id, issue_id, _next) = seed_fixture(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
+    let suffix = unique_suffix();
+    let other: i32 = conn
+        .query_one(
+            "INSERT INTO users (username, created_at) VALUES ($1, now()) RETURNING id",
+            &[&format!("browse-tag-other-{suffix}")],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let private_name = format!("Private-{suffix}");
+    let alpha_name = format!("Alpha-{suffix}");
+    let zed_name = format!("Zed-{suffix}");
+    let mut expected_ids = Vec::new();
+    for (name, owner, kind, target) in [
+        (zed_name.clone(), None, "Thread", thread_id),
+        (private_name.clone(), Some(ctx.user_id), "Thread", thread_id),
+        (alpha_name.clone(), None, "Thread", thread_id),
+        (format!("Hidden-{suffix}"), Some(other), "Thread", thread_id),
+        (format!("Issue-{suffix}"), None, "Issue", issue_id),
+    ] {
+        let scope = if owner.is_some() { "private" } else { "global" };
+        let id: i32 = conn
+            .query_one(
+                "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+                 VALUES ($1, $2, $3, $4, 'red', now(), now()) RETURNING id",
+                &[&name, &name.to_lowercase(), &scope, &owner],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        conn.execute(
+            "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+             VALUES ($1, $2, $3, now())",
+            &[&id, &kind, &target],
+        )
+        .await
+        .unwrap();
+        if kind == "Thread" && owner != Some(other) {
+            expected_ids.push(id);
+        }
+    }
+    drop(conn);
+
+    let (status, body) = call(&ctx, "/api/v2/threads").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let tags = row(&body, "Mixed Needle")["tags"].as_array().unwrap();
+    assert_eq!(tags.len(), 3);
+    for (tag, id, name, scope, owner) in [
+        (
+            &tags[0],
+            expected_ids[1],
+            private_name,
+            "private",
+            json!(ctx.user_id),
+        ),
+        (&tags[1], expected_ids[2], alpha_name, "global", Value::Null),
+        (&tags[2], expected_ids[0], zed_name, "global", Value::Null),
+    ] {
+        assert_eq!(tag["id"], json!(id));
+        assert_eq!(tag["name"], json!(name));
+        assert_eq!(tag["scope"], json!(scope));
+        assert_eq!(tag["owner_user_id"], owner);
+    }
+    assert_eq!(row(&body, "Healthy Series")["tags"], json!([]));
 }

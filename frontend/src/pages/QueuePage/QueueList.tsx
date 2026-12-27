@@ -35,12 +35,6 @@ interface QueueListProps {
   onRestoreCompletedSeries?: (threadId: number) => void
   onOpenExcludedSeries?: (threadId: number) => void
   /**
-   * Opens the existing series-create flow. The Queue page wires this to the
-   * create modal; direct list consumers (tests, regression harnesses) may
-   * omit it, in which case the empty state renders copy only.
-   */
-  onAddSeries?: () => void
-  /**
    * Injectable window-virtualizer hook forwarded to VirtualizedThreadList.
    * Production leaves this unset; tests substitute a deterministic virtualizer.
    */
@@ -65,7 +59,6 @@ export function QueueList({
   sentinelRef,
   hasNextPage,
   useVirtualizer,
-  onAddSeries,
   isLoading = false,
   completedMatches = [],
   excludedMatches = [],
@@ -104,9 +97,13 @@ export function QueueList({
           ? 'No active series have comics missing a cover.'
           : browseFilter === 'upcoming'
             ? 'No active series have upcoming releases.'
-            : 'No active series match your search.'
+            : browseFilter === 'blocked'
+              ? 'No active series are blocked.'
+              : browseFilter === 'ready'
+                ? 'No active series are ready to read.'
+                : 'No active series match your search.'
     return (
-      <div className="text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
+      <div className="cover-wall-backing text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
         <p>{filterCopy}</p>
         {browseFilter !== 'all' && onClearBrowseFilter && (
           <button
@@ -126,7 +123,9 @@ export function QueueList({
                   ? 'Completed or removed series with unmapped comics:'
                   : browseFilter === 'missing_cover'
                     ? 'Completed or removed series with comics missing a cover:'
-                    : 'Completed or removed series with upcoming releases:'}
+                    : browseFilter === 'upcoming'
+                      ? 'Completed or removed series with upcoming releases:'
+                      : 'Completed or removed series matching this filter:'}
             </p>
             {completedMatches.map((match) => (
               <div key={`completed-${match.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--theme-border)] px-3 py-2">
@@ -182,7 +181,7 @@ export function QueueList({
   if (activeThreads.length === 0) {
     return (
       <div
-        className="flex flex-col items-center px-4 py-6 text-center"
+        className="cover-wall-backing flex flex-col items-center px-4 py-6 text-center"
         data-testid="queue-empty"
       >
         <CubeIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
@@ -191,19 +190,9 @@ export function QueueList({
             Nothing to roll yet
           </p>
           <p className="text-xs text-[var(--theme-text-dim)]">
-            Your reading queue is empty — add some comic series to get started.
+            My Comics is empty — add some comic series to get started.
           </p>
         </div>
-        {onAddSeries && (
-          <button
-            type="button"
-            onClick={onAddSeries}
-            data-testid="queue-empty-add-series"
-            className="mt-4 h-11 min-h-[44px] w-full sm:w-auto sm:min-w-52 px-5 rounded-xl bg-[var(--theme-primary-action)] text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
-          >
-            Add Series
-          </button>
-        )}
       </div>
     )
   }

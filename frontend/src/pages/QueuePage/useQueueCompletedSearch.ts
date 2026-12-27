@@ -35,13 +35,16 @@ export function useQueueCompletedSearch(
   searchQuery: string,
   browseFilter: QueueBrowseFilter = 'all',
   shelvesEnabled = true,
+  /** Removed rows already read by the Queue page header (#7726). */
+  excludedThreadsOverride?: ThreadListItem[],
 ): QueueCompletedSearchResult {
   const { showToast } = useToast()
   const navigate = useNavigate()
   const isSearching = searchQuery.trim() !== ''
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const completed = useCompletedThreads(shelvesEnabled)
-  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
+  const excludedQuery = useExcludedThreads(shelvesEnabled && excludedThreadsOverride === undefined)
+  const excludedThreads = excludedThreadsOverride ?? excludedQuery.threads
   const isFiltering = browseFilter !== 'all'
 
   const matchesBrowse = useCallback(
@@ -54,6 +57,11 @@ export function useQueueCompletedSearch(
       }
       if (browseFilter === 'upcoming') {
         return (thread.upcoming?.issue_count ?? 0) > 0
+      }
+      // Completed and removed series are off the active queue, so they are
+      // neither Blocked nor Ready to read (#7828).
+      if (browseFilter === 'blocked' || browseFilter === 'ready') {
+        return false
       }
       return true
     },

@@ -118,7 +118,7 @@ async function openAffinityPanel(page: Page, issueId: number, title: string) {
   await rollPoolThreadByTitle(page, title).click()
   await page
     .getByTestId('roll-candidate-actions-modal')
-    .getByRole('button', { name: 'Read in the reader' })
+    .getByRole('button', { name: 'Read now' })
     .click()
   const panel = page.getByTestId('issue-affinity-panel')
   await expect(panel).toBeVisible()

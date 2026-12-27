@@ -202,7 +202,7 @@ describe('RollPage modal coverage', () => {
     // explicit read handoff from that surface opens the #6030 manual reader.
     expect(await screen.findByRole('heading', { name: 'Saga' })).toBeInTheDocument()
     expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    await user.click(await screen.findByRole('button', { name: 'Read now' }))
     const workspace = await screen.findByTestId('manual-rating-workspace')
     expect(workspace).toContainElement(screen.getByTestId('direct-read-issue-panel'))
     expect(workspace).toHaveTextContent('Saga')

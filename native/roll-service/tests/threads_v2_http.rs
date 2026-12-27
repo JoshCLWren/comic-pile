@@ -89,24 +89,24 @@ async fn call(ctx: &Ctx, method: &str, uri: &str, body: Option<Value>) -> (Statu
 }
 
 async fn seed_thread(ctx: &Ctx, user_id: i32, title: &str) -> i32 {
-    ctx.state
-        .pool
-        .get()
-        .await
-        .unwrap()
+    let conn = ctx.state.pool.get().await.unwrap();
+    let id: i32 = conn
         .query_one(
             "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
-                                  status, notes, manual_creator_credits, is_test, is_blocked,
+                                  status, notes, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
-             VALUES ($1, $2, 3, $3, 'active', 'saved notes',
-                     '[{\"name\":\"Jane Doe\",\"roles\":[\"Writer\"]}]'::json,
-                     false, false, false, NOW())
+             VALUES ($1, $2, 3, $3, 'active', 'saved notes', false, false, false, NOW())
              RETURNING id",
             &[&user_id, &title, &user_id],
         )
         .await
         .unwrap()
-        .get(0)
+        .get(0);
+    // Credits live in the typed table (#7776), not the legacy JSON column.
+    let credits = json!([{"name": "Jane Doe", "roles": ["Writer"]}]);
+    let sync = "SELECT public.thread_manual_credits_sync($1, $2::json)";
+    conn.execute(sync, &[&id, &credits]).await.unwrap();
+    id
 }
 
 async fn stored(ctx: &Ctx, thread_id: i32) -> Option<(String, Option<String>, Value)> {
@@ -116,7 +116,7 @@ async fn stored(ctx: &Ctx, thread_id: i32) -> Option<(String, Option<String>, Va
         .await
         .unwrap()
         .query_opt(
-            "SELECT title, notes, manual_creator_credits FROM threads WHERE id = $1",
+            "SELECT title, notes, public.thread_manual_credits_json(id) FROM threads WHERE id = $1",
             &[&thread_id],
         )
         .await

@@ -32,22 +32,14 @@
   object-fit: cover;
 }
 
-/* Theme-aware scrim: heavier behind the central foreground so controls stay
-   readable, thinner at the edges so the wall still reads as artwork. */
+/* #7799, #8014: one even page wash for the one wall, whatever artwork it
+   shows: covers read at about 25% strength across the whole page. Text on it
+   stays readable through the shared `.cover-wall-backing` class, never by
+   hiding the art. */
 .ambient-cover-canvas__scrim {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(
-      130% 100% at 50% 42%,
-      color-mix(in srgb, var(--theme-bg-page) 88%, transparent) 0%,
-      color-mix(in srgb, var(--theme-bg-page) 58%, transparent) 55%,
-      color-mix(in srgb, var(--theme-bg-page) 24%, transparent) 100%
-    ),
-    linear-gradient(
-      color-mix(in srgb, var(--theme-bg-page) 30%, transparent),
-      color-mix(in srgb, var(--theme-bg-page) 30%, transparent)
-    );
+  background: color-mix(in srgb, var(--theme-bg-page) 75%, transparent);
 }
 
 @keyframes ambient-tile-enter {

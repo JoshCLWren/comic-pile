@@ -1,3 +1,4 @@
+import { AxiosError } from 'axios'
 import { affinityInsufficientHistory } from './affinityFixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
@@ -88,7 +89,7 @@ describe('manual Rate workspace', () => {
     expect(screen.getByTestId('rating-region-comic')).toHaveTextContent('Saga #3')
     expect(screen.getByTestId('rating-region-decision')).toHaveTextContent('d12 stays unchanged')
     expect(screen.queryByRole('button', { name: /roll again/i })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(onClose).toHaveBeenCalledOnce()
     expect(patch).not.toHaveBeenCalled()
   })
@@ -96,7 +97,7 @@ describe('manual Rate workspace', () => {
   it('writes the exact unmapped issue once despite duplicate clicks', async () => {
     const { onClose } = setup()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.5' } })
-    const save = screen.getByRole('button', { name: 'Mark read & save' })
+    const save = screen.getByRole('button', { name: 'Mark read and save' })
     fireEvent.click(save)
     fireEvent.click(save)
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
@@ -108,7 +109,7 @@ describe('manual Rate workspace', () => {
 
     expect(screen.getByText('–')).toBeInTheDocument()
     expect(screen.getByTestId('rating-empty-prompt')).toBeInTheDocument()
-    const save = screen.getByRole('button', { name: 'Mark read & save' })
+    const save = screen.getByRole('button', { name: 'Mark read and save' })
     expect(save).toBeDisabled()
     fireEvent.click(save)
     expect(patch).not.toHaveBeenCalled()
@@ -119,13 +120,13 @@ describe('manual Rate workspace', () => {
   })
 
   it('retries the exact failed direct intent with the original idempotency key', async () => {
-    patch.mockRejectedValueOnce(new Error('save offline'))
+    patch.mockRejectedValueOnce(new AxiosError('timeout of 10000ms exceeded', 'ECONNABORTED'))
     const { onClose } = setup()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.5' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('save offline')
+    fireEvent.click(screen.getByRole('button', { name: 'Mark read and save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t confirm.*save again/i)
     expect(onClose).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mark read and save' }))
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
     expect(patch).toHaveBeenCalledTimes(2)
     expect(patch.mock.calls[1]).toEqual(patch.mock.calls[0])

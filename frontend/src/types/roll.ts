@@ -91,10 +91,13 @@ export interface RollFaceSequence {
 /** Display data for the offered comic, from stored data only (#7497). */
 export type RollResultView = components['schemas']['RollResultView']
 
+/** Roll resources a snooze or unsnooze committed, for the cache (#7513). */
+export type RollWriteThrough = components['schemas']['RollWriteThrough']
+
 /**
  * Response data from the dice roll endpoint
  */
-export interface RollResponse extends RollFaceSequence {
+export interface RollResponse extends RollFaceSequence, RollWriteThrough {
   /** ID of the selected thread */
   thread_id: number;
   /** Title of the selected thread */
@@ -109,6 +112,8 @@ export interface RollResponse extends RollFaceSequence {
   result: number;
   /** Offset applied to the roll result */
   offset: number;
+  /** The exact prior series snoozed by this committed offer, if any. */
+  snoozed_thread_id?: number | null;
   /** Number of threads that were snoozed */
   snoozed_count: number;
   /** ID of the selected issue (null if no issues) */

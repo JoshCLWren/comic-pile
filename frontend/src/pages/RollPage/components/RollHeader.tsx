@@ -11,7 +11,7 @@ import {
 import type { DieStateResponse } from '../../../services/rollResourcesApi'
 
 /**
- * Presentation shared by both renderings of the one Go to queue action
+ * Presentation shared by both renderings of the one Go to My Comics action
  * (#6671, renamed by #7543). The header keeps it on desktop and in manual
  * Rate; the winning Rate stage renders the same control over the cover on
  * phones, where #6663 can put a scrim behind it. Each call site owns only its
@@ -19,7 +19,7 @@ import type { DieStateResponse } from '../../../services/rollResourcesApi'
  * exactly one of them is exposed at any width.
  */
 export const ROLL_BACK_ACTION_CLASSES =
-  'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
+  'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
 
 interface RollHeaderProps {
   currentDie: number
@@ -114,7 +114,7 @@ export function RollHeader({
     <div className="min-w-0">
       {/* Semantic heading stays for every reader; the label is visually quiet
           on phones so the die owns the viewport (#6027/#6045). */}
-      <h1 className="sr-only text-xl font-black tracking-tighter text-glow md:not-sr-only md:text-2xl">
+      <h1 className="cover-wall-backing w-fit px-1 sr-only text-xl font-black tracking-tighter text-glow md:not-sr-only md:text-2xl">
         Roll
       </h1>
     </div>
@@ -138,13 +138,13 @@ export function RollHeader({
                 type="button"
                 onClick={onBackToQueue}
                 data-testid="roll-back-to-queue"
-                title="Opens your queue. You can come back to this comic."
+                title="Opens My Comics. You can come back to this comic."
                 className={`${backActionOnCover ? 'hidden md:flex' : 'flex'} ${ROLL_BACK_ACTION_CLASSES}`}
               >
                 <span aria-hidden="true" className="text-xs">
                   &larr;
                 </span>
-                Go to queue
+                Go to My Comics
               </button>
             </div>
           )}
@@ -192,36 +192,40 @@ export function RollHeader({
             {/* One More Roll actions menu at every width (#6939): the three idle
                 secondary actions each open their existing dialog, so opening
                 the menu or cancelling a dialog never mutates anything. */}
-            <OverflowMenu
-              label="More Roll actions"
-              triggerTestId="roll-header-overflow"
-              items={[
-                {
-                  key: 'reset-dice',
-                  label: 'Reset Dice',
-                  ariaLabel: 'Reset Dice',
-                  disabled: setDiePending,
-                  onSelect: onOpenDieModal,
-                },
-                {
-                  key: 'pick-manually',
-                  label: 'Pick manually',
-                  ariaLabel: 'Pick manually',
-                  description: 'Choose a specific series to read directly.',
-                  onSelect: onOpenOverride,
-                },
-                ...(onShuffle
-                  ? [{
-                      key: 'shuffle-queue',
-                      label: 'Shuffle queue',
-                      ariaLabel: 'Shuffle queue',
-                      description: 'Randomizes your complete active queue.',
-                      disabled: shufflePending || pool.length < 2,
-                      onSelect: onShuffle,
-                    }]
-                  : []),
-              ]}
-            />
+            {/* The trigger glyph is drawn on the wall, so it keeps a shared
+                backing; the menu surface itself is an opaque overlay. */}
+            <span className="cover-wall-backing inline-flex rounded-lg p-0">
+              <OverflowMenu
+                label="More Roll actions"
+                triggerTestId="roll-header-overflow"
+                items={[
+                  {
+                    key: 'reset-dice',
+                    label: 'Reset Dice',
+                    ariaLabel: 'Reset Dice',
+                    disabled: setDiePending,
+                    onSelect: onOpenDieModal,
+                  },
+                  {
+                    key: 'pick-manually',
+                    label: 'Pick manually',
+                    ariaLabel: 'Pick manually',
+                    description: 'Choose a specific series to read directly.',
+                    onSelect: onOpenOverride,
+                  },
+                  ...(onShuffle
+                    ? [{
+                        key: 'shuffle-queue',
+                        label: 'Shuffle My Comics',
+                        ariaLabel: 'Shuffle My Comics',
+                        description: 'Randomizes all of My Comics.',
+                        disabled: shufflePending || pool.length < 2,
+                        onSelect: onShuffle,
+                      }]
+                    : []),
+                ]}
+              />
+            </span>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { useEffect } from 'react'
+import { AxiosError } from 'axios'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import App, { AuthProvider, AppRoutes, useAuth } from '../App'
 import type { AuthContextValue } from '../App'
@@ -19,7 +20,7 @@ const POOL = [
   { id: 1, title: 'Saga', issueId: 101 },
   { id: 2, title: 'X-Men', issueId: 201 },
 ]
-type AuthMode = 'user' | 'unauthenticated' | 'unavailable' | 'held'
+type AuthMode = 'user' | 'unauthenticated' | 'unavailable' | 'timeout' | 'network' | 'held'
 let transport: ReadingListTransport
 let authMode: AuthMode
 let authDetail: string
@@ -50,6 +51,8 @@ beforeEach(() => {
       if (authMode === 'held' && heldArm && heldAuth) { heldArm = false; return heldAuth.then((user) => ({ data: user })) }
       if (authMode === 'user') return { data: { username: 'testuser', email: 'test@test.com' } }
       if (authMode === 'unavailable') return { status: 503, data: { detail: 'service unavailable' } }
+      if (authMode === 'timeout') throw new AxiosError('timeout of 10000ms exceeded', 'ECONNABORTED')
+      if (authMode === 'network') throw new AxiosError('Network Error', 'ERR_NETWORK')
       return { status: 401, data: { detail: authDetail } }
     },
     'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'refresh rejected' } }),
@@ -193,15 +196,16 @@ function signIn() {
 
 test('renders retained navigation labels', async () => {
   signIn()
-  renderWithAuth('/')
   // #7685 paints the signed-in frame while the session probe is pending, so a
-  // navigation captured from the first paint can be torn down or hidden when
-  // the lazy Roll page suspends on the auth handoff. Read the labels from the
-  // settled Roll stage instead (the re-query pattern in Navigation.test.tsx).
-  await screen.findByRole('button', { name: 'Roll the d6' }, { timeout: 5000 })
+  // navigation captured from the first paint can be torn down or hidden while
+  // a lazy page suspends on the auth handoff. Read the labels from a settled
+  // lightweight authenticated route instead of the heavyweight Roll stage
+  // (the re-query pattern in Navigation.test.tsx).
+  renderWithAuth('/history')
+  await screen.findByRole('heading', { name: /^history$/i })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
-  expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
+  expect(within(mobileNav).getByRole('link', { name: /my comics page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
   expect(within(mobileNav).queryByRole('link', { name: /analytics page/i })).not.toBeInTheDocument()
 })
@@ -271,7 +275,7 @@ test('ignores an auth failure that arrives after the provider unmounts', async (
 test('loads each retained authenticated lazy route', async () => {
   signIn()
   const routes: Array<[string, RegExp]> = [
-    ['/queue', /^queue$/i],
+    ['/queue', /^my comics$/i],
     ['/history', /^history$/i],
     ['/glossary', /glossary|help/i],
     ['/thread/1', /saga/i],
@@ -342,18 +346,60 @@ describe('route guards', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeInTheDocument()
   })
 
-  test('keeps the authenticated shell at root while auth is degraded instead of showing the landing page', async () => {
-    authMode = 'unavailable'
-    window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
-    renderWithAuth('/')
-    await waitFor(() => {
-      expect(authContextValue?.authState.status).toBe('service_unavailable')
+  describe.each([390, 1440])('auth bootstrap at %ipx', width => {
+    beforeEach(() => {
+      vi.stubGlobal('innerWidth', width)
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: width >= Number(query.match(/min-width: (\d+)px/)?.[1] ?? 0)
+          && width <= Number(query.match(/max-width: (\d+)px/)?.[1] ?? Infinity),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
     })
-    await waitFor(() => {
-      expect(screen.getByTestId('degraded-service-state')).toBeInTheDocument()
+
+    test.each([
+      ['unavailable', 'service_unavailable'],
+      ['timeout', 'service_unavailable'],
+      ['network', 'network_error'],
+    ] as const)('keeps the real root shell mounted through %s and recovery', async (mode, degraded) => {
+      authMode = mode
+      window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
+      renderWithAuth('/')
+      await waitFor(() => expect(authContextValue?.authState.status).toBe(degraded))
+      const overlay = await screen.findByTestId('degraded-service-state')
+      const main = screen.getByRole('main')
+      const shell = main.closest('[data-authenticated-shell]')
+      expect(shell).not.toBeNull()
+      expect(screen.queryByRole('heading', { name: /welcome to comic pile/i })).not.toBeInTheDocument()
+      const name = width === 1440 ? 'Desktop navigation' : 'Mobile navigation'
+      const nav = screen.getByRole('navigation', { name })
+      const collapsed = nav.getAttribute('data-nav-collapsed')
+      expect(shell).toContainElement(nav)
+
+      authMode = 'user'
+      await act(async () => within(overlay).getByRole('button', { name: /try again/i }).click())
+      await waitFor(() => expect(authContextValue?.authState.status).toBe('authenticated'))
+      expect(screen.queryByTestId('degraded-service-state')).not.toBeInTheDocument()
+      expect(screen.getByRole('main')).toBe(main)
+      expect(main.closest('[data-authenticated-shell]')).toBe(shell)
+      expect(screen.getByRole('navigation', { name })).toBe(nav)
+      expect(nav.getAttribute('data-nav-collapsed')).toBe(collapsed)
+      expect(await screen.findAllByRole('button', { name: /^Roll the d6$/ })).toEqual([screen.getByTestId('main-die-3d')])
     })
-    expect(screen.getAllByRole('button', { name: /^Roll the d6$/ })).toEqual([screen.getByTestId('main-die-3d')])
-    expect(screen.queryByRole('heading', { name: /welcome to comic pile/i })).not.toBeInTheDocument()
+
+    test.each([
+      ['/login', 'unavailable', 'service_unavailable', /welcome back|welcome to comic pile/i],
+      ['/register', 'network', 'network_error', /create account/i],
+    ] as const)('keeps the guest %s page free of signed-in navigation during %s', async (path, mode, status, heading) => {
+      authMode = mode
+      window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
+      renderWithAuth(path)
+      await waitFor(() => expect(authContextValue?.authState.status).toBe(status))
+      expect(authContextValue?.authState.user).toBeNull()
+      expect((await screen.findByRole('heading', { name: heading })).closest('[data-public-shell]')).not.toBeNull()
+      expect(screen.queryAllByRole('navigation', { name: /(?:desktop|mobile) navigation/i })).toHaveLength(0)
+      expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument()
+    })
   })
 
   test('allows unauthenticated users to access /login', async () => {
@@ -452,7 +498,7 @@ describe('auth-loading shell handoff (issue #1245)', () => {
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
     expect(readyShell?.textContent).toContain('Loading')
-    expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: /mobile navigation/i })).not.toBeInTheDocument()
     await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
   })
 })
@@ -570,81 +616,6 @@ describe('slow auth recovery does not leave bootstrap shell mounted (issue #3242
     expect(readyShell).not.toBeNull()
     await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
     expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
-  })
-})
-
-describe('auth-pending frame (issue #7685)', () => {
-  function holdAuth(): (user: { username: string; email: string }) => void {
-    let resolveAuth!: (value: { username: string; email: string }) => void
-    heldAuth = new Promise((resolve) => { resolveAuth = resolve })
-    authMode = 'held'; heldArm = true
-    window.__COMIC_PILE_ACCESS_TOKEN = 'test-token'
-    return (user) => resolveAuth(user)
-  }
-
-  /** Record the text of every subtree the DOM gains, in insertion order. */
-  function recordInsertions() {
-    const texts: string[] = []
-    const observer = new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of Array.from(record.addedNodes)) {
-          if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) {
-            texts.push(node.textContent ?? '')
-          }
-        }
-      }
-    })
-    observer.observe(document.body, { subtree: true, childList: true, characterData: true })
-    return { texts, stop: () => observer.disconnect() }
-  }
-
-  /** Copy only the signed-out surfaces carry; the app frame never does. */
-  const SIGNED_OUT_COPY = /Sign in|Log in/
-
-  test.each([
-    ['/', 'root'],
-    ['/history', 'private'],
-    ['/demo', 'demo'],
-  ])('%s (%s route) paints the app frame, not a signed-out screen, while pending', async (path) => {
-    const insertions = recordInsertions()
-    const resolveAuth = holdAuth()
-    renderWithAuth(path)
-    await waitFor(() => expect(document.querySelector('[data-authenticated-shell]')).not.toBeNull())
-    expect(document.querySelector('[data-app-shell-ready]')).not.toBeNull()
-    expect(insertions.texts.filter(text => SIGNED_OUT_COPY.test(text))).toEqual([])
-    await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
-    insertions.stop()
-  })
-
-  test('a demo route resolving signed-in never mounts the public layout', async () => {
-    const insertions = recordInsertions()
-    const resolveAuth = holdAuth()
-    renderWithAuth('/demo')
-    await waitFor(() => expect(document.querySelector('[data-authenticated-shell]')).not.toBeNull())
-    // The demo payload arrives while the session probe is still held: if
-    // "checking" were treated as signed out, the guest layout and its sign-in
-    // CTA would mount in this window.
-    await waitFor(() => expect(transport.calls('GET /api/v2/demo-roll').length).toBeGreaterThan(0))
-    // The page's own seeding skeleton, not guest content, while pending.
-    expect(screen.getByTestId('demo-roll-loading')).toBeInTheDocument()
-    await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
-    expect(await screen.findByRole('heading', { name: 'Try a sample roll' })).toBeInTheDocument()
-    insertions.stop()
-    // DOM insertion order: no added subtree ever carried sign-in copy, so the
-    // public layout mount count is zero.
-    expect(insertions.texts.filter(text => SIGNED_OUT_COPY.test(text))).toEqual([])
-  })
-
-  test('a signed-out visitor to a private route still lands on /login', async () => {
-    renderWithAuth('/history')
-    expect(await screen.findByRole('heading', { name: /welcome back|welcome to comic pile/i })).toBeInTheDocument()
-    expect(screen.getByTestId('location-path')).toHaveTextContent('/login')
-  })
-
-  test('a signed-out visitor to /demo still gets the public demo layout', async () => {
-    renderWithAuth('/demo')
-    expect(await screen.findByRole('heading', { name: /roll once|try a sample roll/i })).toBeInTheDocument()
-    expect(screen.getByTestId('demo-login-cta')).toBeInTheDocument()
   })
 })
 

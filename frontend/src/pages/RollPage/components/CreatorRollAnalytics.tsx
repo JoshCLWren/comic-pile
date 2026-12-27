@@ -207,7 +207,7 @@ export function CreatorRollAnalytics({ creators, summaries, coverage, currentIss
                     className="inline-flex items-center gap-0.5"
                     aria-label={`Average rating ${formatRating(summary.average_rating)} out of 5 from ${summary.ratings_count} ${summary.ratings_count === 1 ? 'rating' : 'ratings'}${coverage && !coverage.ratings_complete ? ', partial coverage — lower bound' : ''}`}
                   >
-                    <span aria-hidden="true" className="text-[var(--theme-comic-accent)]/80">★</span>
+                    <span aria-hidden="true" className="text-[var(--theme-comic-accent)]">★</span>
                     <span>{formatRating(summary.average_rating)}</span>
                   </span>
                   <span>

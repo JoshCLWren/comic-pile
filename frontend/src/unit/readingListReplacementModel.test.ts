@@ -25,7 +25,6 @@ const list: CustomCBL = {
       gate: 'none',
       skipped: false,
      // SAFETY: Type assertion is safe for test data
-      checkpoint_target_issue_ids: [] as number[],
     },
     {
       id: 2,
@@ -38,7 +37,6 @@ const list: CustomCBL = {
       gate: 'none',
       skipped: false,
      // SAFETY: Type assertion is safe for test data
-      checkpoint_target_issue_ids: [] as number[],
     },
   ],
 }

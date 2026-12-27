@@ -131,7 +131,7 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
                                   status, manual_creator_credits, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
              VALUES ($1, 'Superman', 1, 1, 'active',
-                     '[{\"name\":\"Clark Kent\",\"role\":\"writer\"}]'::json,
+                     '[{\"name\":\"Clark Kent\",\"roles\":[\"writer\"]}]'::json,
                      false, false, false, NOW()) RETURNING id",
             &[&ctx.user_id],
         )
@@ -155,15 +155,16 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
         )
         .await
         .unwrap();
-    // The confirmed series document is the source of the Queue year/volume/
-    // publisher label. Its volume name deliberately repeats the thread title.
+    // The confirmed series typed row (#7878) is the source of the Queue
+    // year/volume/publisher label. Its name deliberately repeats the thread
+    // title. The numeric id lets the import trigger fill that row.
     // Confidence stays inside the table's 0..1 check constraint.
     let series_identity: i32 = client
         .query_one(
             "INSERT INTO external_identities
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-             VALUES ('comicvine', 'series', '4050-superman',
-                     '{\"start_year\":2023,\"volume\":{\"name\":\"Superman\"},\"publisher\":{\"name\":\"DC Comics\"}}'::json,
+             VALUES ('comicvine', 'series', '4050',
+                     '{\"start_year\":2023,\"name\":\"Superman\",\"publisher\":{\"name\":\"DC Comics\"}}'::json,
                      NOW(), NOW()) RETURNING id",
             &[],
         )
@@ -196,8 +197,8 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
         .execute(
             "INSERT INTO issue_external_identity_mappings
                 (issue_id, external_identity_id, status, evidence_source, confidence,
-                 evidence_json, created_at, updated_at)
-             VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, '{}'::json, NOW(), NOW())",
+                 created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, NOW(), NOW())",
             &[&issue_id, &issue_identity],
         )
         .await
@@ -213,7 +214,7 @@ fn assert_superman_label(row: &Value) {
     assert_eq!(metadata["publisher"], json!("DC Comics"), "{row:?}");
     assert_eq!(
         row["manual_creator_credits"],
-        json!([{"name": "Clark Kent", "role": "writer"}]),
+        json!([{"name": "Clark Kent", "roles": ["writer"]}]),
         "{row:?}"
     );
 }
@@ -293,8 +294,8 @@ async fn queue_volume_label_prefers_a_specific_alias_over_the_title() {
         .query_one(
             "INSERT INTO external_identities
                 (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-             VALUES ('comicvine', 'series', '4050-superman-2023',
-                     '{\"start_year\":2023,\"volume_name\":\"Superman Vol. 5\",\"publisher\":{\"name\":\"DC Comics\"}}'::json,
+             VALUES ('comicvine', 'series', '4051',
+                     '{\"start_year\":2023,\"name\":\"Superman Vol. 5\",\"publisher\":{\"name\":\"DC Comics\"}}'::json,
                      NOW(), NOW()) RETURNING id",
             &[],
         )

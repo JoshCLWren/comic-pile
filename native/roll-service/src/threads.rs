@@ -21,8 +21,9 @@ use axum::http::StatusCode;
 
 use crate::{
     auth::VerifiedAccessClaims,
-    db, option_inputs, reading_eligibility,
+    db, option_inputs,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
+    threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
 use axum::{
@@ -32,18 +33,26 @@ use axum::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
 };
 use unicode_casefold::UnicodeCaseFold;
 
+use self::queue_projection::PageFacts;
+pub(crate) use self::queue_projection::ReadingProjection;
 use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
 use self::thread_upcoming::ThreadUpcomingSummary;
 
+mod page_statement;
+pub(crate) mod revalidation;
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
+
+pub use thread_list_pages::ThreadListResponse;
+/// Evaluated reading order and page facts for the Queue (#7787).
+pub(crate) mod queue_projection;
 /// Upcoming-release projection shared by the Queue filter and series rows.
 pub mod thread_upcoming;
 
@@ -174,17 +183,6 @@ pub struct ThreadListItem {
     pub upcoming: Option<ThreadUpcomingSummary>,
 }
 
-/// Paginated reader threads collection.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ThreadListResponse {
-    pub threads: Vec<ThreadListItem>,
-    pub next_page_token: Option<String>,
-    pub active_count: i32,
-    /// Total active Queue rows matching the applied search, independent of the bounded page.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub filtered_count: Option<i32>,
-}
-
 /// The legacy single-thread response retained for the v1 and bare aliases.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ThreadDetailResponse {
@@ -225,7 +223,7 @@ pub struct ThreadListQuery {
     pub order_by: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
-    /// Queue browse filter: `all`, `unmapped`, `missing_cover`, or `upcoming`.
+    /// Queue browse filter: `all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, or `ready`.
     pub browse: Option<String>,
     /// Collection selector: `active` (default), `completed`, `excluded`, or `stale`.
     pub collection: Option<String>,
@@ -420,11 +418,11 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
     tag = "threads",
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
-        ("sort" = Option<String>, Query, description = "position, title, or created"),
-        ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
-        ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
+        ("sort" = Option<ThreadSortParam>, Query, description = "position, title, or created"),
+        ("order_by" = Option<ThreadSortParam>, Query, description = "Alias of sort (legacy parameter name)"),
+        ("collection" = Option<ThreadCollectionParam>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
-        ("browse" = Option<String>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
+        ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
@@ -535,11 +533,11 @@ pub async fn list_threads(
             // Grouping, availability and frontier require the evaluated graph before
             // the page can be ordered or sliced.
             let user = crate::auth::authenticate_claims(&state, &claims).await?;
-            let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+            let validated = option_inputs::compact::load_contained(&state, user).await?;
             let projection = ReadingProjection::build(&validated)?;
             let preauthenticated = Some(user.id());
 
-            let (_auth, active_count, filtered_count, list_names, rows) = query_page(
+            let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
                 &state,
                 &claims,
                 preauthenticated,
@@ -552,8 +550,6 @@ pub async fn list_threads(
                 browse,
             )
             .await?;
-            let reasons = projection.reasons(&list_names);
-
             let mut rows = rows;
             let next_page_token = if rows.len() > page_size as usize {
                 rows.truncate(page_size as usize);
@@ -590,9 +586,11 @@ pub async fn list_threads(
                 None
             };
 
+            let page = rows.iter().map(|row| row.id).collect();
+            let facts = projection.page_facts(&state, user.id(), page).await?;
             let threads: Vec<ThreadListItem> = rows
                 .into_iter()
-                .map(|row| row.into_item(Some(&projection), Some(&reasons)))
+                .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
                 .collect::<Result<Vec<_>, ApiError>>()?;
 
             Ok(Json(ThreadListResponse {
@@ -600,6 +598,7 @@ pub async fn list_threads(
                 next_page_token,
                 active_count,
                 filtered_count: Some(filtered_count),
+                excluded_count: Some(removed),
             }))
         }
     }
@@ -615,8 +614,9 @@ pub async fn get_thread_detail(
     // The detail must rank by the same blocked expression as the Queue list so
     // the two views give the same position for the same thread.
     let user = crate::auth::authenticate_claims(&state, &claims).await?;
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+    let validated = option_inputs::compact::load_contained(&state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
+    let frontier = projection.frontiers.get(&thread_id).copied().flatten();
     let mut candidates: Vec<i32> = projection.candidates.iter().copied().collect();
     candidates.sort_unstable();
     let position = display_position_expr("(SELECT user_id FROM auth)", "$4", "$5");
@@ -645,12 +645,14 @@ pub async fn get_thread_detail(
                      ELSE 'in_progress' END,
                 CASE WHEN t.total_issues IS NULL
                      THEN t.next_unread_issue_id ELSE visible.next_id END,
-                t.manual_creator_credits::text,
+                public.thread_manual_credits_json(t.id)::text,
                 CASE WHEN t.total_issues IS NULL
                      THEN (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id)
                      ELSE (SELECT i.issue_number FROM issues i WHERE i.id = visible.next_id) END,
                 {position} AS computed_position,
-                t.publishing_run_complete
+                t.publishing_run_complete,
+                (SELECT i.issue_number FROM issues i
+                 WHERE i.id = $6::int AND i.thread_id = t.id) AS frontier_number
          FROM threads t
          JOIN auth ON auth.user_id = t.user_id
          LEFT JOIN LATERAL (
@@ -678,6 +680,7 @@ pub async fn get_thread_detail(
                 &claims.expected_epoch()?,
                 &thread_id,
                 &candidates,
+                &frontier,
             ],
         )
         .await
@@ -703,11 +706,7 @@ pub async fn get_thread_detail(
     let status: String = row.get(4);
     let (next_unread_issue_id, next_unread_issue_number) =
         if status == "active" && stored_position > 0 {
-            let id = projection.frontiers.get(&thread_id).copied().flatten();
-            (
-                id,
-                id.and_then(|id| projection.issue_numbers.get(&id).cloned()),
-            )
+            (frontier, row.get(18))
         } else {
             (row.get(13), row.get(15))
         };
@@ -763,7 +762,7 @@ pub(crate) async fn list_excluded_page(
         .filter(|token| !token.is_empty())
         .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
         .transpose()?;
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+    let (auth, _active_count, _filtered_count, _excluded_count, _list_names, rows) = query_page(
         state,
         claims,
         None,
@@ -804,7 +803,7 @@ pub(crate) async fn list_excluded_page(
         .into_iter()
         .map(|mut row| {
             row.queue_position = 0;
-            row.into_item(None, None)
+            row.into_item(None)
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
     attach_queue_exclusion_groups(state, claims, &mut threads).await?;
@@ -813,6 +812,7 @@ pub(crate) async fn list_excluded_page(
         next_page_token,
         active_count: 0,
         filtered_count: None,
+        excluded_count: None,
     }))
 }
 
@@ -931,19 +931,15 @@ pub(crate) struct PageRow {
 impl PageRow {
     pub(crate) fn into_item(
         self,
-        projection: Option<&ReadingProjection>,
-        reasons: Option<&HashMap<i32, Vec<String>>>,
+        order: Option<(&ReadingProjection, &PageFacts, &[ListName])>,
     ) -> Result<ThreadListItem, ApiError> {
         let mut is_blocked = self.is_blocked;
         let mut blocking_reasons = Vec::new();
         let mut issues_remaining = self.issues_remaining;
         let mut next_unread_issue_number = self.next_issue_number;
-        if let Some(projection) = projection {
+        if let Some((projection, facts, list_names)) = order {
             is_blocked = !projection.candidates.contains(&self.id);
-            blocking_reasons = reasons
-                .and_then(|reasons| reasons.get(&self.id))
-                .cloned()
-                .unwrap_or_default();
+            blocking_reasons = projection.reasons(self.id, facts, list_names);
             if is_blocked && blocking_reasons.is_empty() {
                 blocking_reasons.push(
                     if projection
@@ -957,13 +953,8 @@ impl PageRow {
                     },
                 );
             }
-            issues_remaining = projection.unread_counts.get(&self.id).copied().unwrap_or(0);
-            next_unread_issue_number = projection
-                .frontiers
-                .get(&self.id)
-                .copied()
-                .flatten()
-                .and_then(|issue_id| projection.issue_numbers.get(&issue_id).cloned());
+            issues_remaining = facts.unread_counts.get(&self.id).copied().unwrap_or(0);
+            next_unread_issue_number = projection.next_issue_number(self.id, facts);
         }
         Ok(ThreadListItem {
             id: self.id,
@@ -999,7 +990,7 @@ impl PageRow {
             queue_exclusion_group: None,
             series_cover_image_url: self.series_cover_image_url,
             maintenance: self.maintenance,
-            upcoming: projection.and_then(|projection| projection.upcoming.get(&self.id).cloned()),
+            upcoming: order.and_then(|(_, facts, _)| facts.upcoming.get(&self.id).cloned()),
         })
     }
 }
@@ -1128,184 +1119,12 @@ fn series_metadata(
     })
 }
 
-/// One described blocker gate, detached from the evaluated snapshot.
-struct BlockerGate {
-    kind: String,
-    origin: String,
-    list_id: Option<i32>,
-    issue_ids: Vec<i32>,
-    release_date: Option<String>,
-}
-
-/// Evaluated reading-order projection for the active queue rows.
-pub(crate) struct ReadingProjection {
-    pub(crate) candidates: HashSet<i32>,
-    unread_counts: HashMap<i32, i32>,
-    frontiers: HashMap<i32, Option<i32>>,
-    issue_numbers: HashMap<i32, String>,
-    issue_threads: HashMap<i32, i32>,
-    thread_titles: HashMap<i32, String>,
-    gates: HashMap<i32, Vec<BlockerGate>>,
-    /// Future unread on-sale issues by thread, from the same snapshot and
-    /// documented Chicago as-of day as the canonical release gate (#6659).
-    pub(crate) upcoming: HashMap<i32, ThreadUpcomingSummary>,
-}
-
-impl ReadingProjection {
-    pub(crate) fn build(
-        validated: &crate::reading_constraints::ValidatedReadingInputs,
-    ) -> Result<Self, ApiError> {
-        let inputs = validated.inputs();
-        let evaluated = reading_eligibility::evaluate(validated)?;
-        let queued: HashSet<i32> = inputs
-            .core
-            .stored
-            .iter()
-            .filter(|row| row.queue_position > 0)
-            .map(|row| row.thread_id)
-            .collect();
-        let candidates: HashSet<i32> = evaluated
-            .iter()
-            .filter(|(thread_id, state)| state.eligible && queued.contains(thread_id))
-            .map(|(thread_id, _)| *thread_id)
-            .collect();
-        let mut unread_counts = HashMap::new();
-        let mut issue_numbers = HashMap::new();
-        let mut issue_threads = HashMap::new();
-        let mut thread_titles = HashMap::new();
-        for thread in &inputs.core.threads {
-            thread_titles.insert(thread.id, thread.title.clone());
-        }
-        for issue in &inputs.core.issues {
-            issue_numbers.insert(issue.id, issue.issue_number.clone());
-            issue_threads.insert(issue.id, issue.thread_id);
-            if issue.status != "read" && !inputs.excluded_issue_ids.contains(&issue.id) {
-                *unread_counts.entry(issue.thread_id).or_insert(0) += 1;
-            }
-        }
-        let mut frontiers = HashMap::new();
-        let mut gates = HashMap::new();
-        for (thread_id, state) in &evaluated {
-            frontiers.insert(*thread_id, state.next_issue_id);
-            gates.insert(
-                *thread_id,
-                crate::reading_blocker_projection::describe_blocker_gates(state.blockers.clone())
-                    .into_iter()
-                    .map(|gate| BlockerGate {
-                        kind: gate.blocker.kind,
-                        origin: gate.blocker.origin.unwrap_or_default(),
-                        list_id: gate.blocker.list_id,
-                        issue_ids: gate.described_issue_ids,
-                        release_date: gate.blocker.release_date,
-                    })
-                    .collect(),
-            );
-        }
-        let upcoming =
-            thread_upcoming::summarize(&inputs.core, &inputs.excluded_issue_ids, inputs.as_of_date);
-        Ok(Self {
-            candidates,
-            unread_counts,
-            frontiers,
-            issue_numbers,
-            issue_threads,
-            thread_titles,
-            gates,
-            upcoming,
-        })
-    }
-
-    pub(crate) fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
-        let list_names: HashMap<i32, &str> = list_names
-            .iter()
-            .map(|list| (list.id, list.name.as_str()))
-            .collect();
-        let mut reasons = HashMap::new();
-        for (thread_id, gates) in &self.gates {
-            let mut thread_reasons = Vec::new();
-            for gate in gates {
-                if gate.kind == "release_date" {
-                    thread_reasons.push(match gate.release_date.as_deref() {
-                        Some(date) => format!("Not released until {date}."),
-                        None => "Not released yet.".to_string(),
-                    });
-                    continue;
-                }
-                if gate.kind == "reading_cycle" {
-                    let names: Vec<String> = gate
-                        .issue_ids
-                        .iter()
-                        .filter_map(|issue_id| {
-                            Some(format!(
-                                "{} #{}",
-                                self.thread_titles.get(self.issue_threads.get(issue_id)?)?,
-                                self.issue_numbers.get(issue_id)?
-                            ))
-                        })
-                        .take(3)
-                        .collect();
-                    let detail = if names.is_empty() {
-                        "Reading constraint cycle".to_string()
-                    } else {
-                        format!("Reading constraint cycle involving {}", names.join(", "))
-                    };
-                    thread_reasons.push(format!("{detail}. Open Reading Graph to repair."));
-                    continue;
-                }
-                let origin = blocker_origin(gate, &list_names);
-                for issue_id in &gate.issue_ids {
-                    let label = match (
-                        self.issue_threads.get(issue_id),
-                        self.issue_numbers.get(issue_id),
-                    ) {
-                        (Some(thread_id), Some(number)) => format!(
-                            "{} #{}",
-                            self.thread_titles
-                                .get(thread_id)
-                                .map(String::as_str)
-                                .unwrap_or("Required series"),
-                            number
-                        ),
-                        _ => "required issue".to_string(),
-                    };
-                    thread_reasons.push(format!("{origin}: waiting on {label}"));
-                }
-            }
-            if self.frontiers.get(thread_id).copied().flatten().is_none() {
-                thread_reasons.push("No available unread issue".to_string());
-            }
-            reasons.insert(*thread_id, thread_reasons);
-        }
-        reasons
-    }
-}
-
-fn blocker_origin(gate: &BlockerGate, list_names: &HashMap<i32, &str>) -> String {
-    if gate.kind == "prerequisite" {
-        return if gate.origin == "reader" {
-            "Reader prerequisite".to_string()
-        } else {
-            "Converted prerequisite".to_string()
-        };
-    }
-    let kind = match gate.kind.as_str() {
-        "strict_order" => "Strict order",
-        "hold" => "Hold",
-        "after_previous" => "Wait for previous",
-        other => other,
-    };
-    let list = gate
-        .list_id
-        .and_then(|list_id| list_names.get(&list_id).copied())
-        .unwrap_or("Reading List");
-    format!("{kind} in {list}")
-}
-
 #[derive(Debug, Deserialize)]
 struct PagePayload {
     auth: Option<AuthRow>,
     active_count: i32,
     filtered_count: i32,
+    excluded_count: i32,
     list_names: Vec<ListName>,
     rows: Vec<PageRow>,
 }
@@ -1322,24 +1141,7 @@ pub(crate) async fn query_page(
     cursor: Option<&QueueCursor>,
     status: &str,
     browse: QueueBrowseFilter,
-) -> Result<(Option<AuthRow>, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
-    // The completed and excluded collections pass no projection and an empty
-    // candidate list; their ordering never uses the blocked grouping.
-    let blocked = blocked_order_expr("$7");
-    let order = order_expression(sort, &blocked);
-    let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    // The upcoming thread ids are appended after the cursor bindings, so the
-    // existing cursor placeholders keep their positions.
-    let upcoming_param = format!("${}", 8 + cursor_bindings.len());
-    let sql = build_threads_sql(
-        status,
-        &order,
-        &cursor_sql,
-        &blocked,
-        browse,
-        &upcoming_param,
-    );
-
+) -> Result<(Option<AuthRow>, i32, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
         .map(|projection| {
@@ -1351,25 +1153,28 @@ pub(crate) async fn query_page(
     // Only the upcoming browse filter selects on this set. Every other view
     // binds an empty array so the shared no-op predicate never narrows the
     // Queue (the complete summary still rides each row for its badge).
-    let upcoming_thread_ids: Vec<i32> = match (browse, projection) {
-        (QueueBrowseFilter::Upcoming, Some(projection)) => {
-            let mut ids: Vec<i32> = projection.upcoming.keys().copied().collect();
-            ids.sort_unstable();
-            ids
+    let upcoming_thread_ids: Vec<i32> = match (browse, projection, preauthenticated) {
+        (QueueBrowseFilter::Upcoming, Some(projection), Some(user_id)) => {
+            projection.upcoming_thread_ids(state, user_id).await?
         }
         _ => Vec::new(),
     };
-    let mut params = vec![
-        Param::Text(claims.username().to_string()),
-        Param::Text(claims.jti().to_string()),
-        Param::BigInt(expected_epoch),
-        Param::Text(search.to_string()),
-        Param::BigInt(page_size + 1),
-        Param::OptionalInt(preauthenticated),
-        Param::IntArray(candidates),
-    ];
-    params.extend(cursor_bindings);
-    params.push(Param::IntArray(upcoming_thread_ids));
+    // Only the blocked browse filter selects on this set. It excludes series
+    // without a next issue, which belong in neither Blocked nor Ready.
+    let blocked_thread_ids: Vec<i32> = match (browse, projection) {
+        (QueueBrowseFilter::Blocked, Some(projection)) => projection.blocked_thread_ids.clone(),
+        _ => Vec::new(),
+    };
+    let owner = page_statement::PageOwner {
+        claims,
+        expected_epoch,
+        preauthenticated,
+        candidates,
+        upcoming_thread_ids,
+        blocked_thread_ids,
+    };
+    let (sql, params) =
+        page_statement::prepare(owner, search, sort, page_size, cursor, status, browse);
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         params.iter().map(Param::as_sql).collect();
 
@@ -1390,6 +1195,7 @@ pub(crate) async fn query_page(
         payload.auth,
         payload.active_count,
         payload.filtered_count,
+        payload.excluded_count,
         payload.list_names,
         payload.rows,
     ))
@@ -1481,7 +1287,10 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
-        crate::thread_lifecycle::ThreadPatchPrecondition
+        crate::thread_lifecycle::ThreadPatchPrecondition,
+        ThreadSortParam,
+        ThreadCollectionParam,
+        ThreadBrowseParam
     )),
     modifiers(&ThreadsSecurityAddon)
 )]
@@ -1795,7 +1604,15 @@ mod tests {
     fn active_queue_rows_ranks_and_totals_share_one_membership_predicate() {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("position", &blocked);
-        let sql = build_threads_sql("active", &order, "", &blocked, QueueBrowseFilter::All, "$8");
+        let sql = build_threads_sql(
+            "active",
+            &order,
+            "",
+            &blocked,
+            QueueBrowseFilter::All,
+            "$8",
+            "$9",
+        );
 
         let ranked = cte_body(&sql, "ranked");
         let page = cte_body(&sql, "page");
@@ -1833,7 +1650,15 @@ mod tests {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("created", &blocked);
         for status in ["completed", "excluded"] {
-            let sql = build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All, "$8");
+            let sql = build_threads_sql(
+                status,
+                &order,
+                "",
+                &blocked,
+                QueueBrowseFilter::All,
+                "$8",
+                "$9",
+            );
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
             assert!(

@@ -22,6 +22,8 @@ interface Props {
   expandedVariant?: ComicIssueCardVariant
   /** Host already renders this exact issue's cover; suppress the duplicate. */
   showCover?: boolean
+  /** The owning batch has not yet resolved this exact issue card. */
+  coverPending?: boolean
 }
 
 /** On-demand detail loader: a dense collapsed list does not mount a query per row. */
@@ -43,7 +45,7 @@ function ExpandedIssueCard({
     <div className="mt-2 space-y-2">
       {fetched.isError && card == null && (
         <div role="alert" className="text-xs text-[var(--theme-danger)]">
-          Could not load issue metadata: {getApiErrorDetail(fetched.error)}
+          Could not load comic details: {getApiErrorDetail(fetched.error)}
           <button
             type="button" onClick={() => void fetched.refetch()}
             className="ml-2 min-h-9 font-semibold underline"
@@ -74,7 +76,7 @@ function ExpandedIssueCard({
 export default function CompactIssueCardTrigger({
   issueId, threadTitle, issueNumber, status = 'unread',
   rating = null, card, onMutated, hideTitle = false, actionLabel,
-  expandedVariant = 'compact', showCover = true,
+  expandedVariant = 'compact', showCover = true, coverPending = false,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [loadedCard, setLoadedCard] = useState<IssueCard | null>(null)
@@ -93,7 +95,7 @@ export default function CompactIssueCardTrigger({
     <div className="min-w-0" data-testid={`issue-card-trigger-${issueId}`}>
       <button
         type="button"
-        aria-label={actionLabel ?? `Reading and mapping actions for ${title} #${number}`}
+        aria-label={actionLabel ?? `Reading and ComicVine match actions for ${title} #${number}`}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         className="flex min-h-11 max-w-full items-center gap-2 rounded-lg p-1 text-left text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
@@ -101,6 +103,7 @@ export default function CompactIssueCardTrigger({
         {showCover && (
           <ComicIssueCover
             coverImageUrl={resolved?.cover_image_url ?? cachedCover}
+            coverPending={coverPending && resolved == null}
             issueId={issueId}
             threadTitle={title}
             issueNumber={number}

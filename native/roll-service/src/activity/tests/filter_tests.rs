@@ -120,3 +120,60 @@ async fn filtered_activity_stays_owner_scoped() {
         vec![1050519, 1050518]
     );
 }
+
+/// The exact Activity reader statement has an index path for every physical
+/// reader relation, including the two durable event-companion joins.
+#[tokio::test]
+async fn activity_reader_uses_index_paths() {
+    let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
+    let mut connection = db::checkout(&state).await.expect("test connection");
+    let no_timestamp: Option<DateTime<Utc>> = None;
+    let no_id: Option<i32> = None;
+    let no_filter: Option<&str> = None;
+    let guarded = ["events", "threads"];
+
+    crate::test_support::index_path::assert_index_path(
+        &mut connection,
+        ACTIVITY_PAGE_SQL,
+        &[
+            &1i32,
+            &no_timestamp,
+            &no_id,
+            &52i64,
+            &no_filter,
+            &no_filter,
+            &no_filter,
+            &no_filter,
+            &no_filter,
+            &"UTC",
+        ],
+        &guarded,
+    )
+    .await
+    .expect("unfiltered Activity page must have index paths");
+
+    let after = Some(
+        DateTime::parse_from_rfc3339("2026-11-08T16:01:54.388Z")
+            .unwrap()
+            .with_timezone(&Utc),
+    );
+    crate::test_support::index_path::assert_index_path(
+        &mut connection,
+        ACTIVITY_PAGE_SQL,
+        &[
+            &1i32,
+            &after,
+            &Some(1050517i32),
+            &22i64,
+            &Some("Rolled"),
+            &Some("Saga"),
+            &Some("roll"),
+            &Some("2026-11-08"),
+            &Some("2026-11-08"),
+            &"America/Chicago",
+        ],
+        &guarded,
+    )
+    .await
+    .expect("filtered Activity continuation must have index paths");
+}

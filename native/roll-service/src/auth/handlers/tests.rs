@@ -148,6 +148,19 @@ async fn register_login_refresh_logout_round_trip() {
     assert!(set_cookies
         .iter()
         .any(|value| value.starts_with("csrf_token=")));
+    let hint = set_cookies
+        .iter()
+        .find(|value| value.starts_with("cp_session="))
+        .expect("login must set the readable session hint");
+    assert!(hint.contains("Path=/"));
+    assert!(hint.contains(&format!(
+        "Max-Age={}",
+        state.refresh_token_expire_days * 24 * 60 * 60
+    )));
+    assert!(
+        !hint.contains("HttpOnly"),
+        "the SPA must be able to read the hint"
+    );
 
     let refresh_body = Bytes::from(
         serde_json::to_vec(&serde_json::json!({
@@ -155,10 +168,16 @@ async fn register_login_refresh_logout_round_trip() {
         }))
         .unwrap(),
     );
-    let (_, Json(rotated)) = refresh(State(state.clone()), HeaderMap::new(), refresh_body)
-        .await
-        .unwrap();
+    let (refresh_headers, Json(rotated)) =
+        rotate_refresh_token(state.clone(), &HeaderMap::new(), refresh_body)
+            .await
+            .unwrap();
     assert_ne!(rotated.refresh_token, logged_in.refresh_token);
+    assert!(refresh_headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|value| value.starts_with("cp_session=1")));
 
     let replay = refresh(
         State(state.clone()),
@@ -171,9 +190,28 @@ async fn register_login_refresh_logout_round_trip() {
         ),
     )
     .await;
-    assert!(
-        replay.is_err(),
+    assert_eq!(
+        replay.status(),
+        StatusCode::UNAUTHORIZED,
         "a rotated refresh token must not be replayed"
+    );
+    let replayed_cookies = replay
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect::<Vec<_>>();
+    assert!(
+        replayed_cookies
+            .iter()
+            .any(|value| value.starts_with("refresh_token=") && value.contains("Max-Age=0")),
+        "a rejected refresh must clear the refresh cookie"
+    );
+    assert!(
+        replayed_cookies
+            .iter()
+            .any(|value| value.starts_with("cp_session=") && value.contains("Max-Age=0")),
+        "a rejected refresh must clear the session hint"
     );
 
     let mut authorization = HeaderMap::new();
@@ -184,12 +222,21 @@ async fn register_login_refresh_logout_round_trip() {
     let logout_response = logout(State(state.clone()), authorization).await.unwrap();
     let cleared = logout_response
         .headers()
-        .get(header::SET_COOKIE)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect::<Vec<_>>();
     assert!(
-        cleared.starts_with("refresh_token=") && cleared.contains("Path=/api"),
+        cleared
+            .iter()
+            .any(|value| value.starts_with("refresh_token=") && value.contains("Path=/api")),
         "logout must clear the same /api-scoped refresh cookie that login set"
+    );
+    assert!(
+        cleared
+            .iter()
+            .any(|value| value.starts_with("cp_session=") && value.contains("Max-Age=0")),
+        "logout must clear the session hint"
     );
     assert!(
         crate::auth::authenticate(&state, &rotated.access_token)

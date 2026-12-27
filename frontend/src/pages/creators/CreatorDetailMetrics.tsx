@@ -102,7 +102,9 @@ function Highlights({
         </ul>
       ) : (
         <p className="mt-2 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
-          {insights.series_message ?? 'Series comparisons are not available yet.'}
+          {insights.series_message === 'Series with enough rated issues are not compared yet because creator metadata is still incomplete.'
+            ? 'Some series have enough rated issues, but we cannot compare them yet because creator info is incomplete.'
+            : insights.series_message ?? 'Series comparisons are not available yet.'}
         </p>
       )}
 
@@ -110,7 +112,7 @@ function Highlights({
         <p className="mt-2 text-xs" role="note" style={{ color: 'var(--theme-text-muted)' }}>
           {insights.excluded_incomplete_series_count} series with rated work{' '}
           {insights.excluded_incomplete_series_count === 1 ? 'is' : 'are'} not compared
-          because creator metadata is still incomplete. Those counts are lower bounds.
+          because creator info is incomplete. The real counts may be higher.
         </p>
       )}
 
@@ -219,7 +221,7 @@ function Distribution({
         </ul>
         {ratingsPartial && (
           <p className="mt-3 text-xs" style={{ color: 'var(--theme-text-muted)' }} role="note">
-            Distribution reflects only rated issues with confirmed creator metadata. Counts shown are lower bounds, not exhaustive totals.
+            This chart shows only rated issues with confirmed creator info. The real counts may be higher.
           </p>
         )}
       </div>
@@ -270,7 +272,7 @@ export default function CreatorDetailMetrics({
           </div>
           {ratingsPartial && (
             <p className="mt-2 text-xs" style={{ color: 'var(--theme-text-muted)' }} role="note">
-              History reflects only rated issues with confirmed creator metadata and is a lower bound.
+              This history shows only rated issues with confirmed creator info. The real number of ratings may be higher.
             </p>
           )}
         </section>

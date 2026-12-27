@@ -126,8 +126,8 @@ async fn confirm(state: &Arc<AppState>, issue_id: i32, identity_id: i32) {
     let conn = state.pool.get().await.unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-           (issue_id, external_identity_id, status, evidence_source, evidence_json, confidence, created_at, updated_at)
-         VALUES ($1,$2,'confirmed','seed','{}'::json,0.9,NOW(),NOW())",
+           (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+         VALUES ($1,$2,'confirmed','seed',0.9,NOW(),NOW())",
         &[&issue_id, &identity_id],
     )
     .await
@@ -447,8 +447,8 @@ async fn deterministic_arc_order_needs_no_reviewed_override_but_owners_are_isola
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings
-               (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-             VALUES ($1,$2,'candidate','seed','{}'::json,NOW(),NOW())",
+               (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+             VALUES ($1,$2,'candidate','seed',NOW(),NOW())",
             &[&stray, &stray_identity],
         )
         .await

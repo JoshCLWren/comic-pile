@@ -56,7 +56,7 @@ interface RerollHarness {
 
 function renderReroll(
   reroll: (passedThreadId?: number) => Promise<RollResponse>,
-  getters: { faces?: () => readonly DiceFaceArt[] | null; sides?: () => number } = {},
+  getters: { faces?: () => readonly DiceFaceArt[] | null; sides?: () => number; onSnoozed?: (id: number, label: string) => void } = {},
 ): RerollHarness {
   const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
   const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(offer(0, 1)))
@@ -86,6 +86,7 @@ function renderReroll(
       },
       refetchRollPool: vi.fn(() => Promise.resolve()),
       enterRatingView,
+      onSeriesSnoozed: getters.onSnoozed,
       getFaceArt: getters.faces ?? (() => initialFaces),
       getDieSides: getters.sides ?? (() => 6),
     })
@@ -115,6 +116,24 @@ async function enterRating(harness: RerollHarness): Promise<void> {
 describe('committed Roll Again landing (#7387)', () => {
   beforeEach(() => { vi.useFakeTimers(); localStorage.clear() })
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  it('uses the passed comic identity and never keeps its stale cover on the replacement die', async () => {
+    const onSnoozed = vi.fn()
+    const staleFaces = initialFaces.map(face => face.threadId === 900
+      ? { ...face, coverUrl: '/passed.jpg', identityLabel: 'Paper Girls #1' }
+      : face)
+    const harness = renderReroll(() => Promise.resolve({ ...offer(1, 2), snoozed_thread_id: 900 }), {
+      faces: () => staleFaces, onSnoozed,
+    })
+    await enterRating(harness)
+    await act(async () => harness.result.current.actions.handleReroll(900))
+    const presentation = harness.result.current.actions.rerollPresentation
+    expect(presentation).not.toBeNull()
+    expect(presentation?.faceArt?.some(face => face.coverUrl === '/passed.jpg')).toBe(false)
+    expect(presentation?.faceArt?.find(face => face.threadId === 901)?.face).toBe(2)
+    act(() => harness.result.current.actions.handleSettled(harness.result.current.actions.spin?.token ?? 0, 2))
+    expect(onSnoozed).toHaveBeenCalledExactlyOnceWith(900, 'Paper Girls #1')
+  })
 
   it('commands the landed faces and committed d8 when the winner is newly exposed', async () => {
     // The pre-command d6 has no face for thread 907; matching that identity
@@ -192,6 +211,55 @@ describe('committed Roll Again landing (#7387)', () => {
     const token = harness.result.current.actions.spin?.token ?? 0
     act(() => { harness.result.current.actions.handleSettled(token, 7) })
     expect(harness.enterRatingView).toHaveBeenCalledWith(907, 7, expect.objectContaining({ thread_id: 907 }))
+  })
+
+  it('shows the server-saved comic when a stale die face belongs to another comic (#8106)', async () => {
+    const staleFaces = initialFaces.map(face => face.face === 2
+      ? { ...face, issueId: 205, threadId: 905, coverUrl: '/swamp-thing.jpg', identityLabel: 'Swamp Thing (1985) #5' }
+      : face)
+    const saved = {
+      ...offer(7, 2),
+      title: 'Greyshirt: Indigo Sunset',
+      issue_number: '1',
+      face_landings: [2],
+      resolving_face: 2,
+      direct_face: 2,
+      result_view: {
+        series_title: 'Greyshirt: Indigo Sunset',
+        issue_number: '1',
+        story_title: null,
+        cover_url: '/greyshirt.jpg',
+        cover_date: null,
+        credits: [],
+        tags: { characters: [], teams: [], other: [] },
+        reason: null,
+      },
+    }
+    const harness = renderReroll(() => Promise.resolve(saved), { faces: () => staleFaces })
+    await enterRating(harness)
+
+    act(() => { void harness.result.current.actions.handleReroll(900) })
+    await flushMicrotasks()
+
+    const resolvingFace = harness.result.current.actions.rerollPresentation?.faceArt
+      ?.find(face => face.face === 2)
+    expect(resolvingFace).toMatchObject({
+      face: 2,
+      issueId: 107,
+      threadId: 907,
+      coverUrl: '/greyshirt.jpg',
+      identityLabel: 'Greyshirt: Indigo Sunset #1',
+      action: null,
+    })
+    expect(harness.result.current.actions.spin).toMatchObject({
+      face: 2,
+      issueId: 107,
+      threadId: 907,
+      identityLabel: 'Greyshirt: Indigo Sunset #1',
+    })
+    // No other stale face cover is presented as the rolled comic.
+    expect(harness.result.current.actions.rerollPresentation?.faceArt
+      ?.some(face => face.coverUrl === '/swamp-thing.jpg')).toBe(false)
   })
 
   it('restores the pending rating view after a definite reroll failure', async () => {

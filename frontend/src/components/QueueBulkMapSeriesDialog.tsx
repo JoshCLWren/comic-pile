@@ -372,7 +372,7 @@ export default function QueueBulkMapSeriesDialog({
             <div className="w-5 h-5 border-2 border-[var(--theme-border)] border-t-[var(--theme-primary-action)] rounded-full animate-spin" />
           </div>
           <p className="text-sm text-[var(--theme-text-muted)]">
-            Loading the whole queue so the batch covers every series that still needs a ComicVine
+            Loading all of My Comics so the batch covers every series that still needs a ComicVine
             match, not only the pages already on screen.
           </p>
           {scopeSeriesCount > 0 && (
@@ -416,8 +416,8 @@ export default function QueueBulkMapSeriesDialog({
               role="alert"
               className="rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-bg-panel)] p-3 text-sm text-[var(--theme-text-primary)]"
             >
-              Part of the queue could not be loaded, so this run may not cover every series that
-              needs a ComicVine match. Reopen Map Series once the queue finishes loading to include
+              Part of My Comics could not be loaded, so this run may not cover every series that
+              needs a ComicVine match. Reopen Map Series once My Comics finishes loading to include
               the rest.
             </p>
           )}

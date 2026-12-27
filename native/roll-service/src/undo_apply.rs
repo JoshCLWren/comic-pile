@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 pub(crate) mod sessionless;
 
-const SNAPSHOT_SQL: &str = "SELECT id, event_id, public.snapshot_thread_states_json(id) AS thread_states, public.snapshot_session_state_json(id) AS session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
+const SNAPSHOT_SQL: &str = "SELECT id, event_id, public.snapshot_thread_states_json(id) AS thread_state_doc, public.snapshot_session_state_json(id) AS session_state_doc, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
 const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW() ORDER BY created_at DESC, id DESC LIMIT 1";
 
 const SNAPSHOT_VERSION: i32 = 2;
@@ -42,9 +42,8 @@ const CREATED_ISSUES_KEY: &str = "created_issues";
 const DELETED_ISSUES_KEY: &str = "deleted_issues";
 // The writer (`issue_service::insert_rating_snapshot`) and the original delta
 // format (#712) use underscore-prefixed meta keys, like `_version`. The port
-// read unprefixed names, so undo never restored queue order or blocked flags.
+// read unprefixed names, so undo never restored queue order.
 const QUEUE_CHANGES_KEY: &str = "_queue_changes";
-const BLOCKED_CHANGES_KEY: &str = "_blocked_changes";
 
 /// Delete one owner's expired undo evidence.
 ///
@@ -470,8 +469,8 @@ async fn invalidate_rating_events(
              SELECT id, thread_id, issue_id, context
              FROM events WHERE id = $1 AND user_id = $2
          )
-         UPDATE events e
-         SET context = (COALESCE(e.context::jsonb, '{}'::jsonb)
+         UPDATE events e SET undone_by_snapshot_id = $3::int,
+             context = (COALESCE(e.context::jsonb, '{}'::jsonb)
                         || jsonb_build_object('undone_by_snapshot_id', $3::int))::json
          FROM target
          WHERE e.user_id = $2 AND e.type = 'rate'

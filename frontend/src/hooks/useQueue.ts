@@ -5,6 +5,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination'
 import { invalidateAfterQueueMovement, invalidateAfterQueueMutation } from '../query/cacheEffects'
 import { queryClient } from '../query/queryClient'
+import { reconcileQueueWrite, type QueueWriteThrough } from '../query/queueWriteThroughCacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { queueApi } from '../services/api-queue'
 import { threadsApi } from '../services/api-threads'
@@ -22,8 +23,13 @@ export const QUEUE_PAGE_SIZE = 50
  * bounded newest-first page is the whole contract. */
 export const EXCLUDED_PAGE_SIZE = 50
 
-/** Queue API surface the movement mutations depend on. */
-export type QueueApi = Pick<typeof queueApi, 'moveToPosition' | 'moveToFront' | 'moveToBack' | 'shuffle'>
+/** Queue API surface the movement mutations depend on. A write without a
+ * reply falls back to the old invalidation (#7514). */
+export type QueueApi = {
+  [K in 'moveToPosition' | 'moveToFront' | 'moveToBack' | 'shuffle']: (
+    ...args: Parameters<(typeof queueApi)[K]>
+  ) => Promise<QueueWriteThrough | void>
+}
 
 /** Thread API surface the restore mutations depend on. */
 export type RestoreThreadApi = Pick<typeof threadsApi, 'restore' | 'restoreExclusionGroup'>
@@ -47,7 +53,7 @@ export interface RestoreThreadDeps {
   invalidate?: QueueInvalidateFn
 }
 
-type ApiSort = 'position' | 'title' | 'created'
+type ApiSort = NonNullable<ThreadQueryParams['sort']>
 
 function toApiSort(sort: QueueSortBy): ApiSort {
   // The backend cursor contract uses `title` for the alphabetical order.
@@ -79,7 +85,7 @@ function isStaleQueuePageToken(error: unknown): boolean {
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`).
+ * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, `ready`).
  */
 export function queueThreadsQueryOptions(
   searchTerm?: string,
@@ -140,7 +146,7 @@ export function queueThreadsQueryOptions(
  * @param searchTerm - Retained search filter; empty string means no filter.
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
- * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`).
+ * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, `ready`).
  */
 export function useQueueThreads(
   searchTerm?: string,
@@ -191,6 +197,7 @@ export function useQueueThreads(
   const newestPage = query.pages[query.pages.length - 1]
   const activeCount = newestPage?.active_count ?? null
   const filteredCount = newestPage?.filtered_count ?? null
+  const excludedCount = newestPage?.excluded_count ?? null
   // Placeholder pages belong to the previous search/sort key, so never expose
   // their counts as the answer for the currently applied key.
   const isPlaceholderData = query.isPlaceholderData
@@ -237,6 +244,7 @@ export function useQueueThreads(
     loadMore,
     activeCount,
     filteredCount,
+    excludedCount,
     isPlaceholderData,
     isFetchNextPageError: query.isFetchNextPageError,
     resultCountText,
@@ -285,8 +293,8 @@ export function useMoveToPosition(deps: QueueMutationDeps = {}) {
   const { api = queueApi, invalidate = invalidateAfterQueueMovement } = deps
   const mutation = useMutation({
     mutationFn: async ({ id, position }: MoveToPositionPayload) => {
-      await api.moveToPosition(id, position)
-      await invalidate(queryClient)
+      // The reply carries what changed; read again only when it cannot be used (#7514).
+      await reconcileQueueWrite(queryClient, await api.moveToPosition(id, position), queueThreadsQueryOptions().queryKey, invalidate)
     },
     onError: (error) => {
       console.error('Failed to move thread to position:', getApiErrorDetail(error))
@@ -310,8 +318,8 @@ export function useMoveToFront(deps: QueueMutationDeps = {}) {
   const { api = queueApi, invalidate = invalidateAfterQueueMovement } = deps
   const mutation = useMutation({
     mutationFn: async (id: number) => {
-      await api.moveToFront(id)
-      await invalidate(queryClient)
+      // The reply carries what changed; read again only when it cannot be used (#7514).
+      await reconcileQueueWrite(queryClient, await api.moveToFront(id), queueThreadsQueryOptions().queryKey, invalidate)
     },
     onError: (error) => {
       console.error('Failed to move thread to front:', getApiErrorDetail(error))
@@ -431,8 +439,8 @@ export function useMoveToBack(deps: QueueMutationDeps = {}) {
   const { api = queueApi, invalidate = invalidateAfterQueueMovement } = deps
   const mutation = useMutation({
     mutationFn: async (id: number) => {
-      await api.moveToBack(id)
-      await invalidate(queryClient)
+      // The reply carries what changed; read again only when it cannot be used (#7514).
+      await reconcileQueueWrite(queryClient, await api.moveToBack(id), queueThreadsQueryOptions().queryKey, invalidate)
     },
     onError: (error) => {
       console.error('Failed to move thread to back:', getApiErrorDetail(error))
@@ -455,8 +463,8 @@ export function useShuffleQueue(deps: QueueMutationDeps = {}) {
   const { api = queueApi, invalidate = invalidateAfterQueueMovement } = deps
   const mutation = useMutation({
     mutationFn: async () => {
-      await api.shuffle()
-      await invalidate(queryClient)
+      // The reply carries what changed; read again only when it cannot be used (#7514).
+      await reconcileQueueWrite(queryClient, await api.shuffle(), queueThreadsQueryOptions().queryKey, invalidate)
     },
     onError: (error) => {
       console.error('Failed to shuffle queue:', getApiErrorDetail(error))

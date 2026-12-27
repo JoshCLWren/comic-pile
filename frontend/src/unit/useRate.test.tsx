@@ -36,7 +36,6 @@ let client: QueryClient
 let invalidateSpy: MockInstance<QueryClient['invalidateQueries']>
 let refreshRound: number
 let failingRefreshRounds: Set<number>
-let onRefresh: (() => void) | null
 
 function renderRate() {
   return renderHook(() => useRate({ protectedApi, cacheEffects, queryClientInstance: client }), { wrapper })
@@ -53,7 +52,6 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   refreshRound = 0
   failingRefreshRounds = new Set()
-  onRefresh = null
   const realInvalidate = client.invalidateQueries.bind(client)
   invalidateSpy = vi.spyOn(client, 'invalidateQueries').mockImplementation(async (filters, options) => {
     // The scoped refresh starts by invalidating the exact die-state read and
@@ -63,7 +61,6 @@ beforeEach(() => {
       && options?.throwOnError === true
     ) {
       refreshRound += 1
-      onRefresh?.()
       if (failingRefreshRounds.has(refreshRound)) throw new Error('refresh unavailable')
     }
     return realInvalidate(filters, options)
@@ -121,40 +118,26 @@ function rateAfterTimeout(payload: RatePayload) {
   return { result, timeout, request: () => result.current.mutate(payload) }
 }
 
-it('keeps an ambiguous timeout unresolved when the rated issue is still eligible', async () => {
+it.each([{ pool: [1, 2] }, { pool: [2] }])('never treats the eligible pool $pool as a receipt for a timed-out rating', async ({ pool }) => {
   const eligibleKey = queryKeys.roll.eligibleIssueIdsAll()
   client.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
-  onRefresh = () => {
-    client.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
-  }
-  {
-    const payload: RatePayload = { thread_id: 1, rating: 3, issue_id: 1, source: 'roll_offer' }
-    const { result, timeout, request } = rateAfterTimeout(payload)
-    await act(async () => {
-      await expect(request()).rejects.toBe(timeout)
-    })
-    expect(scopedRefreshes()).toBe(1)
-    expect(globalThis.document.cookie).not.toContain('%5B1%5D')
-    expect(result.current.isError).toBe(true)
-  }
-})
-
-it('reports an ambiguous timeout as committed once the rated issue leaves the eligible pool', async () => {
-  const eligibleKey = queryKeys.roll.eligibleIssueIdsAll()
-  client.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
-  onRefresh = () => {
-    client.setQueryData(eligibleKey, { die: 6, issue_ids: [2], thread_ids: [2] })
-  }
-  {
-    const payload: RatePayload = { thread_id: 1, rating: 3, issue_id: 1, source: 'roll_offer' }
-    const { result, request } = rateAfterTimeout(payload)
-    await act(async () => {
-      await expect(request()).resolves.toEqual({ rate: undefined, refreshed: true })
-    })
-    expect(mockedApplyRatedThreadCache).not.toHaveBeenCalled()
-    expect(globalThis.document.cookie).toContain('%5B1%5D')
-    expect(result.current.isError).toBe(false)
-  }
+  const payload: RatePayload = { thread_id: 1, rating: 3, issue_id: 1, source: 'roll_offer' }
+  const { result, timeout, request } = rateAfterTimeout(payload)
+  rate.mockImplementationOnce(async () => {
+    // Another tab can change the eligible pool while our PATCH is in flight.
+    client.setQueryData(eligibleKey, { die: 6, issue_ids: pool, thread_ids: pool })
+    throw timeout
+  })
+  await act(async () => { await expect(request()).rejects.toBe(timeout) })
+  expect(result.current.isError).toBe(true)
+  expect(rate).toHaveBeenCalledTimes(1)
+  expect(scopedRefreshes()).toBe(0)
+  expect(mockedApplyRatedThreadCache).not.toHaveBeenCalled()
+  expect(globalThis.document.cookie).not.toContain('%5B1%5D')
+  // Only an explicit retry with a matching write response resolves the intent.
+  rate.mockResolvedValueOnce(thread)
+  await act(async () => { await expect(request()).resolves.toEqual({ rate: thread, refreshed: true }) })
+  expect(rate.mock.calls[1]).toEqual(rate.mock.calls[0])
 })
 
 it('reports refreshed:false when the refresh after authentication recovery fails', async () => {

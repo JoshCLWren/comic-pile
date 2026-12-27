@@ -23,6 +23,10 @@ declare module 'three' {
     dispose(): void
   }
 
+  export class PlaneGeometry extends BufferGeometry {
+    constructor(width?: number, height?: number)
+  }
+
   export class BoxGeometry extends BufferGeometry {
     constructor(width?: number, height?: number, depth?: number)
   }
@@ -69,28 +73,40 @@ declare module 'three' {
     }
     quaternion: Quaternion
     castShadow: boolean
+    receiveShadow: boolean
+    visible: boolean
     matrixWorld: { elements: number[] }
     updateMatrixWorld(force?: boolean): void
+    onAfterRender: () => void
+  }
+
+  export class Group extends Object3D {
+    constructor()
+    add(...objects: Object3D[]): this
   }
 
   export class Scene {
-    add(object: Object3D): void
-    remove(object: Object3D): void
+    add(...objects: Object3D[]): void
+    remove(...objects: Object3D[]): void
   }
 
   export class PerspectiveCamera {
     constructor(fov: number, aspect: number, near: number, far: number)
+    fov: number
     position: Vector3
     aspect: number
+    rotation: { set(x: number, y: number, z: number): void }
     matrixWorldInverse: { elements: number[] }
     projectionMatrix: { elements: number[] }
     updateMatrixWorld(force?: boolean): void
     updateProjectionMatrix(): void
+    setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void
   }
 
   export class WebGLRenderer {
     constructor(options?: { antialias?: boolean; alpha?: boolean })
     domElement: HTMLCanvasElement
+    shadowMap?: { enabled: boolean; autoUpdate: boolean; needsUpdate: boolean }
     setSize(width: number, height: number): void
     setPixelRatio(ratio: number): void
     setViewport(x: number, y: number, width: number, height: number): void
@@ -107,6 +123,14 @@ declare module 'three' {
   export class DirectionalLight extends Object3D {
     constructor(color?: number, intensity?: number)
     position: Vector3
+    target: Object3D
+    shadow: {
+      mapSize: { set(width: number, height: number): void }
+      radius: number
+      bias: number
+      camera: { left: number; right: number; top: number; bottom: number; near: number; far: number }
+    }
+    dispose(): void
   }
 
   export class MeshStandardMaterial {
@@ -120,6 +144,12 @@ declare module 'three' {
     dispose(): void
   }
 
+  export class ShadowMaterial {
+    constructor(parameters?: { opacity?: number })
+    opacity: number
+    dispose(): void
+  }
+
   export class Euler {
     constructor(x?: number, y?: number, z?: number)
     x: number
@@ -130,6 +160,7 @@ declare module 'three' {
 
   export class Quaternion {
     constructor(x?: number, y?: number, z?: number, w?: number)
+    clone(): Quaternion
     x: number
     y: number
     z: number
@@ -148,6 +179,9 @@ declare module 'three' {
     y: number
     z: number
     set(x: number, y: number, z: number): this
+    copy(vector: Vector3): this
+    distanceTo(vector: Vector3): number
+    applyMatrix4(matrix: { elements: number[] }): this
     clone(): Vector3
     add(vector: Vector3): this
     sub(vector: Vector3): this
@@ -174,7 +208,7 @@ declare module 'three' {
 
   export class Mesh<
     TGeometry extends BufferGeometry = BufferGeometry,
-    TMaterial extends MeshStandardMaterial = MeshStandardMaterial
+    TMaterial extends MeshStandardMaterial | ShadowMaterial = MeshStandardMaterial
   > extends Object3D {
     constructor(geometry: TGeometry, material: TMaterial)
     geometry: TGeometry

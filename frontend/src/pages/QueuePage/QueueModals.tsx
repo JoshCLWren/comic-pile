@@ -82,6 +82,7 @@ interface QueueModalsProps {
   onDismissRollNudge: () => void
   onRollNudgeNavigate: () => void
   onCloseAddSeriesComicVine?: () => void
+  onTypeInSeries?: (query: string) => void
 }
 
 /**
@@ -139,7 +140,7 @@ export function QueueModals({
   showRollNudge,
   onDismissRollNudge,
   onRollNudgeNavigate,
-  onCloseAddSeriesComicVine,
+  onCloseAddSeriesComicVine, onTypeInSeries,
 }: QueueModalsProps) {
   // Ref for the Edit dialog's deferred issue list: flush queued issue
   // mutations when Save is clicked; closing without saving discards them.
@@ -651,7 +652,7 @@ export function QueueModals({
 
       <Modal
         isOpen={openModal === 'reactivate'}
-        title="Add Back to Queue"
+        title="Add Back to My Comics"
         onClose={onCloseReactivate}
       >
         <form className="space-y-4" onSubmit={onReactivateSubmit}>
@@ -691,7 +692,7 @@ export function QueueModals({
             disabled={isPendingReactivate}
             className="w-full py-3 rounded-xl bg-[var(--theme-primary-action)] font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-60"
           >
-            {isPendingReactivate ? 'Adding to queue...' : 'Add to Queue'}
+            {isPendingReactivate ? 'Adding to My Comics...' : 'Add to My Comics'}
           </button>
         </form>
       </Modal>
@@ -766,9 +767,8 @@ export function QueueModals({
         <AddSeriesFromComicVineDialog
           isOpen={true}
           onClose={onCloseAddSeriesComicVine ?? (() => {})}
-          onAdded={() => {
-            // The dialog's onAdded callback handles cache invalidation internally
-          }}
+          onAdded={() => undefined /* cache invalidation lives in the dialog */}
+          onTypeIn={onTypeInSeries}
         />
       )}
     </>

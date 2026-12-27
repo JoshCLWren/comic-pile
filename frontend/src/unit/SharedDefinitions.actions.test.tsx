@@ -56,8 +56,6 @@ function detail(overrides: Partial<SharedDefinition> = {}): SharedDefinition {
         position: 0,
         issue_id: 55,
         external_issue_identity_id: 111,
-        is_checkpoint: false,
-        checkpoint_target_issue_ids: [],
         gate: 'none',
       },
       {
@@ -65,8 +63,6 @@ function detail(overrides: Partial<SharedDefinition> = {}): SharedDefinition {
         position: 1,
         issue_id: null,
         external_issue_identity_id: 222,
-        is_checkpoint: true,
-        checkpoint_target_issue_ids: [],
         gate: 'hold',
       },
     ],
@@ -255,7 +251,7 @@ describe('SharedDefinitions result actions (#7356)', () => {
     expect(
       within(preview).getByText('Issue 2: Lost #8 could not be mapped yet.'),
     ).toBeInTheDocument()
-    expect(within(preview).getByText('Unresolved: Lost #8 · Checkpoint · Hold')).toBeInTheDocument()
+    expect(within(preview).getByText('Unresolved: Lost #8 · Hold')).toBeInTheDocument()
 
     const add = within(preview).getByRole('button', { name: 'Add to my reading lists' })
     const order = within(preview).getByRole('region', { name: 'Shared order' })

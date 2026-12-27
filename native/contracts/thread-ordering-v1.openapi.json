@@ -14,7 +14,7 @@
         "tags": [
           "dependencies"
         ],
-        "summary": "Documentation-only operation for the dependency order check.",
+        "summary": "Serve `GET /api/v1/threads/{thread_id}/dependency-order-check`.",
         "operationId": "thread_ordering_dependency_order_check",
         "parameters": [
           {

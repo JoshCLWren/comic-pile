@@ -9,6 +9,7 @@ import {
 } from '../query/rollCacheEffects'
 import { queryClient } from '../query/queryClient'
 import { applyRollOfferResponse, refreshRollPoolAfterResult } from '../query/rollOfferCacheEffects'
+import { seedRollWriteThrough } from '../query/rollWriteThroughCacheEffects'
 import { isAmbiguousNetworkFailure } from './ambiguousNetworkFailure'
 import type { RollResponse } from '../types'
 import { cast } from '../utils/cast'
@@ -97,6 +98,9 @@ export function useUnsnooze(api?: RollApi) {
     mutationFn: (threadId: number) => rollApiInstance.unsnooze(threadId),
     onSuccess: async (response) => {
       applyCommittedRollDie(queryClient, response.die_size)
+      // The reply carries the restored pool; read it again only when it
+      // cannot be used (#7513).
+      if (await seedRollWriteThrough(queryClient, response)) return
       await invalidateAfterRollDieModeUpdate(queryClient)
     },
   })
@@ -132,9 +136,11 @@ export function useReroll(api?: RollApi) {
   const mutation = useMutation({
     mutationFn: (expectedPendingThreadId?: number) =>
       offerWithLostResponseReplay(() => rollApiInstance.reroll(expectedPendingThreadId)),
-    onSuccess: (response) => {
+    onSuccess: async (response) => {
       // Same as a first roll: the result shows from the offer alone (#7511).
       applyRollOfferResponse(client, response)
+      // A snoozing offer also returns the pool it committed (#7513).
+      await seedRollWriteThrough(client, response)
     },
   })
 

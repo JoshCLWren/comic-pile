@@ -1,9 +1,9 @@
 import type { RouteDeclaration } from './routeDeclaration.ts'
 import { APP_DESCRIPTION, APP_TITLE } from './routeDeclaration.ts'
 
-const LANDING_TITLE = 'ComicPile — A dice-driven reading queue for your comic collection'
+const LANDING_TITLE = 'ComicPile — A dice-driven reading stack for your comic collection'
 const LANDING_DESCRIPTION =
-  'ComicPile is a dice-driven reading queue for your comic collection. ' +
+  'ComicPile is a dice-driven reading stack for your comic collection. ' +
   'Build your stack, roll the die, and read what comes up — continuity-aware and self-hosted.'
 
 export const coreRoutes: readonly RouteDeclaration[] = [

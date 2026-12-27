@@ -1,3 +1,4 @@
+import type { ComicIdentityProps } from './comicIdentityProps'
 import { useEffect, useRef, useState, type CSSProperties, useMemo } from 'react'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
 import { useComicVineMetadataHydration } from '../../../hooks/useComicVineMetadataHydration'
@@ -12,28 +13,10 @@ import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import ImageWithLoading from '../../../components/ImageWithLoading'
 import Modal from '../../../components/Modal'
 import { CreatorRollAnalytics } from './CreatorRollAnalytics'
+import { ComicSummarySkeleton } from './ComicSummarySkeleton'
 import { IssueAffinityPanel } from './IssueAffinityPanel'
 import { useResponsive } from '../../../utils/responsive'
 import { isSafeCoverUrl, isSafeExternalLink } from '../../../utils/coverImageSource'
-
-interface ComicIdentityProps {
-  coverUrl?: string | null
-  issueId: number | null | undefined
-  /**
-   * False when the caller owns the cover block (the cover-forward direct-read
-   * layout renders its own fixed-ratio cover). The provider surface keeps its
-   * summary, credits, story arcs, discovery and metadata status without
-   * rendering a second cover.
-   */
-  showCover?: boolean
-  showPrediction?: boolean
-  quietCreatorStatus?: boolean
-  /**
-   * True while a Roll is in flight or its result is still settling. Gates the
-   * heavy creator-summaries and affinity reads to the settled result (#7491).
-   */
-  rollPending?: boolean
-}
 
 function formatDate(value: string | null): string | null {
   if (!value) return null
@@ -81,11 +64,11 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
   )
 }
 
-export function ComicIdentity({ issueId, coverUrl, showCover = true, showPrediction = false, quietCreatorStatus = false, rollPending = false }: ComicIdentityProps) {
+export function ComicIdentity({ issueId, coverUrl, showCover = true, showPrediction = false, loadRelatedOnOpen = false, quietCreatorStatus = false, rollPending = false }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
   const [requestedDiscovery, setRequestedDiscovery] = useState<string | null>(null)
   const discoveryKey = metadata ? `${issueId}:${metadata.comicvine_issue_id}` : null
-  const discoveryEnabled = discoveryKey !== null && requestedDiscovery === discoveryKey
+  const discoveryEnabled = discoveryKey !== null && (loadRelatedOnOpen || requestedDiscovery === discoveryKey)
   useEffect(() => { setRequestedDiscovery(null) }, [issueId])
   const discovery = useComicVineIssueIntelligence(issueId, {
     enabled: discoveryEnabled,
@@ -468,6 +451,8 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
         </div>
       )}
       {showPrediction && <IssueAffinityPanel issueId={issueId} rollPending={rollPending} />}
+      {/* #7545: reserve the Summary slot while metadata loads. */}
+      {isLoading && !metadata && !isError && <ComicSummarySkeleton isDesktop={isDesktop} />}
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>

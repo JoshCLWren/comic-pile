@@ -299,8 +299,8 @@ async fn approved_rows_commit_past_a_conflicting_confirmed_mapping() {
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
            (issue_id, external_identity_id, status, evidence_source, confidence,
-            created_at, updated_at, evidence_json)
-         VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW(), '{}'::json)",
+            created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW())",
         &[&issue_ids[0], &conflicting],
     )
     .await

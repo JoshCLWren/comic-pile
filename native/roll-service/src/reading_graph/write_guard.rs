@@ -13,10 +13,18 @@ pub(crate) fn reject_new_cycles(
     before: &ValidatedReadingInputs,
     after: &ValidatedReadingInputs,
 ) -> Result<(), ApiError> {
+    reject_cycles_new_since(before.graph_problem(), after)
+}
+
+/// Reject an ordering problem in `after` that `before_problem` does not have.
+/// `None` means the library had no problem before the change.
+fn reject_cycles_new_since(
+    before_problem: Option<&crate::reading_constraints::GraphProblem>,
+    after: &ValidatedReadingInputs,
+) -> Result<(), ApiError> {
     let Some(after_problem) = after.graph_problem() else {
         return Ok(());
     };
-    let before_problem = before.graph_problem();
     if after_problem.analysis_truncated || before_problem.is_some_and(|p| p.analysis_truncated) {
         return Err(ApiError::Conflict(
             "Could not verify that removing this order would leave the reading graph safe. Nothing was changed.".into(),
@@ -78,14 +86,35 @@ pub(crate) async fn delete_list(
     if !before.lists.iter().any(|list| list.list_id == list_id) {
         return Ok(0);
     }
-    let needs_persisted_snapshot = !before.unresolved.is_empty();
-    if !needs_persisted_snapshot {
-        let mut projected = before.clone();
-        projected.lists.retain(|list| list.list_id != list_id);
-        let after = option_inputs::validated_contained(projected)?;
-        if after.graph_problem().is_some() {
-            reject_new_cycles(&option_inputs::validated_contained(before.clone())?, &after)?;
+    let mut projected = before.clone();
+    projected.lists.retain(|list| list.list_id != list_id);
+    if !projected.unresolved.is_empty() {
+        // Deleting the list also deletes its dangling entries. A missing
+        // reference anywhere else still fails validation below.
+        let entry_ids: Vec<i32> = tx
+            .query(
+                "SELECT id FROM custom_cbl_entries WHERE list_id = $1",
+                &[&list_id],
+            )
+            .await
+            .map_err(crate::db::query_error)?
+            .iter()
+            .map(|row| row.get(0))
+            .collect();
+        projected.unresolved.retain(|reference| {
+            reference.kind != "list_entry" || !entry_ids.contains(&reference.object_id)
+        });
+    }
+    let after = option_inputs::validated_contained(projected)?;
+    if after.graph_problem().is_some() {
+        if !before.unresolved.is_empty() {
+            // The order before this delete cannot be evaluated, so nothing
+            // proves that the remaining cycle is an old one.
+            return Err(ApiError::Conflict(
+                "Could not verify that removing this order would leave the reading graph safe. Nothing was changed.".into(),
+            ));
         }
+        reject_new_cycles(&option_inputs::validated_contained(before)?, &after)?;
     }
     let count = tx
         .execute(
@@ -94,15 +123,8 @@ pub(crate) async fn delete_list(
         )
         .await
         .map_err(crate::db::query_error)?;
-    if needs_persisted_snapshot && count != 0 {
-        // Only an actual reload can tell which unresolved row belonged to the
-        // deleted list. A safe repair of a dangling entry can still succeed.
-        let after = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
-        if after.graph_problem().is_some() {
-            return Err(ApiError::Conflict(
-                "Could not verify that removing this order would leave the reading graph safe. Nothing was changed.".into(),
-            ));
-        }
+    if count != 0 {
+        crate::issue_service::refresh_blocked_from(tx, user.id(), &after).await?;
     }
     Ok(count)
 }
@@ -132,6 +154,7 @@ pub(crate) async fn before_issue_identity_change(
 
 /// Check the owner's actual uncommitted projection after a mapping/import.
 /// Existing unrelated cycles may remain; an unknown change must fail closed.
+/// The accepted projection also refreshes the stored blocked flags.
 pub(crate) async fn validate_transition(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -139,8 +162,29 @@ pub(crate) async fn validate_transition(
 ) -> Result<(), ApiError> {
     let Some(before) = before else { return Ok(()) };
     let after = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
-    if after.graph_problem().is_none() {
-        return Ok(());
+    if after.graph_problem().is_some() {
+        reject_new_cycles(&option_inputs::validated_contained(before)?, &after)?;
     }
-    reject_new_cycles(&option_inputs::validated_contained(before)?, &after)
+    crate::issue_service::refresh_blocked_from(tx, user.id(), &after).await
+}
+
+/// Check a change for a caller that may skip the before load (#7800).
+///
+/// The caller passes no `before` only when it saw this library without an
+/// ordering problem, so any problem after the change counts as new and is
+/// rejected. Returns whether the library after the change has no problem.
+pub(crate) async fn validate_transition_from(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    before: Option<OptionInputs>,
+) -> Result<bool, ApiError> {
+    let after = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
+    if after.graph_problem().is_some() {
+        match before {
+            Some(before) => reject_new_cycles(&option_inputs::validated_contained(before)?, &after)?,
+            None => reject_cycles_new_since(None, &after)?,
+        }
+    }
+    crate::issue_service::refresh_blocked_from(tx, user.id(), &after).await?;
+    Ok(after.graph_problem().is_none())
 }

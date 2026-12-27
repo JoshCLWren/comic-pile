@@ -1,24 +1,7 @@
-//! Shared read-path parsing for ComicVine semantic credits: characters,
-//! teams, and story arcs (#7168).
-//!
-//! Stored issue metadata (on the confirmed ComicVine `external_identities`
-//! row) carries these entities in two shapes: the canonical `characters` /
-//! `teams` / `story_arcs` arrays emitted by the provider/catalog paths, and
-//! the provider-shaped `character_credits` / `team_credits` /
-//! `story_arc_credits` arrays on legacy rows or under
-//! `raw_provider_payload`. Some rows carry an empty canonical array beside
-//! populated provider-shaped arrays, so every read path reconciles all
-//! sources in canonical-precedence order (`characters`, then
-//! `character_credits`, then the raw-provider-payload counterparts): the
-//! first usable occurrence of a stable provider id wins its display label
-//! and source provenance, and the same entity from two source arrays votes
-//! once per issue. Malformed entries are skipped rather than fabricated; a
-//! name alone never becomes a provider id. This module only parses metadata
-//! already stored in the database; it never mutates rows.
+//! Typed ComicVine characters, teams and story arcs for affinity.
 
 use crate::affinity::AffinityFeature;
-use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// One semantic entity kind parsed from stored provider metadata. The
 /// namespace is the affinity core identity dimension for the kind.
@@ -38,32 +21,6 @@ impl SemanticKind {
         }
     }
 
-    /// Provenance names of the four metadata sources carrying this kind,
-    /// in canonical-precedence order: canonical array, provider-shaped
-    /// array, then the same two under `raw_provider_payload`. The SQL
-    /// projection ([`SEMANTIC_SOURCE_COLUMNS`]) reads them in this order.
-    fn source_names(&self) -> [&'static str; 4] {
-        match self {
-            SemanticKind::Character => [
-                "characters",
-                "character_credits",
-                "raw_provider_payload.characters",
-                "raw_provider_payload.character_credits",
-            ],
-            SemanticKind::Team => [
-                "teams",
-                "team_credits",
-                "raw_provider_payload.teams",
-                "raw_provider_payload.team_credits",
-            ],
-            SemanticKind::StoryArc => [
-                "story_arcs",
-                "story_arc_credits",
-                "raw_provider_payload.story_arcs",
-                "raw_provider_payload.story_arc_credits",
-            ],
-        }
-    }
 }
 
 /// One parsed semantic credit: a stable provider id, its display label, and
@@ -93,22 +50,25 @@ impl SemanticCredit {
     }
 }
 
-/// SQL projection for every semantic source, in the fixed kind/source order
-/// [`extract_semantic_from_row`] reads: for each kind (character, team,
-/// story arc) the canonical key, the provider-shaped key, then both under
-/// `raw_provider_payload`. Twelve optional text columns.
-pub(crate) const SEMANTIC_SOURCE_COLUMNS: &str = "e.metadata_json->>'characters', \
-    e.metadata_json->>'character_credits', \
-    e.metadata_json#>>'{raw_provider_payload,characters}', \
-    e.metadata_json#>>'{raw_provider_payload,character_credits}', \
-    e.metadata_json->>'teams', \
-    e.metadata_json->>'team_credits', \
-    e.metadata_json#>>'{raw_provider_payload,teams}', \
-    e.metadata_json#>>'{raw_provider_payload,team_credits}', \
-    e.metadata_json->>'story_arcs', \
-    e.metadata_json->>'story_arc_credits', \
-    e.metadata_json#>>'{raw_provider_payload,story_arcs}', \
-    e.metadata_json#>>'{raw_provider_payload,story_arc_credits}'";
+pub(super) fn from_row(row: &tokio_postgres::Row) -> Option<SemanticCredit> {
+    let kind = match row.get::<_, &str>(1) {
+        "character" => SemanticKind::Character,
+        "team" => SemanticKind::Team,
+        "story_arc" => SemanticKind::StoryArc,
+        _ => return None,
+    };
+    let external_id = row.get("comicvine_id");
+    (external_id > 0).then(|| SemanticCredit {
+        kind, external_id, display_name: row.get("name"),
+        source: "comicvine_issue_entities", aliases: BTreeSet::new(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+use super::*;
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 fn coerce_provider_id(value: &Value) -> Option<i64> {
     let id = match value {
@@ -178,38 +138,6 @@ pub(crate) fn extract_semantic_credits(
     credits.into_values().collect()
 }
 
-/// Read the twelve semantic source columns projected by
-/// [`SEMANTIC_SOURCE_COLUMNS`] (the columns after the creator-credit ones)
-/// from a database row, in the documented kind/source order.
-pub(crate) fn extract_semantic_from_row(
-    row: &tokio_postgres::Row,
-) -> Result<Vec<SemanticCredit>, tokio_postgres::Error> {
-    // Column indices are owned by the scoped loader's SELECT list, which
-    // appends SEMANTIC_SOURCE_COLUMNS after CREDIT_SOURCE_COLUMNS
-    // (columns 1..=3); semantic sources therefore start at column 4.
-    let mut sources: Vec<(SemanticKind, &'static str, Option<String>)> = Vec::new();
-    let kinds = [
-        SemanticKind::Character,
-        SemanticKind::Team,
-        SemanticKind::StoryArc,
-    ];
-    for (kind_index, kind) in kinds.iter().enumerate() {
-        for (slot, source) in kind.source_names().iter().enumerate() {
-            let column = 4 + kind_index * 4 + slot;
-            let raw: Option<String> = row.try_get(column)?;
-            sources.push((*kind, source, raw));
-        }
-    }
-    let borrowed: Vec<(SemanticKind, &'static str, Option<&str>)> = sources
-        .iter()
-        .map(|(kind, source, raw)| (*kind, *source, raw.as_deref()))
-        .collect();
-    Ok(extract_semantic_credits(&borrowed))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
 
     fn texts(
         character_sources: [Option<&str>; 4],

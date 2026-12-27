@@ -77,7 +77,7 @@ function renderWithRollResources(ui: React.ReactNode) {
       <MemoryRouter>{ui}</MemoryRouter>
     </QueryClientProvider>,
   )
-  return { dieState, eligible, cleanup: () => unsubscribers.forEach((stop) => stop()) }
+  return { queryClient, dieState, eligible, cleanup: () => unsubscribers.forEach((stop) => stop()) }
 }
 
 function roleButton(tagName: string, role: 'Off' | 'Include' | 'Exclude') {
@@ -123,6 +123,34 @@ describe('RollTagFiltersBar (#6512)', () => {
     await waitFor(() => expect(dieState).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(eligible).toHaveBeenCalledTimes(2))
     expect(getFilters).toHaveBeenCalledTimes(1)
+    cleanup()
+  })
+
+  it('uses the complete save projection without any follow-up GETs', async () => {
+    const pool = {
+      die: 6, issue_ids: [10], thread_ids: [1], pool_reason: 'ready' as const,
+      graph_status: 'ok' as const, pool_version: 7,
+      face_plan: { die: 6, comic_count: 1, requires_roll: false, resolving_faces: [1],
+        faces: [{ number: 1, kind: 'comic' as const, thread_id: 1, issue_id: 10 }] },
+    }
+    const die = { die: 6, default_die: 6, ladder: [2, 4, 6], last_roll: null }
+    saveFilters.mockImplementationOnce(async update => ({
+      ...savedFrom(update), die_state: die, eligible_issue_ids: pool,
+      pool_version: 7, snoozed_thread_ids: [],
+    }))
+    const { queryClient, dieState, eligible, cleanup } = renderWithRollResources(<RollTagFiltersBar />)
+    await filtersTrigger()
+    await waitFor(() => expect(dieState).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(eligible).toHaveBeenCalledTimes(1))
+    await openFilters()
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by tag' }))
+    await screen.findByRole('group', { name: 'Horror filter' })
+    fireEvent.click(roleButton('Horror', 'Include'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save tag filters' }))
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.roll.eligibleIssueIdsAll())).toEqual(pool))
+    expect(queryClient.getQueryData(queryKeys.roll.dieState())).toEqual(die)
+    expect(dieState).toHaveBeenCalledTimes(1)
+    expect(eligible).toHaveBeenCalledTimes(1)
     cleanup()
   })
 

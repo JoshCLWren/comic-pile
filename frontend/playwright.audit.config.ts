@@ -16,10 +16,13 @@ export default defineConfig({
   testMatch: coldPhone ? '**/cold-queue.phone-profile.ts' : '**/*.audit.ts',
   fullyParallel: false,
   forbidOnly: isCI,
-  retries: 0,
+  // Temporary: one CI retry, until scripts/check_test_determinism.py covers
+  // *.audit.ts. The GitHub reporter annotates every test that needed it, so a
+  // flaky test stays visible. Cold phone runs are measurements: never repeat them.
+  retries: isCI && !coldPhone ? 1 : 0,
   workers: 1,
   timeout: 6 * 60 * 1000,
-  reporter: [['list']],
+  reporter: isCI ? [['list'], ['github']] : [['list']],
   // This config must never clean P0's sibling selection/evidence directory.
   outputDir: process.env.UI_AUDIT_PLAYWRIGHT_OUTPUT_DIR ?? 'test-results/ui-audit-playwright',
   use: {

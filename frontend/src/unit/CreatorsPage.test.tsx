@@ -433,7 +433,7 @@ describe('CreatorsPage', () => {
     renderPage()
 
     expect(await screen.findByRole('note')).toHaveTextContent(
-      'Partial list: some rated issues are still missing creator metadata',
+      'This list is incomplete because some rated issues are still missing creator info',
     )
   })
 

@@ -40,7 +40,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
   // page's own seeding skeleton rather than guest content with a sign-in CTA.
   if (isPending || authPending) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-loading">
+      <div className="min-h-screen flex items-center justify-center px-4 py-12" data-testid="demo-roll-loading">
         <div className="text-center space-y-3">
           <CubeIcon className="h-10 w-10 mx-auto animate-spin text-[var(--theme-comic-accent)]" aria-hidden="true" />
           <p className="text-sm font-bold text-[var(--theme-text-muted)]">Seeding sample roll…</p>
@@ -51,7 +51,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
 
   if (isError || !data) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-error">
+      <div className="min-h-screen flex items-center justify-center px-4 py-12" data-testid="demo-roll-error">
         <div className="surface-panel max-w-md mx-auto text-center space-y-4 p-6">
           <h1 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">
             The sample roll didn't load
@@ -81,7 +81,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
   }
 
   return (
-    <div className="min-h-screen px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-page">
+    <div className="min-h-screen px-4 py-12" data-testid="demo-roll-page">
       <div className="max-w-2xl mx-auto space-y-6">
         <section
           aria-label={signedIn ? 'Sample roll' : 'Guest demo hero'}
@@ -164,7 +164,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
 
             <p id="demo-rating-effect" className="text-sm text-[var(--theme-text-primary)]">
               {rating >= QUEUE_PROMOTION_THRESHOLD
-                ? 'In a real library this rating moves the series to the front of your queue and steps your die down.'
+                ? 'In a real library this rating moves the series to the front of My Comics and steps your die down.'
                 : 'In a real library this rating slides the series past the next roll and steps your die up.'}
             </p>
 
@@ -197,7 +197,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
                 className="h-12 inline-flex items-center gap-2 rounded-xl px-6 text-sm font-black bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] text-[var(--theme-primary-action-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus-ring)]"
                 data-testid="demo-signup-cta"
               >
-                <UserIcon className="h-4 w-4" aria-hidden="true" /> Create your queue
+                <UserIcon className="h-4 w-4" aria-hidden="true" /> Create your library
               </Link>
               <Link
                 to="/login"

@@ -295,7 +295,7 @@ async fn repeated_identity_adoption_does_not_create_an_empty_series() {
 
 /// Counts database commands sent by the real handler on this test's
 /// current-thread Tokio runtime, not Parse/Bind messages or provider work.
-mod transaction_budget {
+pub(super) mod transaction_budget {
     use std::{cell::Cell, future::Future, sync::Once};
 
     #[derive(Clone, Copy, Debug)]
@@ -311,19 +311,31 @@ mod transaction_budget {
     // (#7121); the scoped fallback load (#7109 remainder) issues one extra
     // statement because source entries carry confirmed series identities,
     // and logged 37 on that same shape. The #7648 receipt dual-write adds
-    // four set-based statements to the same commit transaction, after the
-    // pre-existing receipt upsert: DELETE positions, DELETE overlap
-    // decisions, INSERT positions, INSERT overlap decisions. None is
-    // eliminable waste: the receipt is upserted per (reader, source list),
-    // so stale typed children must be deleted before the replace, and each
-    // insert is one statement regardless of entry count. The recorded value
-    // is therefore 41, and a 42-command regression in either the fresh or
-    // the warm commit must fail here.
-    pub(super) const FRESH_MAX_COMMANDS: usize = 41;
-    pub(super) const WARM_MAX_COMMANDS: usize = 41;
+    // three set-based statements to the same commit transaction, after the
+    // pre-existing receipt upsert: one DELETE clearing both child tables,
+    // INSERT positions, INSERT overlap decisions. The #7650 source-link
+    // mirror adds one more: its typed children are cleared inside the
+    // source-link upsert, then every table is refilled by one statement.
+    // None is eliminable waste: each typed parent is upserted per (reader,
+    // source list), so stale children must be deleted before the replace,
+    // and each insert is one statement regardless of entry count. The #7813
+    // fix adds one more: a new order can block or free comics, so the commit
+    // stores the reader's blocked flags with one set-based UPDATE. The
+    // recorded value is therefore 42, and a 43-command regression in either
+    // the fresh or the warm commit must fail here.
+    pub(super) const FRESH_MAX_COMMANDS: usize = 42;
+    pub(super) const WARM_MAX_COMMANDS: usize = 42;
 
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
     struct Recorder;
+
+    pub(crate) fn install() {
+        static INIT: Once = Once::new();
+        INIT.call_once(|| {
+            log::set_logger(&Recorder).expect("install test command recorder");
+            log::set_max_level(log::LevelFilter::Debug);
+        });
+    }
 
     impl log::Log for Recorder {
         fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
@@ -332,7 +344,6 @@ mod transaction_budget {
                     meta.target(),
                     "tokio_postgres::query" | "tokio_postgres::simple_query"
                 )
-                && PHASE.get().is_some()
         }
 
         fn log(&self, record: &log::Record<'_>) {
@@ -341,7 +352,6 @@ mod transaction_budget {
             }
             let Some(phase) = PHASE.get() else { return };
             if record.target() == "tokio_postgres::query" {
-                // Never format the event: it includes bound values.
                 if let Phase::Counting(n) = phase {
                     PHASE.set(Some(Phase::Counting(n + 1)));
                 }
@@ -369,11 +379,7 @@ mod transaction_budget {
     }
 
     pub async fn check<F: Future>(max_commands: usize, request: F) -> F::Output {
-        static INIT: Once = Once::new();
-        INIT.call_once(|| {
-            log::set_logger(&Recorder).expect("install test command recorder");
-            log::set_max_level(log::LevelFilter::Debug);
-        });
+        install();
         assert!(PHASE.replace(Some(Phase::AwaitingStart)).is_none());
         let response = request.await;
         let phase = PHASE.replace(None);

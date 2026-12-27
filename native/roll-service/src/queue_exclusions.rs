@@ -7,7 +7,7 @@
 //! queue (status `excluded`, queue_position 0) exactly like the per-thread
 //! exclude path.
 
-use crate::{auth::AuthenticatedUser, db, queue, ApiError, AppState};
+use crate::{auth::AuthenticatedUser, db, issue_service, queue, ApiError, AppState};
 use axum::{
     extract::{Path, State},
     Json,
@@ -17,7 +17,12 @@ use std::sync::Arc;
 /// Maximum thread IDs accepted in one bulk queue exclusion/restore request.
 const MAX_BULK_THREAD_IDS: usize = 1000;
 
+/// Queue position where restored or resumed series enter (#7726).
+pub(crate) const RESTORE_QUEUE_POSITION: i32 = 1;
+
+mod restore;
 mod types;
+use restore::restore_ids;
 pub use types::*;
 
 fn bad_request(detail: &str) -> ApiError {
@@ -91,8 +96,8 @@ pub(crate) async fn renormalize_active_queue(
 /// Caller must hold the per-reader queue advisory lock. Every requested id is
 /// locked and validated before the set-based write, so a missing/foreign id is
 /// indistinguishable from another missing id and no row is mutated on failure.
-/// Exclusion deliberately does not touch `is_blocked`: it is distinct from
-/// prerequisite blocking.
+/// The caller refreshes `threads.is_blocked` from the canonical evaluator after
+/// this write: a removed series no longer contributes blocking (#7755).
 async fn exclude_manual_locked(
     transaction: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
@@ -203,36 +208,33 @@ pub(crate) async fn restore_locked_excluded_ids(
         .await
         .map_err(db::query_error)?;
 
-    // Restore: active threads (remaining > 0) go to the back of the queue in a
-    // stable order; fully-read threads return to the completed shelf.
-    let max_pos: i32 = transaction
-        .query_one(
-            "SELECT COALESCE(MAX(queue_position), 0)::int FROM threads \
-             WHERE user_id = $1 AND status = 'active'",
-            &[&user_id],
+    // Restore: active-bound rows enter at the front in id order and shift
+    // existing active rows down; fully-read rows return to the completed shelf.
+    // `ord` ranks only active-bound rows so a lower-id completed candidate
+    // never pushes an active restored row past position 1 (#7726).
+    transaction
+        .execute(
+            "WITH restoring AS (SELECT count(*)::int AS active_count FROM threads \
+                 WHERE user_id = $1 AND id = ANY($3::int[]) AND status = 'excluded' \
+                   AND issues_remaining > 0) \
+             UPDATE threads t SET queue_position = t.queue_position + $2 + r.active_count - 1 \
+             FROM restoring r WHERE t.user_id = $1 AND t.status = 'active' AND r.active_count > 0",
+            &[&user_id, &RESTORE_QUEUE_POSITION, &excluded_ids],
         )
         .await
-        .map_err(db::query_error)?
-        .get(0);
+        .map_err(db::query_error)?;
 
     let restored_rows = transaction
         .query(
-            "WITH candidates AS ( \
-                 SELECT t.id, \
-                        CASE WHEN t.issues_remaining > 0 THEN 'active' ELSE 'completed' END AS new_status, \
-                        row_number() OVER (ORDER BY t.id)::int AS ord \
-                 FROM threads t \
-                 WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND t.status = 'excluded' \
-             ) \
-             UPDATE threads t SET \
-                 status = c.new_status, \
-                 queue_position = CASE WHEN c.new_status = 'active' THEN $3 + c.ord ELSE 0 END, \
-                 queue_position_is_manual = false, \
-                 queue_exclusion_group_id = NULL \
-             FROM candidates c \
-             WHERE t.id = c.id \
-             RETURNING t.id, t.status",
-            &[&user_id, &excluded_ids, &max_pos],
+            "WITH candidates AS (SELECT t.id, \
+                 CASE WHEN t.issues_remaining > 0 THEN 'active' ELSE 'completed' END AS new_status, \
+                 row_number() OVER (PARTITION BY t.issues_remaining > 0 ORDER BY t.id)::int AS ord \
+                 FROM threads t WHERE t.user_id = $1 AND t.id = ANY($3::int[]) AND t.status = 'excluded') \
+             UPDATE threads t SET status = c.new_status, \
+                 queue_position = CASE WHEN c.new_status = 'active' THEN $2 + c.ord - 1 ELSE 0 END, \
+                 queue_position_is_manual = false, queue_exclusion_group_id = NULL \
+             FROM candidates c WHERE t.id = c.id RETURNING t.id, t.status",
+            &[&user_id, &RESTORE_QUEUE_POSITION, &excluded_ids],
         )
         .await
         .map_err(db::query_error)?;
@@ -296,6 +298,12 @@ pub async fn bulk_exclude(
     if manual {
         let excluded_thread_ids =
             exclude_manual_locked(&transaction, user.id(), &thread_ids).await?;
+        if !excluded_thread_ids.is_empty() {
+            // Removing a series from the queue releases what it blocked, so
+            // the denormalized flag is refreshed from the canonical evaluator
+            // in the same transaction (#7755).
+            issue_service::refresh_blocked_threads(&transaction, user.id()).await?;
+        }
         transaction.commit().await.map_err(db::query_error)?;
         return Ok(Json(BulkQueueExclusionResponse {
             group: None,
@@ -353,6 +361,9 @@ pub async fn bulk_exclude(
         .map_err(db::query_error)?;
 
     renormalize_active_queue(&transaction, user.id()).await?;
+    // A container bulk removal changes queue membership too: refresh the
+    // derived blocked flags from the canonical evaluator before commit (#7755).
+    issue_service::refresh_blocked_threads(&transaction, user.id()).await?;
     transaction.commit().await.map_err(db::query_error)?;
 
     Ok(Json(BulkQueueExclusionResponse {
@@ -365,41 +376,6 @@ pub async fn bulk_exclude(
         }),
         excluded_thread_ids,
     }))
-}
-
-/// Restore a set of excluded threads to the queue in one set-based write.
-async fn restore_ids(
-    state: &AppState,
-    user_id: i32,
-    thread_ids: Vec<i32>,
-) -> Result<Vec<i32>, ApiError> {
-    let thread_ids = normalize_thread_ids(thread_ids);
-    if thread_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut connection = db::checkout(state).await?;
-    let transaction = connection.transaction().await.map_err(db::query_error)?;
-    queue::lock_queue(&transaction, user_id).await?;
-
-    let rows = transaction
-        .query(
-            "SELECT id FROM threads \
-             WHERE user_id = $1 AND id = ANY($2::int[]) AND status = 'excluded' \
-             ORDER BY id FOR UPDATE",
-            &[&user_id, &thread_ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let excluded_ids: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
-    if excluded_ids.is_empty() {
-        transaction.commit().await.map_err(db::query_error)?;
-        return Ok(Vec::new());
-    }
-
-    let restored = restore_locked_excluded_ids(&transaction, user_id, &excluded_ids).await?;
-    transaction.commit().await.map_err(db::query_error)?;
-    Ok(restored)
 }
 
 /// `POST /api/v2/queue-exclusions/restore` — restore an explicit set of threads.
@@ -540,8 +516,15 @@ pub async fn restore_group(
         }));
     }
 
+    restore::delete_stop_reading_exclusions_for_restored_threads(
+        &transaction,
+        user.id(),
+        &thread_ids,
+    )
+    .await?;
     let restored_thread_ids =
         restore_locked_excluded_ids(&transaction, user.id(), &thread_ids).await?;
+    issue_service::refresh_blocked_threads(&transaction, user.id()).await?;
     transaction.commit().await.map_err(db::query_error)?;
     Ok(Json(BulkQueueRestoreResponse {
         restored_thread_ids,

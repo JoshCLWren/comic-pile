@@ -63,7 +63,7 @@ export interface CblAdoptionCommitWirePayload {
   idempotency_key?: string
 }
 
-type BrowseResponder = (call: BrowseCall) => LedgerResponse | Promise<LedgerResponse>
+type BrowseResponder = (call: BrowseCall, request: RecordedRequest) => LedgerResponse | Promise<LedgerResponse>
 type PreviewResponder = (sourceId: number) => LedgerResponse | Promise<LedgerResponse>
 type RelationshipsResponder = (sourceId: number) => LedgerResponse | Promise<LedgerResponse>
 type GraphResponder = (
@@ -355,7 +355,7 @@ export { browsePage, commitResult, entry, ownedList, preview, searchPage, source
 function installFixtureTransport(): void {
   const handlers: HandlerMap = {
     'GET /api/v2/cblSources': (request) =>
-      (browseQueue.shift() ?? browseResponder)(decodeBrowseCall(request)),
+      (browseQueue.shift() ?? browseResponder)(decodeBrowseCall(request), request),
     'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
   }
   for (const id of [7, 8]) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
-import CreatorExhibitCanvas from './CreatorExhibitCanvas'
+import { useAmbientWall, useCreatorWall, type CreatorWallScene } from '../contexts/AmbientWallContext'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
@@ -46,12 +46,31 @@ function CreatorSceneMeta({ exhibit }: { exhibit: CreatorExhibit }) {
       : null
   const roles = formatCreatorRoles(exhibit.roles)
   return (
-    <div className="sr-only" role="group" aria-label={exhibit.title} data-testid="creator-showcase-meta">
-      <p>{exhibit.title}{roles ? ` · ${roles}` : ''}</p>
-      <p>{avg ? `Avg ${avg}/5 · ` : ''}{exhibit.ratingsCount} rated comics</p>
-      <p>Your ratings of these comics</p>
+    <div
+      className="min-w-0"
+      role="group"
+      aria-label={exhibit.title}
+      data-testid="creator-showcase-meta"
+    >
+      <p
+        className="surface-panel block w-fit max-w-full truncate px-1.5 py-1 text-[13px] leading-5 font-semibold tracking-tight text-[var(--theme-text-primary)] md:px-3 md:py-1.5 md:text-sm"
+        data-testid="creator-showcase-credit"
+      >
+        {exhibit.title}
+        {roles ? ` · ${roles}` : ''}
+      </p>
+      <p className="sr-only">
+        {avg ? `Avg ${avg}/5 · ` : ''}
+        {exhibit.ratingsCount} rated comics
+      </p>
+      <p className="sr-only">Your ratings of these comics</p>
     </div>
   )
+}
+
+/** One scene's identity on the wall: its creator and exact usable covers. */
+function exhibitKey(exhibit: CreatorExhibit): string {
+  return `${exhibit.key}:${exhibit.signature}`
 }
 
 function useDocumentHidden(): boolean {
@@ -68,11 +87,12 @@ function useDocumentHidden(): boolean {
 /**
  * Roll's synchronized one-creator retrospective (#7225).
  *
- * One slideshow state drives both the full-bleed creator-only wall and its
- * caption. The next scene is staged off-opacity until every planned tile has
- * decoded, then the wall and caption commit together. Failed covers backfill
- * from unused same-creator art; a scene below six usable covers is skipped.
- * The generic ambient pool is never requested or merged here.
+ * One slideshow state drives the creator's covers on the shell wall and the
+ * caption rendered here. This component paints no artwork of its own (#8014):
+ * the shell shows the committed scene in place of the reader's cover pool, and
+ * decodes the next one out of sight until wall and caption commit together.
+ * Failed covers backfill from unused same-creator art; a scene below six usable
+ * covers is skipped.
  */
 export function CreatorShowcaseWall(props: CreatorShowcaseWallProps) {
   return <CreatorShowcaseWallInner key={props.ownerId ?? 0} {...props} />
@@ -135,6 +155,8 @@ function CreatorShowcaseWallInner({
   )
 
   const [committed, setCommitted] = useState<{ key: string; signature: string } | null>(null)
+  const [showDefaultArt, setShowDefaultArt] = useState(false)
+  const [pendingCreatorRestore, setPendingCreatorRestore] = useState(false)
   const committedExhibit = committed
     ? eligible.find(
         (exhibit) => exhibit.key === committed.key && exhibit.signature === committed.signature,
@@ -145,10 +167,17 @@ function CreatorShowcaseWallInner({
     if (committed && !committedExhibit) setCommitted(null)
   }, [committed, committedExhibit])
 
-  const committedKey = committedExhibit
-    ? `${committedExhibit.key}:${committedExhibit.signature}`
-    : undefined
-  // A staged scene pauses only the automatic timer; controls keep their state.
+  useEffect(() => {
+    if (pendingCreatorRestore && eligible.length === 0) {
+      setPendingCreatorRestore(false)
+      setShowDefaultArt(false)
+    }
+  }, [pendingCreatorRestore, eligible.length])
+
+  const committedKey = committedExhibit ? exhibitKey(committedExhibit) : undefined
+  const { paused } = useAmbientWall()
+  // A staged scene or a paused wall stops only the automatic timer; controls
+  // keep their state.
   const [holdAutoAdvance, setHoldAutoAdvance] = useState(false)
   const activeSlideshow = useShowcaseSlideshow({
     count: eligible.length,
@@ -158,19 +187,24 @@ function CreatorShowcaseWallInner({
     keys: sceneKeys,
     paging,
     commitKey: committedKey,
-    holdAutoAdvance,
+    holdAutoAdvance: holdAutoAdvance || paused || showDefaultArt || pendingCreatorRestore,
   })
 
   const target = eligible[activeSlideshow.index] ?? eligible[0]
+  const restoreTarget = committedExhibit ?? target
   const staging =
     !hidden &&
     !suspended &&
-    target &&
-    (!committedExhibit ||
-      committedExhibit.key !== target.key ||
-      committedExhibit.signature !== target.signature)
-      ? target
-      : null
+    (pendingCreatorRestore
+      ? restoreTarget
+      : showDefaultArt
+        ? null
+        : target &&
+          (!committedExhibit ||
+            committedExhibit.key !== target.key ||
+            committedExhibit.signature !== target.signature)
+          ? target
+          : null)
   useEffect(() => {
     setHoldAutoAdvance(staging !== null)
   }, [staging])
@@ -179,38 +213,108 @@ function CreatorShowcaseWallInner({
     [staging],
   )
   const stagingToken = staging
-    ? `${staging.key}:${staging.signature}:${stagingCovers.map((cover) => cover.coverUrl).join('|')}`
+    ? `${exhibitKey(staging)}:${stagingCovers.map((cover) => cover.coverUrl).join('|')}`
     : null
   const stagingTokenRef = useRef<string | null>(null)
   stagingTokenRef.current = stagingToken
   const targetRef = useRef<CreatorExhibit | undefined>(undefined)
   targetRef.current = target
+  const restoreTargetRef = useRef<CreatorExhibit | undefined>(undefined)
+  restoreTargetRef.current = restoreTarget
+  const pendingRestoreRef = useRef(false)
+  pendingRestoreRef.current = pendingCreatorRestore
 
   const commitStaging = useCallback((token: string | null) => {
     if (token === null || stagingTokenRef.current !== token) return
-    const current = targetRef.current
+    const current = pendingRestoreRef.current ? restoreTargetRef.current : targetRef.current
     if (!current) return
     setCommitted({ key: current.key, signature: current.signature })
+    if (pendingRestoreRef.current) {
+      setPendingCreatorRestore(false)
+      setShowDefaultArt(false)
+    }
   }, [])
 
   const committedCovers = useMemo(
     () => (committedExhibit ? exhibitCovers(committedExhibit.issues) : []),
     [committedExhibit],
   )
-  const animate = activeSlideshow.isPlaying
+  const wallScene = useMemo<CreatorWallScene>(
+    () =>
+      showDefaultArt
+        ? {
+            art: null,
+            next: staging
+              ? {
+                  key: exhibitKey(staging),
+                  covers: stagingCovers,
+                  onCoverError: (src) => markBroken(staging.key, src),
+                  onReady: () => commitStaging(stagingToken),
+                }
+              : null,
+          }
+        : {
+            art: committedExhibit
+              ? {
+                  key: exhibitKey(committedExhibit),
+                  covers: committedCovers,
+                  onCoverError: (src) => markBroken(committedExhibit.key, src),
+                }
+              : null,
+            next: staging
+              ? {
+                  key: exhibitKey(staging),
+                  covers: stagingCovers,
+                  onCoverError: (src) => markBroken(staging.key, src),
+                  onReady: () => commitStaging(stagingToken),
+                }
+              : null,
+          },
+    [showDefaultArt, committedExhibit, committedCovers, staging, stagingCovers, stagingToken, markBroken, commitStaging],
+  )
+  useCreatorWall(wallScene)
   const canNavigate = eligible.length > 1 || (paging !== undefined && !paging.isSinglePage)
   // #7536: the approved Ready wireframe keeps prev/pause/next off screen. The
   // issue allows one clearly labelled browse control instead of that trio, so
   // this is the only control the wall renders.
   const browse =
-    committedExhibit && canNavigate ? (
+    committedExhibit && canNavigate && !showDefaultArt && !pendingCreatorRestore ? (
       <button
         type="button"
         onClick={activeSlideshow.next}
         data-testid="showcase-browse"
-        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-3"
       >
         Browse the pool
+      </button>
+    ) : null
+  const defaultArtToggle =
+    committedExhibit || ((showDefaultArt || pendingCreatorRestore) && eligible.length > 0) ? (
+      <button
+        type="button"
+        disabled={suspended}
+        aria-disabled={suspended || undefined}
+        onClick={() => {
+          if (suspended) return
+          if (showDefaultArt || pendingCreatorRestore) {
+            setPendingCreatorRestore(true)
+            setShowDefaultArt(true)
+          } else {
+            setPendingCreatorRestore(false)
+            setShowDefaultArt(true)
+            // Returning to the reader's covers drops any pending browse; point
+            // the slideshow back at the committed creator once art resumes.
+            if (committedExhibit) {
+              const at = eligible.indexOf(committedExhibit)
+              if (at >= 0) activeSlideshow.setIndex(at)
+            }
+          }
+        }}
+        data-testid="showcase-default-art"
+        aria-pressed={showDefaultArt || pendingCreatorRestore}
+        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:cursor-not-allowed disabled:opacity-60 md:px-3"
+      >
+        Show my covers
       </button>
     ) : null
 
@@ -235,6 +339,12 @@ function CreatorShowcaseWallInner({
       }: ${issueLabel(committedExhibit.issues[0])}.`
     : undefined
 
+  const controls = browse || defaultArtToggle ? (
+    <div className="roll-showcase-controls flex flex-row items-center gap-1 md:flex-row md:items-center md:gap-2">
+      {[browse, defaultArtToggle].filter(Boolean)}
+    </div>
+  ) : null
+
   return (
     <section
       className={`roll-showcase ${className}`}
@@ -245,34 +355,11 @@ function CreatorShowcaseWallInner({
       onFocus={onFocus}
       onBlur={onBlur}
     >
-      {committedExhibit ? (
-        <CreatorExhibitCanvas
-          key={`committed:${committedExhibit.key}:${committedExhibit.signature}`}
-          covers={committedCovers}
-          className={animate ? 'creator-exhibit-enter' : undefined}
-          onCoverError={(src) => {
-            if (committedExhibit) markBroken(committedExhibit.key, src)
-          }}
-        />
-      ) : null}
-      {staging && stagingCovers.length >= 6 ? (
-        <CreatorExhibitCanvas
-          key={`staging:${staging.key}:${staging.signature}`}
-          covers={stagingCovers}
-          testId="creator-exhibit-staging"
-          tileTestId="creator-exhibit-staging-tile"
-          className="creator-exhibit-staging"
-          onCoverError={(src) => {
-            if (staging) markBroken(staging.key, src)
-          }}
-          onReady={() => commitStaging(stagingToken)}
-        />
-      ) : null}
-      {committedExhibit ? (
+      {committedExhibit && !showDefaultArt ? (
         <>
           <div className="roll-showcase-foreground">
             <CreatorSceneMeta exhibit={committedExhibit} />
-            {browse ? <div className="roll-showcase-controls">{browse}</div> : null}
+            {controls}
           </div>
           <ul className="sr-only" data-testid="creator-showcase-issue-list">
             {committedExhibit.issues.map((issue) => (
@@ -285,6 +372,10 @@ function CreatorShowcaseWallInner({
             </p>
           ) : null}
         </>
+      ) : showDefaultArt && eligible.length > 0 ? (
+        <div className="roll-showcase-foreground">
+          {controls}
+        </div>
       ) : null}
     </section>
   )

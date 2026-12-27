@@ -144,6 +144,16 @@ fn catalog_inline_hydration_budget_matches_request_deadline() {
         Duration::from_millis(1500)
     );
     assert!(inline_hydration_budget(Duration::from_secs(9)).is_zero());
+    // #8021: an explicit refresh may use the full window a save caps at 3s.
+    assert_eq!(
+        explicit_refresh_budget(Duration::ZERO),
+        Duration::from_millis(8500)
+    );
+    assert_eq!(
+        explicit_refresh_budget(Duration::from_secs(5)),
+        Duration::from_millis(3500)
+    );
+    assert!(explicit_refresh_budget(Duration::from_secs(9)).is_zero());
 }
 
 #[test]

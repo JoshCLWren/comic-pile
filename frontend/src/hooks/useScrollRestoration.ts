@@ -9,6 +9,7 @@ import {
 import { readAppScrollOffset } from '../scroll/appScrollElement'
 
 const SESSION_STORAGE_KEY = 'comic-pile:scroll-positions'
+export const QUEUE_FOCUS_STORAGE_KEY = 'comic-pile:queue-focus-thread'
 const MAX_SAVED_ANCHORS = 8
 const ANCHOR_SELECTOR = '[data-scroll-anchor]'
 
@@ -162,6 +163,7 @@ export function useScrollRestoration(): void {
   const currentKey = location.key || 'default'
   const pathname = location.pathname
   const saveScheduled = useRef(false)
+  const previousPathname = useRef<string | null>(null)
 
   const saveCurrentScroll = useCallback(() => {
     if (typeof window === 'undefined') {
@@ -227,13 +229,33 @@ export function useScrollRestoration(): void {
     if (typeof window === 'undefined') {
       return
     }
-    // Back/forward and reloads return to the prior position; new screens start at the top.
+    const cameFromThread = previousPathname.current?.startsWith('/thread/') ?? false
+    previousPathname.current = pathname
+    // Back/forward and an in-app return from a thread restore the prior position;
+    // other new screens start at the top.
     const saved = readStore()[pathname]
     // Resolve on every pass, not just once: deferred Queue rows are not in the
     // DOM at mount, so an anchor can appear only after the first restore. A
     // target frozen at the raw offset would be re-applied even after a repaired
     // row disappears, skipping the nearest surviving anchor.
-    const resolveTarget = () => (navType === 'POP' ? resolveRestoreTarget(saved) : 0)
+    const shouldRestoreQueueReturn = pathname === '/queue' && cameFromThread
+    const shouldRestore = navType === 'POP' || shouldRestoreQueueReturn
+    const resolveTarget = () => (shouldRestore ? resolveRestoreTarget(saved) : 0)
+    let focusRestored = false
+    const restoreQueueFocus = () => {
+      if (!shouldRestore || focusRestored || pathname !== '/queue') return
+      let threadId: string | null = null
+      try {
+        threadId = sessionStorage.getItem(QUEUE_FOCUS_STORAGE_KEY)
+      } catch {
+        return
+      }
+      if (!threadId) return
+      const title = document.querySelector<HTMLElement>(`[data-queue-thread-title="${threadId}"]`)
+      if (!title) return
+      title.focus({ preventScroll: true })
+      focusRestored = true
+    }
     const endRestore = beginRouteRestore()
     let cancelled = false
     let userMoved = false
@@ -246,6 +268,7 @@ export function useScrollRestoration(): void {
         return
       }
       restoreRouteScrollPosition(resolveTarget())
+      restoreQueueFocus()
     }
 
     if (!('requestAnimationFrame' in window)) {

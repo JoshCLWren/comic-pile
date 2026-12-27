@@ -444,7 +444,7 @@ describe('ReadingBoundaryExplanation', () => {
       }),
     })
     expect(screen.getByRole('link', { name: 'Open One Year In issue #1' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Reading and mapping actions for One Year In #1' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for One Year In #1' })).toBeEnabled()
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveAttribute(
       'aria-label', 'No cover for One Year In #1',
     )

@@ -7,6 +7,8 @@ interface StopReadingSeriesActionProps {
   seriesTitle: string
   /** Surface-owned button treatment; the shared dialog stays identical. */
   className: string
+  onStopped?: () => void
+  showSeriesTitle?: boolean
   disabled?: boolean
 }
 
@@ -23,8 +25,10 @@ export default function StopReadingSeriesAction({
   seriesTitle,
   className,
   disabled = false,
+  showSeriesTitle = false,
+  onStopped,
 }: StopReadingSeriesActionProps) {
-  const stopReading = useStopReadingDialog()
+  const stopReading = useStopReadingDialog(onStopped)
 
   return (
     <>
@@ -36,7 +40,7 @@ export default function StopReadingSeriesAction({
         title="Stops this exact publishing series in your personal reading order; other lists, history and ratings are kept."
         className={className}
       >
-        Stop reading
+        {showSeriesTitle ? `Stop reading ${seriesTitle}` : 'Stop reading'}
       </button>
       {stopReading.dialog}
     </>

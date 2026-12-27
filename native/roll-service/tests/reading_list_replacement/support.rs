@@ -85,13 +85,13 @@ pub async fn setup() -> Fixture {
                ({ISSUE_B}, 4026300, '2', 'unread', NOW(), 1),
                ({ISSUE_MANUAL}, 4026300, '3', 'unread', NOW(), 2);
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT {ISSUE_A}, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        SELECT {ISSUE_A}, ei.id, 'confirmed', 'test', NOW(), NOW()
           FROM external_identities ei
           WHERE ei.provider = 'comicvine' AND ei.external_id = '4026-cv-a';
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT {ISSUE_B}, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        SELECT {ISSUE_B}, ei.id, 'confirmed', 'test', NOW(), NOW()
           FROM external_identities ei
           WHERE ei.provider = 'comicvine' AND ei.external_id = '4026-cv-b';
 
@@ -102,12 +102,11 @@ pub async fn setup() -> Fixture {
           ({TARGET_LIST_ID}, {user_id}, 'Alpha Flight', 'target', 'loose', NOW(), NOW(), NOW()),
           ({OTHER_LIST_ID}, {user_id}, 'Alpha Flight', 'other', 'loose', NOW(), NOW(), NOW());
         INSERT INTO custom_cbl_entries
-          (id, list_id, issue_id, position, created_at, is_checkpoint,
-           checkpoint_target_issue_ids, gate, skipped)
+          (id, list_id, issue_id, position, created_at, gate, skipped)
         VALUES
-          (4026400, {TARGET_LIST_ID}, {ISSUE_MANUAL}, 0, NOW(), true, '[]'::json, 'hold', true),
-          (4026401, {TARGET_LIST_ID}, {ISSUE_B}, 1, NOW(), false, '[]'::json, 'none', false),
-          (4026402, {OTHER_LIST_ID}, {ISSUE_A}, 0, NOW(), false, '[]'::json, 'none', false);
+          (4026400, {TARGET_LIST_ID}, {ISSUE_MANUAL}, 0, NOW(), 'hold', true),
+          (4026401, {TARGET_LIST_ID}, {ISSUE_B}, 1, NOW(), 'none', false),
+          (4026402, {OTHER_LIST_ID}, {ISSUE_A}, 0, NOW(), 'none', false);
         INSERT INTO custom_cbl_overlap_decisions
           (id, user_id, list_id, continuing_external_identity_id,
            waiting_external_identity_id, created_at, updated_at)
@@ -201,4 +200,21 @@ pub async fn get(fixture: &Fixture, uri: &str) -> (StatusCode, Value) {
             .unwrap(),
     )
     .await
+}
+
+/// Store a wrong blocked flag on every series (#7811).
+pub async fn block_everything(state: &Arc<AppState>) {
+    let conn = state.pool.get().await.unwrap();
+    conn.execute("UPDATE threads SET is_blocked = true", &[])
+        .await
+        .unwrap();
+}
+
+/// Whether the wrong flags from `block_everything` are all still there.
+pub async fn everything_blocked(state: &Arc<AppState>) -> bool {
+    let conn = state.pool.get().await.unwrap();
+    conn.query_one("SELECT bool_and(is_blocked) FROM threads", &[])
+        .await
+        .unwrap()
+        .get(0)
 }

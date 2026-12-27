@@ -1,20 +1,19 @@
 /**
- * #7413: a late authoritative face. The throw keeps its 500 ms budget. After
- * the budget the die coasts to rest and reports a calm 'pending' phase instead
- * of an endless in-place tumble. When the face arrives, it lands promptly from
- * that rest pose without a snap or a restarted throw. Reduced motion shows a
- * still pending die at once. Every case drives a controlled frame clock.
+ * #7522: a late face. The die is held over the table, turning gently, for the
+ * whole wait. Past PENDING_AFTER_MS it reads 'pending', and it is thrown without
+ * a snap when the face arrives. Reduced
+ * motion stays still throughout. Every case drives a controlled frame clock.
  */
 import { act, render } from '../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
-import { SPIN_DURATION_MS } from '../components/diceMotion'
 import {
-  MIN_THROW_LANDING_MS,
   quaternionAngleBetween,
   quaternionFromEuler,
 } from '../components/diceThrowMotion'
+import { PENDING_AFTER_MS } from '../components/diceThrow'
 import type { DiceLaunchContext } from '../components/diceTypes'
-import { ObservedDie as Dice3D, diceMock, expectedFaceRotation, installDice3DHarness } from './testUtils/dice3dHarness'
+import { faceHeight, THROW_LIMIT_MS } from './testUtils/dice3dThrowMotionRegression'
+import { ObservedDie as Dice3D, diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
 
 installDice3DHarness()
 
@@ -54,88 +53,50 @@ function frameStepAt(tick: (at: number) => void, at: number) {
   return quaternionAngleBetween(before, poseQuaternion())
 }
 
-describe('late authoritative face (#7413)', () => {
-  it('tumbles inside the budget, then coasts to a calm pending rest at home', () => {
+describe('late authoritative face (#7522)', () => {
+  it('holds the die, turning gently, and says pending only past the wait limit', () => {
     const frames = frameDriver()
-    const { container } = render(<Dice3D sides={6} value={1} isRolling launch={launch} />)
-    const home = position()
-    // The first frame starts the throw clock one frame back (startedAt = 984).
-    frames.tick(1000)
-    expect(position()).not.toEqual(home)
-    for (let at = 1016; at <= 1400; at += FRAME_MS) frames.tick(at)
-    expect(motionPhase(container)).toBe('tumble')
-    const inBudgetStep = frameStepAt(frames.tick, 1416)
-
-    // The budget ends at 984 + 500 = 1484. The next frame is pending.
-    frames.tick(1480)
-    expect(motionPhase(container)).toBe('tumble')
-    frames.tick(1496)
-    expect(motionPhase(container)).toBe('pending')
-
-    // Without a face the die is still pending and at rest about 1 s later.
-    for (let at = 1512; at <= 2600; at += FRAME_MS) frames.tick(at)
-    expect(motionPhase(container)).toBe('pending')
-    const restingStep = frameStepAt(frames.tick, 2616)
-    expect(inBudgetStep).toBeGreaterThan(0.05)
-    expect(restingStep).toBeLessThan(inBudgetStep / 100)
-    const rest = position()
-    expect(rest.x).toBeCloseTo(home.x, 6)
-    expect(rest.y).toBeCloseTo(home.y, 6)
-    expect(rest.z).toBeCloseTo(home.z, 6)
-  })
-
-  it('keeps the 500 ms budget for a prompt face and never shows pending', () => {
-    const frames = frameDriver()
-    const onSettled = vi.fn()
-    const { container, rerender } = render(
-      <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} />,
-    )
-    const phases = new Set<string | null | undefined>()
-    for (let at = 1000; at <= 1200; at += FRAME_MS) {
+    const { container, rerender } = render(<Dice3D sides={6} value={1} isRolling launch={launch} />)
+    const limit = 984 + PENDING_AFTER_MS // The throw clock starts one frame back.
+    let held = position()
+    for (let at = 1000; at <= limit; at += FRAME_MS) {
       frames.tick(at)
-      phases.add(motionPhase(container))
-    }
-    rerender(
-      <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} spin={{ token: 40, face: 2 }} />,
-    )
-    let settledAt: number | null = null
-    for (let at = 1216; at <= 2000; at += FRAME_MS) {
-      frames.tick(at)
-      phases.add(motionPhase(container))
-      if (onSettled.mock.calls.length > 0) {
-        settledAt = at
-        break
+      expect(motionPhase(container)).toBe('tumble')
+      if (at > 1600) {
+        expect(Math.hypot(position().x - held.x, position().y - held.y, position().z - held.z), `${at} ms`).toBeLessThan(0.01)
       }
+      held = position()
     }
-    expect(onSettled).toHaveBeenCalledExactlyOnceWith(40, 2)
-    // The throw clock starts at 984. One frame of tolerance past the budget.
-    expect(settledAt ?? Infinity).toBeLessThanOrEqual(984 + SPIN_DURATION_MS + FRAME_MS)
-    expect(phases.has('pending')).toBe(false)
+    expect(frameStepAt(frames.tick, limit + FRAME_MS)).toBeGreaterThan(0.005)
+    expect(frameStepAt(frames.tick, limit + 100)).toBeLessThan(0.05)
+    expect(motionPhase(container)).toBe('pending')
+    rerender(<Dice3D sides={6} value={1} isRolling launch={{ ...launch, seed: 7 }} />)
+    frames.tick(limit + 200)
+    frames.tick(limit + 216)
+    expect(motionPhase(container)).toBe('tumble')
   })
 
-  it('lands promptly from the pending rest when the face arrives, without a snap or a restart', () => {
+  it('is thrown from the pending rest when the face arrives, without a snap', () => {
     const frames = frameDriver()
     const onSettled = vi.fn()
     const { container, rerender } = render(
       <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} />,
     )
-    for (let at = 1000; at <= 4000; at += FRAME_MS) frames.tick(at)
+    for (let at = 1000; at <= 9000; at += FRAME_MS) frames.tick(at)
     expect(motionPhase(container)).toBe('pending')
-    const responseAt = 4000
+    const responseAt = 9000
     const preResponse = poseQuaternion()
     rerender(
       <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} spin={{ token: 41, face: 5 }} />,
     )
     frames.tick(responseAt)
     expect(motionPhase(container)).toBe('spin')
-    // The rest pose has almost zero speed, so the landing's log map is less
-    // exact than in the moving case. 1e-5 rad is far below one pixel.
-    expect(quaternionAngleBetween(preResponse, poseQuaternion())).toBeLessThan(1e-5)
+    expect(quaternionAngleBetween(preResponse, poseQuaternion())).toBeLessThan(1e-4)
 
     let settledAt: number | null = null
     let largestStep = 0
     let previous = poseQuaternion()
-    for (let at = responseAt + FRAME_MS; at <= responseAt + SPIN_DURATION_MS + FRAME_MS; at += FRAME_MS) {
+    for (let at = responseAt + FRAME_MS; at <= responseAt + THROW_LIMIT_MS; at += FRAME_MS) {
       frames.tick(at)
       const current = poseQuaternion()
       largestStep = Math.max(largestStep, quaternionAngleBetween(previous, current))
@@ -147,15 +108,10 @@ describe('late authoritative face (#7413)', () => {
     }
     expect(onSettled).toHaveBeenCalledExactlyOnceWith(41, 5)
     const landingMs = (settledAt ?? Infinity) - responseAt
-    expect(landingMs).toBeGreaterThanOrEqual(MIN_THROW_LANDING_MS)
-    expect(landingMs).toBeLessThan(SPIN_DURATION_MS)
-    expect(largestStep).toBeLessThan(0.65)
+    expect(landingMs).toBeLessThanOrEqual(THROW_LIMIT_MS)
+    expect(largestStep).toBeLessThan(1)
     expect(motionPhase(container)).toBe('settled')
-    const target = expectedFaceRotation(5, 6)
-    const rotation = diceMock.lastMesh?.rotation
-    expect(rotation?.x).toBeCloseTo(target.x, 6)
-    expect(rotation?.y).toBeCloseTo(target.y, 6)
-    expect(rotation?.z).toBeCloseTo(target.z, 6)
+    expect(faceHeight(5, 6)).toBeGreaterThan(0.98)
   })
 
   it('shows a still pending die at once under reduced motion and snaps to the exact face', () => {

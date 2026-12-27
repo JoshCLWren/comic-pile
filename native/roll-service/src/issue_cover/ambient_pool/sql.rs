@@ -8,29 +8,47 @@ use std::sync::LazyLock;
 /// stored cover URL. Issue IDs and URLs are deduplicated so a traversal never
 /// repeats a reference while distinct art remains. The keyset predicate keeps
 /// pagination stable and bounded without per-issue reads.
+///
+/// #8099: read issues and rated issues come from two separate index-backed
+/// branches. The previous single query probed `events` with a correlated
+/// `EXISTS` for every owned issue behind an `OR`, so a large library paid one
+/// event lookup per issue and the planner could not use one index path.
+///
+/// `MATERIALIZED` is required, not a hint. The URL patterns make PostgreSQL
+/// expect very few covers. Merged into the joins, that estimate made it build
+/// `owned` again for every mapped cover: 20 seconds on a large library.
 pub(super) static COVER_POOL_SQL: LazyLock<String> = LazyLock::new(|| {
-    let cover = crate::issue_cover::cover_sql("ei.metadata_json");
+    // #7877: read the typed column filled at import (#7577). The archive
+    // `metadata_json` is not read here.
+    let cover = crate::issue_cover::typed_cover_sql("cover_image_url");
     format!(
         r#"
-WITH owned AS (
-  SELECT DISTINCT i.id AS issue_id, i.issue_number
-  FROM issues i
-  JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
-  WHERE i.status = 'read'
-     OR EXISTS (
-       SELECT 1 FROM events e
-       WHERE e.user_id = $1 AND e.issue_id = i.id
-         AND e.type = 'rate' AND e.rating IS NOT NULL
-     )
+WITH owned AS MATERIALIZED (
+  SELECT i.id AS issue_id, i.issue_number
+  FROM threads t
+  JOIN issues i ON i.thread_id = t.id
+  WHERE t.user_id = $1 AND i.status = 'read'
+  UNION
+  SELECT i.id AS issue_id, i.issue_number
+  FROM events e
+  JOIN issues i ON i.id = e.issue_id
+  JOIN threads t ON t.id = i.thread_id
+  WHERE e.user_id = $1 AND t.user_id = $1
+    AND e.type = 'rate' AND e.rating IS NOT NULL
 ),
-cover_candidates AS (
-  SELECT o.issue_id, o.issue_number, ei.id AS identity_id, ({cover}) AS image_url
+stored_covers AS MATERIALIZED (
+  SELECT o.issue_id, o.issue_number, ei.id AS identity_id, cv.cover_image_url
   FROM owned o
   JOIN issue_external_identity_mappings iem
     ON iem.issue_id = o.issue_id AND iem.status = 'confirmed'
   JOIN external_identities ei
     ON ei.id = iem.external_identity_id
    AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+  JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
+),
+cover_candidates AS (
+  SELECT issue_id, issue_number, identity_id, ({cover}) AS image_url
+  FROM stored_covers
 ),
 cover_rows AS (
   -- Rank usable art first, then pick one row per issue. An issue whose
@@ -78,6 +96,14 @@ mod tests {
             "rated marker missing"
         );
         assert!(
+            sql.contains("UNION"),
+            "read and rated issues must stay separate index paths"
+        );
+        assert!(
+            !sql.contains("OR EXISTS"),
+            "correlated rate probe defeats the index path"
+        );
+        assert!(
             sql.contains("iem.status = 'confirmed'"),
             "unconfirmed mapping used"
         );
@@ -85,6 +111,14 @@ mod tests {
         assert!(
             sql.contains("ei.entity_type = 'issue'"),
             "wrong entity type"
+        );
+        assert!(
+            sql.contains("cv.cover_image_url"),
+            "typed cover column missing"
+        );
+        assert!(
+            !sql.contains("metadata_json"),
+            "archive JSON read in the cover pool"
         );
         let usable = sql
             .find("WHERE image_url IS NOT NULL")

@@ -22,7 +22,7 @@ export const authRoutes: readonly RouteDeclaration[] = [
     layout: 'public',
     seo: {
       visibility: 'public-noindex',
-      title: `Create your queue — ${APP_TITLE}`,
+      title: `Create your library — ${APP_TITLE}`,
       description: UTILITY_DESCRIPTION,
     },
   },

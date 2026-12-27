@@ -6,6 +6,9 @@
 //! availability from the same canonical Rust eligibility snapshot Roll and
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
+mod reader;
+pub use reader::read_reading_list;
+
 use crate::{
     auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
@@ -38,10 +41,8 @@ pub struct ReadingListEntry {
     pub series_name: String,
     pub issue_number: String,
     pub status: String,
-    pub is_checkpoint: bool,
     pub gate: String,
     pub skipped: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -100,10 +101,8 @@ pub struct ReadingListReaderEntry {
     pub series_name: String,
     pub issue_number: String,
     pub status: String,
-    pub is_checkpoint: bool,
     pub gate: String,
     pub skipped: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
     pub availability: String,
     pub explanation: Option<ReadingListBlockerExplanation>,
 }
@@ -126,6 +125,8 @@ pub struct ReadingListWrite {
     pub issue_ids: Vec<i32>,
     #[serde(default)]
     pub entry_intents: Option<BTreeMap<i32, ReadingListEntryIntent>>,
+    /// One-release compatibility (#7596): accepted from an open old browser
+    /// tab and ignored; never persisted. Remove next release.
     #[serde(default)]
     pub checkpoint_issue_ids: Option<Vec<i32>>,
     #[serde(default)]
@@ -194,8 +195,7 @@ pub(crate) async fn load_entries(
     let rows = tx
         .query(
             "SELECT e.id, e.position, e.issue_id, i.thread_id, t.title, i.issue_number,
-                    i.status, e.is_checkpoint, e.gate, e.skipped,
-                    e.checkpoint_target_issue_ids::text
+                    i.status, e.gate, e.skipped
              FROM custom_cbl_entries e
              JOIN issues i ON i.id=e.issue_id
              JOIN threads t ON t.id=i.thread_id
@@ -215,13 +215,8 @@ pub(crate) async fn load_entries(
             series_name: row.get(4),
             issue_number: row.get(5),
             status: row.get(6),
-            is_checkpoint: row.get(7),
-            gate: row.get(8),
-            skipped: row.get(9),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(
-                &row.get::<_, String>(10),
-            )
-            .unwrap_or_default(),
+            gate: row.get(7),
+            skipped: row.get(8),
         })
         .collect())
 }
@@ -319,7 +314,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
             update_reading_list,
             delete_reading_list
         ))
-        .routes(utoipa_axum::routes!(read_reading_list))
+        .routes(utoipa_axum::routes!(reader::read_reading_list))
         .routes(utoipa_axum::routes!(
             crate::global_cbl::api::get_reading_list_shared_definition
         ))
@@ -419,12 +414,6 @@ pub async fn create_reading_list(
         .await
         .map_err(db::query_error)?;
     let list_id: i32 = row.get(0);
-    let checkpoints: BTreeSet<i32> = request
-        .checkpoint_issue_ids
-        .clone()
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
     for (position, issue_id) in request.issue_ids.iter().enumerate() {
         let intent = request
             .entry_intents
@@ -436,32 +425,11 @@ pub async fn create_reading_list(
             return Err(ApiError::BadRequest("Invalid gate".to_string()));
         }
         let skipped = intent.is_some_and(|value| value.skipped);
-        let targets = request
-            .checkpoint_targets
-            .as_ref()
-            .and_then(|targets| targets.get(issue_id))
-            .cloned()
-            .unwrap_or_default();
         tx.execute(
             "INSERT INTO custom_cbl_entries
-               (list_id, issue_id, position, created_at, is_checkpoint,
-                checkpoint_target_issue_ids, gate, skipped)
-             VALUES ($1,$2,$3,NOW(),$4,$5::text::json,$6,$7)",
-            &[
-                &list_id,
-                issue_id,
-                &(position as i32),
-                &checkpoints.contains(issue_id),
-                &serde_json::to_string(&targets).map_err(|e| {
-                    tracing::debug!(
-                        error_kind = crate::error_kind(&e),
-                        "preserved underlying error before mapping"
-                    );
-                    ApiError::Internal("Invalid checkpoint".to_string())
-                })?,
-                &gate,
-                &skipped,
-            ],
+               (list_id, issue_id, position, created_at, gate, skipped)
+             VALUES ($1,$2,$3,NOW(),$4,$5)",
+            &[&list_id, issue_id, &(position as i32), &gate, &skipped],
         )
         .await
         .map_err(db::query_error)?;
@@ -515,9 +483,9 @@ async fn graph_preflight_with(
         .iter()
         .map(|list| (list.list_id, list.name.clone()))
         .collect();
-    ValidatedReadingInputs::new(inputs.clone(), &names)
+    let validated = ValidatedReadingInputs::new(inputs.clone(), &names)
         .map_err(|error| cycle_error(error, &inputs))?;
-    Ok(inputs)
+    crate::issue_service::refresh_blocked_from(tx, user.id(), &validated).await.map(|()| inputs)
 }
 
 fn strict_coverage_warnings(
@@ -714,8 +682,8 @@ fn confirmed_changes_match(
 /// Replace an owned Reading List's metadata and entries.
 ///
 /// Replaces only this owner's list. Requires an exact structured acknowledgment
-/// when the persistent predecessor constraints change. A cycle/invalid-target
-/// error leaves all rows as they were because the transaction never commits.
+/// when the persistent predecessor constraints change. A cycle error leaves
+/// all rows as they were because the transaction never commits.
 #[utoipa::path(
     put,
     path = "/api/v2/reading-lists/{list_id}",
@@ -727,7 +695,7 @@ fn confirmed_changes_match(
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Reading List not found"),
         (status = 409, description = "Stale version or unacknowledged predecessor changes"),
-        (status = 422, description = "Invalid Issue, checkpoint or projected graph, including a structured reading_list_cycle path")
+        (status = 422, description = "Invalid Issue or projected graph, including a structured reading_list_cycle path")
     ),
     security(("HTTPBearer" = []))
 )]
@@ -791,22 +759,6 @@ pub async fn update_reading_list(
     if owned != unique {
         return Err(ApiError::NotFound("Issue not found".into()));
     }
-    let checkpoints: BTreeSet<i32> = request
-        .checkpoint_issue_ids
-        .as_ref()
-        .map(|ids| ids.iter().copied().collect())
-        .unwrap_or_else(|| {
-            old_entries
-                .iter()
-                .filter(|entry| entry.is_checkpoint)
-                .map(|entry| entry.issue_id)
-                .collect()
-        });
-    if !checkpoints.is_subset(&unique) {
-        return Err(ApiError::Unprocessable(
-            "custom_cbl_invalid_checkpoint_targets".to_string(),
-        ));
-    }
     tx.execute(
         "UPDATE custom_cbl_lists
          SET name=$3,description=$4,mode=$5,updated_at=NOW()
@@ -839,54 +791,11 @@ pub async fn update_reading_list(
             .map(|entry| entry.skipped)
             .or_else(|| old.map(|entry| entry.skipped))
             .unwrap_or(false);
-        let targets: Vec<i32> = match request.checkpoint_targets.as_ref() {
-            Some(requested) => requested.get(issue_id).cloned().unwrap_or_default(),
-            None => {
-                if checkpoints.contains(issue_id) {
-                    old.map(|entry| {
-                        entry
-                            .checkpoint_target_issue_ids
-                            .iter()
-                            .copied()
-                            .filter(|target| unique.contains(target))
-                            .collect()
-                    })
-                    .unwrap_or_else(|| {
-                        request
-                            .issue_ids
-                            .get(position + 1)
-                            .copied()
-                            .into_iter()
-                            .collect()
-                    })
-                } else {
-                    vec![]
-                }
-            }
-        };
-        let valid: BTreeSet<i32> = targets.iter().copied().collect();
-        if targets.len() != valid.len()
-            || !valid.is_subset(&unique)
-            || valid.contains(issue_id)
-            || (!checkpoints.contains(issue_id) && !targets.is_empty())
-        {
-            return Err(ApiError::Unprocessable(
-                "custom_cbl_invalid_checkpoint_targets".to_string(),
-            ));
-        }
-        let targets_json = serde_json::to_string(&targets).map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            ApiError::Internal("Invalid checkpoint".into())
-        })?;
         tx.execute(
             "INSERT INTO custom_cbl_entries
-             (list_id,issue_id,position,created_at,is_checkpoint,checkpoint_target_issue_ids,gate,skipped)
-             VALUES ($1,$2,$3,NOW(),$4,$5::text::json,$6,$7)",
-            &[&list_id, issue_id, &(position as i32), &(!targets.is_empty()),
-              &targets_json, &gate, &skipped],
+             (list_id,issue_id,position,created_at,gate,skipped)
+             VALUES ($1,$2,$3,NOW(),$4,$5)",
+            &[&list_id, issue_id, &(position as i32), &gate, &skipped],
         ).await.map_err(db::query_error)?;
     }
 
@@ -987,164 +896,6 @@ pub async fn delete_reading_list(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Read an owned Reading List in reader order with availability.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/{list_id}/reader",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    responses(
-        (status = 200, description = "Reader with canonical availability", body = ReadingListReader),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub async fn read_reading_list(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(list_id): Path<i32>,
-) -> Result<Json<ReadingListReader>, ApiError> {
-    let conn = db::checkout(&state).await?;
-    let Some(row) = query_list_row(&conn, list_id, user.id()).await? else {
-        return Err(ApiError::NotFound("Reading List not found".to_string()));
-    };
-    let entries = load_entries_conn(&conn, list_id).await?;
-    drop(conn);
-
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-    let evaluated = reading_eligibility::evaluate(&validated)?;
-    let inputs = validated.inputs();
-    let titles: BTreeMap<i32, String> = inputs
-        .core
-        .threads
-        .iter()
-        .map(|thread| (thread.id, thread.title.clone()))
-        .collect();
-    let numbers: BTreeMap<i32, String> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| (issue.id, issue.issue_number.clone()))
-        .collect();
-    let thread_of: BTreeMap<i32, i32> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| (issue.id, issue.thread_id))
-        .collect();
-    let list_names: BTreeMap<i32, String> = inputs
-        .lists
-        .iter()
-        .map(|list| (list.list_id, list.name.clone()))
-        .collect();
-    let excluded = &inputs.excluded_issue_ids;
-
-    let mut projected = vec![];
-    for entry in entries {
-        let availability;
-        let mut explanation = None;
-        if entry.status == "read" {
-            availability = "read".into();
-        } else if excluded.contains(&entry.issue_id) {
-            availability = "excluded".into();
-        } else if let Some(state) = evaluated.get(&entry.thread_id) {
-            if entry.issue_id != state.next_issue_id.unwrap_or_default() {
-                availability = "later".into();
-            } else {
-                availability = if state.eligible {
-                    "available"
-                } else {
-                    "blocked"
-                }
-                .into();
-                let mut reasons = vec![];
-                let mut dependencies = vec![];
-                for gate in
-                    reading_blocker_projection::describe_blocker_gates(state.blockers.clone())
-                {
-                    let origin = match gate.blocker.kind.as_str() {
-                        "prerequisite" => {
-                            if gate.blocker.origin.as_deref() == Some("reader") {
-                                "Reader prerequisite".to_string()
-                            } else {
-                                "Converted prerequisite".to_string()
-                            }
-                        }
-                        kind => {
-                            let label = match kind {
-                                "strict_order" => "Strict order",
-                                "hold" => "Hold",
-                                "after_previous" => "Wait for previous",
-                                "reading_cycle" => "Reading constraint cycle",
-                                other => other,
-                            };
-                            let list = gate
-                                .blocker
-                                .list_id
-                                .and_then(|id| list_names.get(&id))
-                                .map(String::as_str)
-                                .unwrap_or("Reading List");
-                            format!("{label} in {list}")
-                        }
-                    };
-                    for issue_id in gate.described_issue_ids {
-                        let series = thread_of
-                            .get(&issue_id)
-                            .and_then(|id| titles.get(id))
-                            .cloned()
-                            .unwrap_or_else(|| "Required series".to_string());
-                        let number = numbers.get(&issue_id).cloned().unwrap_or_default();
-                        let label = format!("{origin}: waiting on {series} #{number}");
-                        reasons.push(label.clone());
-                        dependencies.push(ReadingListDependency {
-                            thread_id: *thread_of.get(&issue_id).unwrap_or(&0),
-                            thread_title: series,
-                            issue_number: number,
-                            label,
-                            issue_id: Some(issue_id),
-                            list_id: gate.blocker.list_id,
-                        });
-                    }
-                }
-                if state.next_issue_id.is_none() {
-                    reasons.push("No available unread issue".to_string());
-                }
-                explanation = Some(ReadingListBlockerExplanation {
-                    is_blocked: !state.eligible,
-                    blocking_reasons: reasons,
-                    blocking_dependencies: dependencies,
-                });
-            }
-        } else {
-            availability = "inactive".into();
-        }
-        projected.push(ReadingListReaderEntry {
-            id: entry.id,
-            position: entry.position,
-            issue_id: entry.issue_id,
-            thread_id: entry.thread_id,
-            series_name: entry.series_name,
-            issue_number: entry.issue_number,
-            status: entry.status,
-            is_checkpoint: entry.is_checkpoint,
-            gate: entry.gate,
-            skipped: entry.skipped,
-            checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids,
-            availability,
-            explanation,
-        });
-    }
-    Ok(Json(ReadingListReader {
-        catalog_name: row.get(12),
-        list_id: row.get(0),
-        name: row.get(1),
-        mode: row.get(3),
-        entries: projected,
-    }))
-}
-
 async fn load_entries_conn(
     conn: &deadpool_postgres::Object,
     list_id: i32,
@@ -1152,8 +903,7 @@ async fn load_entries_conn(
     let rows = conn
         .query(
             "SELECT e.id, e.position, e.issue_id, i.thread_id, t.title, i.issue_number,
-                    i.status, e.is_checkpoint, e.gate, e.skipped,
-                    e.checkpoint_target_issue_ids::text
+                    i.status, e.gate, e.skipped
              FROM custom_cbl_entries e
              JOIN issues i ON i.id=e.issue_id
              JOIN threads t ON t.id=i.thread_id
@@ -1173,13 +923,8 @@ async fn load_entries_conn(
             series_name: row.get(4),
             issue_number: row.get(5),
             status: row.get(6),
-            is_checkpoint: row.get(7),
-            gate: row.get(8),
-            skipped: row.get(9),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(
-                &row.get::<_, String>(10),
-            )
-            .unwrap_or_default(),
+            gate: row.get(7),
+            skipped: row.get(8),
         })
         .collect())
 }

@@ -239,7 +239,7 @@ describe('PositionMenu', () => {
 
     await user.click(screen.getByRole('button', { name: /series actions/i }))
 
-    const removeItem = screen.getByRole('menuitem', { name: 'Remove from queue' })
+    const removeItem = screen.getByRole('menuitem', { name: 'Remove from My Comics' })
     expect(removeItem).toBeInTheDocument()
     await user.click(removeItem)
     expect(onRemoveFromQueue).toHaveBeenCalledWith(1)
@@ -366,7 +366,7 @@ describe('PositionMenu', () => {
 
     await user.click(screen.getByRole('button', { name: /series actions/i }))
 
-    expect(screen.getByRole('menuitem', { name: /remove from queue/i })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /remove from my comics/i })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /delete/i })).not.toBeInTheDocument()
   })
 

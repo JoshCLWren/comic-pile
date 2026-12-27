@@ -52,6 +52,7 @@ function refreshResult(
     refreshed: true,
     outcome,
     retry_after_seconds: null,
+    provider_status: null,
     ...overrides,
   }
 }

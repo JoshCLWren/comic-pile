@@ -65,6 +65,14 @@ behaviors:
     specs: ["issue-6643-queue-phone-sheet.spec.ts"]
     mobile: "The gallery stays the browsing surface behind a standard bottom sheet"
 
+  # One Queue add flow (#7837).
+  - id: QUEUE-ADD-001
+    area: queue
+    behavior: "At 390px and 1440px exactly one control adds a series: it opens ComicVine search, whose quiet 'Can't find it? Type it in' fallback keeps the search text as the typed form's title, while Match series to ComicVine, Shuffle and Removed stay reachable from the keyboard-opened More menu"
+    priority: P1
+    status: covered
+    specs: ["issue-7837-queue-single-add-control.spec.ts"]
+
   # Queue desktop exact-issue drawer (#6665).
   - id: QUEUE-SHEET-002
     area: queue

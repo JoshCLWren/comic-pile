@@ -192,8 +192,8 @@ describe('CreatorDiscoverySection', () => {
     renderSection(data)
 
     expect(screen.getByText('Showing the top 1 of 25 qualifying creators.')).toBeInTheDocument()
-    expect(screen.getByText(/Partial results: some rated issues are still missing/i)).toHaveTextContent(
-      /lower bounds/i,
+    expect(screen.getByText(/These results are incomplete because some rated issues are still missing/i)).toHaveTextContent(
+      /the real counts may be higher/i,
     )
     expect(screen.getByText(/not causes or statistically significant effects/i)).toBeInTheDocument()
   })

@@ -13,7 +13,7 @@ import { CblSourceDetailPanel } from '../../components/CblSourceDetailPanel'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import { cblSourcesApi } from '../../services/api-cbl-sources'
 import { buildCblSeriesGroups } from '../../utils/cblAdoptionPlan'
-import { displayCblSourceTitle } from '../../utils/cblSourceDisplay'
+import { catalogSourceTitle } from '../../utils/cblSourceDisplay'
 import { isStaleBrowsePosition } from '../../utils/cblCatalogBrowse'
 import { adoptionErrorMessage as errorMessage } from '../../utils/cblAdoptionErrors'
 import { isObject, isString } from '../../utils/runtimeChecks'
@@ -62,6 +62,7 @@ export default function CblBrowserPage() {
   // "Include my lists" is off by default and lives in the URL so Back/Forward
   // and search links keep the same ownership filter (#7355).
   const includeMine = discover && searchParams.get('include') === 'mine'
+  const sharedOrders = discover && deepLinkedListId === null && searchParams.get('orders') === 'shared'
 
   const browserState = useCblBrowserState(submittedQuery, deepLinkedListId)
   const {
@@ -76,9 +77,10 @@ export default function CblBrowserPage() {
    * folders and sources without requiring a search submission.
    */
   const browseQuery = useQuery({
-    queryKey: queryKeys.cblSources.browse(folder, submittedQuery, page),
+    queryKey: queryKeys.cblSources.browse(folder, submittedQuery, page, pageToken),
     queryFn: () =>
       cblSourcesApi.browse({ folder, query: submittedQuery, page, pageSize: PAGE_SIZE, pageToken }),
+    enabled: !sharedOrders,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 15 * 60 * 1000, // 15 minutes
@@ -89,7 +91,7 @@ export default function CblBrowserPage() {
   // A legacy page-only request resolves through the server's bounded keyset
   // walk and can land on a different page; adopt the served page in the URL so
   // Previous/Next step from the page actually shown instead of the stale one.
-  const servedPage = browsePage && !browseQuery.isPlaceholderData ? browsePage.page : null
+  const servedPage = !sharedOrders && browsePage && !browseQuery.isPlaceholderData ? browsePage.page : null
   useEffect(() => {
     if (servedPage === null || servedPage === page) return
     setSearchParams(
@@ -107,10 +109,13 @@ export default function CblBrowserPage() {
     deepLinkedListId !== null
       ? (browsePage?.items.find((item) => item.id === deepLinkedListId) ?? null)
       : null
-  const selectedSourceTitle = selectedSource
-    ? (displayCblSourceTitle(selectedSource.name, selectedSource.source_path) ??
-      FALLBACK_SOURCE_TITLE)
+  const selectedSourceParts = selectedSource
+    ? catalogSourceTitle(selectedSource.name, selectedSource.source_path)
     : null
+  const selectedSourceTitle = selectedSourceParts
+    ? (selectedSourceParts.title || FALLBACK_SOURCE_TITLE)
+    : null
+  const selectedSourceContext = selectedSourceParts?.context ?? ''
 
   const previewQuery = useQuery({
     queryKey: selectedSource
@@ -216,10 +221,10 @@ export default function CblBrowserPage() {
     openSource,
   } = cblBrowseActions({
     state: browserState,
-    discover,
+    discover, sharedOrders,
     folder,
     submittedQuery,
-    page,
+    page, pageToken,
     includeMine,
     isCommitting,
     commitMutation,
@@ -289,7 +294,7 @@ export default function CblBrowserPage() {
 
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
-      {!discover && <><h1 id="cbl-browser-heading" className="text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
+      {!discover && <><h1 id="cbl-browser-heading" className="cover-wall-backing w-fit text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
       {discover && <h2 id="cbl-browser-heading" className="sr-only">Reading list discovery</h2>}
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">
@@ -314,7 +319,10 @@ export default function CblBrowserPage() {
         </button>
       </form>
       {discover && <IncludeMineToggle checked={includeMine} disabled={isCommitting} onChange={toggleIncludeMine} />}
-      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />}
+      {discover && deepLinkedListId === null && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold" disabled={isCommitting}
+        onClick={() => setSearchParams(current => { const next = new URLSearchParams(current); if (sharedOrders) next.delete('orders'); else next.set('orders', 'shared'); return next })}>
+        {sharedOrders ? 'Browse catalog folders' : 'Browse shared orders'}
+      </button>}
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
@@ -341,6 +349,7 @@ export default function CblBrowserPage() {
           {selectedSource && selectedSourceTitle && (
             <CblSourcePreviewPanel
               sourceTitle={selectedSourceTitle}
+              sourceContext={selectedSourceContext}
               preview={preview}
               ownedListId={ownedLink?.listId ?? null}
               ownedListName={ownedListQuery.data?.name ?? null}
@@ -405,6 +414,11 @@ export default function CblBrowserPage() {
                 })}
           />
         </div>
+      ) : sharedOrders ? (
+        <>
+          {submittedQuery && <div className="flex items-center gap-2 text-sm"><span>Searching shared orders for “{submittedQuery}”.</span><button type="button" className="min-h-11 underline" onClick={clearSearch}>Clear search</button></div>}
+          <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine, pageToken)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />
+        </>
       ) : (
         <CblBrowseResults
           folder={folder}

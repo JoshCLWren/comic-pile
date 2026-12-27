@@ -201,10 +201,10 @@ async fn every_inner_route_is_reachable_through_the_vercel_ingress() {
                     .expect("response body");
                 let text = String::from_utf8_lossy(&bytes);
                 if !path.starts_with("/api/") {
-                    // Intentional private: the standalone-only
-                    // `GET /health` is structurally outside the public
-                    // router; this entrypoint must answer the JSON 404
-                    // and never dispatch it (#6754 diff classification).
+                    // Intentional private: the bare `GET /health` is
+                    // retired everywhere (#6765), so this entrypoint must
+                    // answer the JSON 404 and never dispatch it (#6754
+                    // diff classification).
                     assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
                     assert_eq!(text, r#"{"detail":"Not Found"}"#, "{method} {path}");
                     continue;

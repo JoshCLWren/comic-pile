@@ -216,9 +216,9 @@ mod guard_db_tests {
                 (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
             VALUES (9601, 9202, 8001, 'confirmed', 'test', NOW(), NOW());
             INSERT INTO issue_external_identity_mappings
-                (id, issue_id, external_identity_id, status, evidence_source, evidence_json,
+                (id, issue_id, external_identity_id, status, evidence_source, 
                  created_at, updated_at)
-            VALUES (9602, 9302, 8001, 'confirmed', 'test', '{}'::json, NOW(), NOW());
+            VALUES (9602, 9302, 8001, 'confirmed', 'test', NOW(), NOW());
             INSERT INTO collection_exclusions
                 (id, user_id, provider, external_volume_id, created_at)
             VALUES (9701, 9101, 'comicvine', '4050-1000', NOW());

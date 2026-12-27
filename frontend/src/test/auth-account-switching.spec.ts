@@ -66,7 +66,7 @@ test('account switching isolates personal reads and never requests the retired i
     await expect(nav).toBeVisible()
     // The nav re-renders on auth refresh; a synthetic click avoids Playwright
     // retrying an actionable click against a detached link node.
-    await nav.getByRole('link', { name: 'Queue page' }).first().dispatchEvent('click')
+    await nav.getByRole('link', { name: 'My Comics page' }).first().dispatchEvent('click')
     await expect(page).toHaveURL(/\/queue/)
     await expect(nav.getByText(username, { exact: true })).toBeVisible()
   }

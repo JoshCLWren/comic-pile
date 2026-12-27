@@ -10,7 +10,7 @@ type CandidateRow = (i32, i32, i32, f64, Option<f64>, Option<String>, Option<i32
 
 /// Context 764730 holds JSON null, 764731 holds one element without effort
 /// keys, and 764732 holds a live candidate after a deleted-thread candidate.
-async fn seed_prod_shapes(client: &Client) {
+pub(super) async fn seed_prod_shapes(client: &Client) {
     client
         .batch_execute(
             r#"
@@ -43,15 +43,15 @@ async fn seed_prod_shapes(client: &Client) {
 async fn production_shapes_copy_as_counted_instead_of_aborting() {
     let migrations = real_migrations();
     let version = target_version(&migrations);
-    let prior = refinery_migrations(&migrations, Some(version));
-    let all = refinery_migrations(&migrations, None);
+    let prior = refinery_migrations(&migrations, version - 1);
+    let normalized = refinery_migrations(&migrations, version);
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
     run_migrations(&mut client, &prior).await;
     client.batch_execute("RESET ALL").await.unwrap();
     seed_prod_shapes(&client).await;
-    run_migrations(&mut client, &all).await;
+    run_migrations(&mut client, &normalized).await;
 
     let rows: Vec<CandidateRow> = client
         .query(

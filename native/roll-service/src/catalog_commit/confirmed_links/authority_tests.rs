@@ -43,11 +43,11 @@ async fn seed(connection: &tokio_postgres::Client) {
                       (100, 'comicvine', 'issue', 'issue-100', 'https://comicvine.example/issue-100',
                        '{"name":"Authority Issue","volume":{"id":10,"name":"Authority Series"},"issue_number":"1"}'::jsonb, now(), now());
                INSERT INTO issue_external_identity_mappings
-                   (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
-               VALUES (100, 100, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb),
-                      (101, 100, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb),
-                      (102, 100, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb),
-                      (103, 100, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb);
+                   (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+               VALUES (100, 100, 'confirmed', 'test', 1.0, now(), now()),
+                      (101, 100, 'confirmed', 'test', 1.0, now(), now()),
+                      (102, 100, 'confirmed', 'test', 1.0, now(), now()),
+                      (103, 100, 'confirmed', 'test', 1.0, now(), now());
                INSERT INTO global_comicvine_series_mappings
                    (id, identity_key, external_identity_id, edition_key, publisher_key, volume_key,
                     status, provenance_source, decided_by_user_id, decided_at)

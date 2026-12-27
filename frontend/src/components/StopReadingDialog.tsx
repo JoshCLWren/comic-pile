@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import ConfirmDialog from './ConfirmDialog'
 import { threadsApi } from '../services/api-threads'
-import { invalidateAfterQueueMutation } from '../query/cacheEffects'
+import { invalidateAfterQueueMembershipChange } from '../query/cacheEffects'
 import { getApiErrorDetail } from '../utils/apiError'
 
 interface StopReadingDialogProps {
@@ -33,13 +33,14 @@ export default function StopReadingDialog({
 }: StopReadingDialogProps) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
+  const submittingRef = useRef(false)
 
   const stop = useMutation({
     mutationFn: () =>
       threadsApi.stopReadingSeries({ thread_id: threadId }),
     onSuccess: async (response) => {
       setError(null)
-      await invalidateAfterQueueMutation(queryClient)
+      await invalidateAfterQueueMembershipChange(queryClient, threadId)
       onStopped?.({
         affectedThreadIds: response.affected_thread_ids ?? [],
         abandonedIssueIds: response.abandoned_issue_ids ?? [],
@@ -47,6 +48,9 @@ export default function StopReadingDialog({
     },
     onError: (reason: unknown) => {
       setError(getApiErrorDetail(reason) || 'Could not stop reading this series.')
+    },
+    onSettled: () => {
+      submittingRef.current = false
     },
   })
 
@@ -63,7 +67,11 @@ export default function StopReadingDialog({
       cancelLabel="Cancel"
       isPending={isPending}
       error={error}
-      onConfirm={() => void stop.mutate(undefined)}
+      onConfirm={() => {
+        if (submittingRef.current || stop.isPending) return
+        submittingRef.current = true
+        void stop.mutate(undefined)
+      }}
       onCancel={onClose}
       data-testid="stop-reading-series-dialog"
     >

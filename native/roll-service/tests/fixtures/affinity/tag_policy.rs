@@ -84,7 +84,9 @@ async fn tag_policy_dedupes_proven_identities_and_excludes_administrative() {
         }),
     )
     .await;
-    let character_tag = make_tag(&conn, "character:wolverine", "global", None).await;
+    // The typed ComicVine entity elects one name for id 9001 from the
+    // archived arrays; the seeded sources elect "Logan", so the tag names it.
+    let character_tag = make_tag(&conn, "character:logan", "global", None).await;
     let creator_tag = make_tag(&conn, "creator:writer:writer one", "global", None).await;
     let physical_tag = make_tag(&conn, "physical:floppy", "global", None).await;
     let moody_tag = make_tag(&conn, "moody", "global", None).await;

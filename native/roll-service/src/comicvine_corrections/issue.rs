@@ -69,9 +69,9 @@ pub(super) async fn attach_personal_issue(
 ) -> Result<(), ApiError> {
     tx.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+            (issue_id, external_identity_id, status, evidence_source, \
              confidence, rejection_reason, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', $3, '{}'::json, 1.0, NULL, now(), now()) \
+         VALUES ($1, $2, 'confirmed', $3, 1.0, NULL, now(), now()) \
          ON CONFLICT ON CONSTRAINT uq_issue_external_identity_mapping \
          DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
                        confidence = 1.0, rejection_reason = NULL, updated_at = now()",

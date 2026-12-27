@@ -34,7 +34,7 @@ function d10Normals(): THREE.Vector3[] {
 }
 
 const SOLIDS: Array<[number, THREE.Vector3[]]> = [
-  [4, faceNormals(new THREE.TetrahedronGeometry(1))],
+  [4, [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z))],
   [6, faceNormals(new THREE.BoxGeometry(1, 1, 1))],
   [8, faceNormals(new THREE.OctahedronGeometry(1))],
   [10, d10Normals()],
@@ -57,7 +57,7 @@ function facesShown(sides: number, normals: THREE.Vector3[], base: FaceRotation,
   const map = new Map(normals.map((normal, index) => [index + 1, normal]))
   const order = [...map.keys()]
   const shown = new Set<number>()
-  for (let t = 0; t <= 12000; t += FRAME_MS) {
+  for (let t = 0; t <= 36000; t += FRAME_MS) {
     const face = getFocusedFace(order, sides, map, getIdleRotation(t, sides, base, seed))
     if (face != null) shown.add(face)
   }

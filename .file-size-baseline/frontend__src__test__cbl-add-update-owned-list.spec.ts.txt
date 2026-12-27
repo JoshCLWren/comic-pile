@@ -1,2 +1,0 @@
-frontend/src/test/cbl-add-update-owned-list.spec.ts
-510

@@ -398,7 +398,7 @@ describe('QueueBulkMapSeriesDialog', () => {
     await completeCurrent()
 
     const results = await screen.findByTestId('queue-bulk-map-series-results')
-    expect(results).toHaveTextContent('Part of the queue could not be loaded')
+    expect(results).toHaveTextContent('Part of My Comics could not be loaded')
   })
   it('preserves the incomplete-batch warning through mapping and prop refresh (regression for #4125)', async () => {
     const { view } = renderBulkDialog({
@@ -408,7 +408,7 @@ describe('QueueBulkMapSeriesDialog', () => {
     // Warning must appear once the batch opens to mapping
     await vi.waitFor(() => {
       expect(screen.getByTestId('queue-map-series-incomplete-warning')).toBeVisible()
-      expect(screen.getByTestId('queue-map-series-incomplete-warning')).toHaveTextContent('Part of the queue could not be loaded')
+      expect(screen.getByTestId('queue-map-series-incomplete-warning')).toHaveTextContent('Part of My Comics could not be loaded')
     })
     // A refreshed queue can clear the incomplete flag and replace the visible
     // threads. Neither change can erase the warning or mutate the saved batch.
@@ -423,7 +423,7 @@ describe('QueueBulkMapSeriesDialog', () => {
     )
     expect(screen.getByTestId('queue-map-series-batch-progress')).toHaveTextContent('Series 1 of 2')
     expect(screen.getByTestId('queue-map-series-incomplete-warning')).toBeVisible()
-    expect(screen.getByTestId('queue-map-series-incomplete-warning')).toHaveTextContent('Part of the queue could not be loaded')
+    expect(screen.getByTestId('queue-map-series-incomplete-warning')).toHaveTextContent('Part of My Comics could not be loaded')
   })
   it('reports a preserved batch to the host while a run is saved', async () => {
     const onBatchPendingChange = vi.fn()

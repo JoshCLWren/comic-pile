@@ -139,7 +139,7 @@ export default function ComparisonCard({ item }: { item: CreatorComparisonItem }
             {item.unread_upcoming_count}
           </MetricValueButton>
           <p className="mt-1 text-xs" style={{ color: 'var(--theme-text-muted)' }}>
-            Unread issues by this creator already in your library — not queue order or roll eligibility.
+            Unread issues by this creator already in your library — not their order in My Comics or roll eligibility.
           </p>
           <IssueDrilldown
             refs={item.unread_issue_refs}

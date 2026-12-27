@@ -121,9 +121,9 @@ async fn reopening_a_volume_keeps_cross_volume_issue_mappings_as_already_mapped(
     .unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+            (issue_id, external_identity_id, status, evidence_source, \
              confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'user_confirmed', '{}'::json, 1.0, now(), now())",
+         VALUES ($1, $2, 'confirmed', 'user_confirmed', 1.0, now(), now())",
         &[&issue_ids[2], &annual_identity],
     )
     .await

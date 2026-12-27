@@ -5,7 +5,7 @@ import StopReadingDialog from '../components/StopReadingDialog'
  * Owns the one Stop Reading target and its compact confirmation so a surface
  * only wires a trigger (#6746).
  */
-export function useStopReadingDialog() {
+export function useStopReadingDialog(afterStop?: () => void) {
   const [threadId, setThreadId] = useState<number | null>(null)
   const [seriesTitle, setSeriesTitle] = useState('')
 
@@ -26,7 +26,7 @@ export function useStopReadingDialog() {
         threadId={threadId}
         seriesTitle={seriesTitle}
         onClose={close}
-        onStopped={close}
+        onStopped={() => { close(); afterStop?.() }}
       />
     )
 

@@ -231,40 +231,40 @@ async fn authenticated_issue_cards_are_owner_scoped_and_bounded() {
 
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', 0.9, '{}'::jsonb, NOW(), NOW())",
+            (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', 0.9, NOW(), NOW())",
         &[&issue_ten_id, &identity_ten],
     )
     .await
     .unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'candidate', 0.7, '{}'::jsonb, NOW(), NOW())",
+            (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES ($1, $2, 'candidate', 0.7, NOW(), NOW())",
         &[&issue_two_id, &identity_two],
     )
     .await
     .unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'rejected', '{}'::jsonb, NOW(), NOW())",
+            (issue_id, external_identity_id, status, created_at, updated_at)
+         VALUES ($1, $2, 'rejected', NOW(), NOW())",
         &[&issue_one_id, &identity_one],
     )
     .await
     .unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', 0.8, '{}'::jsonb, NOW(), NOW())",
+            (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', 0.8, NOW(), NOW())",
         &[&issue_bprd_id, &identity_bprd],
     )
     .await
     .unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', 0.95, '{}'::jsonb, NOW(), NOW())",
+            (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', 0.95, NOW(), NOW())",
         &[&issue_foreign_id, &identity_foreign],
     )
     .await
@@ -423,8 +423,8 @@ async fn issue_cards_find_cover_in_raw_provider_payload_image() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', 1.0, '{}'::jsonb, NOW(), NOW())",
+            (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', 1.0, NOW(), NOW())",
         &[&issue_id, &identity_id],
     )
     .await
@@ -486,8 +486,8 @@ async fn issue_cards_expose_alias_and_provider_issue_number() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-            (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', 1.0, '{}'::jsonb, NOW(), NOW())",
+            (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', 1.0, NOW(), NOW())",
         &[&issue_id, &identity_id],
     )
     .await
@@ -648,8 +648,8 @@ async fn issue_cards_preserve_mixed_numbering_series_and_adjacent_volume() {
              RETURNING id, external_id
          )
          INSERT INTO issue_external_identity_mappings
-             (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
-         SELECT i.id, identities.id, 'confirmed', 1.0, '{}'::jsonb, NOW(), NOW()
+             (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         SELECT i.id, identities.id, 'confirmed', 1.0, NOW(), NOW()
          FROM identities
          JOIN provider p ON p.external_id = identities.external_id
          JOIN issues i ON i.issue_number_alias = p.provider_number

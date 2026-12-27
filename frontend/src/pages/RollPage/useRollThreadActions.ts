@@ -90,6 +90,7 @@ export function useRollThreadActions({
   const {
     selectedThread,
     setSelectedThread,
+    closeLayer,
     setIsActionSheetOpen,
     setIsSetCurrentIssueOpen,
     setIsShuffleOpen,
@@ -121,7 +122,24 @@ export function useRollThreadActions({
   }
 
   async function handleAction(action: string, inspectedIssueId?: number) {
-    setIsActionSheetOpen(false)
+    if (action === 'edit') {
+      // Edit leaves Roll for the thread page. Close the full inspection stack,
+      // then navigate only after its history entries are consumed, so the
+      // queued Back cannot undo the navigation and reopen the drawer.
+      const threadId = selectedThread!.id
+      closeLayer('sheet', {
+        closeCandidates: true,
+        onClosed: () => {
+          navigate(`/thread/${threadId}`, { state: { openEditModal: true } })
+        },
+      })
+      return
+    }
+    // A completed action ends the whole inspection: the drawer underneath must
+    // not stay open with its backdrop over the page (main closed both). A plain
+    // dismiss still goes through `setIsActionSheetOpen(false)` and closes only
+    // the sheet.
+    closeLayer('sheet', { closeCandidates: true })
     const isSnoozed = readRollSnoozes().includes(selectedThread!.id)
 
     try {
@@ -203,9 +221,6 @@ export function useRollThreadActions({
           }
           break
         }
-        case 'edit':
-          navigate(`/thread/${selectedThread!.id}`, { state: { openEditModal: true } })
-          break
       }
     } catch (error) {
       console.error('Action failed:', error)

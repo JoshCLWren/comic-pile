@@ -29,6 +29,7 @@ test.describe('Issue #3761: Pending selection regression', () => {
     // 1. Roll once to enter the rating view
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     
     // 2. Start rating but don't save
@@ -42,7 +43,7 @@ test.describe('Issue #3761: Pending selection regression', () => {
     // 3. Verify the save button is visible (indicating pending read is active)
     await expect(page.getByTestId('save-and-continue')).toBeVisible()
     
-    // 4. Click the "Back to Queue" button
+    // 4. Click the "Back to My Comics" button
     await page.getByTestId('roll-back-to-queue').click()
     
     // Wait for navigation to complete

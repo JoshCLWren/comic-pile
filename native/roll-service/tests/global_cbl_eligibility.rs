@@ -2,7 +2,7 @@
 //! #6292: Roll/Queue eligibility reads align with shared Reading List
 //! definitions.
 //!
-//! The authored sequence (mode, order, checkpoints, gates) comes from the one
+//! The authored sequence (mode, order, gates) comes from the one
 //! shared definition and is projected onto each adopter's own issues. Reader
 //! state — read markers, ratings, queue position, skips, overlap decisions,
 //! exclusions — stays local, and an entry one adopter cannot resolve is a
@@ -171,7 +171,7 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
         .get(0);
     assert_eq!(adoptions, 3);
 
-    // Authored mode/order/gates/checkpoints are identical for every adopter
+    // Authored mode/order/gates are identical for every adopter
     // up to the entries each reader can resolve onto its own issues.
     let definition_mode: String = conn
         .query_one(
@@ -370,13 +370,21 @@ async fn unresolved_entries_are_reader_scoped_and_never_gate_another_adopter() {
         .await
         .unwrap()
         .get(0);
+    let reference: i32 = conn
+        .query_one(
+            "INSERT INTO global_cbl_definition_unresolved_references \
+               (definition_id, custom_cbl_list_id, \"position\", external_issue_identity_id, \
+                series_name, issue_number, created_at) \
+             VALUES ($1, $2, 4, NULL, 'Shared Series', '5', NOW()) RETURNING id",
+            &[&SOURCE_DEF, &c_list],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute(
-        "INSERT INTO global_cbl_definition_unresolved_references \
-           (definition_id, custom_cbl_list_id, \"position\", external_issue_identity_id, \
-            series_name, issue_number, evidence_json, created_at) \
-         VALUES ($1, $2, 4, NULL, 'Shared Series', '5', \
-                 '{\"scope\":\"adopter_participation\",\"reason\":\"synthetic\"}'::jsonb, NOW())",
-        &[&SOURCE_DEF, &c_list],
+        "SELECT public.mapping_evidence_sync_unresolved_reference($1, \
+           '{\"scope\":\"adopter_participation\",\"reason\":\"synthetic\"}'::jsonb)",
+        &[&reference],
     )
     .await
     .unwrap();
@@ -396,8 +404,9 @@ async fn unresolved_entries_are_reader_scoped_and_never_gate_another_adopter() {
     assert_eq!(definition_after, definition_before);
     let c_pending: i64 = conn
         .query_one(
-            "SELECT count(*) FROM global_cbl_definition_unresolved_references \
-             WHERE custom_cbl_list_id = $1 AND evidence_json->>'scope' = 'adopter_participation'",
+            "SELECT count(*) FROM global_cbl_definition_unresolved_references ur \
+             JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id \
+             WHERE ur.custom_cbl_list_id = $1 AND me.scope = 'adopter_participation'",
             &[&c_list],
         )
         .await

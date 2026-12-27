@@ -58,7 +58,7 @@ async fn reader_context_reports_series_crossovers_local_chain_and_edges() {
         (m[1], "candidate", json!({"volume": {"id": 4050}})),
         (fo[0], "confirmed", json!({"volume": {"id": 4050}})),
     ] {
-        let ext_id = format!("cv-{issue_id}");
+        let ext_id = (9000 + issue_id).to_string();
         let identity: i32 = conn
             .query_one(
                 "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
@@ -70,8 +70,8 @@ async fn reader_context_reports_series_crossovers_local_chain_and_edges() {
             .get(0);
         conn.execute(
             "INSERT INTO issue_external_identity_mappings
-                 (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-             VALUES ($1, $2, $3, '{}'::json, NOW(), NOW())",
+                 (issue_id, external_identity_id, status, created_at, updated_at)
+             VALUES ($1, $2, $3, NOW(), NOW())",
             &[&issue_id, &identity, &confirmed],
         )
         .await
@@ -243,15 +243,15 @@ async fn confirm_volume(conn: &Conn, issue_id: i32, volume: i64) {
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES ('comicvine', 'issue', $1, $2::text::json, NOW(), NOW()) RETURNING id",
-            &[&format!("cv-{issue_id}"), &json!({"volume": {"id": volume}}).to_string()],
+            &[&(9000 + issue_id).to_string(), &json!({"volume": {"id": volume}}).to_string()],
         )
         .await
         .unwrap()
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-             (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-         VALUES ($1, $2, 'confirmed', '{}'::json, NOW(), NOW())",
+             (issue_id, external_identity_id, status, created_at, updated_at)
+         VALUES ($1, $2, 'confirmed', NOW(), NOW())",
         &[&issue_id, &identity],
     )
     .await
@@ -322,18 +322,28 @@ async fn reader_context_rows_carry_actual_read_and_rating_dates() {
     .unwrap();
     // #3: legacy read with no recorded read time, rated at noon. A later
     // rating that was undone is not the effective rating, so not its date.
-    for (rating, minutes_later, context) in [
-        (2.0_f64, 0, None),
+    for (rating, minutes_later, undone_by_snapshot_id, context) in [
+        (2.0_f64, 0_i32, None::<i32>, None::<String>),
         (
             5.0,
             30,
+            Some(1_i32),
             Some(json!({"undone_by_snapshot_id": 1}).to_string()),
         ),
     ] {
         conn.execute(
-            "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, rating, context)
-             VALUES ('rate', $1::text::timestamptz + ($2::int * INTERVAL '1 minute'), $3, $4, $5, $6, $7::text::json)",
-            &[&NOON, &minutes_later, &user_id, &thread, &t[2], &rating, &context],
+            "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, rating, undone_by_snapshot_id, context)
+             VALUES ('rate', $1::text::timestamptz + ($2::int * INTERVAL '1 minute'), $3, $4, $5, $6, $7::int, $8::text::json)",
+            &[
+                &NOON,
+                &minutes_later,
+                &user_id,
+                &thread,
+                &t[2],
+                &rating,
+                &undone_by_snapshot_id,
+                &context,
+            ],
         )
         .await
         .unwrap();

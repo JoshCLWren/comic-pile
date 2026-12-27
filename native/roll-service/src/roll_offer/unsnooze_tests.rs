@@ -84,4 +84,16 @@ async fn unsnooze_without_a_session_restores_from_the_snooze_event() {
         .unwrap()
         .get(0);
     assert_eq!(unsnoozes, 1);
+    let key_row = connection
+        .query_one(
+            "SELECT dice_command_key, context->>'dice_command_key' FROM events \
+             WHERE user_id = 1 AND type = 'unsnooze'",
+            &[],
+        )
+        .await
+        .unwrap();
+    let typed: String = key_row.get(0);
+    let legacy: String = key_row.get(1);
+    assert!(!typed.is_empty());
+    assert_eq!(typed, legacy);
 }

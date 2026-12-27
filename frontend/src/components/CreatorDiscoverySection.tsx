@@ -263,8 +263,7 @@ export default function CreatorDiscoverySection({
 
       {partialMetadata && (
         <p className="mt-2 text-xs" style={{ color: 'var(--theme-text-muted)' }} role="note">
-          Partial results: some rated issues are still missing creator metadata. Counts shown are
-          lower bounds, not exhaustive totals.
+          These results are incomplete because some rated issues are still missing creator info. The real counts may be higher.
         </p>
       )}
 

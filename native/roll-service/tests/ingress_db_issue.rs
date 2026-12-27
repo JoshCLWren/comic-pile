@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Consolidated issue-ingress regressions (migrated from the retired
-//! `api/native_issue.rs` entrypoint) against a disposable schema.
+//! `api/native_issue.rs` entrypoint) against the migrated test database.
 
 #[path = "support/ingress_issue.rs"]
 mod ingress_issue_support;
@@ -17,9 +17,9 @@ use axum::{
 
 #[tokio::test]
 async fn consolidated_ingress_patches_issue_without_double_url_param_500() {
-    let url = disposable_issue_schema_url().await;
+    let (state, _guard) = issue_test_state().await;
     TEST_ROLL_STATE
-        .scope(test_state(&url), async {
+        .scope(state, async {
             let username = format!("issue-ingress-{}", std::process::id());
             let (access, csrf) = registered_session(&username, "198.51.100.21", 40, 401).await;
             let (status, body, _, text) = call_app(authed(
@@ -40,9 +40,9 @@ async fn consolidated_ingress_patches_issue_without_double_url_param_500() {
 
 #[tokio::test]
 async fn consolidated_ingress_serves_owner_scoped_issue_cards() {
-    let url = disposable_issue_schema_url().await;
+    let (state, _guard) = issue_test_state().await;
     TEST_ROLL_STATE
-        .scope(test_state(&url), async {
+        .scope(state, async {
             let username = format!("issue-cards-ingress-{}", std::process::id());
             let (access, csrf) = registered_session(&username, "198.51.100.22", 50, 501).await;
             let (status, body, _, text) = call_app(authed(
@@ -65,9 +65,9 @@ async fn consolidated_ingress_serves_owner_scoped_issue_cards() {
 
 #[tokio::test]
 async fn consolidated_ingress_rejects_unauthorized_issue_writes() {
-    let url = disposable_issue_schema_url().await;
+    let (state, _guard) = issue_test_state().await;
     TEST_ROLL_STATE
-        .scope(test_state(&url), async {
+        .scope(state, async {
             let username = format!("issue-authz-ingress-{}", std::process::id());
             let (access, csrf) = registered_session(&username, "198.51.100.23", 60, 601).await;
             for (method, uri, body) in [
@@ -127,9 +127,9 @@ async fn consolidated_ingress_rejects_unauthorized_issue_writes() {
 
 #[tokio::test]
 async fn consolidated_ingress_restricts_issue_write_methods() {
-    let url = disposable_issue_schema_url().await;
+    let (state, _guard) = issue_test_state().await;
     TEST_ROLL_STATE
-        .scope(test_state(&url), async {
+        .scope(state, async {
             let username = format!("issue-method-ingress-{}", std::process::id());
             let (access, csrf) = registered_session(&username, "198.51.100.24", 70, 701).await;
             for (method, uri) in [

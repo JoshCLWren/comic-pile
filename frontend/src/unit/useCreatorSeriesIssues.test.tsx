@@ -62,7 +62,7 @@ describe('useCreatorSeriesIssues', () => {
 
     await waitFor(() => expect(result.current.isPending).toBe(false))
 
-    expect(getSeriesIssues).toHaveBeenCalledWith('creator:7', 'thread:7', { offset: 0 })
+    expect(getSeriesIssues).toHaveBeenCalledWith('creator:7', 'thread:7', { cursor: '' })
     expect(result.current.data?.pages?.[0]?.total).toBe(1)
     expect(result.current.data?.pages?.[0]?.population_scope).toBe('all_verified_credits')
   })

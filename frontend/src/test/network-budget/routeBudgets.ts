@@ -20,11 +20,14 @@ export function budget(...rows: string[]): readonly string[] {
   return [...rows].sort((left, right) => left.localeCompare(right))
 }
 
-/** Two-probe bootstrap a cookieless guest currently pays on non-login public routes. */
+/** Two-probe bootstrap a stored-token guest pays when me and refresh both reject. */
 export const GUEST_AUTH_PROBE = budget(
   'GET /api/v2/auth/me x1',
   'POST /api/v2/auth/refresh x1',
 )
+
+/** A cookieless visitor has no credential and no session hint: zero probes (#7622). */
+export const COOKIELESS_GUEST: readonly string[] = []
 
 /** App-shell reads every authenticated layout mounts. */
 export const AUTHENTICATED_SHELL = budget(
@@ -47,12 +50,12 @@ const PUBLIC_ENTRIES = {
   '/register': [],
   '/forgot-password': PUBLIC_CREDENTIAL_FORM_TARGET,
   '/reset-password': PUBLIC_CREDENTIAL_FORM_TARGET,
-  '/demo': budget(...GUEST_AUTH_PROBE, 'GET /api/v2/demo-roll x1'),
-  '/': GUEST_AUTH_PROBE,
-  '/unknown': GUEST_AUTH_PROBE,
-  '/rate': GUEST_AUTH_PROBE,
-  '/analytics': GUEST_AUTH_PROBE,
-  '/roll': GUEST_AUTH_PROBE,
+  '/demo': budget('GET /api/v2/demo-roll x1'),
+  '/': COOKIELESS_GUEST,
+  '/unknown': COOKIELESS_GUEST,
+  '/rate': COOKIELESS_GUEST,
+  '/analytics': COOKIELESS_GUEST,
+  '/roll': COOKIELESS_GUEST,
 } satisfies Record<string, readonly string[]>
 
 const AUX_ENTRIES = {

@@ -45,8 +45,8 @@ async fn release_sync_maps_manual_future_issue_onto_same_row_without_creating() 
                (id, user_id, name, description, mode, created_at, updated_at)
              VALUES (666014, 666010, 'Manual list', NULL, 'strict', NOW(), NOW());
              INSERT INTO custom_cbl_entries
-               (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped)
-             VALUES (666014, 666012, 7, NOW(), FALSE, 'hold', TRUE);
+               (list_id, issue_id, position, created_at, gate, skipped)
+             VALUES (666014, 666012, 7, NOW(), 'hold', TRUE);
              INSERT INTO external_identities
                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES (666015, 'comicvine', 'series', '4050-3874', '{}'::json, NOW(), NOW());

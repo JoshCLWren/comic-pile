@@ -101,14 +101,14 @@ interface Tile {
 
 async function readCommitted(page: Page): Promise<{ tiles: Tile[]; columns: number }> {
   const canvas = page.locator(
-    '[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]',
+    '[data-testid="app-cover-wall"] [data-testid="ambient-cover-canvas"]',
   )
   await expect(canvas).toHaveAttribute('data-state', 'ready')
   await expect(canvas).toHaveAttribute('data-art-ready', 'true')
   await expect(canvas.getByTestId('ambient-cover-tile').first()).toBeVisible()
   return page.evaluate(() => {
     const canvas = document.querySelector(
-      '[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]',
+      '[data-testid="app-cover-wall"] [data-testid="ambient-cover-canvas"]',
     )
     const grid = canvas?.querySelector<HTMLElement>('.ambient-cover-canvas__grid')
     const columns = Number(grid?.style.gridTemplateColumns.match(/repeat\((\d+)/)?.[1] ?? 0)
@@ -222,14 +222,17 @@ test.describe('Creator showcase wall (#7225)', () => {
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
-    await expect(wall.getByTestId('ambient-cover-canvas')).toHaveCount(0)
+    await expect(page.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
     await expect(wall.getByTestId('creator-showcase-meta')).toHaveCount(0)
     await expect(wall).not.toContainText('Scot Eaton')
     await expect(wall).not.toContainText('X-Men')
     await expect(wall).not.toContainText('BPRD')
     await expect(wall).not.toContainText('Thanos')
     await page.waitForTimeout(1000)
-    expect(requests.ambient).toEqual([])
+    // #7799 mounts one shared ambient wall on every signed-in page, so the
+    // global wall makes its own cover-pool read; the creator showcase still
+    // must not issue extra ambient pool requests.
+    expect(requests.ambient).toHaveLength(1)
     expect(requests.metadata).toEqual([])
     expect(covers.filter((url) => /\/(900|901|950|951|952)\.svg$/.test(url))).toEqual([])
   })
@@ -247,9 +250,10 @@ test.describe('Creator showcase wall (#7225)', () => {
     await expect(meta).toContainText('Avg 4.5/5 · 6 rated comics')
     await expect(meta).toContainText('Your ratings of these comics')
 
-    const stage = await page.getByTestId('roll-stage').boundingBox()
-    expect(stage).not.toBeNull()
-    const stageBox = stage!
+    // The shell's wall fills the screen, not the stage (#8014).
+    const wallBounds = await page.getByTestId('app-cover-wall').boundingBox()
+    expect(wallBounds).toEqual({ x: 0, y: 0, ...page.viewportSize() })
+    const wallBox = wallBounds!
     const a = await readCommitted(page)
     expect(a.tiles.length).toBeLessThanOrEqual(64)
     expect(a.tiles.every((tile) => /\/covers\/10[0-5]\.svg$/.test(tile.src))).toBe(true)
@@ -257,14 +261,14 @@ test.describe('Creator showcase wall (#7225)', () => {
     expectBalanced(a.tiles, a.columns, 6)
     for (const tile of a.tiles) {
       expect(Math.abs(tile.width / tile.height - 2 / 3)).toBeLessThan(0.02)
-      expect(tile.x).toBeGreaterThanOrEqual(stageBox.x - 1.5)
-      expect(tile.x + tile.width).toBeLessThanOrEqual(stageBox.x + stageBox.width + 1.5)
+      expect(tile.x).toBeGreaterThanOrEqual(wallBox.x - 1.5)
+      expect(tile.x + tile.width).toBeLessThanOrEqual(wallBox.x + wallBox.width + 1.5)
     }
-    expect(Math.min(...a.tiles.map((tile) => tile.x))).toBeLessThanOrEqual(stageBox.x + 1.5)
-    expect(Math.max(...a.tiles.map((tile) => tile.x + tile.width))).toBeGreaterThanOrEqual(stageBox.x + stageBox.width - 1.5)
+    expect(Math.min(...a.tiles.map((tile) => tile.x))).toBeLessThanOrEqual(wallBox.x + 1.5)
+    expect(Math.max(...a.tiles.map((tile) => tile.x + tile.width))).toBeGreaterThanOrEqual(wallBox.x + wallBox.width - 1.5)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1921)
-    await expect(wall.locator('img').first()).toHaveAttribute('loading', 'lazy')
-    await expect(wall.locator('img').first()).toHaveAttribute('fetchpriority', 'low')
+    await expect(page.getByTestId('ambient-cover-canvas').locator('img').first()).toHaveAttribute('loading', 'lazy')
+    await expect(page.getByTestId('ambient-cover-canvas').locator('img').first()).toHaveAttribute('fetchpriority', 'low')
     await testInfo.attach('issue-7225-6-cover-scene', {
       body: await page.screenshot(),
       contentType: 'image/png',
@@ -294,7 +298,10 @@ test.describe('Creator showcase wall (#7225)', () => {
 
     await page.waitForTimeout(1500)
     expect(requests.showcase).toHaveLength(1)
-    expect(requests.ambient).toEqual([])
+    // #7799 mounts one shared ambient wall on every signed-in page, so the
+    // global wall makes its own cover-pool read; the creator showcase still
+    // must not issue extra ambient pool requests.
+    expect(requests.ambient).toHaveLength(1)
     expect(requests.metadata).toEqual([])
     expect(covers.every((url) => /\/covers\/(10[0-5]|20\d|21[0-4]|3\d\d)\.svg$/.test(url))).toBe(true)
   })
@@ -344,10 +351,10 @@ test.describe('Creator showcase wall (#7225)', () => {
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall.getByRole('group', { name: 'Creator A' })).toBeAttached()
-    await expect(wall.locator('[data-testid="ambient-cover-tile"]').first()).toBeVisible()
+    await expect(page.getByTestId('ambient-cover-tile').first()).toBeVisible()
     const a = await readCommitted(page)
     await wall.getByTestId('showcase-browse').click()
-    await expect(wall.getByTestId('creator-exhibit-staging')).toHaveCount(1)
+    await expect(page.getByTestId('creator-exhibit-staging')).toHaveCount(1)
     await expect(wall.getByRole('group', { name: 'Creator A' })).toBeAttached()
     await expect(wall.getByRole('group', { name: 'Creator B' })).toHaveCount(0)
     expect((await readCommitted(page)).tiles).toEqual(a.tiles)
@@ -372,7 +379,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall.getByRole('group', { name: 'Creator A' })).toBeAttached()
-    await expect(wall.locator('[data-testid="ambient-cover-tile"]').first()).toBeVisible()
+    await expect(page.getByTestId('ambient-cover-tile').first()).toBeVisible()
     const a = await readCommitted(page)
     await wall.getByTestId('showcase-browse').click()
     // Wait for both failed covers to be requested, then for the skipped scene
@@ -385,7 +392,7 @@ test.describe('Creator showcase wall (#7225)', () => {
         return ids.has('200') && ids.has('201')
       })
       .toBe(true)
-    await expect(wall.getByTestId('creator-exhibit-staging')).toHaveCount(0)
+    await expect(page.getByTestId('creator-exhibit-staging')).toHaveCount(0)
     await expect(wall.getByRole('group', { name: 'Creator A' })).toBeAttached()
     await expect(wall.getByRole('group', { name: 'Creator B' })).toHaveCount(0)
     expect((await readCommitted(page)).tiles).toEqual(a.tiles)

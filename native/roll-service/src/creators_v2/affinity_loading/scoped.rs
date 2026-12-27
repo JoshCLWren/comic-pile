@@ -14,12 +14,12 @@
 //! Complexity is O(population + their credits), independent of the
 //! reader's unread/unrated library size.
 
-use super::super::semantic_credits::{self, SemanticCredit, SEMANTIC_SOURCE_COLUMNS};
+use super::super::semantic_credits::{self, SemanticCredit};
 use super::super::tag_features::{self, AffinityTagsByIssue};
 use super::super::{
-    creator_credits::{self, CREDIT_SOURCE_COLUMNS},
-    creators_v2_identity, extract_manual_credits, query_error, CreatorCredit, CreatorLibrary,
-    OwnedIssue,
+    creator_credits,
+    creators_v2_identity, extract_manual_credits, load_manual_credit_rows, query_error,
+    CreatorCredit, CreatorLibrary, OwnedIssue,
 };
 use crate::ApiError;
 use axum::http::StatusCode;
@@ -114,75 +114,40 @@ where
         .collect::<BTreeSet<i64>>()
         .into_iter()
         .collect();
-    let mut thread_manual: HashMap<i64, String> = HashMap::new();
-    if !thread_ids.is_empty() {
-        for row in connection
-            .query(
-                "SELECT id::bigint, manual_creator_credits::text FROM threads
-                 WHERE user_id = $1 AND id = ANY($2::bigint[])",
-                &[&user_id, &thread_ids],
-            )
-            .await
-            .map_err(query_error)?
-        {
-            if let Some(text) = row.try_get::<_, Option<String>>(1).map_err(query_error)? {
-                thread_manual.insert(row.get(0), text);
-            }
-        }
-    }
+    let thread_manual = if thread_ids.is_empty() {
+        HashMap::new()
+    } else {
+        load_manual_credit_rows(connection, user_id, Some(&thread_ids)).await?
+    };
 
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut semantic: HashMap<i64, Vec<SemanticCredit>> = HashMap::new();
     let mut metadata_issues: HashSet<i64> = HashSet::new();
     for row in connection
         .query(
-            &format!(
-                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}, {SEMANTIC_SOURCE_COLUMNS},
-                    e.id = MIN(e.id) FILTER (WHERE e.entity_type = 'issue')
-                        OVER (PARTITION BY i.id) AS elected_semantic_identity
-             FROM issues i
-             JOIN threads t ON t.id = i.thread_id
-             JOIN issue_external_identity_mappings m ON m.issue_id = i.id
-             JOIN external_identities e ON e.id = m.external_identity_id
-             WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
-                   AND i.merged_into_issue_id IS NULL
-                   AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))"
-            ),
-            &[&user_id, &issue_filter],
+            creator_credits::READER_CREDITS,
+            &[&user_id, &issue_filter, &true],
         )
         .await
         .map_err(query_error)?
     {
         let issue_id: i64 = row.get(0);
-        let found = creator_credits::extract_credits_from_row(
-            &row,
-            creator_credits::CreditPurpose::Affinity,
-        )
-        .map_err(query_error)?;
-        if !found.is_empty() {
-            metadata_issues.insert(issue_id);
-            credits.entry(issue_id).or_default().extend(found);
-        }
-        // Match the exact issue election used by load_dedupe, without
-        // changing the creator-credit projection or its fallback behavior.
-        if !row
-            .get::<_, Option<bool>>("elected_semantic_identity")
-            .unwrap_or(false)
-        {
-            continue;
-        }
-        let found_semantic =
-            semantic_credits::extract_semantic_from_row(&row).map_err(query_error)?;
-        if !found_semantic.is_empty() {
-            semantic.entry(issue_id).or_default().extend(found_semantic);
+        if row.get::<_, &str>(1) == "person" {
+            let credit = creator_credits::person(&row);
+            if !credit.roles.is_empty() {
+                metadata_issues.insert(issue_id);
+                credits.entry(issue_id).or_default().push(credit);
+            }
+        } else if let Some(credit) = semantic_credits::from_row(&row) {
+            semantic.entry(issue_id).or_default().push(credit);
         }
     }
     for issue in &issues {
         if credits.contains_key(&issue.id) {
             continue;
         }
-        if let Some(manual) = thread_manual.get(&issue.thread_id) {
-            let found = extract_manual_credits(Some(manual));
+        if let Some(rows) = thread_manual.get(&issue.thread_id) {
+            let found = extract_manual_credits(rows);
             if !found.is_empty() {
                 metadata_issues.insert(issue.id);
                 credits.insert(issue.id, found);

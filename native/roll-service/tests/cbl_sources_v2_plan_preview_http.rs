@@ -180,10 +180,10 @@ async fn seed_scenario(state: &Arc<AppState>, user_id: i32) {
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
         VALUES (940, 42, 'confirmed', 'test', NOW(), NOW()), (941, 43, 'confirmed', 'test', NOW(), NOW());
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (9401, 41, 'confirmed', 'test', '{{}}', NOW(), NOW()),
-               (9402, 45, 'confirmed', 'test', '{{}}', NOW(), NOW()),
-               (9411, 40, 'confirmed', 'test', '{{}}', NOW(), NOW());
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (9401, 41, 'confirmed', 'test', NOW(), NOW()),
+               (9402, 45, 'confirmed', 'test', NOW(), NOW()),
+               (9411, 40, 'confirmed', 'test', NOW(), NOW());
     "#)).await.unwrap();
 }
 

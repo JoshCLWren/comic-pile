@@ -8,7 +8,12 @@
 //! (#6754) and the ingress cache layer — is the production ingress, so
 //! service-tree tests exercise the same stack the deployed function serves.
 
-use crate::{auth::BackgroundTasks, demo, http_cache, metrics, AppState};
+use crate::{
+    auth::BackgroundTasks,
+    demo, http_cache, metrics,
+    request_phase::{self, Phase},
+    AppState,
+};
 use axum::{
     extract::Request,
     http::{HeaderValue, Method, StatusCode},
@@ -50,27 +55,100 @@ async fn mark_ingress_probe(request: Request, next: Next) -> Response {
     response
 }
 
+/// The agreed per-request reading-snapshot byte budget (ADR R8, #7614).
+const SNAPSHOT_BYTE_BUDGET: u64 = 100_000;
+
+/// Session validation slower than this is a latency warning on any route.
+///
+/// Degraded auth is not only an auth problem (#7944): a wake-up that slows the
+/// session read also slows whatever the reader actually asked for.
+const SESSION_WAIT_MS: u64 = 1_000;
+
 /// Capture identity before dispatch; never log the query, body or credentials.
 /// Install this once on the outer transport, not on the nested app router.
-pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
+pub(crate) async fn log_completion(mut request: Request, next: Next) -> Response {
     let started = std::time::Instant::now();
     let method = request.method().clone();
     let route = request.uri().path().to_owned();
+    let agent = crate::db::transfer::summary::agent_class(
+        request
+            .headers()
+            .get(axum::http::header::USER_AGENT)
+            .and_then(|value| value.to_str().ok()),
+    );
     let request_id = request
         .headers()
         .get("x-vercel-id")
         .and_then(|value| value.to_str().ok())
         .filter(|value| !value.is_empty())
         .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
-    let response = next.run(request).await;
+    // The auth extractor records into this shared slot during dispatch; request
+    // extensions are not copied onto the response, so the slot is the handoff.
+    let session_wait = crate::auth::SessionWait::default();
+    request.extensions_mut().insert(session_wait.clone());
+    let work = crate::db::snapshot_cost::measure(next.run(request));
+    let (((response, snapshot), db_bytes), phases) =
+        request_phase::measure(crate::db::transfer::measure(work)).await;
+    crate::db::transfer::summary::record(&route, db_bytes);
+    // Only a duration leaves the session guard: never a token, cookie or user.
+    let session_ms = session_wait.elapsed().map(|wait| wait.as_millis() as u64);
     tracing::info!(
         %request_id,
         %method,
         %route,
         status = response.status().as_u16(),
         elapsed_ms = started.elapsed().as_millis() as u64,
+        db_bytes,
+        agent,
+        db_snapshot_result_bytes = snapshot.result_bytes,
+        db_snapshot_queries = snapshot.queries,
+        session_ms,
+        db_acquire_ms = phases.ms(Phase::Acquire),
+        db_probe_ms = phases.ms(Phase::Probe),
+        db_lock_ms = phases.ms(Phase::Lock),
+        db_snapshot_ms = phases.ms(Phase::Snapshot),
+        evaluate_ms = phases.ms(Phase::Evaluate),
+        db_sql_ms = phases.ms(Phase::Sql),
+        db_commit_ms = phases.ms(Phase::Commit),
         "request completed"
     );
+    if snapshot.result_bytes > SNAPSHOT_BYTE_BUDGET {
+        // Name the route too: a budget breach has to be attributable to the
+        // caller that paid it, not only to one deployment-wide log line.
+        tracing::warn!(
+            %request_id,
+            %method,
+            %route,
+            db_snapshot_result_bytes = snapshot.result_bytes,
+            db_snapshot_queries = snapshot.queries,
+            budget_bytes = SNAPSHOT_BYTE_BUDGET,
+            "reading snapshot results exceeded the per-action byte budget"
+        );
+    }
+    if db_bytes > SNAPSHOT_BYTE_BUDGET {
+        // The same per-action budget, measured on the wire for every
+        // statement the request ran, not only the snapshot reads (#7614).
+        tracing::warn!(
+            %request_id,
+            %method,
+            %route,
+            agent,
+            db_bytes,
+            budget_bytes = SNAPSHOT_BYTE_BUDGET,
+            "request read more database bytes than the per-action budget"
+        );
+    }
+    if session_ms.is_some_and(|wait| wait >= SESSION_WAIT_MS) {
+        tracing::warn!(
+            %request_id,
+            %method,
+            %route,
+            status = response.status().as_u16(),
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            session_ms,
+            "request waited on the reader's session"
+        );
+    }
     response
 }
 

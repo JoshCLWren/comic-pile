@@ -42,8 +42,8 @@ test('two readers adopt one order, keep personal choices through edits and leave
     const id = Number(fixtureSql(`
       INSERT INTO external_identities(provider,entity_type,external_id,metadata_json,created_at,updated_at)
       VALUES ('comicvine','issue','shared-${stamp}','{}',now(),now()), ('comicvine','series','a-${stamp}','{}',now(),now()), ('comicvine','series','b-${stamp}','{}',now(),now());
-      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at,evidence_json)
-      SELECT i.id,e.id,'confirmed','seed',1,now(),now(),'{}' FROM issues i CROSS JOIN external_identities e WHERE i.thread_id IN (${a},${b}) AND e.external_id='shared-${stamp}';
+      INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,evidence_source,confidence,created_at,updated_at)
+      SELECT i.id,e.id,'confirmed','seed',1,now(),now() FROM issues i CROSS JOIN external_identities e WHERE i.thread_id IN (${a},${b}) AND e.external_id='shared-${stamp}';
       UPDATE issues SET status='read', read_at=now() WHERE thread_id=${a};
       INSERT INTO global_cbl_definitions(definition_key,name,authority_user_id) SELECT 'test-${stamp}','${name}',user_id FROM threads WHERE id=${a};
       INSERT INTO global_cbl_definition_entries(definition_id,position,external_issue_identity_id)
@@ -54,6 +54,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await page.goto('/reading-lists')
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
     await page.getByLabel('Include my lists').check()
+    await page.getByRole('button', { name: 'Browse shared orders' }).click()
     const authorCard = page.getByRole('article', { name })
     await expect(authorCard).toContainText('Created by you')
     await expect(authorCard.getByRole('button', { name: /Adopt|Remove/ })).toHaveCount(0)
@@ -68,6 +69,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await page.goto('/reading-lists')
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
     await page.getByLabel('Include my lists').check()
+    await page.getByRole('button', { name: 'Browse shared orders' }).click()
     const followedAuthorCard = page.getByRole('article', { name })
     await expect(followedAuthorCard).toContainText('Following')
     await followedAuthorCard.getByRole('link', { name: 'Open my list' }).click()
@@ -121,7 +123,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()
     await other.getByLabel('Include my lists').check()
-    await other.getByRole('button', { name: 'Show shared lists' }).click()
+    await other.getByRole('button', { name: 'Browse shared orders' }).click()
     const card = other.getByRole('article', { name: `${name} revised` })
     await expect(card.getByRole('button', { name: 'Preview' })).toBeVisible()
     await expect(card.getByRole('link', { name: 'Open my list' })).toHaveCount(0)

@@ -20,6 +20,8 @@ use std::sync::{
 };
 use tower::ServiceExt;
 
+mod issue_identity_support;
+
 static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 const MIRROR_REPOSITORY: &str = "/mnt/bigdata/CBL-ReadingLists";
@@ -475,15 +477,15 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
         INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         VALUES (911, 'comicvine', 'issue', '{ISSUE_ID}', '{{}}'::json, NOW(), NOW())
         ON CONFLICT DO NOTHING;
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT 9101, ei.id, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        SELECT 9101, ei.id, 'confirmed', 'test', NOW(), NOW()
         FROM external_identities ei
         WHERE ei.provider = 'comicvine' AND ei.entity_type = 'issue' AND ei.external_id = '{ISSUE_ID}';
         INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at, overlap_decisions_updated_at)
         VALUES (910, {user_id}, 'My List', NULL, 'loose', NOW(), NOW(), NOW());
-        INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
-        VALUES (9101, 910, 9101, 0, NOW(), false, '[]'::json, 'none', false),
-               (9102, 910, 9102, 1, NOW(), false, '[]'::json, 'none', false);
+        INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, gate, skipped)
+        VALUES (9101, 910, 9101, 0, NOW(), 'none', false),
+               (9102, 910, 9102, 1, NOW(), 'none', false);
         "#
     ))
     .await
@@ -906,8 +908,8 @@ async fn adoption_preview_resolves_through_confirmed_series_identity() {
         -- A same-number issue confirmed to a different ComicVine issue must not
         -- be claimed by the series fallback.
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (94012, 42, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (94012, 42, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await
@@ -1565,25 +1567,12 @@ async fn adoption_commit_large_228_entry_commit_and_receipt_replay_is_atomic() {
         "replayed large adoption must not duplicate list entries"
     );
 
-    // #5522: the authoritative response must be stored inside the commit
-    // transaction, so a lost client response replays the full result instead of
-    // reconstructing a partial one from the plan alone.
-    let stored_response: Option<String> = conn
-        .query_opt(
-            "SELECT response_json::text FROM cbl_adoption_receipts WHERE cbl_source_list_id = 5522",
-            &[],
-        )
-        .await
-        .unwrap()
-        .and_then(|row| row.get(0));
-    let stored_response: serde_json::Value = serde_json::from_str(
-        &stored_response.expect("large commit must persist its authoritative receipt response"),
+    // Replay rebuilds the same response from the typed receipt rows; prove the
+    // stored receipt holds the same canonical list and decisions.
+    issue_identity_support::assert_large_adoption_receipt(
+        &conn, 5522, list_id1, &created1, &reused1, &body1,
     )
-    .expect("stored receipt response_json must be valid JSON");
-    assert_eq!(
-        stored_response, body1,
-        "receipt must persist the authoritative large-commit response"
-    );
+    .await;
 }
 
 /// Display names are not identity. A same-named owned list is neither
@@ -1940,9 +1929,9 @@ async fn seed_overlap_scenario(state: &Arc<AppState>, user_id: i32) {
         VALUES (9401, 940, '1', 1, 'unread', NOW()), (9411, 941, '1', 1, 'unread', NOW());
         INSERT INTO thread_external_series_mappings (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
         VALUES (940, 42, 'confirmed', 'test', NOW(), NOW()), (941, 43, 'confirmed', 'test', NOW(), NOW());
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        VALUES (9401, 41, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()),
-               (9411, 40, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (9401, 41, 'confirmed', 'test', NOW(), NOW()),
+               (9411, 40, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await
@@ -3258,7 +3247,7 @@ async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {
         {"series_name": "provider-series:comicvine:4050-9", "decision": "exclude"}
     ]);
     body["overlap_decisions"] = json!([
-        {"continuing_volume_id": "4050-9", "waiting_volume_id": "4050-10"}
+        {"overlap_id": "provider-series:comicvine:4050-9|provider-series:comicvine:4050-10", "choice": "protect_order"}
     ]);
 
     let (status, committed) = post_json(
@@ -3272,7 +3261,7 @@ async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {
     assert_eq!(status, StatusCode::CREATED, "{committed}");
     assert_eq!(
         committed["overlap_decisions"],
-        json!([{"continuing_volume_id": "4050-9", "waiting_volume_id": "4050-10"}]),
+        json!([{"overlap_id": "provider-series:comicvine:4050-9|provider-series:comicvine:4050-10", "choice": "protect_order"}]),
         "{committed}"
     );
     let list_id = committed["custom_cbl_list_id"].as_i64().unwrap() as i32;
@@ -3290,7 +3279,7 @@ async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {
     );
     assert_eq!(selections["series_overrides"]["0"], "include", "{reopened}");
     assert_eq!(
-        reopened["overlap_decisions"][0]["waiting_volume_id"], "4050-10",
+        reopened["overlap_decisions"][0]["choice"], "protect_order",
         "{reopened}"
     );
 }
@@ -3331,9 +3320,8 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     .unwrap();
     conn.execute(
         "INSERT INTO custom_cbl_entries
-           (list_id, issue_id, position, created_at, is_checkpoint,
-            checkpoint_target_issue_ids, gate, skipped)
-         VALUES ($1, 40221, 99, NOW(), false, '[]'::json, 'none', false)",
+           (list_id, issue_id, position, created_at, gate, skipped)
+         VALUES ($1, 40221, 99, NOW(), 'none', false)",
         &[&list_id],
     )
     .await
@@ -3433,8 +3421,8 @@ async fn adoption_commit_does_not_truncate_large_source_issue_4022() {
         SELECT 500000 + g, 500000 + g, (g + 1)::text, 'unread', NOW(), 0
         FROM generate_series(0, 1000) g;
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-        SELECT 500000 + g, 500000 + g, 'confirmed', 'cbl_adoption_commit', '{{}}'::json, NOW(), NOW()
+          (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        SELECT 500000 + g, 500000 + g, 'confirmed', 'cbl_adoption_commit', NOW(), NOW()
         FROM generate_series(0, 1000) g;
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,

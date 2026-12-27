@@ -120,21 +120,21 @@ async fn seed_catalog_and_fixture(state: &Arc<AppState>, user_id: i32) {
 
         -- Confirmed identity mappings for the first two issues
         INSERT INTO issue_external_identity_mappings
-          (id, issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
+          (id, issue_id, external_identity_id, status, confidence, created_at, updated_at)
         VALUES
-          (1, 910201, 1, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW()),
-          (2, 910202, 2, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW()),
-          (3, 910204, 1, 'confirmed', 1.0, '{{}}'::json, NOW(), NOW());
+          (1, 910201, 1, 'confirmed', 1.0, NOW(), NOW()),
+          (2, 910202, 2, 'confirmed', 1.0, NOW(), NOW()),
+          (3, 910204, 1, 'confirmed', 1.0, NOW(), NOW());
 
         -- Owned custom CBL list with 3 entries (issues 1, 2, 3 of Mister Miracle)
         INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at)
         VALUES (100, {user_id}, 'My Mister Miracle Run', 'loose', NOW(), NOW());
 
-        INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, is_checkpoint, gate, skipped)
+        INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, gate, skipped)
         VALUES
-          (1, 100, 910201, 0, NOW(), false, 'none', false),
-          (2, 100, 910202, 1, NOW(), false, 'none', false),
-          (3, 100, 910203, 2, NOW(), false, 'none', false);
+          (1, 100, 910201, 0, NOW(), 'none', false),
+          (2, 100, 910202, 1, NOW(), 'none', false),
+          (3, 100, 910203, 2, NOW(), 'none', false);
 
         -- Another user's list (for 404 test)
         INSERT INTO users (id, username, is_admin, created_at)
@@ -275,6 +275,72 @@ async fn owned_list_with_pagination_returns_multiple_pages() {
         body["candidates"][0]["list_id"],
         body2["candidates"][0]["list_id"]
     );
+}
+
+#[tokio::test]
+async fn candidate_cursor_keeps_its_boundary_when_ranked_sources_are_inserted() {
+    let (state, token, _user_id, _guard) = setup().await;
+    const ROUTE: &str = "/api/v2/reading-lists/100/cblCandidates";
+
+    let (status, first) = get(&state, &token, &format!("{ROUTE}?page_size=1")).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["total"], 2);
+    assert_eq!(first["candidates"].as_array().unwrap().len(), 1);
+    assert_eq!(first["candidates"][0]["list_id"], 2);
+    let cursor = first["next_page_token"].as_str().unwrap();
+
+    // Clone JLI's matching entries to preserve its score, match count and coverage.
+    // A League sorts before JLI; the equal name sorts after it by ID.
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(
+        r#"
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES
+          (3, 1, 'DC/A League.cbl', 'A League', 10, 'h-predecessor', 'rev-1', TRUE, NOW(), NOW()),
+          (4, 1, 'DC/JLI/Alternate.cbl', 'JLI', 10, 'h-later-tie', 'rev-1', TRUE, NOW(), NOW());
+
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        SELECT added.id * 10 + e."position", added.id, e."position", e.series_name,
+               e.issue_number, e.volume_year, e.publication_year,
+               e.external_issue_identity_id, e.external_series_identity_id, NOW()
+        FROM cbl_source_entries e
+        CROSS JOIN (VALUES (3), (4)) AS added(id)
+        WHERE e.list_id = 2;
+        "#,
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (status, fresh) = get(&state, &token, &format!("{ROUTE}?page_size=4")).await;
+    assert_eq!(status, StatusCode::OK, "{fresh}");
+    let ranked_ids: Vec<i64> = fresh["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|candidate| candidate["list_id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ranked_ids, vec![3, 2, 4, 1]);
+
+    // A numeric offset would repeat JLI now that the first row was inserted.
+    // The old cursor must instead include the new later tie and the old tail.
+    let mut next = Some(cursor.to_owned());
+    for (page, expected_id) in [(2, 4), (3, 1)] {
+        let page_token = next.take().unwrap();
+        let uri = format!("{ROUTE}?page_size=1&page_token={page_token}");
+        let (status, body) = get(&state, &token, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["page"], page);
+        assert_eq!(body["candidates"].as_array().unwrap().len(), 1);
+        assert_eq!(body["candidates"][0]["list_id"], expected_id);
+        assert_eq!(body["has_next"], page == 2);
+        next = body["next_page_token"].as_str().map(str::to_owned);
+    }
+    assert!(next.is_none());
 }
 
 #[tokio::test]

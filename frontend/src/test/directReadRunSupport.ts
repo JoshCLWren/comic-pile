@@ -162,7 +162,7 @@ export async function openRollManualRead(page: Page, title: string): Promise<Loc
   await rollPoolThreadByTitle(page, title).click()
   const sheet = page.getByTestId('roll-candidate-actions-modal')
   await expect(sheet).toBeVisible()
-  await sheet.getByRole('button', { name: 'Read in the reader' }).first().click()
+  await sheet.getByRole('button', { name: 'Read now' }).first().click()
   const panel = page.getByTestId('direct-read-issue-panel')
   await expect(panel).toBeVisible()
   return panel
@@ -179,7 +179,9 @@ export async function press(locator: Locator): Promise<void> {
 
 /** Pick one exact owned issue from the panel's opt-in browse picker. */
 export async function selectOwnedIssue(page: Page, number: string): Promise<void> {
-  await press(page.getByRole('button', { name: 'Choose another owned issue' }))
+  await press(page.getByRole('link', { name: 'Choose another owned issue' }).or(
+    page.getByRole('button', { name: 'Choose another owned issue' }),
+  ))
   const picker = page.getByTestId('direct-read-issue-picker')
   await press(picker.getByRole('button', { name: new RegExp(`#${number} \\(`) }).first())
   await expect(picker).toHaveCount(0)

@@ -103,9 +103,9 @@ async fn seed_source(state: &Arc<AppState>) {
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES (6195, 6195, '1', 'unread', NOW(), 0);
         INSERT INTO issue_external_identity_mappings
-          (issue_id, external_identity_id, status, evidence_source, evidence_json,
+          (issue_id, external_identity_id, status, evidence_source, 
            created_at, updated_at)
-        VALUES (6195, 6195, 'confirmed', 'cbl_adoption_commit', '{{}}'::json, NOW(), NOW());
+        VALUES (6195, 6195, 'confirmed', 'cbl_adoption_commit', NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, external_series_identity_id, created_at)
@@ -193,8 +193,8 @@ async fn exact_issue_retry_saves_cover_without_replacing_the_mapping() {
     .unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings
-           (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
-         VALUES (6197, 6198, 'confirmed', 'user_series_confirmation', '{}'::json, NOW(), NOW())",
+           (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+         VALUES (6197, 6198, 'confirmed', 'user_series_confirmation', NOW(), NOW())",
         &[],
     )
     .await

@@ -52,7 +52,7 @@ describe('RemoveThreadDialog', () => {
         onCancel={onCancel}
       />,
     )
-    expect(screen.queryByText('Remove from Queue')).not.toBeInTheDocument()
+    expect(screen.queryByText('Remove from My Comics')).not.toBeInTheDocument()
   })
 
   it('separates queue-only removal from permanent deletion', () => {
@@ -66,8 +66,8 @@ describe('RemoveThreadDialog', () => {
       />,
     )
 
-    expect(screen.getByRole('heading', { name: 'Remove from Queue' })).toBeInTheDocument()
-    expect(screen.getByText(/no longer appear in the active queue or rolls/i)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Remove from My Comics' })).toBeInTheDocument()
+    expect(screen.getByText(/no longer appear in My Comics or rolls/i)).toBeInTheDocument()
     expect(screen.getByText(/kept everything|keeps everything/i)).toBeInTheDocument()
     expect(screen.getByText(/restore it later/i)).toBeInTheDocument()
     // Delete Series is retired (#6742), so the dialog no longer points to it.
@@ -86,7 +86,7 @@ describe('RemoveThreadDialog', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Remove from Queue' }))
+    await user.click(screen.getByRole('button', { name: 'Remove from My Comics' }))
     expect(onConfirm).toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: /cancel/i }))

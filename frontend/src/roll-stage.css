@@ -23,48 +23,10 @@
   gap: 4px;
 }
 
-/* #6662: static comic-print backdrop for the stage, kept through a roll so the
-   stage never blanks out around the die (#6936). Pure gradients over the active
-   Night Shift semantic surfaces (the single application theme, #5980) — no
-   images, animation or forced palette, so reduced-motion rendering is
-   identical; the mask fades it out before the stage controls at the bottom. */
-.roll-stage-backdrop {
-  display: none;
-}
-
-@media (min-width: 768px) {
-  .roll-stage-backdrop {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    display: block;
-    pointer-events: none;
-    background-image:
-      radial-gradient(
-        62% 56% at 50% 42%,
-        color-mix(in srgb, var(--theme-bg-hover) 52%, transparent) 0%,
-        transparent 72%
-      ),
-      radial-gradient(
-        circle,
-        color-mix(in srgb, var(--theme-text-muted) 15%, transparent) 1.15px,
-        transparent 1.5px
-      ),
-      linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--theme-bg-panel) 58%, transparent) 0%,
-        color-mix(in srgb, var(--theme-bg-page) 34%, transparent) 100%
-      );
-    background-size: auto, 14px 14px, auto;
-    -webkit-mask-image: linear-gradient(180deg, black 55%, transparent 85%);
-    mask-image: linear-gradient(180deg, black 55%, transparent 85%);
-  }
-
-  .roll-die-hero,
-  .roll-stage-meta {
-    position: relative;
-    z-index: 1;
-  }
+.roll-die-hero,
+.roll-stage-meta {
+  position: relative;
+  z-index: 1;
 }
 
 .roll-die-hero {
@@ -102,7 +64,18 @@
   transform: none;
 }
 
-.roll-die-hero .roll-dice-button:disabled {
+/* A thrown die passes over the caption, never under it; a retry stays on top. */
+.roll-die-hero .roll-dice-button[aria-busy='true'] {
+  position: relative;
+  z-index: 1;
+}
+
+.roll-dice-caption:has(button) {
+  z-index: 2;
+}
+
+/* Fade only a die that cannot be rolled, never one that is rolling or has landed. */
+.roll-die-hero .roll-dice-button:disabled:not([aria-busy='true'], .dice-state-rolled) {
   opacity: 0.85;
 }
 
@@ -114,48 +87,6 @@
      `dice-state-*` box-shadow painted a rectangular halo around the square
      button (#6045 owner regression). */
   filter: drop-shadow(0 2px 4px rgb(0 0 0 / 42%));
-}
-
-.roll-dice-caption {
-  position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  text-align: center;
-  pointer-events: none;
-}
-
-.roll-dice-caption-meta {
-  color: var(--theme-comic-accent);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
-.roll-dice-caption-title {
-  display: flex;
-  gap: 0.35em;
-  max-width: 100%;
-  min-width: 0;
-  justify-content: center;
-  font-size: clamp(16px, 2vw, 26px);
-  line-height: 1.15;
-  font-weight: 800;
-  color: var(--theme-text-primary);
-}
-
-.roll-dice-caption-title-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.roll-dice-caption-issue {
-  flex: none;
-  white-space: nowrap;
 }
 
 .roll-die-hero .dice-art-layer img {
@@ -202,6 +133,9 @@
 
 .roll-dice-button:disabled {
   cursor: wait;
+}
+
+.roll-dice-button:disabled:not([aria-busy='true'], .dice-state-rolled) {
   opacity: 0.65;
 }
 
@@ -376,6 +310,14 @@
 /* #6663: phone-only top scrim behind the #6671 Back control; mobile block below, hidden at md+. */
 .roll-rate-top-scrim { display: none; }
 
+/* #7546: the rating workspace scrolls on short or 1440x900 layouts. When the
+   comic details below the action finish loading and grow, browser scroll
+   anchoring must not scroll this container and move the reader's "Read it"
+   action under the pointer. Keep the reading position where the reader left it. */
+.roll-workspace-scroll {
+  overflow-anchor: none;
+}
+
 .roll-rate-stage {
   position: relative;
   z-index: 1;
@@ -383,34 +325,6 @@
 
 
 @media (max-width: 767px) {
-  /* #6674: a small pool of light and quieter print dots on phones. */
-  .roll-stage-backdrop {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    display: block;
-    pointer-events: none;
-    background-image:
-      radial-gradient(
-        48% 40% at 50% 42%,
-        color-mix(in srgb, var(--theme-bg-hover) 38%, transparent) 0%,
-        transparent 80%
-      ),
-      radial-gradient(
-        circle,
-        color-mix(in srgb, var(--theme-text-muted) 9%, transparent) 0.8px,
-        transparent 1.2px
-      );
-    background-size: auto, 12px 12px;
-    mask-image: radial-gradient(ellipse 57% 54% at 50% 42%, black 28%, transparent 85%);
-  }
-
-  .roll-die-hero,
-  .roll-stage-meta {
-    position: relative;
-    z-index: 1;
-  }
-
   .roll-rate-scrim {
     background: linear-gradient(
       0deg,

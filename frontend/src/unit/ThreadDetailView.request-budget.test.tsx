@@ -343,9 +343,22 @@ describe('Thread detail request budget', () => {
     render(renderThread('/thread/999'))
 
     await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'Thread Details' })).toBeInTheDocument(),
+      expect(screen.getByRole('heading', { name: 'Series Details' })).toBeInTheDocument(),
     )
+    expect(screen.getByText('View series information')).toBeInTheDocument()
     expect(groupsCalls(calls)).toHaveLength(0)
     expect(screen.queryByText('Unable to load crossover memberships.')).not.toBeInTheDocument()
+  })
+
+  it('malformed series id uses reader-facing terminology', () => {
+    const { calls, client } = createRequestRecorder(makeHandler('available'))
+    setDefaultHttpClient(client)
+
+    render(renderThread('/thread/invalid'))
+
+    expect(screen.getByRole('heading', { name: 'Series Details' })).toBeInTheDocument()
+    expect(screen.getByText('View series information')).toBeInTheDocument()
+    expect(screen.getByText('Series not found')).toBeInTheDocument()
+    expect(groupsCalls(calls)).toHaveLength(0)
   })
 })

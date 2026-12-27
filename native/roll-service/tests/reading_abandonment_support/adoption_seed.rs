@@ -1,5 +1,4 @@
 use super::{insert_entry, insert_issue, insert_list, insert_thread, Ctx};
-use serde_json::json;
 
 pub struct AdoptionSeed {
     pub list_id: i32,
@@ -83,20 +82,34 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
         .await
         .unwrap()
         .get(0);
+    // The live source link mirrors the committed selections: the JSON column
+    // stays the dual-write rollback copy and the typed rows are the only read
+    // path (#7650), so discard reads creation evidence from them.
+    let link_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_source_links \
+             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW()) RETURNING id",
+            &[
+                &ctx.user_id,
+                &list_id,
+                &source_list_id,
+                &format!("{prefix}-rev"),
+                &format!("{prefix}-hash"),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute(
-        "INSERT INTO custom_cbl_source_links \
-             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, selections_json, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())",
-        &[
-            &ctx.user_id,
-            &list_id,
-            &source_list_id,
-            &format!("{prefix}-rev"),
-            &format!("{prefix}-hash"),
-            // The live source link mirrors the committed selections; discard
-            // reads creation evidence from here (#7648).
-            &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
-        ],
+        "INSERT INTO cbl_source_link_created_issues (link_id, issue_id) VALUES ($1, $2)",
+        &[&link_id, &issue_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO cbl_source_link_created_threads (link_id, thread_id) VALUES ($1, $2)",
+        &[&link_id, &thread_id],
     )
     .await
     .unwrap();
@@ -104,14 +117,13 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
     // from cbl_adoption_receipts). Receipt schema now uses custom_cbl_list_id.
     conn.execute(
         "INSERT INTO cbl_adoption_receipts \
-             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at, response_json) \
-         VALUES ($1, $2, $3, $4, NOW(), $5::jsonb)",
+             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at) \
+         VALUES ($1, $2, $3, $4, NOW())",
         &[
             &ctx.user_id,
             &source_list_id,
             &list_id,
             &format!("{prefix}-fp"),
-            &json!({"selections":{"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}}),
         ],
     )
     .await
@@ -135,8 +147,8 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
     let op_id: i32 = conn
         .query_one(
             "INSERT INTO reading_abandonment_operations \
-                 (user_id, list_id, mode, anchor_issue_id, status, scope_hash, queue_exclusion_group_id, preview, created_at) \
-             VALUES ($1, $2, 'whole_list', NULL, 'committed', $3, $4, '{}'::jsonb, NOW()) RETURNING id",
+                 (user_id, list_id, mode, anchor_issue_id, status, scope_hash, queue_exclusion_group_id, created_at) \
+             VALUES ($1, $2, 'whole_list', NULL, 'committed', $3, $4, NOW()) RETURNING id",
             &[&ctx.user_id, &list_id, &format!("{prefix}-old-scope"), &group_id],
         )
         .await
@@ -260,20 +272,34 @@ pub async fn seed_personal_adoption_for(ctx: &CtxRef<'_>, prefix: &str) -> Adopt
         .await
         .unwrap()
         .get(0);
+    // The live source link mirrors the committed selections: the JSON column
+    // stays the dual-write rollback copy and the typed rows are the only read
+    // path (#7650), so discard reads creation evidence from them.
+    let link_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_source_links \
+             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW()) RETURNING id",
+            &[
+                &ctx.user_id,
+                &list_id,
+                &source_list_id,
+                &format!("{prefix}-rev"),
+                &format!("{prefix}-hash"),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute(
-        "INSERT INTO custom_cbl_source_links \
-             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, selections_json, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())",
-        &[
-            &ctx.user_id,
-            &list_id,
-            &source_list_id,
-            &format!("{prefix}-rev"),
-            &format!("{prefix}-hash"),
-            // The live source link mirrors the committed selections; discard
-            // reads creation evidence from here (#7648).
-            &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
-        ],
+        "INSERT INTO cbl_source_link_created_issues (link_id, issue_id) VALUES ($1, $2)",
+        &[&link_id, &issue_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO cbl_source_link_created_threads (link_id, thread_id) VALUES ($1, $2)",
+        &[&link_id, &thread_id],
     )
     .await
     .unwrap();
@@ -281,14 +307,13 @@ pub async fn seed_personal_adoption_for(ctx: &CtxRef<'_>, prefix: &str) -> Adopt
     // from cbl_adoption_receipts). Receipt schema now uses custom_cbl_list_id.
     conn.execute(
         "INSERT INTO cbl_adoption_receipts \
-             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at, response_json) \
-         VALUES ($1, $2, $3, $4, NOW(), $5::jsonb)",
+             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at) \
+         VALUES ($1, $2, $3, $4, NOW())",
         &[
             &ctx.user_id,
             &source_list_id,
             &list_id,
             &format!("{prefix}-fp"),
-            &json!({"selections":{"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}}),
         ],
     )
     .await

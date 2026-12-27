@@ -206,6 +206,7 @@ export default function WhatsNewPage() {
       title="What's new"
       description="Recent improvements, fixes, and new ways to manage your reading pile."
       contentClassName="max-w-3xl"
+      textOnWall
     >
 
       {loading && (

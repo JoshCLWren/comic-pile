@@ -21,9 +21,10 @@ checked-in generated contracts
 
 ## Local development
 
-The native service serves `GET /health` and `GET /api/v2/health` locally on
-`:8010`. Neither touches the database. There is no local Swagger/ReDoc surface;
-the checked-in OpenAPI contracts are the reference.
+The native service serves `GET /api/v2/health` locally on `:8010`. It does not
+touch the database, and the bare `/health` route is retired locally just as it
+is in production. There is no local Swagger/ReDoc surface; the checked-in
+OpenAPI contracts are the reference.
 
 The former Python `/api/v1/health/*` probes (dependency, warmup, cache-quota,
 keepalive) were retired with the Python API. There is no cache dependency in the
@@ -69,6 +70,13 @@ metrics (`Server-Timing`, performance-to-GitHub filing) no longer exist in the
 runtime; `PERF_ALARM_*` variables are retained only for older deployment
 configuration and have no effect on the native service.
 
+To see where a slow request spent its time, find its `request completed` line by
+`request_id`. `db_acquire_ms` (waiting for a connection), `db_probe_ms`,
+`db_lock_ms`, `db_snapshot_ms`, `db_sql_ms` and `db_commit_ms` do not overlap,
+and `evaluate_ms` is service CPU. A phase the request never entered is absent.
+The rating save reports all of them; other routes report the shared phases
+they use. A request that hits the deadline still reports its phases.
+
 ## Regression thresholds
 
 Investigate repeated request latency or pool timeouts. The pool is bounded by
@@ -76,3 +84,9 @@ Investigate repeated request latency or pool timeouts. The pool is bounded by
 `RUST_ROLL_POOL_TIMEOUT_MS` (default 2000) and a per-request timeout of
 `RUST_ROLL_REQUEST_TIMEOUT_MS` (default 10000). A timeout always warrants
 investigation; raising a bound is not a fix for a slow query.
+
+The browser waits 2 s longer than the default request deadline
+(`API_REQUEST_TIMEOUT_MS` in `frontend/src/services/apiRequestTimeout.ts`).
+This margin lets the structured 503 reach the reader before the browser stops
+the request. If you raise `RUST_ROLL_REQUEST_TIMEOUT_MS`, raise the browser
+timeout too, so the browser still waits longer than the server (#7944).

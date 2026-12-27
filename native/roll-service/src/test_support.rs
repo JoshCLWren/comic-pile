@@ -15,13 +15,13 @@
 //! migrations change, so tests run in parallel (one process per test under
 //! cargo-nextest) without sharing rows or schema edits.
 //!
-//! Test scaffolding only: unwraps may panic loudly in tests, never in handlers,
-//! so the production `unwrap_used`/`expect_used` denies do not apply here.
+//! Test-only scaffolding: unwraps fail loudly; production handler lints do not apply.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{db, AppState};
-
 mod canonical_schema;
+#[cfg(test)]
+pub(crate) mod index_path;
 mod migration_order;
 pub mod seeded_user;
 
@@ -755,8 +755,8 @@ static SCHEMA_READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_ne
 /// [`PROVISIONED`], rather than once per test.
 const ADMIN_POOL_SIZE: usize = 1;
 
-/// Admin pool, used only to load the fixture and provision the test role.
-async fn admin_state() -> Option<std::sync::Arc<AppState>> {
+/// Admin pool: loads the fixture, provisions the test role and runs test DDL.
+pub(crate) async fn admin_state() -> Option<std::sync::Arc<AppState>> {
     let url = admin_url()?;
     let state = ADMIN_STATE
         .get_or_init(

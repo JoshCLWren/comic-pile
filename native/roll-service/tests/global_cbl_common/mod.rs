@@ -140,7 +140,7 @@ pub async fn seed_world(state: &Arc<AppState>, a: i32, b: i32, c: i32) {
         (8507, 7301, 8101),
     ] {
         conn.execute(
-            "INSERT INTO issue_external_identity_mappings (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)              VALUES ($1,$2,$3,'confirmed','seed',1.0,NOW(),NOW(),'{}'::json)",
+            "INSERT INTO issue_external_identity_mappings (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)              VALUES ($1,$2,$3,'confirmed','seed',1.0,NOW(),NOW())",
             &[&id, &issue_id, &identity_id],
         )
         .await
@@ -153,13 +153,13 @@ pub async fn seed_world(state: &Arc<AppState>, a: i32, b: i32, c: i32) {
           (9501, {a}, 'Shared Source Event', 'source backed', 'loose', NOW(), NOW()),
           (9502, {a}, 'Custom Shared Path', 'custom', 'strict', NOW(), NOW());
         INSERT INTO custom_cbl_entries
-          (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+          (id, list_id, issue_id, "position", created_at, gate, skipped)
         VALUES
-          (9551, 9501, 7101, 0, NOW(), false, '[]'::json, 'none', false),
-          (9552, 9501, 7102, 1, NOW(), true, '[7101]'::json, 'after_previous', true),
-          (9553, 9501, 7103, 2, NOW(), false, '[]'::json, 'none', false),
-          (9571, 9502, 7101, 0, NOW(), false, '[]'::json, 'none', false),
-          (9572, 9502, 7102, 1, NOW(), false, '[]'::json, 'hold', false);
+          (9551, 9501, 7101, 0, NOW(), 'none', false),
+          (9552, 9501, 7102, 1, NOW(), 'after_previous', true),
+          (9553, 9501, 7103, 2, NOW(), 'none', false),
+          (9571, 9502, 7101, 0, NOW(), 'none', false),
+          (9572, 9502, 7102, 1, NOW(), 'hold', false);
         INSERT INTO custom_cbl_overlap_decisions
           (id, user_id, list_id, continuing_external_identity_id, waiting_external_identity_id, created_at, updated_at)
         VALUES (9751, {a}, 9501, 8100, 8109, NOW(), NOW());
@@ -172,13 +172,13 @@ pub async fn seed_world(state: &Arc<AppState>, a: i32, b: i32, c: i32) {
           ({CUSTOM_DEF}, 'authored:synthetic-custom', 'Custom Shared Path', 'custom', 'strict',
            {a}, 9502, NULL, NULL, NULL, NOW(), '2026-01-01 11:00:00+00');
         INSERT INTO global_cbl_definition_entries
-          (id, definition_id, "position", issue_id, external_issue_identity_id, is_checkpoint, checkpoint_target_issue_ids, gate, created_at)
+          (id, definition_id, "position", issue_id, external_issue_identity_id, gate, created_at)
         VALUES
-          (9511, {SOURCE_DEF}, 0, 7101, 8101, false, '[]'::json, 'none', NOW()),
-          (9512, {SOURCE_DEF}, 1, 7102, 8102, true, '[7101]'::json, 'after_previous', NOW()),
-          (9513, {SOURCE_DEF}, 2, 7103, 8103, false, '[]'::json, 'none', NOW()),
-          (9514, {CUSTOM_DEF}, 0, 7101, 8101, false, '[]'::json, 'none', NOW()),
-          (9515, {CUSTOM_DEF}, 1, 7102, NULL, false, '[]'::json, 'hold', NOW());
+          (9511, {SOURCE_DEF}, 0, 7101, 8101, 'none', NOW()),
+          (9512, {SOURCE_DEF}, 1, 7102, 8102, 'after_previous', NOW()),
+          (9513, {SOURCE_DEF}, 2, 7103, 8103, 'none', NOW()),
+          (9514, {CUSTOM_DEF}, 0, 7101, 8101, 'none', NOW()),
+          (9515, {CUSTOM_DEF}, 1, 7102, NULL, 'hold', NOW());
         INSERT INTO global_cbl_definition_source_links
           (id, definition_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at)
         VALUES (9601, {SOURCE_DEF}, 9201, 'rev-global', 'hash-global', NOW());
@@ -188,9 +188,10 @@ pub async fn seed_world(state: &Arc<AppState>, a: i32, b: i32, c: i32) {
           (9652, {CUSTOM_DEF}, {a}, 9502, NOW());
         INSERT INTO global_cbl_definition_unresolved_references
           (id, definition_id, custom_cbl_list_id, "position", external_series_identity_id,
-           series_name, issue_number, volume_year, publication_year, evidence_json, created_at)
-        VALUES (9701, {SOURCE_DEF}, 9501, 3, 8100, 'Shared Series', '4', 2020, 2020,
-                '{{"source":"cbl_source_entry","reason":"missing_external_issue_identity"}}'::jsonb, NOW());
+           series_name, issue_number, volume_year, publication_year, created_at)
+        VALUES (9701, {SOURCE_DEF}, 9501, 3, 8100, 'Shared Series', '4', 2020, 2020, NOW());
+        SELECT public.mapping_evidence_sync_unresolved_reference(
+            9701, '{{"source":"cbl_source_entry","reason":"missing_external_issue_identity"}}'::jsonb);
         "#
     ))
     .await

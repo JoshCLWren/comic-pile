@@ -293,8 +293,15 @@ async fn assert_backfill_counts(client: &Client) {
 async fn duplicate_reconciliation_tables_backfill_round_trip_and_replay() {
     let migrations = real_migrations();
     let version = target_version(&migrations);
-    let prior = refinery_migrations(&migrations, Some(version));
-    let all = refinery_migrations(&migrations, None);
+    // Stop at the migration under test: the seeded JSON columns are dropped
+    // by a later migration (#7662), so later migrations do not join the run.
+    let through: Vec<(i32, String, String)> = migrations
+        .iter()
+        .filter(|(candidate, _, _)| *candidate <= version)
+        .cloned()
+        .collect();
+    let prior = refinery_migrations(&through, Some(version));
+    let all = refinery_migrations(&through, None);
 
     let db = Scratch::create().await;
     let mut client = db.client().await;

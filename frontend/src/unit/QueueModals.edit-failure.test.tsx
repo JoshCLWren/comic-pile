@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from 'react'
-import { render, screen, waitFor } from '../test/renderWithQueryClient'
+import { cleanup, render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -60,18 +60,28 @@ function wrapper({ children }: { children: ReactNode }) {
 
 /**
  * The real slider, dependency builder and migration dialog stay mounted but
- * closed. The ledger proves they send no request while the edit form fails.
+ * closed. Only the open edit form's read-only duplicate advisory and its
+ * CSRF request are expected; every other request fails the ledger assertion.
  */
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
 
 beforeEach(() => {
-  ledger = installNetworkLedger(api)
+  ledger = installNetworkLedger(api, {
+    handlers: {
+      'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'edit-failure-test-token' } }),
+      'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
+    },
+  })
 })
 
 afterEach(() => {
-  expect(ledger.requests()).toEqual([])
-  api.defaults.adapter = originalAdapter
+  try {
+    cleanup()
+  } finally {
+    api.defaults.adapter = originalAdapter
+  }
+  expect(ledger.unhandled()).toEqual([])
 })
 
 type SubmitEdit = (input: { id: number; data: EditThreadData }) => Promise<Thread>
@@ -172,6 +182,13 @@ async function expectVisibleEditFailure(
   const title = screen.getByLabelText('Title')
   await user.clear(title)
   await user.type(title, 'Renamed Series')
+  await waitFor(() => {
+    expect(ledger.requests()).toContainEqual(expect.objectContaining({
+      method: 'POST',
+      path: '/api/v2/threads:checkDuplicates',
+      body: JSON.stringify({ title: 'Renamed Series', exclude_thread_id: EDITING_THREAD.id }),
+    }))
+  })
   await user.click(screen.getByTestId('save-edit'))
 
   await waitFor(() =>

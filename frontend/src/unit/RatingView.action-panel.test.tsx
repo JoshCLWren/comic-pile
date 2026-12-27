@@ -6,10 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import { RatingView } from '../pages/RollPage/components/RatingView'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { RATING_THRESHOLD } from '../pages/RollPage/utils'
-import { ROLL_WORKSPACE_TRACKS } from '../pages/RollPage/workspaceLayout'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
-import type { ReaderContextResponse } from '../types'
 
 let transport: ReadingListTransport
 
@@ -70,23 +67,6 @@ afterEach(() => {
   transport.restore()
   expect(unhandled).toEqual([])
 })
-
-const populatedReaderContext: ReaderContextResponse = {
-  issue_id: 100,
-  series: {
-    identity_source: 'comicvine',
-    canonical_series_id: 's1',
-    series_name: 'Saga',
-    average_rating: 4,
-    ratings_count: 1,
-    previous_issue: null,
-    recent_ratings: [],
-    highest_rating: 5,
-    lowest_rating: 1,
-  },
-  crossovers: [],
-  local_chain: { issues: [], edges: [] },
-}
 
 function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingViewData {
   const thread = overrides.activeRatingThread ?? {
@@ -189,14 +169,14 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(cancel.className).toContain('flex-1')
   })
 
-  it('primary save remains the dominant hierarchy over Cancel (issue #2347, revised by #3009)', () => {
+  it('primary save remains the dominant hierarchy over Cancel (issue #2347, revised by #3009/#7546)', () => {
     render(ratingView())
     const save = screen.getByRole('button', { name: /mark read & save/i })
     const cancel = screen.getByRole('button', { name: /cancel roll/i })
-    // Issue #3009 moves the dominant affirmative fill off the comic-identity
-    // accent and onto the reserved `--theme-primary-action` role. The hierarchy
-    // this test protects is unchanged: the primary keeps the solid accent fill,
-    // the full row width, and the uppercase treatment that Cancel does not have.
+    // Issue #3009 moved the dominant affirmative fill onto the reserved
+    // `--theme-primary-action` role. Issue #7546 removed all-caps button
+    // treatment: dominance comes from the solid fill and full row width, and
+    // both actions use sentence case.
     const primary = save.classList.contains('bg-[var(--theme-primary-action)]')
     const cancelIsDemoted =
       cancel.classList.contains('bg-[var(--theme-bg-panel)]') &&
@@ -204,9 +184,20 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(primary).toBe(true)
     expect(cancelIsDemoted).toBe(true)
     expect(save.classList.contains('w-full')).toBe(true)
-    expect(save.className).toMatch(/uppercase/)
+    expect(save.className).not.toMatch(/uppercase/)
     expect(cancel.className).not.toMatch(/uppercase/)
     expect(cancel.className).not.toContain('rose')
+  })
+
+  it.each([
+    [4.5, 6, 4, 'Moves this series to the front of My Comics. Your next die gets smaller.'],
+    [2, 6, 8, 'Moves this series beyond the next roll range. Your next die gets bigger.'],
+    [2, 20, 20, 'Moves this series beyond the next roll range. Your next die stays the same size.'],
+  ] as const)('describes the exact rated issue and next roll for a %s rating', (value, current, predicted, consequence) => {
+    render(ratingView({ rating: value, currentDie: current, predictedDie: predicted }))
+    expect(screen.getByRole('slider')).toHaveAccessibleDescription(expect.stringContaining(
+      `Rate Saga #3 to finish. ${consequence}`,
+    ))
   })
 
   it('shows dN → dM die consequence', () => {
@@ -222,7 +213,7 @@ describe('RatingView action panel (issue #1406)', () => {
   })
 
   it('shows step-down consequence for rating at or above threshold', () => {
-    render(ratingView({ currentDie: 6, predictedDie: 4, rating: RATING_THRESHOLD }))
+    render(ratingView({ currentDie: 6, predictedDie: 4, rating: 4 }))
     expect(screen.getByText('d6 → d4')).toBeInTheDocument()
     expect(screen.queryByText('More focused next roll')).not.toBeInTheDocument()
   })
@@ -413,80 +404,5 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(cancel.className).toContain('min-w-28')
     expect(reroll.className).not.toContain('min-w-\\[7.5rem\\]')
     expect(cancel.className).not.toContain('min-w-\\[7.5rem\\]')
-  })
-})
-
-describe('RatingView desktop layout contract (#2711 revises #1943)', () => {
-  it('uses a two-column grid without reserving a middle column for removed surfaces', () => {
-    const { container } = render(ratingView())
-    const grid = container.querySelector('[data-testid="rating-pillars-grid"]')
-    expect(grid).not.toBeNull()
-    expect(grid!.className).toContain('grid')
-    expect(grid!.className).toContain('items-start')
-    expect(grid!.className).toContain(ROLL_WORKSPACE_TRACKS)
-    expect(grid!.className).not.toContain('xl:grid-cols-[repeat(auto-fit')
-    expect(grid!.className).toContain('lg:max-w-4xl')
-    // #2764: collapsed optional cards live inside the decision region.
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
-    expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
-  })
-
-  it('keeps region cards content-sized instead of stretching to equal-height rows', () => {
-    const { container } = render(ratingView())
-    const grid = container.querySelector('[data-testid="rating-pillars-grid"]')
-    expect(grid!.className).toContain('items-start')
-    for (const testId of ['rating-region-comic', 'rating-region-decision']) {
-      expect(container.querySelector(`[data-testid="${testId}"]`)!.className).toContain('min-w-0')
-    }
-  })
-
-  it('avoids fixed grid-row/grid-column placement that reserves holes when regions shrink', () => {
-    const { container } = render(ratingView())
-    const grid = container.querySelector<HTMLElement>('[data-testid="rating-pillars-grid"]')
-    expect(grid).not.toBeNull()
-    const cells = Array.from(grid!.querySelectorAll<HTMLDivElement>(':scope > div'))
-    expect(cells.length).toBe(2)
-    for (const cell of cells) {
-      expect(cell.className).not.toMatch(/\b(?:md:|xl:)?(?:col-start|row-start|col-end|row-end|row-span)-\d+\b/)
-      expect(cell.className).not.toContain('md:row-span-2')
-    }
-  })
-
-  it('stacks the decision card and optional cards in the decision region', () => {
-    const { container } = render(ratingView({ readerContext: populatedReaderContext }))
-    const decisionRegion = container.querySelector<HTMLElement>('[data-testid="rating-region-decision"]')
-    const decisionCard = container.querySelector<HTMLElement>('[data-testid="decision-card"]')
-    const optionalCards = container.querySelector<HTMLElement>('[data-testid="rating-region-reading-optional"]')
-    expect(decisionRegion).not.toBeNull()
-    expect(decisionCard).not.toBeNull()
-    expect(optionalCards).not.toBeNull()
-    expect(decisionRegion!.contains(decisionCard)).toBe(true)
-    expect(decisionRegion!.contains(optionalCards)).toBe(true)
-    expect(decisionCard!.className).not.toContain('xl:col-span-full')
-  })
-
-  it('renders collapsed optional cards without expanded pillar content - rating form follows comic region directly', () => {
-    const { container } = render(ratingView())
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
-    expect(screen.queryByTestId('rating-region-reading-context')).not.toBeInTheDocument()
-    expect(screen.queryByText('Your Context')).not.toBeInTheDocument()
-    const grid = container.querySelector('[data-testid="rating-pillars-grid"]')
-    const text = grid!.textContent ?? ''
-    // Comic region (first column) contains the thread title "Saga"
-    expect(text.indexOf('Saga')).toBeGreaterThan(-1)
-    expect(text.indexOf('Your rating')).toBeGreaterThan(-1)
-    expect(text.indexOf('Saga')).toBeLessThan(text.indexOf('Your rating'))
-    expect(text).not.toMatch(/\b0[123]\b/)
-    expect(text).toContain('Reading order')
-    expect(text).not.toContain('Why this?')
-  })
-
-  it('contains collapsed optional cards but no Why this? even with populated props', () => {
-    // SAFETY: the reader-context fixture supplies only the fields the rating panel reads
-    const { container } = render(ratingView({ readerContext: { issue_id: 100, series: { identity_source: 'comicvine', canonical_series_id: 's1', series_name: 'Saga', average_rating: 4, ratings_count: 1, previous_issue: null, recent_ratings: [], highest_rating: 5, lowest_rating: 1 }, crossovers: [], local_chain: { issues: [], edges: [] } } as any }))
-    expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
-    expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
-    expect(container.querySelector('[data-testid="rating-pillars-grid"]')!.className).toContain(ROLL_WORKSPACE_TRACKS)
   })
 })

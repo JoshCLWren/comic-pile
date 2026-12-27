@@ -15,11 +15,12 @@
 //! roll cannot produce, and the roll never picks a face the reader could not
 //! see.
 //!
-//! Temporary snoozes stay browser-owned. The server never reconstructs them
-//! from stored state: the browser passes its snoozed thread identifiers in the
-//! `snoozed` query parameter and the resource applies exactly those, so the
-//! reported pool and the offer's pool stay identical for the same browser
-//! state.
+//! Temporary snoozes combine the browser's hints with the reader's active
+//! `thread_snoozes` rows, exactly as `POST /api/v2/roll/offer` excludes them.
+//! The browser passes its snoozed thread identifiers in the `snoozed` query
+//! parameter; the resource unions those with the durable active rows so the
+//! reported pool and the offer's pool stay identical, and the ETag covers both
+//! sets.
 //!
 //! Both reads describe *committed* state only (#6029). The eligible list is the
 //! pool of the committed logical die: an unacted-on offer stays in it, and the
@@ -32,7 +33,8 @@ use crate::{
     db,
     dice_state::{self, LATEST_DIE_CTE},
     option_inputs,
-    roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
+    roll_pool::offer_frontiers,
+    thread_snoozes,
     ApiError, AppState,
 };
 use axum::{
@@ -58,14 +60,27 @@ use std::{
 /// bookkeeping are outside this counter.
 pub static DIE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
-/// Handler-level query count for the eligible-identifier read.
-///
-/// Same caveat as [`DIE_STATEMENTS_ISSUED`]: it counts this handler's query, not
-/// every statement the server may execute for the connection.
-pub static ELIGIBLE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+thread_local! {
+    /// Test-local count of eligibility statements, so parallel tests do not
+    /// see each other's reads.
+    static ELIGIBLE_STATEMENTS_ISSUED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Record one eligibility statement on the current test thread.
+#[cfg(test)]
+fn record_eligible_statement() {
+    ELIGIBLE_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+}
+
+/// Number of eligibility statements recorded on the current test thread.
+#[cfg(test)]
+pub fn eligible_statements_issued() -> u64 {
+    ELIGIBLE_STATEMENTS_ISSUED.with(|count| count.get())
+}
 
 /// The most recent Roll recorded for this reader.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize, utoipa::ToSchema)]
 pub struct RollLastRoll {
     /// The rolled thread.
     pub thread_id: Option<i32>,
@@ -82,7 +97,7 @@ pub struct RollLastRoll {
 }
 
 /// The reader's current logical die and the approved ladder.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize, utoipa::ToSchema)]
 pub struct RollDieStateResponse {
     /// The current logical die.
     pub die: i32,
@@ -172,7 +187,7 @@ struct EligiblePayload {
     auth: Option<FoldedAuthRow>,
     /// Owner resolved by the folded auth; scopes the Deep Cut history read.
     user_id: Option<i32>,
-    snapshot: option_inputs::SnapshotRows,
+    snapshot: option_inputs::compact::CompactSnapshot,
     die_after: Option<i32>,
     /// The pool version and release date read with the same snapshot.
     pool_version: Option<i64>,
@@ -181,10 +196,6 @@ struct EligiblePayload {
 
 fn invalid_projection() -> ApiError {
     ApiError::Internal("Invalid native Roll projection".to_string())
-}
-
-fn invalid_snoozes() -> ApiError {
-    ApiError::Unprocessable("Invalid temporary snooze identifiers".to_string())
 }
 
 /// The last recorded roll, with the same owner source and ordering as the die.
@@ -241,17 +252,15 @@ fn die_statement() -> &'static str {
 
 /// One statement: the folded authentication, the Reading List snapshot and the die.
 ///
-/// The snapshot CTEs and their projection are the same owner-scoped
-/// constraints the pre-authenticated loader uses; only the owner source
-/// differs, so the eligible identifiers can never diverge from the offer's
-/// eligibility for the same reader.
+/// The compact snapshot (#7785) returns only what decides the pool. It feeds
+/// the same assembly and evaluator as the offer's full snapshot, and the
+/// equivalence tests in `option_inputs::compact` hold the two together.
 fn eligible_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         format!(
-            "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n{LATEST_DIE_CTE}\n{ELIGIBLE}",
-            SNAPSHOT_CTES = crate::reading_snapshot_sql::snapshot_ctes(),
-            SNAPSHOT_PROJECTION = crate::reading_snapshot_sql::snapshot_projection(),
+            "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{LATEST_DIE_CTE}\n{ELIGIBLE}",
+            SNAPSHOT_CTES = option_inputs::compact::compact_snapshot_ctes(),
             ELIGIBLE = ELIGIBLE_SELECT
                 .replace("{POOL_VERSION_SQL}", pool_version::POOL_VERSION_SQL)
                 .replace("{AS_OF_SQL}", pool_version::AS_OF_SQL),
@@ -264,12 +273,20 @@ async fn load_die_payload(
     state: &AppState,
     claims: &VerifiedAccessClaims,
 ) -> Result<DiePayload, ApiError> {
+    load_die_payload_on(state, claims, db::checkout(state).await?).await
+}
+
+/// [`load_die_payload`] on a connection the caller already holds.
+async fn load_die_payload_on(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    connection: deadpool_postgres::Object,
+) -> Result<DiePayload, ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
     let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
         [&username, &jti, &expected_epoch];
-    let connection = db::checkout(state).await?;
     DIE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
     let row = db::query_one_optional(state, connection, die_statement(), &bindings)
         .await?
@@ -294,54 +311,18 @@ async fn load_eligible_payload(
     let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
         [&username, &jti, &expected_epoch];
     let connection = db::checkout(state).await?;
-    ELIGIBLE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
+    #[cfg(test)]
+    record_eligible_statement();
     let row = db::query_one_optional(state, connection, eligible_statement(), &bindings)
         .await?
         .ok_or_else(invalid_projection)?;
-    let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    let encoded = db::snapshot_cost::read_projection(&row)?;
     let payload: EligiblePayload = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid native Roll eligible-ids projection");
         invalid_projection()
     })?;
     validate_folded_auth(claims, payload.auth.as_ref())?;
     Ok(payload)
-}
-
-/// Parse the browser's temporary snooze hints.
-///
-/// The hints are exclusion hints only: they can remove a thread from the
-/// reported pool and can never add one, grant an issue, or change an
-/// owner-scoped reading constraint.
-fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
-    let Some(raw) = raw else {
-        return Ok(HashSet::new());
-    };
-    let mut snoozed = HashSet::new();
-    let mut count = 0usize;
-    for part in raw.split(',') {
-        let part = part.trim();
-        if part.is_empty() {
-            continue;
-        }
-        let thread_id: i32 = part.parse().map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            invalid_snoozes()
-        })?;
-        if thread_id <= 0 {
-            return Err(invalid_snoozes());
-        }
-        count += 1;
-        if count > MAX_TEMPORARY_SNOOZES {
-            return Err(ApiError::Unprocessable(
-                "Too many temporary snoozes".to_string(),
-            ));
-        }
-        snoozed.insert(thread_id);
-    }
-    Ok(snoozed)
 }
 
 /// Select the committed die's eligible identifiers.
@@ -453,13 +434,9 @@ pub async fn die_state(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
 ) -> Result<Json<RollDieStateResponse>, ApiError> {
-    let payload = load_die_payload(&state, &claims).await?;
-    Ok(Json(RollDieStateResponse {
-        die: dice_state::projected_die(payload.die_after),
-        ladder: dice_state::DICE_LADDER.to_vec(),
-        default_die: dice_state::DEFAULT_DIE,
-        last_roll: payload.last_roll.map(RollLastRoll::from),
-    }))
+    Ok(Json(
+        mutation_projection::die_projection(&state, &claims).await?,
+    ))
 }
 
 /// Read the ordered eligible issue identifiers for the current die.
@@ -487,38 +464,19 @@ pub async fn eligible_issue_ids(
     request_headers: HeaderMap,
     Query(query): Query<EligibleIssueIdsQuery>,
 ) -> Result<Response, ApiError> {
-    let snoozed = parse_snoozed(query.snoozed.as_deref())?;
+    let mut snoozed = thread_snoozes::parse_snoozed(query.snoozed.as_deref())?;
+    {
+        let connection = db::checkout(&state).await?;
+        thread_snoozes::include_active(&connection, claims.username(), &mut snoozed).await?;
+    }
     if let Some(unchanged) =
         pool_version::not_modified(&state, &claims, &request_headers, &snoozed).await?
     {
         return Ok(unchanged);
     }
-    let payload = load_eligible_payload(&state, &claims).await?;
-    let user_id = payload.user_id.ok_or_else(invalid_projection)?;
-    let (Some(version), Some(as_of)) = (payload.pool_version, payload.as_of.as_deref()) else {
-        return Err(invalid_projection());
-    };
-    let etag = pool_version::etag(version, as_of, &snoozed);
-    let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
-    let selection = select_pool(inputs, payload.die_after, &snoozed)?;
-    // Deep Cut (#6790) and Finish Him! (#6795) rank the same bounded pool the
-    // offer will rank: each is one owner-scoped statement over at most `die`
-    // threads, issued only when the die has a vacancy it could fill.
-    //
-    // A reader with special faces off (#7528, the default) gets no ranked
-    // targets, so the face plan sends comic faces only, as the offer draws.
-    let (pool, die) = (&selection.pool, selection.die);
-    if !special_faces::enabled(&state, user_id).await? {
-        return pool_version::ok_response(eligible_response(selection, None, None, version), &etag);
-    }
-    let deep_cut = crate::roll_faces::deep_cut::resolve(&state, user_id, pool, die).await?;
-    let finish_him =
-        crate::roll_faces::finish_him::resolve(&state, user_id, pool, die, deep_cut.is_some())
-            .await?;
-    pool_version::ok_response(
-        eligible_response(selection, deep_cut, finish_him, version),
-        &etag,
-    )
+    let (projection, etag) =
+        mutation_projection::eligible_projection(&state, &claims, &snoozed).await?;
+    pool_version::ok_response(projection, &etag)
 }
 
 /// The documented operations in this module, registered from their handlers
@@ -529,6 +487,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(eligible_issue_ids))
 }
 
+pub(crate) mod mutation_projection;
 pub mod pool_version;
 mod special_faces;
 

@@ -1,0 +1,24 @@
+/* #7799: the one page-coloured backing for text that sits directly on the
+   shared comic wall (page titles, subtitles, empty states, toolbars). Reuse
+   this class; never restate the colour on an individual page. It comes after
+   the control classes so a quiet control can opt into the backing while its
+   own hover state still wins. */
+@layer base {
+  /* Words never touch the edge of their backing (#8015); a page's own padding wins. */
+  .cover-wall-backing {
+    padding: 0.125rem 0.5rem;
+  }
+}
+
+.cover-wall-backing {
+  background: color-mix(in srgb, var(--theme-bg-page) 90%, transparent);
+  border-radius: 0.5rem;
+}
+
+/* #8015: one shared reading surface for text-heavy content columns on the wall.
+   Same semantic page colour as cover-wall-backing, with enough opacity for AA
+   contrast over bright, dark and busy covers while keeping the art visible. */
+.reading-surface {
+  background: color-mix(in srgb, var(--theme-bg-page) 92%, transparent);
+  border-radius: 0.5rem;
+}

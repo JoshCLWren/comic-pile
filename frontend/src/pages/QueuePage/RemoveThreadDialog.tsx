@@ -2,7 +2,7 @@ import Modal from '../../components/Modal'
 import type { ThreadListItem } from '../../types'
 
 interface RemoveThreadDialogProps {
-  thread: ThreadListItem | null
+  thread: Pick<ThreadListItem, 'title'> | null
   isPending: boolean
   error: string | null
   onConfirm: () => void
@@ -23,7 +23,7 @@ export default function RemoveThreadDialog({
   return (
     <Modal
       isOpen={thread !== null}
-      title="Remove from Queue"
+      title="Remove from My Comics"
       onClose={onCancel}
       data-testid="remove-thread-dialog"
     >
@@ -32,12 +32,12 @@ export default function RemoveThreadDialog({
           <p className="text-sm text-[var(--theme-text-muted)]">
             Remove{' '}
             <span className="font-bold text-[var(--theme-text-primary)]">{thread.title}</span> from
-            the queue? It will no longer appear in the active queue or rolls.
+            My Comics? It will no longer appear in My Comics or rolls.
           </p>
           <p className="text-sm text-[var(--theme-text-muted)]">
             This keeps everything: unread and read issues, ratings, notes, tags, and
             ComicVine mappings are untouched. You can restore it later from
-            &ldquo;Removed from Queue&rdquo; on this page.
+            &ldquo;Removed from My Comics&rdquo; on the My Comics page.
           </p>
           {error && (
             <p
@@ -62,9 +62,9 @@ export default function RemoveThreadDialog({
               onClick={onConfirm}
               disabled={isPending}
               data-testid="confirm-remove-thread"
-              className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors disabled:opacity-50"
+              className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-danger-hover)] transition-colors disabled:opacity-50"
             >
-              {isPending ? 'Removing...' : 'Remove from Queue'}
+              {isPending ? 'Removing...' : 'Remove from My Comics'}
             </button>
           </div>
         </div>

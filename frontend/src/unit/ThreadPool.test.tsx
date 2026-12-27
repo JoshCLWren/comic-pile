@@ -85,10 +85,10 @@ describe('ThreadPool Component', () => {
     expect(screen.getAllByRole('button', { name: /die face/i }).length).toBeGreaterThan(0)
   })
 
-  it('leaves Shuffle queue to the More Roll actions menu, not the pool card (#6939)', () => {
+  it('leaves Shuffle My Comics to the More Roll actions menu, not the pool card (#6939)', () => {
     renderPool()
 
-    expect(screen.queryByRole('button', { name: /shuffle queue/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /shuffle my comics/i })).not.toBeInTheDocument()
   })
 
   it('never displays retired blocked, stale or out-of-pool diagnostic panels', () => {
@@ -195,9 +195,9 @@ describe('ThreadPool Component', () => {
 
     expect(screen.getByText(/series are waiting on earlier issues/i)).toBeInTheDocument()
     expect(screen.getByText(/blocked by an earlier issue/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Go to Queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to My Comics' })).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/reading queue is empty/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/My Comics is empty/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Add a Series/i })).not.toBeInTheDocument()
   })
 
@@ -205,7 +205,7 @@ describe('ThreadPool Component', () => {
     renderPool({ pool: [], emptyPoolReason: 'all_completed' })
 
     expect(screen.getByText(/every series is completed/i)).toBeInTheDocument()
-    expect(screen.getByText(/read every issue in your queue/i)).toBeInTheDocument()
+    expect(screen.getByText(/read every issue in My Comics/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Add a Series/i })).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
   })
@@ -214,8 +214,8 @@ describe('ThreadPool Component', () => {
     renderPool({ pool: [], emptyPoolReason: 'all_out_of_pool' })
 
     expect(screen.getByText(/no series are in play/i)).toBeInTheDocument()
-    expect(screen.getByText(/not in the active queue or are excluded/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Go to Queue' })).toBeInTheDocument()
+    expect(screen.getByText(/not in My Comics or are excluded/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to My Comics' })).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/series waiting for earlier issues/i)).not.toBeInTheDocument()
   })
@@ -226,14 +226,14 @@ describe('ThreadPool Component', () => {
     expect(screen.getByText(/every series is filtered out/i)).toBeInTheDocument()
     expect(screen.getByText(/roll tag filters hide every in-play issue/i)).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/reading queue is empty/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/My Comics is empty/i)).not.toBeInTheDocument()
   })
 
   it('keeps the true empty queue state for a library with no series', () => {
     renderPool({ pool: [], emptyPoolReason: 'no_series' })
 
     expect(screen.getByText(/Nothing to roll yet/i)).toBeInTheDocument()
-    expect(screen.getByText(/reading queue is empty/i)).toBeInTheDocument()
+    expect(screen.getByText(/My Comics is empty/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Add a Series/i })).toBeInTheDocument()
   })
 

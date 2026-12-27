@@ -67,6 +67,7 @@ impl Scratch {
         }
     }
 
+    #[allow(dead_code)] // shared support module: not every includer uses it
     pub async fn create() -> Scratch {
         let name = format!(
             "migrate_test_{}_{seq}",

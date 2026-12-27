@@ -44,6 +44,7 @@ What’s New is backed by the release API and Neon release ledger. A dedicated p
 - [Reading List authoring](api/READING_LIST_AUTHORING.md): v2 write contract, graph validation, confirmation, and known cycle-response discrepancy.
 - [Roll bootstrap retirement](RUST_ROLL_BOOTSTRAP_CONTRACT.md): the deleted Roll bootstrap and session-initialization routes, what replaced them, and the guards that keep them retired.
 - [Shared catalog identity](SHARED_CATALOG_CONTRACT.md): catalog identity tables, current native readers, and the accepted future-writer invariants.
+- [Event context key inventory](event-context-key-inventory.md): every `events.context` key the Rust service reads, where it reads it, and the typed column that replaces it (#7602).
 - [Rate limiting](rate_limiting.md): native auth lockout/limiter and provider backoff behavior.
 - [React architecture](REACT_ARCHITECTURE.md): frontend architecture, TanStack Query server-state layer, and build structure.
 - [Database save/load](DATABASE_SAVE_LOAD.md): backup, import/export, and recovery procedures.

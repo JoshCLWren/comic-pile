@@ -1,17 +1,21 @@
 //! Bounded database reads. All reading-domain lookups require verified ownership.
-use crate::{auth::AuthenticatedUser, ApiError, AppState};
+use crate::{
+    auth::AuthenticatedUser,
+    request_phase::{timed, Phase},
+    ApiError, AppState,
+};
 use axum::http::StatusCode;
 use deadpool_postgres::{Object, PoolError, TimeoutType};
 use std::time::{Duration, Instant};
 use tokio_postgres::{types::ToSql, Row};
+pub mod snapshot_cost;
+pub mod transfer;
 
 /// Physical connections one checkout may try before reporting unavailability.
-///
 /// A single idle socket is the production failure (#4732); a few attempts also
 /// cover a small pool whose sockets all died in the same freeze, or a first
 /// acquisition that times out before the dependency comes back (#6039). The
-/// bound is shared by acquisition and probing so recovery cannot turn into an
-/// unbounded connect loop or reset a fresh budget at every phase.
+/// shared acquisition/probe budget prevents an unbounded connect loop.
 const CHECKOUT_ATTEMPTS: usize = 3;
 
 /// A live database answers `SELECT 1` in milliseconds; a half-open socket hangs.
@@ -128,6 +132,11 @@ pub(crate) fn db_budget(state: &AppState) -> Duration {
     remaining_request_timeout(cap)
 }
 
+/// Per-attempt checkout slice (#6039 / F1): reserve one slice for probe/backoff/mutation.
+pub(crate) fn checkout_attempt_timeout(remaining: Duration, attempts_left: u32, cap: Duration) -> Duration {
+    remaining.checked_div(attempts_left.saturating_add(1)).unwrap_or(Duration::ZERO).min(cap)
+}
+
 /// Classify a per-phase timeout without mislabeling an exhausted request as a
 /// dependency outage.
 ///
@@ -159,9 +168,7 @@ pub(crate) fn request_deadline_error() -> ApiError {
 /// [`query_error_for`].
 pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
     if !state.connection_recovery {
-        return acquire(state, db_budget(state))
-            .await
-            .map_err(DbPhaseError::api);
+        return acquire(state, db_budget(state)).await.map_err(DbPhaseError::api);
     }
     let started = Instant::now();
     tokio::time::timeout(db_budget(state), recover(state))
@@ -286,11 +293,11 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
         // mutation (#6039 / F1). The slices therefore always sum to the original
         // budget even when every attempt times out.
         let attempts_left = CHECKOUT_ATTEMPTS.saturating_sub(attempt).saturating_add(1) as u32;
-        let attempt_timeout = deadline
-            .saturating_duration_since(Instant::now())
-            .checked_div(attempts_left.saturating_add(1))
-            .unwrap_or(Duration::ZERO)
-            .min(state.request_timeout);
+        let attempt_timeout = checkout_attempt_timeout(
+            deadline.saturating_duration_since(Instant::now()),
+            attempts_left,
+            state.request_timeout,
+        );
         if attempt_timeout.is_zero() {
             return Err(DbPhaseError::Deadline);
         }
@@ -376,6 +383,7 @@ fn classify_pool_error(error: PoolError) -> DbPhaseError {
 /// retry decision runs (#6039 / F1). Tests inject faults at this same seam so
 /// the rating-incident regression is deterministic (#6039 / A24).
 async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, DbPhaseError> {
+    let _phase = crate::request_phase::hold(Phase::Acquire);
     #[cfg(test)]
     let injected = test_faults::next_acquire();
     // `db_budget` keeps the phase capped by the remaining shared request
@@ -406,7 +414,7 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
                 }
             };
         }
-        match state.pool.get().await {
+        match transfer::checkout(state.pool.get()).await {
             Ok(connection) => Ok(crate::request_cancel::registered(connection)),
             Err(error) => Err(classify_pool_error(error)),
         }
@@ -415,6 +423,17 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
     match outcome {
         Err(_) => Err(timeout_phase_error("database.acquire")),
         Ok(result) => result,
+    }
+}
+
+/// Discards a connection that PostgreSQL may still be using for a dropped query.
+struct Pending(Option<Object>);
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(connection) = self.0.take() {
+            drop(Object::take(connection));
+        }
     }
 }
 
@@ -428,14 +447,7 @@ async fn probe(
     connection: Object,
     attempt_timeout: Duration,
 ) -> Result<Object, DbPhaseError> {
-    struct Pending(Option<Object>);
-    impl Drop for Pending {
-        fn drop(&mut self) {
-            if let Some(connection) = self.0.take() {
-                drop(Object::take(connection));
-            }
-        }
-    }
+    let _phase = crate::request_phase::hold(Phase::Probe);
     let mut pending = Pending(Some(connection));
     // The probe shares the same per-attempt slice as acquisition so a hung
     // socket cannot push recovery past the reserved final slice (#6039 / F1).
@@ -593,18 +605,11 @@ pub(crate) async fn query_one_optional(
     // Dropping a query future does not cancel PostgreSQL work. Discard the
     // physical connection on timeout or outer request cancellation instead of
     // returning a busy connection to the pool.
-    struct Pending(Option<Object>);
-    impl Drop for Pending {
-        fn drop(&mut self) {
-            if let Some(connection) = self.0.take() {
-                drop(Object::take(connection));
-            }
-        }
-    }
     let mut pending = Pending(Some(connection));
     #[allow(clippy::unwrap_used)]
     let deref = pending.0.as_ref().unwrap();
-    let result = tokio::time::timeout(db_budget(state), deref.query_opt(sql, params)).await;
+    let query = timed(Phase::Sql, deref.query_opt(sql, params));
+    let result = tokio::time::timeout(db_budget(state), query).await;
     match result {
         Err(e) => {
             tracing::debug!(
@@ -668,12 +673,11 @@ pub(crate) fn failure_status(sqlstate: Option<&str>, transport: bool) -> StatusC
     }
 }
 
-/// Map a database-layer failure using only an operation label and SQLSTATE.
-///
-/// Never log SQL text, bind parameters, user identity, credentials or the
-/// server's message: the label plus the SQLSTATE is enough to attribute a
-/// failure without exposing reader data. The public body keeps its generic
-/// redacted contract.
+/// Map a database-layer failure using only an operation label, the SQLSTATE
+/// and the constraint name. Never log SQL text, bind parameters, user
+/// identity, credentials or the server's message: these are enough to
+/// attribute a failure without exposing reader data. The public body keeps
+/// its generic redacted contract.
 pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Error) -> ApiError {
     let sqlstate = error.as_db_error().map(|e| e.code().code());
     let transport = is_transport_failure(&error);
@@ -694,6 +698,7 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
             tracing::error!(
                 operation,
                 sqlstate = sqlstate.unwrap_or("none"),
+                constraint = error.as_db_error().and_then(|e| e.constraint()).unwrap_or("none"),
                 "database statement failed"
             );
             ApiError::Internal("Internal Server Error".to_string())
@@ -876,6 +881,19 @@ mod tests {
             .await;
         // A timeout with budget still left is a transient dependency failure.
         assert!(request_deadline_error().is_database_unavailable());
+    }
+
+    /// #7838 / #6039 / F1: timed-out acquisition uses only its slice; computed time only.
+    #[test]
+    fn checkout_attempt_timeout_slices_budget_and_preserves_remainder() {
+        let ms = Duration::from_millis;
+        let cap = Duration::from_secs(30);
+        let first = checkout_attempt_timeout(ms(600), 3, cap);
+        let second = checkout_attempt_timeout(ms(600) - first, 2, cap);
+        let third = checkout_attempt_timeout(ms(600) - first - second, 1, cap);
+        assert_eq!([first, second, third, ms(600) - first - second - third], [ms(150); 4]);
+        assert_eq!(checkout_attempt_timeout(Duration::from_secs(60), 3, ms(200)), ms(200));
+        assert_eq!(checkout_attempt_timeout(Duration::ZERO, 3, cap), Duration::ZERO);
     }
 
     /// #6039 / A12: jittered backoff is bounded so retries cannot amplify a
@@ -1074,7 +1092,6 @@ mod resilience_matrix_tests {
     use serde_json::{json, Value};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
-    use std::time::Duration;
     use tokio_postgres::Client;
     use tower::ServiceExt;
 
@@ -1388,45 +1405,28 @@ mod resilience_matrix_tests {
         }
     }
 
-    /// #6039 / F1 / A15 / A24: a *genuine* pool-acquisition timeout (not an
-    /// instantaneous injected error) consumes only one slice of the shared
-    /// budget. The next acquisition and the rating handler both complete in the
-    /// original HTTP request with exactly-once durable effects. This is the
-    /// production 2002 ms case that the earlier instantaneous fault missed.
+    /// #7838 / #6039 / F1: injected handler checkout timeout recovers in-request with exactly-once effects.
     #[tokio::test]
-    async fn genuine_acquire_timeout_recovers_in_original_request() {
-        let mut state = test_support::test_state(6).await.unwrap();
+    async fn injected_acquire_timeout_recovers_in_original_request() {
+        let state = test_support::test_state(6).await.unwrap();
         let _guard = test_support::reset_for_test(&state).await;
-        // A short request budget keeps the genuine timeout deterministic and
-        // fast while preserving the same per-attempt slicing as production.
-        Arc::get_mut(&mut state).unwrap().request_timeout = Duration::from_millis(600);
         let url = test_support::database_url().await;
         let app = router(state.clone());
         test_support::reset(&state).await;
         let client = connect(&url).await;
         client.batch_execute(SEED).await.unwrap();
-
         let attempts = Arc::new(AtomicUsize::new(0));
-        // Slot 0 is the auth checkout; slot 1 is the handler's first checkout,
-        // which hangs until its per-attempt slice expires.
-        let acquire = vec![None, Some(test_faults::AcquireFault::Timeout)];
         let response = test_faults::scope(
-            acquire,
+            vec![None, Some(test_faults::AcquireFault::Wait)], // auth ok, handler checkout times out
             Vec::new(),
             attempts.clone(),
-            app.clone().oneshot(
-                Family::TransactionalWrite.request(&token("genuine-acquire-timeout"), RATING_KEY),
-            ),
+            app.clone().oneshot(Family::TransactionalWrite.request(&token("injected-acquire-timeout"), RATING_KEY)),
         )
         .await
         .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert!(
-            attempts.load(Ordering::SeqCst) >= 3,
-            "auth + timed-out acquire + successful acquire"
-        );
+        assert_eq!(attempts.load(Ordering::SeqCst), 3, "auth + timed-out + recovered acquire");
         assert_effects(&client, Family::TransactionalWrite, true).await;
-        drop(client);
     }
 
     /// #6039 / A11/A22/A26: when a commit succeeds but the response is lost,

@@ -361,9 +361,9 @@ async fn issue_entries_are_unioned_by_confirmed_mapping_and_resolve_once() {
     .unwrap();
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-         (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+         (issue_id, external_identity_id, status, evidence_source, \
           created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'test', '{}'::json, NOW(), NOW())",
+         VALUES ($1, $2, 'confirmed', 'test', NOW(), NOW())",
         &[&conflicted[0], &extra_identity],
     )
     .await

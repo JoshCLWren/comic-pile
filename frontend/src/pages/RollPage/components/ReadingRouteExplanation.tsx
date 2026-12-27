@@ -52,7 +52,6 @@ export function ReadingRouteExplanation({
       onClose={onClose}
       autoFocus={false}
       data-testid="reading-route-explanation"
-      overlayClassName="bg-[var(--theme-bg-page)]/70 backdrop-blur-sm surface-glass"
     >
       <h2 className="text-lg font-bold text-[var(--theme-text-primary)]">
         Why this issue is next

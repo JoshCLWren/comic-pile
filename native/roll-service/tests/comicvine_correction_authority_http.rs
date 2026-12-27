@@ -284,9 +284,9 @@ async fn lower_authority_editor_cannot_override_and_lower_numeric_id_wins() {
         .get(0);
     conn.execute(
         "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
+            (issue_id, external_identity_id, status, evidence_source, \
              confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'test', '{}'::json, 1.0, NOW(), NOW())",
+         VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW())",
         &[&high_issue_id, &identity_id],
     )
     .await

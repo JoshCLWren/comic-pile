@@ -395,6 +395,52 @@ async fn upsert_external_issue_identity(
     Ok(created.get(0))
 }
 
+/// The stored ComicVine issue, and whether the roster row would leave it as is.
+async fn stored_issue_identity(
+    tx: &tokio_postgres::Transaction<'_>,
+    external_id: &str,
+    external_url: Option<&str>,
+    metadata: &Value,
+) -> Result<Option<(i32, bool)>, ApiError> {
+    let row = tx
+        .query_opt(
+            "SELECT id, \
+                    old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2) \
+             FROM (SELECT id, external_url, COALESCE(metadata_json::jsonb, '{}'::jsonb) AS old \
+                   FROM external_identities \
+                   WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1 \
+                   FOR UPDATE) stored",
+            &[&external_id, &external_url, &metadata],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.map(|row| (row.get(0), row.get(1))))
+}
+
+/// Reading-order check state for one source (#7800). `eager` sources load the
+/// library before their first change. A later source skips that load while
+/// the previous check saw no ordering problem: any problem then is new.
+struct GraphGuard {
+    eager: bool,
+    changed: bool,
+    before: Option<crate::option_inputs::OptionInputs>,
+}
+
+/// Mark this source's first change. A source that changes nothing never calls
+/// this, so it costs no library load.
+async fn remember_graph(
+    tx: &deadpool_postgres::Transaction<'_>,
+    user_id: i32,
+    guard: &mut GraphGuard,
+) -> Result<(), ApiError> {
+    guard.changed = true;
+    if guard.eager && guard.before.is_none() {
+        let user = AuthenticatedUser::from_id(user_id);
+        guard.before = Some(crate::option_inputs::load_inputs_in_transaction(tx, user).await?);
+    }
+    Ok(())
+}
+
 async fn ensure_confirmed_issue_mapping(
     tx: &tokio_postgres::Transaction<'_>,
     issue_id: i32,
@@ -404,8 +450,8 @@ async fn ensure_confirmed_issue_mapping(
     // best-effort upsert matching Python link semantics.
     tx.execute(
         "INSERT INTO issue_external_identity_mappings \
-         (issue_id, external_identity_id, status, evidence_source, evidence_json, confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'comicvine_issue_adoption', '{}'::jsonb, 1.0, NOW(), NOW()) \
+         (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', 'comicvine_issue_adoption', 1.0, NOW(), NOW()) \
          ON CONFLICT (issue_id, external_identity_id) DO UPDATE \
          SET status = 'confirmed', evidence_source = COALESCE(issue_external_identity_mappings.evidence_source, EXCLUDED.evidence_source), \
              confidence = COALESCE(issue_external_identity_mappings.confidence, EXCLUDED.confidence), updated_at = NOW()",
@@ -421,7 +467,7 @@ async fn recalculate_thread_tracking(
     thread_id: i32,
     user_id: i32,
     created_any: bool,
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     // Derive counters from issue rows (Issue.status/position). Mirror Python's apply_thread_issue_tracking_state behavior.
     let rows = tx
         .query(
@@ -507,7 +553,7 @@ async fn recalculate_thread_tracking(
         .await
         .map_err(db::query_error)?;
     }
-    Ok(())
+    Ok(new_status != old_status)
 }
 
 async fn create_issues_in_natural_order_tx(
@@ -718,14 +764,15 @@ async fn fetch_volume_issues(
 }
 
 async fn extend_adopted_issues_to_subscribed_lists(
-    tx: &tokio_postgres::Transaction<'_>,
+    tx: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
     thread_id: i32,
     external_identity_id: i32,
     issue_ids: &[i32],
-) -> Result<bool, ApiError> {
+    before_graph: &mut GraphGuard,
+) -> Result<(), ApiError> {
     if issue_ids.is_empty() {
-        return Ok(false);
+        return Ok(());
     }
     let mut seen_issue_ids = std::collections::HashSet::new();
     let deduped: Vec<i32> = issue_ids
@@ -770,7 +817,6 @@ async fn extend_adopted_issues_to_subscribed_lists(
 
     let list_ids: std::collections::BTreeSet<i32> =
         source_rows.iter().map(|row| row.get(0)).collect();
-    let mut appended_any = false;
 
     if !list_ids.is_empty() {
         let candidate_list_ids: Vec<i32> = list_ids.into_iter().collect();
@@ -836,7 +882,7 @@ async fn extend_adopted_issues_to_subscribed_lists(
             }
 
             if !appended.is_empty() {
-                appended_any = true;
+                remember_graph(tx, user_id, before_graph).await?;
                 // #7111: link legacy (source-linked, unlinked) lists to their
                 // catalog definition. Identity comes from the catalog authored
                 // sequence, so released appends never enter it; a list with no
@@ -864,12 +910,12 @@ async fn extend_adopted_issues_to_subscribed_lists(
                         .await?;
                     }
                 }
-                // Append only. Existing positions, gates, checkpoints, skips and
-                // reading progress are never rewritten.
+                // Append only. Existing positions, gates, skips and reading
+                // progress are never rewritten.
                 tx.execute(
                     "INSERT INTO custom_cbl_entries \
-                       (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped) \
-                     SELECT list_id, issue_id, position, NOW(), FALSE, 'none', FALSE \
+                       (list_id, issue_id, position, created_at, gate, skipped) \
+                     SELECT list_id, issue_id, position, NOW(), 'none', FALSE \
                      FROM jsonb_to_recordset($1::jsonb) AS appended(\
                        list_id integer, issue_id integer, position integer)",
                     &[&Value::Array(appended)],
@@ -880,7 +926,7 @@ async fn extend_adopted_issues_to_subscribed_lists(
         }
     }
 
-    Ok(appended_any)
+    Ok(())
 }
 
 type SourceTxOutcome = Result<(i64, i64, i64, i64, i64, i64, i64, i64, bool, bool), ApiError>;
@@ -1069,6 +1115,8 @@ async fn sync_released_issues_for_user_until(
     }
 
     let mut groups = volume_groups.into_iter();
+    // Whether the last committed reading-order check saw no problem (#7800).
+    let mut library_clean = false;
     'volumes: while let Some((volume_id, sources)) = groups.next() {
         let roster = if let Some(ref mocks) = mock_rosters {
             let fail_key = format!("_fail_{volume_id}");
@@ -1139,6 +1187,9 @@ async fn sync_released_issues_for_user_until(
             // Details are fetched after the commit, never inside the
             // transaction; a rolled-back source hydrates nothing.
             let mut newly_adopted: Vec<(i32, String)> = Vec::new();
+            let eager_graph = !library_clean;
+            // 0: no check ran, 1: check started or failed, 2: check saw no problem.
+            let graph_seen = std::sync::atomic::AtomicU8::new(0);
 
             let source_result: Option<SourceTxOutcome> = within_deadline(deadline, async {
                 // Serialize with every authored Reading List/dependency/issue
@@ -1225,11 +1276,7 @@ async fn sync_released_issues_for_user_until(
                 if tx_exclusions.excludes_source(source.thread_id, volume_id) {
                     return Ok((0, 0, 0, 0, 0, 0, 0, 0, true, true));
                 }
-                let before_graph = crate::option_inputs::load_inputs_in_transaction(
-                    &tx,
-                    AuthenticatedUser::from_id(user_id),
-                )
-                .await?;
+                let mut before_graph = GraphGuard { eager: eager_graph, changed: false, before: None };
 
                 let mut source_issues_checked: i64 = 0;
                 let mut source_future_skips: i64 = 0;
@@ -1240,7 +1287,6 @@ async fn sync_released_issues_for_user_until(
                 let mut source_reused: i64 = 0;
                 let mut source_conflicts: i64 = 0;
                 let mut created_any = false;
-                let mut mapping_changed = false;
 
                 #[derive(Clone)]
                 struct ReleasableIssue {
@@ -1307,8 +1353,16 @@ async fn sync_released_issues_for_user_until(
                             // never created or extended here.
                             let ext_url = external_url_from_row(row, &issue_id_str);
                             let metadata = issue_metadata_from_row(row);
-                            let identity_id = upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
-                            mapping_changed = true;
+                            let stored = stored_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
+                            // Roster metadata holds nothing reading order uses;
+                            // only a new identity mapping can change it.
+                            if existing_by_identity.is_none() {
+                                remember_graph(&tx, user_id, &mut before_graph).await?;
+                            }
+                            let identity_id = match stored {
+                                Some((id, true)) => id,
+                                _ => upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?,
+                            };
                             if existing_by_identity.is_none() {
                                 ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
                             }
@@ -1359,6 +1413,7 @@ async fn sync_released_issues_for_user_until(
                 }
 
                 if !to_create.is_empty() {
+                    remember_graph(&tx, user_id, &mut before_graph).await?;
                     let new_numbers: Vec<String> = to_create.iter().map(|i| i.issue_number.clone()).collect();
                     let created = create_issues_in_natural_order_tx(&tx, source.thread_id, &new_numbers).await?;
                     source_created += created.len() as i64;
@@ -1373,14 +1428,13 @@ async fn sync_released_issues_for_user_until(
                             let metadata = issue_metadata_from_row(&item.row);
                             let identity_id = upsert_external_issue_identity(&tx, &item.cv_issue_id, ext_url.as_deref(), &metadata).await?;
                             ensure_confirmed_issue_mapping(&tx, *issue_id, identity_id).await?;
-                            mapping_changed = true;
                             adopted_for_extension.push(*issue_id);
                             newly_adopted.push((*issue_id, item.cv_issue_id.clone()));
                         }
                     }
                 }
 
-                let appended_any = if !adopted_for_extension.is_empty() {
+                if !adopted_for_extension.is_empty() {
                     // Extend every enabled sibling source in one bounded, set-based
                     // pass so roster size does not multiply source/list/graph queries.
                     extend_adopted_issues_to_subscribed_lists(
@@ -1389,38 +1443,39 @@ async fn sync_released_issues_for_user_until(
                         source.thread_id,
                         source.external_identity_id,
                         &adopted_for_extension,
+                        &mut before_graph,
                     )
-                    .await?
-                } else {
-                    false
-                };
+                    .await?;
+                }
 
-                if created_any || appended_any || mapping_changed {
+                if before_graph.changed {
+                    graph_seen.store(1, std::sync::atomic::Ordering::Relaxed);
                     // Validate the actual before/after graph: a newly introduced
                     // cycle rejects and rolls back this source, while an unrelated
                     // historical cycle already present does not veto the sync.
                     // Identity-mapping updates can change volume-exclusion
                     // evidence even when no issue is created or appended.
-                    if let Err(error) = crate::reading_graph::write_guard::validate_transition(
+                    match crate::reading_graph::write_guard::validate_transition_from(
                         &tx,
                         AuthenticatedUser::from_id(user_id),
-                        Some(before_graph),
+                        before_graph.before,
                     )
                     .await
                     {
-                        return Err(match error {
-                            ApiError::Conflict(msg) => ApiError::Unprocessable(format!(
-                                "cycle validation failed: {msg}"
-                            )),
-                            other => other,
-                        });
+                        Ok(clean) => graph_seen.store(if clean { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed),
+                        Err(ApiError::Conflict(msg)) => {
+                            return Err(ApiError::Unprocessable(format!("cycle validation failed: {msg}")));
+                        }
+                        Err(other) => return Err(other),
                     }
                 }
 
-                if created_any || source_reused > 0 {
-                    recalculate_thread_tracking(&tx, source.thread_id, user_id, created_any).await?;
-                }
-                if created_any || source_reused > 0 || mapping_changed {
+                // Stored flags follow reading order and Thread status, never
+                // dates: whether an issue is out yet is decided on each read.
+                let status_changed = (created_any || source_reused > 0)
+                    && recalculate_thread_tracking(&tx, source.thread_id, user_id, created_any).await?;
+                // `validate_transition` already refreshed them for new order.
+                if status_changed {
                     crate::stop_reading_support::refresh_blocked_containing_cycles(
                         &tx,
                         AuthenticatedUser::from_id(user_id),
@@ -1484,6 +1539,10 @@ async fn sync_released_issues_for_user_until(
                         continue;
                     }
                     tx.commit().await.map_err(db::query_error)?;
+                    match graph_seen.load(std::sync::atomic::Ordering::Relaxed) {
+                        0 => {}
+                        seen => library_clean = seen == 2,
+                    }
                     report.successful_sources += 1;
                     // One provider call per issue this source just added, in
                     // the same request that made the append durable. A
@@ -1522,6 +1581,9 @@ async fn sync_released_issues_for_user_until(
                     // Any other error fails only this source; the rest of the
                     // owner's sources still run (#7405).
                     tx.rollback().await.map_err(db::query_error)?;
+                    if graph_seen.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+                        library_clean = false;
+                    }
                     let message = match error {
                         ApiError::Unprocessable(msg) => msg,
                         other => other.detail().to_string(),
@@ -1542,12 +1604,11 @@ async fn sync_released_issues_for_user_until(
     Ok(report)
 }
 
+/// Release sync schemas and the bearer security scheme. The two user-facing
+/// operations are registered from their handlers in
+/// `release_subscriptions::contract_routes`, so they are not listed here (#6765).
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(
-        get_sync_status,
-        sync_released_issues_endpoint,
-    ),
     components(schemas(SyncRequest, SyncResponse, SyncReport, SourceSyncFailure, SyncStatusSource, SyncStatusResponse, ReleaseSyncRun)),
     modifiers(&ReleaseSyncSecurityAddon)
 )]
@@ -1786,9 +1847,7 @@ async fn run_scheduled_release_sync(
         let mut result = ScheduledSyncReport::new("already_running", as_of_text, 0);
         result.duration_ms = started.elapsed().as_millis() as i64;
         log_cron_run(&result);
-        if let Err(error) = persist_run(state, started_at, Utc::now(), &result).await {
-            tracing::warn!(error = %error.detail(), "release sync run record failed");
-        }
+        persist_run(state, started_at, Utc::now(), &result).await?;
         return Ok(scheduled_response(ScheduledSyncResponse {
             success: result.success(),
             status: result.status,
@@ -1853,12 +1912,14 @@ async fn run_scheduled_release_sync(
     // backfill for rows whose import-time fetch failed or predates it, and it
     // never blocks the release sync (a failure only logs).
     let catchup_api_key = crate::comicvine_provider::provider_api_key();
-    match crate::comicvine_detail_catchup::run(state, catchup_api_key.as_deref(), Some(deadline)).await
+    match crate::comicvine_detail_catchup::run(state, catchup_api_key.as_deref(), Some(deadline))
+        .await
     {
         Ok(catchup) => tracing::info!(
             checked = catchup.checked,
             filled = catchup.filled,
             failed = catchup.failed,
+            skipped = catchup.skipped,
             rate_limited = catchup.rate_limited,
             "comicvine detail catch-up"
         ),
@@ -1880,9 +1941,7 @@ async fn run_scheduled_release_sync(
         report.users_deferred
     );
     log_cron_run(&report);
-    if let Err(error) = persist_run(state, started_at, Utc::now(), &report).await {
-        tracing::warn!(error = %error.detail(), "release sync run record failed");
-    }
+    persist_run(state, started_at, Utc::now(), &report).await?;
     let success = report.success();
     let mut response = scheduled_response(ScheduledSyncResponse {
         success,
@@ -1900,6 +1959,8 @@ async fn run_scheduled_release_sync(
 
 #[cfg(test)]
 mod tests {
+    mod library_loads;
+
     use super::*;
     use crate::{config::Config, test_support::DB_LOCK};
     use axum::{extract::State, http::StatusCode};
@@ -2096,8 +2157,8 @@ mod tests {
                  VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_USER_ID}, 'Authoritative list', NULL,
                          'strict', NOW(), NOW());
                  INSERT INTO custom_cbl_entries
-                   (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped)
-                 VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_FIRST_ISSUE_ID}, 7, NOW(), FALSE,
+                   (list_id, issue_id, position, created_at, gate, skipped)
+                 VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_FIRST_ISSUE_ID}, 7, NOW(),
                          '{first_gate}', {first_skipped});
                  INSERT INTO external_identities
                    (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
@@ -2107,8 +2168,8 @@ mod tests {
                    (thread_id, external_identity_id, status, created_at, updated_at)
                  VALUES ({LIST_SYNC_THREAD_ID}, 387410, 'confirmed', NOW(), NOW());
                  INSERT INTO issue_external_identity_mappings
-                   (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-                 VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, 387411, 'confirmed', '{{}}'::json, NOW(), NOW());
+                   (issue_id, external_identity_id, status, created_at, updated_at)
+                 VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, 387411, 'confirmed', NOW(), NOW());
                  INSERT INTO thread_release_follows
                    (id, append_list_id, thread_id, external_identity_id,
                     enabled, created_at, updated_at)
@@ -2127,8 +2188,8 @@ mod tests {
                        (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
                      VALUES (387412, 'comicvine', 'issue', '9002', '{{}}'::json, NOW(), NOW());
                      INSERT INTO issue_external_identity_mappings
-                       (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-                     VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', '{{}}'::json, NOW(), NOW());
+                       (issue_id, external_identity_id, status, created_at, updated_at)
+                     VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', NOW(), NOW());
                      INSERT INTO dependencies
                        (source_issue_id, target_issue_id, origin, created_at)
                      VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, {LIST_SYNC_FIRST_ISSUE_ID}, 'reader', NOW());"
@@ -2387,9 +2448,9 @@ mod tests {
                  VALUES (387412, 'comicvine', 'issue', '9002', '{{}}'::json, NOW(), NOW()),
                         (387413, 'comicvine', 'issue', '9003', '{{}}'::json, NOW(), NOW());
                  INSERT INTO issue_external_identity_mappings
-                   (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-                 VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', '{{}}'::json, NOW(), NOW()),
-                        (387403, 387413, 'confirmed', '{{}}'::json, NOW(), NOW());"
+                   (issue_id, external_identity_id, status, created_at, updated_at)
+                 VALUES ({LIST_SYNC_SECOND_ISSUE_ID}, 387412, 'confirmed', NOW(), NOW()),
+                        (387403, 387413, 'confirmed', NOW(), NOW());"
             ))
             .await
             .expect("seed existing released issues");
@@ -2429,68 +2490,6 @@ mod tests {
             .map(|row| row.get(0))
             .collect();
         assert_eq!(list_order, vec!["1", "2", "3"]);
-    }
-
-    #[tokio::test]
-    async fn detached_legacy_release_source_cannot_execute_or_mutate_plan() {
-        let _guard = DB_LOCK.lock().await;
-        let state = test_state().await;
-        crate::test_support::reset(&state).await;
-        let connection = crate::db::checkout(&state).await.expect("seed connection");
-        seed_list_sync_fixture(&connection, false).await;
-        connection
-            .batch_execute(&format!(
-                "DELETE FROM thread_release_follows WHERE id = {LIST_SYNC_SOURCE_ID};
-                 INSERT INTO reading_plan_release_sources
-                   (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
-                 VALUES ({LIST_SYNC_SOURCE_ID}, NULL, {LIST_SYNC_THREAD_ID}, 387410, TRUE, NOW(), NOW());"
-            ))
-            .await
-            .expect("seed detached legacy source");
-        drop(connection);
-
-        let report = sync_released_issues_for_user_with_rosters(
-            &state,
-            LIST_SYNC_USER_ID,
-            list_sync_as_of(),
-            Some(list_sync_rosters()),
-        )
-        .await
-        .expect("detached sources are ignored");
-        assert_eq!(report.total_sources, 0);
-        assert_eq!(report.enabled_sources, 0);
-        assert_eq!(report.created_issues, 0);
-        assert_eq!(report.reused_issues, 0);
-        let connection = crate::db::checkout(&state)
-            .await
-            .expect("verify connection");
-        let issue_count: i64 = connection
-            .query_one(
-                "SELECT count(*) FROM issues WHERE thread_id = $1",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("issue count")
-            .get(0);
-        assert_eq!(issue_count, 1);
-        let entry_count: i64 = connection
-            .query_one(
-                "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
-                &[&LIST_SYNC_LIST_ID],
-            )
-            .await
-            .expect("list entries")
-            .get(0);
-        assert_eq!(entry_count, 1);
-        let unsynced: bool = connection
-            .query_one(
-                "SELECT last_synced_at IS NULL FROM reading_plan_release_sources WHERE id = $1",
-                &[&LIST_SYNC_SOURCE_ID],
-            )
-            .await
-            .expect("untouched source")
-            .get(0);
-        assert!(unsynced);
     }
 
     #[tokio::test]

@@ -36,17 +36,17 @@ VALUES
   (628963, 'comicvine', 'series', 'fixture-series', '{}'::json, NOW(), NOW());
 
 INSERT INTO public.issue_external_identity_mappings
-  (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+  (id, issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
 VALUES
-  (628970, 628930, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628971, 628931, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628972, 628932, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628973, 628940, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628974, 628941, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628975, 628942, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628976, 628950, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628977, 628951, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json),
-  (628978, 628952, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW(), '{}'::json);
+  (628970, 628930, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628971, 628931, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628972, 628932, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628973, 628940, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628974, 628941, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628975, 628942, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628976, 628950, 628960, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628977, 628951, 628961, 'confirmed', 'fixture', 1.0, NOW(), NOW()),
+  (628978, 628952, 628962, 'confirmed', 'fixture', 1.0, NOW(), NOW());
 
 INSERT INTO public.cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
 VALUES (628980, 'fixture/global-cbl', 'fixture-source-revision-2', NOW(), NOW(), NOW());
@@ -75,9 +75,8 @@ VALUES
 -- A durable adoption receipt must survive the shared-definition backfill and
 -- retry; the migration layer never rewrites user-authored receipts.
 INSERT INTO public.cbl_adoption_receipts
-  (id, user_id, cbl_source_list_id, request_fingerprint, created_at, response_json)
-VALUES (629020, 1, 628981, 'fixture-request-fingerprint', NOW(),
-        '{"plan_id": 629010, "source": "fixture"}'::jsonb);
+  (id, user_id, cbl_source_list_id, request_fingerprint, created_at)
+VALUES (629020, 1, 628981, 'fixture-request-fingerprint', NOW());
 
 INSERT INTO public.custom_cbl_source_links
   (id, user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at)
@@ -87,24 +86,24 @@ VALUES
   (629013, 628903, 628981, 629003, 'fixture-source-revision-1', 'custom-content-hash', NOW(), NOW());
 
 INSERT INTO public.custom_cbl_entries
-  (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+  (id, list_id, issue_id, "position", created_at, gate, skipped)
 VALUES
   -- User 2 sequence inserted before user 1; personal skip is not authored state.
-  (629022, 629002, 628940, 1, NOW(), FALSE, '[]'::json, 'none', TRUE),
-  (629023, 629002, 628941, 2, NOW(), TRUE, '[628940]'::json, 'after_previous', FALSE),
-  (629024, 629002, 628942, 3, NOW(), FALSE, '[]'::json, 'hold', FALSE),
-  (629025, 629002, 628943, 4, NOW(), FALSE, '[]'::json, 'none', FALSE),
+  (629022, 629002, 628940, 1, NOW(), 'none', TRUE),
+  (629023, 629002, 628941, 2, NOW(), 'after_previous', FALSE),
+  (629024, 629002, 628942, 3, NOW(), 'hold', FALSE),
+  (629025, 629002, 628943, 4, NOW(), 'none', FALSE),
   -- User 1 is authoritative, same identity-level sequence and rules.
-  (629021, 629001, 628930, 1, NOW(), FALSE, '[]'::json, 'none', FALSE),
-  (629026, 629001, 628931, 2, NOW(), TRUE, '[628930]'::json, 'after_previous', FALSE),
-  (629027, 629001, 628932, 3, NOW(), FALSE, '[]'::json, 'hold', FALSE),
-  (629028, 629001, 628933, 4, NOW(), FALSE, '[]'::json, 'none', FALSE),
+  (629021, 629001, 628930, 1, NOW(), 'none', FALSE),
+  (629026, 629001, 628931, 2, NOW(), 'after_previous', FALSE),
+  (629027, 629001, 628932, 3, NOW(), 'hold', FALSE),
+  (629028, 629001, 628933, 4, NOW(), 'none', FALSE),
   -- Same source identity, but a genuinely different adaptation: reversed order,
-  -- different mode, checkpoint and gate. It must remain its own definition.
-  (629031, 629003, 628952, 1, NOW(), FALSE, '[]'::json, 'none', FALSE),
-  (629032, 629003, 628951, 2, NOW(), TRUE, '[628952]'::json, 'hold', FALSE),
-  (629033, 629003, 628950, 3, NOW(), FALSE, '[]'::json, 'after_previous', FALSE),
-  (629034, 629003, 628953, 4, NOW(), FALSE, '[]'::json, 'none', FALSE),
+  -- different mode and gate. It must remain its own definition.
+  (629031, 629003, 628952, 1, NOW(), 'none', FALSE),
+  (629032, 629003, 628951, 2, NOW(), 'hold', FALSE),
+  (629033, 629003, 628950, 3, NOW(), 'after_previous', FALSE),
+  (629034, 629003, 628953, 4, NOW(), 'none', FALSE),
   -- Same display title does not mean same authored definition.
-  (629041, 629004, 628940, 1, NOW(), FALSE, '[]'::json, 'none', FALSE),
-  (629051, 629005, 628952, 1, NOW(), FALSE, '[]'::json, 'hold', FALSE);
+  (629041, 629004, 628940, 1, NOW(), 'none', FALSE),
+  (629051, 629005, 628952, 1, NOW(), 'hold', FALSE);

@@ -29,7 +29,7 @@ export function resolveProductionOrigin(): string {
 
 export const SITE_NAME = 'ComicPile'
 export const SITE_DESCRIPTION =
-  'ComicPile is a dice-driven reading queue for your comic collection. ' +
+  'ComicPile is a dice-driven reading stack for your comic collection. ' +
   'Build your stack, roll the die, and read what comes up — continuity-aware and self-hosted.'
 
 /**

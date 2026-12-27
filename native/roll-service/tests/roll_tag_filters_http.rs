@@ -229,8 +229,22 @@ async fn concurrent_writes_serialize_to_one_complete_setting() {
     // exactly one of the two complete requests, never a mixed pair.
     let (status, body) = ctx.get_filters(&token).await;
     assert_eq!(status, StatusCode::OK);
-    let matches_first = body == first_body;
-    let matches_second = body == second_body;
+    // Compare every field of the persisted settings resource. PUT now also
+    // returns optional, non-persisted Roll projections.
+    let settings = |mut written: Value| {
+        let object = written.as_object_mut().unwrap();
+        for key in [
+            "die_state",
+            "eligible_issue_ids",
+            "pool_version",
+            "snoozed_thread_ids",
+        ] {
+            object.remove(key);
+        }
+        written
+    };
+    let matches_first = body == settings(first_body);
+    let matches_second = body == settings(second_body);
     assert!(
         matches_first || matches_second,
         "stored setting must equal one complete write: {body}"

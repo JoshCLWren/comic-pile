@@ -91,17 +91,17 @@ describe('compact shared issue entry across dense lists', () => {
     setup(<CompactIssueCardTrigger
       issueId={37} card={card} threadTitle="stale title" issueNumber="1" status="unread"
     />)
-    expect(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('img', { name: 'Cover for Hellboy #9' })).toHaveAttribute('src', compactCover)
     expect(fetchCards).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     expect(screen.getByTestId('comic-issue-card')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
     // The shared mapping control treats the row as an owned, mapped issue.
     expect(screen.getByTestId('comic-mapping-action')).not.toHaveAttribute('data-mapping-scope')
     expect(screen.getByRole('button', { name: 'Change ComicVine mapping for issue #9' })).toBeVisible()
     expect(fetchCards).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
   })
 
@@ -109,7 +109,7 @@ describe('compact shared issue entry across dense lists', () => {
     setup(<CompactIssueCardTrigger issueId={37} threadTitle="Hellboy" issueNumber="9" />)
     expect(fetchCards).not.toHaveBeenCalled()
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([37]))
     expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', compactCover)
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
@@ -118,7 +118,7 @@ describe('compact shared issue entry across dense lists', () => {
   it('does not replace an issue with a different id when the server omits its projection', async () => {
     fetchCards.mockResolvedValue([])
     setup(<CompactIssueCardTrigger issueId={37} threadTitle="Fallback series" issueNumber="Annual 1" status="unread" />)
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Fallback series #Annual 1' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Fallback series #Annual 1' }))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledOnce())
     expect(screen.getByTestId('comic-issue-card')).toHaveAttribute('aria-label', 'Issue Fallback series #Annual 1')
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
@@ -129,7 +129,7 @@ describe('compact shared issue entry across dense lists', () => {
     setup(<CompactIssueCardTrigger
       issueId={37} threadTitle="B.P.R.D." issueNumber="Annual 1" status="unread"
     />)
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for B.P.R.D. #Annual 1' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for B.P.R.D. #Annual 1' }))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([37]))
     expect(screen.getByTestId('comic-issue-card')).toHaveAttribute('aria-label', 'Issue B.P.R.D. #Annual 1')
     expect(screen.queryByRole('img', { name: 'Cover for Hellboy #9' })).not.toBeInTheDocument()
@@ -147,11 +147,11 @@ describe('compact shared issue entry across dense lists', () => {
       </QueryClientProvider>
     )
     const { rerender } = render(row(37, 'Hellboy', '9'))
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', compactCover)
     rerender(row(38, 'B.P.R.D.', 'Annual 2'))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledWith([38]))
-    expect(screen.getByRole('button', { name: 'Reading and mapping actions for B.P.R.D. #Annual 2' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for B.P.R.D. #Annual 2' })).toBeEnabled()
     expect(screen.queryByRole('img', { name: 'Cover for Hellboy #9' })).not.toBeInTheDocument()
     expect(screen.getByTestId('comic-issue-card')).toHaveAttribute('aria-label', 'Issue B.P.R.D. #Annual 2')
     expect(screen.getAllByTestId('comic-issue-cover-placeholder')).toHaveLength(2)
@@ -160,9 +160,9 @@ describe('compact shared issue entry across dense lists', () => {
   it('offers retry after a failed metadata batch but keeps manual action available', async () => {
     fetchCards.mockRejectedValueOnce(new Error('Metadata temporarily unavailable')).mockResolvedValueOnce([card])
     setup(<CompactIssueCardTrigger issueId={37} threadTitle="Hellboy" issueNumber="9" status="unread" />)
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Metadata temporarily unavailable')
+    expect(alert).toHaveTextContent('Could not load comic details: Metadata temporarily unavailable')
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', compactCover)
@@ -176,10 +176,10 @@ describe('compact shared issue entry across dense lists', () => {
       read_event_created: true, rating_event_created: true, replayed: false,
     })
     setup(<CompactIssueCardTrigger issueId={37} card={card} threadTitle="Hellboy" issueNumber="9" onMutated={onMutated} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(patchIssue).not.toHaveBeenCalled()
-    expect(screen.getByText('Direct read only — no die or queue change.')).toBeVisible()
+    expect(screen.getByText('Direct read only — does not change the die or My Comics.')).toBeVisible()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '3.5' } })
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
     await waitFor(() => expect(patchIssue).toHaveBeenCalledWith(37, expect.objectContaining({ status: 'read', rating: 3.5 })))
@@ -189,7 +189,7 @@ describe('compact shared issue entry across dense lists', () => {
   it('shows the canonical read state and effective rating from a saved card', () => {
     setup(<CompactIssueCardTrigger issueId={37} card={{ ...card, status: 'read', rating: 4.5 }} threadTitle="Wrong" issueNumber="1" status="unread" rating={1} />)
     expect(screen.getByText(/Read · Rated 4.5/)).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' })).toHaveAttribute('aria-expanded', 'false')
   })
   it('rejects a batch card belonging to a different issue instead of borrowing its art or rating', async () => {
     setup(<CompactIssueCardTrigger
@@ -200,7 +200,7 @@ describe('compact shared issue entry across dense lists', () => {
       status="unread"
       rating={null}
     />)
-    const trigger = screen.getByRole('button', { name: 'Reading and mapping actions for B.P.R.D. #Annual 2' })
+    const trigger = screen.getByRole('button', { name: 'Reading and ComicVine match actions for B.P.R.D. #Annual 2' })
     expect(trigger).toHaveTextContent('Unread')
     expect(trigger).not.toHaveTextContent('Rated')
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveAttribute(
@@ -222,7 +222,7 @@ describe('compact shared issue entry across dense lists', () => {
       issueNumber="Winter Special"
       hideTitle
     />)
-    const trigger = screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #Winter Special' })
+    const trigger = screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #Winter Special' })
     expect(trigger).not.toHaveTextContent('Hellboy #Winter Special')
     expect(trigger).toHaveTextContent('Read / Rate / Map')
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toHaveAttribute(
@@ -243,7 +243,7 @@ describe('compact shared issue entry across dense lists', () => {
       issueNumber="9"
       status="unread"
     />)
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     expect(screen.queryByRole('button', { name: 'Read now' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Edit rating' }))
     expect(screen.getByRole('slider')).toHaveValue('2.5')
@@ -257,8 +257,8 @@ describe('compact shared issue entry across dense lists', () => {
     setup(<CompactIssueCardTrigger
       issueId={37} threadTitle="Hellboy" issueNumber="9" status="read"
     />)
-    expect(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' })).toHaveTextContent('Read')
-    await userEvent.click(screen.getByRole('button', { name: 'Reading and mapping actions for Hellboy #9' }))
+    expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' })).toHaveTextContent('Read')
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([37]))
     expect(screen.getByRole('button', { name: 'Mark unread' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Read now' })).not.toBeInTheDocument()

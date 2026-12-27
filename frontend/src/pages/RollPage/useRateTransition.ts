@@ -16,8 +16,8 @@ import {
   type TransitionRect,
 } from './rateTransition'
 
-/** Presentation-only pause after a real settle, never a substitute for it. */
-export const SETTLED_PRESENTATION_MS = 700
+/** A beat to see the winning face after a real settle, never a substitute for it. */
+export const SETTLED_PRESENTATION_MS = 650
 /** Bounded frames to wait for the reverse target face to become visible. */
 const REVERSE_TARGET_MAX_FRAMES = 12
 

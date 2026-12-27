@@ -10,6 +10,14 @@ pub(crate) fn inline_hydration_budget(elapsed: Duration) -> Duration {
     Duration::from_secs_f64((8.5_f64 - elapsed.as_secs_f64()).clamp(0.0, 3.0))
 }
 
+/// Budget for an explicit `metadata:refresh` (#8021): fetching is that
+/// route's whole job, so it may use the full request window the inline
+/// save path caps at 3s. Still inside the 10s deadline minus the same
+/// 1.5s routing/response reserve.
+pub(crate) fn explicit_refresh_budget(elapsed: Duration) -> Duration {
+    Duration::from_secs_f64((8.5_f64 - elapsed.as_secs_f64()).clamp(0.0, 8.5))
+}
+
 pub(super) fn plan_scope_status(plan: &Value) -> &str {
     plan.get("scope")
         .and_then(|s| s.get("status"))

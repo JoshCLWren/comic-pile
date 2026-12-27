@@ -5,8 +5,10 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios'
 import type { AuthTokens } from '../types'
+import { clearSessionHint, getCookieValue, hasSessionHint } from './authCookies'
 import type { HttpClient, ApiRequestConfig } from './httpClient'
 import { setDefaultHttpClient } from './httpClient'
+import { API_REQUEST_TIMEOUT_MS } from './apiRequestTimeout'
 
 export interface ApiClient extends Omit<AxiosInstance, 'request' | 'get' | 'delete' | 'head' | 'post' | 'put' | 'patch'> {
   request<T = unknown, D = unknown>(config: ApiRequestConfig<D>): Promise<T>
@@ -112,13 +114,21 @@ function discardAccessToken(): void {
 function markSessionRefreshRejected(): void {
   sessionRefreshRejected = true
   discardAccessToken()
+  // The server clears the hint on a rejected refresh; clear it here too so a
+  // client that never saw the response cannot probe again (#7622).
+  clearSessionHint()
 }
 
 export function isSessionRefreshRejected(): boolean {
   return sessionRefreshRejected
 }
 
-function buildRejectedRefreshError(): Error & { isAxiosError: true; response: { status: number } } {
+/**
+ * Error shape a terminal session rejection carries to recovery callers.
+ *
+ * @returns An Axios-shaped 401 so existing definitive-failure handling applies.
+ */
+export function buildSessionRejectedError(): Error & { isAxiosError: true; response: { status: number } } {
   return Object.assign(new Error('Session refresh unavailable'), {
     isAxiosError: true as const,
     response: { status: 401 },
@@ -131,10 +141,17 @@ export function refreshSession(options?: { skipAuthRedirect?: boolean }): Promis
 
 async function refreshSessionOn(
   client: ApiClient,
-  options?: { skipAuthRedirect?: boolean },
+  options?: { skipAuthRedirect?: boolean; allowWithoutCredential?: boolean },
 ): Promise<string> {
   if (sessionRefreshRejected) {
-    throw buildRejectedRefreshError()
+    throw buildSessionRejectedError()
+  }
+  // Without a credential or a session hint a refresh can only 401. Every
+  // refresh path (bootstrap and the 401 interceptor) funnels through here, so
+  // this is the one place that makes the probe structurally impossible (#7622).
+  if (!options?.allowWithoutCredential && !getAccessToken() && !hasSessionHint()) {
+    markSessionRefreshRejected()
+    throw buildSessionRejectedError()
   }
   if (refreshPromise) {
     return refreshPromise
@@ -161,21 +178,6 @@ async function refreshSessionOn(
   })()
 
   return refreshPromise
-}
-
-function getCookieValue(name: string): string | null {
-  if (typeof document === 'undefined' || !document.cookie) {
-    return null
-  }
-
-  const prefix = `${encodeURIComponent(name)}=`
-  for (const cookie of document.cookie.split('; ')) {
-    if (cookie.startsWith(prefix)) {
-      return decodeURIComponent(cookie.slice(prefix.length))
-    }
-  }
-
-  return null
 }
 
 function getRequestPathname(requestUrl: string): string {
@@ -228,6 +230,7 @@ function redirectToLogin(): void {
   isRedirectingToLogin = true
 
   clearAccessToken()
+  clearSessionHint()
 
   setTimeout(() => {
     isRedirectingToLogin = false
@@ -302,7 +305,8 @@ function createRequestInterceptor(client: ApiClient) {
     const token = getAccessToken()
     config.headers = config.headers ?? {}
 
-    if (token) {
+    // SAFETY: ApiRequestConfig only adds optional fields to AxiosRequestConfig.
+    if (token && !(config as ApiRequestConfig).anonymous) {
       // SAFETY: InternalAxiosRequestHeaders is indexable by string key; setting Authorization is safe.
       (config.headers as Record<string, string>).Authorization = `Bearer ${token}`
     }
@@ -390,6 +394,10 @@ function createResponseErrorInterceptor(client: ApiClient) {
       try {
         const access_token = await refreshSessionOn(client, {
           skipAuthRedirect: originalRequest.skipAuthRedirect,
+          // A 401 response is proof that this request reached the API and
+          // needs the legacy refresh-and-retry contract even if its bearer
+          // token was already discarded by another tab or interceptor.
+          allowWithoutCredential: true,
         })
 
         processQueue(null, access_token)
@@ -457,7 +465,7 @@ function createRawApiInstance(): ApiClientTransport {
   // response interceptor that unwraps `.data`, which is the payload contract.
   return axios.create({
     baseURL: '/api',
-    timeout: 10000,
+    timeout: API_REQUEST_TIMEOUT_MS,
   }) as ApiClientTransport
 }
 

@@ -81,6 +81,19 @@ test('log parsing reads per-file durations with ANSI escapes stripped', () => {
   });
 });
 
+test('log parsing accepts project names and skipped-test counts', () => {
+  const text = [
+    '2026-12-21T21:00:00Z  ✓  forks-isolated  src/unit/runtimeChecks.test.ts (25 tests) 23ms',
+    '2026-12-21T21:00:00Z  ✓  vmthreads  src/unit/ComicIdentity.test.tsx (52 tests) 1853ms',
+    '2026-12-21T21:00:00Z  ✓  vmthreads  src/unit/Skips.test.tsx (4 tests | 1 skipped) 12ms',
+  ].join('\n');
+  assert.deepEqual(parseVitestLogDurations(text), {
+    'src/unit/runtimeChecks.test.ts': 23,
+    'src/unit/ComicIdentity.test.tsx': 1853,
+    'src/unit/Skips.test.tsx': 12,
+  });
+});
+
 test('log parsing rejects a file recorded by two shard logs', () => {
   const line = '✓ src/unit/Foo.test.tsx (1 test) 10ms';
   assert.throws(() => parseVitestLogDurations(`${line}\n${line}`), /multiple shard logs/);

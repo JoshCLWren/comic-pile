@@ -169,7 +169,7 @@ describe('public route network budgets', () => {
       await app.settle()
 
       expect(app.currentPath()).toBe('/')
-      expect(app.rows()).toEqual([...GUEST_AUTH_PROBE])
+      expect(app.rows()).toEqual([])
     },
   )
 

@@ -79,7 +79,7 @@ export default function HistoryPage() {
   // Controls stay mounted across loading, failure and empty states so a reader
   // can change or clear a filter without waiting for the current request.
   const pageHeader = (
-    <header className="flex flex-wrap items-end justify-between gap-3 px-2">
+    <header className="cover-wall-backing flex flex-wrap items-end justify-between gap-3 px-2">
       <div>
         <h1 className="text-2xl md:text-4xl font-black text-[var(--theme-text-primary)]">History</h1>
         <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
@@ -153,7 +153,7 @@ export default function HistoryPage() {
           {pageHeader}
           {filterPanel}
           {statusAnnouncement('Still loading your history')}
-          <div className="flex flex-col items-center justify-center gap-4 py-20">
+          <div className="cover-wall-backing mx-auto flex w-fit flex-col items-center justify-center gap-4 p-6">
             <p role="status" className="text-sm font-bold text-[var(--theme-text-muted)]">
               Still loading your history… your library is safe.
             </p>
@@ -200,7 +200,7 @@ export default function HistoryPage() {
         {statusAnnouncement(
           hasFilters ? 'No results for the selected filters' : 'Activity history is empty',
         )}
-        <div className="text-center text-[var(--theme-text-dim)]" role="status">
+        <div className="cover-wall-backing text-center text-[var(--theme-text-dim)]" role="status">
           {hasFilters ? 'No activity matches these filters' : 'No activity yet'}
         </div>
       </div>
@@ -253,14 +253,14 @@ export default function HistoryPage() {
 
       {isLoadingMore && (
         <div className="flex items-center justify-center py-8" role="status" aria-live="polite">
-          <div className="text-sm font-bold text-[var(--theme-text-muted)]">
+          <div className="cover-wall-backing px-3 py-1 text-sm font-bold text-[var(--theme-text-muted)]">
             Loading more...
           </div>
         </div>
       )}
 
       {error && !isLoadingMore && (
-        <div className="text-center py-4">
+        <div className="cover-wall-backing mx-auto w-fit px-4 py-4 text-center">
           <p className="text-sm font-bold text-[var(--theme-error)] mb-3">
             Failed to load more activity
           </p>

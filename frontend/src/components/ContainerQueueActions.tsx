@@ -142,7 +142,7 @@ export default function ContainerQueueActions({
       setActionError(null)
     },
     onError: (error) => {
-      setActionError(getApiErrorDetail(error) || 'Could not remove these series from the queue.')
+      setActionError(getApiErrorDetail(error) || 'Could not remove these series from My Comics.')
     },
   })
 
@@ -158,7 +158,7 @@ export default function ContainerQueueActions({
       setActionError(null)
     },
     onError: (error) => {
-      setActionError(getApiErrorDetail(error) || 'Could not restore these series to the queue.')
+      setActionError(getApiErrorDetail(error) || 'Could not restore these series to My Comics.')
     },
   })
 
@@ -202,18 +202,18 @@ export default function ContainerQueueActions({
 
   return (
     <section
-      aria-label="Queue actions for this collection"
+      aria-label="My Comics actions for this collection"
       className="surface-panel rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Queue</h2>
+          <h2 className="text-base font-bold text-[var(--theme-text-primary)]">My Comics</h2>
           <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
             Remove or restore every series in this collection in one action. Reading progress and membership stay intact.
           </p>
           {memberStatusError && (
             <p role="alert" className="mt-2 text-sm text-[var(--theme-error)]">
-              Could not determine which series are currently in the Queue.{' '}
+              Could not determine which series are currently in My Comics.{' '}
               <button
                 type="button"
                 className="underline"
@@ -233,7 +233,7 @@ export default function ContainerQueueActions({
             disabled={isBusy || memberStatusPending || memberStatusError || removable.length === 0}
             className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
           >
-            Remove all series from Queue
+            Remove all series from My Comics
           </button>
           <button
             type="button"
@@ -241,19 +241,19 @@ export default function ContainerQueueActions({
             disabled={isBusy || memberStatusPending || memberStatusError || restorable.length === 0}
             className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-4 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
           >
-            Restore all to Queue
+            Restore all to My Comics
           </button>
         </div>
       </div>
 
       <Modal
         isOpen={removeOpen}
-        title="Remove all series from Queue"
+        title="Remove all series from My Comics"
         onClose={() => !isBusy && setRemoveOpen(false)}
       >
         <div className="space-y-4">
           <p className="text-sm text-[var(--theme-text-muted)]">
-            These series will be removed from your Queue as one group. Reads, ratings, and list membership are kept and this can be undone.
+            These series will be removed from My Comics as one group. Reads, ratings, and list membership are kept and this can be undone.
           </p>
           {overlapChecksPending && (
             <p className="text-sm text-[var(--theme-text-dim)]">Checking for series in other active lists…</p>
@@ -267,12 +267,12 @@ export default function ContainerQueueActions({
             </p>
           )}
           {removable.length === 0 ? (
-            <p className="text-sm text-[var(--theme-text-dim)]">No series from this collection are currently in your Queue.</p>
+            <p className="text-sm text-[var(--theme-text-dim)]">No series from this collection are currently in My Comics.</p>
           ) : (
             <>
               {keepToggleVisible && (
                 <p className="text-xs text-[var(--theme-text-dim)]">
-                  Series also in another active list can be kept in the Queue.
+                  Series also in another active list can be kept in My Comics.
                 </p>
               )}
               <ul className="max-h-64 space-y-2 overflow-y-auto" aria-label="Series to remove">
@@ -294,7 +294,7 @@ export default function ContainerQueueActions({
                             checked={kept}
                             onChange={() => toggleKeep(thread.id)}
                           />
-                          Keep in Queue
+                          Keep in My Comics
                         </label>
                       ) : null}
                     </li>
@@ -326,7 +326,7 @@ export default function ContainerQueueActions({
               disabled={!canConfirmRemove}
               className="min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50"
             >
-              {isBusy ? 'Removing…' : 'Remove from Queue'}
+              {isBusy ? 'Removing…' : 'Remove from My Comics'}
             </button>
           </div>
         </div>
@@ -334,12 +334,12 @@ export default function ContainerQueueActions({
 
       <Modal
         isOpen={restoreOpen}
-        title="Restore all to Queue"
+        title="Restore all to My Comics"
         onClose={() => !isBusy && setRestoreOpen(false)}
       >
         <div className="space-y-4">
           <p className="text-sm text-[var(--theme-text-muted)]">
-            Restore every excluded series from this collection to your Queue.
+            Restore every excluded series from this collection to My Comics.
           </p>
           {restorable.length === 0 ? (
             <p className="text-sm text-[var(--theme-text-dim)]">No excluded series from this collection to restore.</p>
@@ -375,7 +375,7 @@ export default function ContainerQueueActions({
               disabled={isBusy || restorable.length === 0}
               className="min-h-11 rounded-xl bg-[var(--theme-primary-action)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50"
             >
-              {isBusy ? 'Restoring…' : 'Restore to Queue'}
+              {isBusy ? 'Restoring…' : 'Restore to My Comics'}
             </button>
           </div>
         </div>

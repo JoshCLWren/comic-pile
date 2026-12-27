@@ -87,12 +87,12 @@ describe('ContainerQueueActions', () => {
     const user = userEvent.setup()
     renderActions({ memberThreads })
 
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
+    await user.click(await screen.findByRole('button', { name: 'Remove all series from My Comics' }))
 
     await waitFor(() => expect(membershipCalls().length).toBeGreaterThan(0))
     expect(membershipCalls().length).toBeGreaterThan(4)
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Remove from Queue' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Remove from My Comics' })).toBeEnabled(),
     )
   })
 
@@ -107,19 +107,19 @@ describe('ContainerQueueActions', () => {
 
     await waitFor(() => expect(excludedCalls()).toHaveLength(1))
     expect(jsonBody<{ thread_ids: number[] }>(excludedCalls()[0]!)).toEqual({ thread_ids: [1, 2, 3] })
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
+    await user.click(await screen.findByRole('button', { name: 'Remove all series from My Comics' }))
 
     expect(await screen.findByText(/Checking for series in other active lists/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove from Queue' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove from My Comics' })).toBeDisabled()
     resolveMemberships({ data: { thread_ids: [2] } })
     await waitFor(() =>
       expect(screen.queryByText(/Checking for series in other active lists/)).not.toBeInTheDocument(),
     )
 
     // Beta (id 2) is in another list and should be keepable; keep it.
-    const keep = await screen.findByLabelText('Keep in Queue')
+    const keep = await screen.findByLabelText('Keep in My Comics')
     await user.click(keep)
-    await user.click(screen.getByRole('button', { name: 'Remove from Queue' }))
+    await user.click(screen.getByRole('button', { name: 'Remove from My Comics' }))
 
     await waitFor(() => {
       expect(bulkExcludeCalls()).toHaveLength(1)
@@ -144,18 +144,18 @@ describe('ContainerQueueActions', () => {
     const user = userEvent.setup()
     renderActions()
 
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
+    await user.click(await screen.findByRole('button', { name: 'Remove all series from My Comics' }))
     await waitFor(() => expect(membershipCalls()).toHaveLength(2))
     expect(
       await screen.findByText(/Could not check whether these series belong to other active lists/),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove from Queue' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove from My Comics' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(membershipCalls()).toHaveLength(3))
     resolveManualRetry({ data: { thread_ids: [] } })
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Remove from Queue' })).not.toBeDisabled(),
+      expect(screen.getByRole('button', { name: 'Remove from My Comics' })).not.toBeDisabled(),
     )
   })
 
@@ -165,8 +165,8 @@ describe('ContainerQueueActions', () => {
 
     await waitFor(() => expect(excludedCalls()).toHaveLength(1))
     expect(jsonBody<{ thread_ids: number[] }>(excludedCalls()[0]!)).toEqual({ thread_ids: [1, 2, 3] })
-    await user.click(await screen.findByRole('button', { name: 'Restore all to Queue' }))
-    await user.click(screen.getByRole('button', { name: 'Restore to Queue' }))
+    await user.click(await screen.findByRole('button', { name: 'Restore all to My Comics' }))
+    await user.click(screen.getByRole('button', { name: 'Restore to My Comics' }))
 
     await waitFor(() => {
       expect(bulkRestoreCalls()).toHaveLength(1)
@@ -184,11 +184,11 @@ describe('ContainerQueueActions', () => {
     const user = userEvent.setup()
     renderActions()
 
-    expect(await screen.findByText(/Could not determine which series are currently in the Queue/)).toBeInTheDocument()
+    expect(await screen.findByText(/Could not determine which series are currently in My Comics/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
     await waitFor(() => expect(excludedCalls()).toHaveLength(2))
-    await waitFor(() => expect(screen.queryByText(/Could not determine which series are currently in the Queue/)).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(/Could not determine which series are currently in My Comics/)).not.toBeInTheDocument())
   })
 
   it('handles remove and restore mutation failures and cancel actions', async () => {
@@ -208,16 +208,16 @@ describe('ContainerQueueActions', () => {
     renderActions()
 
     await waitFor(() => expect(excludedCalls().length).toBeGreaterThan(0))
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
+    await user.click(await screen.findByRole('button', { name: 'Remove all series from My Comics' }))
+    const removeConfirm = await screen.findByRole('button', { name: 'Remove from My Comics' })
     await waitFor(() => expect(removeConfirm).not.toBeDisabled())
     await user.click(removeConfirm)
     expect(await screen.findByText('remove failed')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove all series from Queue' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove all series from My Comics' })).not.toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: 'Restore all to Queue' }))
-    const restoreConfirm = await screen.findByRole('button', { name: 'Restore to Queue' })
+    await user.click(screen.getByRole('button', { name: 'Restore all to My Comics' }))
+    const restoreConfirm = await screen.findByRole('button', { name: 'Restore to My Comics' })
     await user.click(restoreConfirm)
     expect(await screen.findByText('restore failed')).toBeInTheDocument()
   })
@@ -239,20 +239,20 @@ describe('ContainerQueueActions', () => {
     renderActions()
 
     await waitFor(() => expect(excludedCalls().length).toBeGreaterThan(0))
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
+    await user.click(await screen.findByRole('button', { name: 'Remove all series from My Comics' }))
+    const removeConfirm = await screen.findByRole('button', { name: 'Remove from My Comics' })
     await waitFor(() => expect(removeConfirm).not.toBeDisabled())
     await user.click(removeConfirm)
     expect(
-      await screen.findByText('Could not remove these series from the queue.'),
+      await screen.findByText('Could not remove these series from My Comics.'),
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    await user.click(screen.getByRole('button', { name: 'Restore all to Queue' }))
-    const restoreConfirm = await screen.findByRole('button', { name: 'Restore to Queue' })
+    await user.click(screen.getByRole('button', { name: 'Restore all to My Comics' }))
+    const restoreConfirm = await screen.findByRole('button', { name: 'Restore to My Comics' })
     await user.click(restoreConfirm)
     expect(
-      await screen.findByText('Could not restore these series to the queue.'),
+      await screen.findByText('Could not restore these series to My Comics.'),
     ).toBeInTheDocument()
   })
 
@@ -283,24 +283,24 @@ describe('ContainerQueueActions', () => {
     renderActions()
 
     await waitFor(() => expect(excludedCalls().length).toBeGreaterThan(0))
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    const removeConfirm = await screen.findByRole('button', { name: 'Remove from Queue' })
+    await user.click(await screen.findByRole('button', { name: 'Remove all series from My Comics' }))
+    const removeConfirm = await screen.findByRole('button', { name: 'Remove from My Comics' })
     await waitFor(() => expect(removeConfirm).not.toBeDisabled())
     await user.click(removeConfirm)
     expect(await screen.findByRole('button', { name: 'Removing…' })).toBeDisabled()
     resolveRemove({ data: { group: { id: 11 }, excluded_thread_ids: [1] } })
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Remove all series from Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('dialog', { name: 'Remove all series from My Comics' })).not.toBeInTheDocument(),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Restore all to Queue' }))
-    const restoreConfirm = await screen.findByRole('button', { name: 'Restore to Queue' })
+    await user.click(screen.getByRole('button', { name: 'Restore all to My Comics' }))
+    const restoreConfirm = await screen.findByRole('button', { name: 'Restore to My Comics' })
     await waitFor(() => expect(restoreConfirm).not.toBeDisabled())
     await user.click(restoreConfirm)
     expect(await screen.findByRole('button', { name: 'Restoring…' })).toBeDisabled()
     resolveRestore({ data: { restored_thread_ids: [3] } })
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Restore all to Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('dialog', { name: 'Restore all to My Comics' })).not.toBeInTheDocument(),
     )
   })
 
@@ -311,8 +311,8 @@ describe('ContainerQueueActions', () => {
 
     await waitFor(() => expect(excludedCalls()).toHaveLength(1))
     expect(jsonBody<{ thread_ids: number[] }>(excludedCalls()[0]!)).toEqual({ thread_ids: [1, 2] })
-    expect(await screen.findByRole('button', { name: 'Remove all series from Queue' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Restore all to Queue' }))
+    expect(await screen.findByRole('button', { name: 'Remove all series from My Comics' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Restore all to My Comics' }))
     expect(await screen.findByText(/Restore every excluded series from this collection/)).toBeInTheDocument()
   })
 
@@ -321,12 +321,12 @@ describe('ContainerQueueActions', () => {
     membershipsResponder = () => ({ data: { thread_ids: [2] } })
     const user = userEvent.setup()
     renderActions({ sourceId: 15, sourceName: 'Canonical list' })
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    const confirm = await screen.findByRole('button', { name: 'Remove from Queue' })
+    await user.click(await screen.findByRole('button', { name: 'Remove all series from My Comics' }))
+    const confirm = await screen.findByRole('button', { name: 'Remove from My Comics' })
     await waitFor(() => expect(confirm).toBeEnabled())
     expect(membershipCalls()).toHaveLength(1)
     expect(jsonBody(membershipCalls()[0]!)).toEqual({ thread_ids: [1, 2, 3], exclude_list_id: 15 })
-    await user.click(await screen.findByLabelText('Keep in Queue'))
+    await user.click(await screen.findByLabelText('Keep in My Comics'))
     await user.click(confirm)
     await waitFor(() => expect(bulkExcludeCalls()).toHaveLength(1))
     expect(jsonBody(bulkExcludeCalls()[0]!)).toEqual({
@@ -341,11 +341,11 @@ describe('ContainerQueueActions', () => {
     renderActions()
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Remove all series from Queue' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Remove all series from My Comics' })).toBeEnabled(),
     )
-    await user.click(screen.getByRole('button', { name: 'Remove all series from Queue' }))
+    await user.click(screen.getByRole('button', { name: 'Remove all series from My Comics' }))
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Remove from Queue' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Remove from My Comics' })).toBeEnabled(),
     )
     expect(screen.getByText('1 of 1 series will be removed.')).toBeInTheDocument()
     expect(screen.queryByText('Beta')).not.toBeInTheDocument()
@@ -355,20 +355,20 @@ describe('ContainerQueueActions', () => {
   it('disables queue actions while member status is loading', () => {
     excludedResponder = () => new Promise<LedgerResponse>(() => {})
     renderActions()
-    expect(screen.getByRole('button', { name: 'Remove all series from Queue' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Restore all to Queue' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove all series from My Comics' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Restore all to My Comics' })).toBeDisabled()
   })
 
   it('closes the remove modal with the dialog close control', async () => {
     const user = userEvent.setup()
     renderActions()
 
-    await user.click(await screen.findByRole('button', { name: 'Remove all series from Queue' }))
-    await screen.findByRole('button', { name: 'Remove from Queue' })
+    await user.click(await screen.findByRole('button', { name: 'Remove all series from My Comics' }))
+    await screen.findByRole('button', { name: 'Remove from My Comics' })
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
 
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Remove from Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: 'Remove from My Comics' })).not.toBeInTheDocument(),
     )
   })
 
@@ -376,18 +376,18 @@ describe('ContainerQueueActions', () => {
     const user = userEvent.setup()
     renderActions()
 
-    await user.click(await screen.findByRole('button', { name: 'Restore all to Queue' }))
-    await screen.findByRole('button', { name: 'Restore to Queue' })
+    await user.click(await screen.findByRole('button', { name: 'Restore all to My Comics' }))
+    await screen.findByRole('button', { name: 'Restore to My Comics' })
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Restore to Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: 'Restore to My Comics' })).not.toBeInTheDocument(),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Restore all to Queue' }))
-    await screen.findByRole('button', { name: 'Restore to Queue' })
+    await user.click(screen.getByRole('button', { name: 'Restore all to My Comics' }))
+    await screen.findByRole('button', { name: 'Restore to My Comics' })
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Restore to Queue' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: 'Restore to My Comics' })).not.toBeInTheDocument(),
     )
   })
 })

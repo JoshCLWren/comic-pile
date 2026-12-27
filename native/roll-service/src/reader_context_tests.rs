@@ -1,7 +1,6 @@
 //! Unit tests for `reader_context` (moved out to keep the module under its size cap).
 
 use super::*;
-use serde_json::json;
 
 #[test]
 fn rounding_matches_python_round_half_even_on_exact_binary_value() {
@@ -19,21 +18,6 @@ fn sum_is_compensated_like_cpython() {
     assert_eq!(py_sum(&[0.1; 10]), 1.0);
     assert_eq!(average(&[]), None);
     assert_eq!(average(&[4.0, 3.5]), Some(3.75));
-}
-
-#[test]
-fn series_identity_follows_volume_object_then_flat_keys() {
-    let nested = json!({"volume": {"id": "42", "name": "  Saga "}});
-    assert_eq!(series_identity(&nested), (Some(42), Some("Saga".into())));
-    let flat = json!({"volume_id": 7, "volume_name": "Flat"});
-    assert_eq!(series_identity(&flat), (Some(7), Some("Flat".into())));
-    // A volume object without usable keys does not fall back to flat keys.
-    let empty_volume = json!({"volume": {}, "volume_id": 7});
-    assert_eq!(series_identity(&empty_volume), (None, None));
-    assert_eq!(
-        series_identity(&json!({"volume": {"id": "4x"}})),
-        (None, None)
-    );
 }
 
 #[test]
@@ -122,4 +106,39 @@ fn explanations_match_python_copy() {
         ),
         "B #2 waits on a continuity checkpoint before it can be read"
     );
+}
+
+/// An undone rate event (marked via the typed column) is excluded from the
+/// effective rating, the same rows the JSON filter once excluded.
+#[tokio::test]
+async fn undone_rate_event_is_excluded_from_effective_ratings() {
+    let state = crate::test_support::test_state(1)
+        .await
+        .expect("test database");
+    let _guard = crate::test_support::reset_for_test(&state).await;
+    let conn = crate::db::checkout(&state).await.expect("connection");
+    conn.batch_execute(
+        "INSERT INTO users (id, username) VALUES (1, 'reader');
+         INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id)
+              VALUES (1, 'Series', 1, 1, 'active', 1);
+         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+              VALUES (10, 1, '1', 'unread', now(), 1);
+         INSERT INTO events (user_id, type, timestamp, issue_id, rating)
+              VALUES (1, 'rate', now(), 10, 4.0);",
+    )
+    .await
+    .expect("seed");
+    // A newer rating is undone via the typed column; the effective rating must
+    // stay at 4.0, not 1.0.
+    conn.execute(
+        "INSERT INTO events (user_id, type, timestamp, issue_id, rating, undone_by_snapshot_id)
+         VALUES (1, 'rate', now() + interval '1 second', 10, 1.0, 999)",
+        &[],
+    )
+    .await
+    .expect("insert undone rating");
+    let ids = std::collections::BTreeSet::from([10]);
+    let effective = effective_ratings(&conn, &ids).await.expect("ratings");
+    let (rating, _) = effective.get(&10).expect("rating present");
+    assert_eq!(*rating, 4.0);
 }

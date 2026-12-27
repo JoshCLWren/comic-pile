@@ -1,2 +1,2 @@
 frontend/scripts/seo-launch-audit.test.mjs
-648
+647

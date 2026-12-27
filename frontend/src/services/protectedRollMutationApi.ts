@@ -28,6 +28,12 @@ export function createProtectedRollMutationApi(client: HttpClient) {
         pending_thread_id: response.thread_id ?? null,
         reading_mode_suggested: false,
         correction: null,
+        write_through: {
+          die_state: response.die_state,
+          eligible_issue_ids: response.eligible_issue_ids,
+          pool_version: response.pool_version,
+          snoozed_thread_ids: response.snoozed_thread_ids,
+        },
       }
     },
   }

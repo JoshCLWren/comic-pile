@@ -41,14 +41,14 @@ beforeEach(() => {
 test('breadcrumb UI and BreadcrumbList schema agree', () => {
   render(
     <MemoryRouter initialEntries={['/thread/42']}>
-      <Breadcrumbs items={[{ label: 'Queue', to: '/queue' }, { label: 'Saga' }]} />
+      <Breadcrumbs items={[{ label: 'My Comics', to: '/queue' }, { label: 'Saga' }]} />
     </MemoryRouter>,
   )
 
   const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
   const links = Array.from(nav.querySelectorAll('a'))
   expect(links).toHaveLength(1)
-  expect(links[0]?.textContent).toBe('Queue')
+  expect(links[0]?.textContent).toBe('My Comics')
   expect(links[0]?.getAttribute('href')).toBe('/queue')
 
   const current = nav.querySelector('[aria-current="page"]')
@@ -62,14 +62,14 @@ test('breadcrumb UI and BreadcrumbList schema agree', () => {
   expect(schema['@context']).toBe('https://schema.org')
   expect(schema['@type']).toBe('BreadcrumbList')
   expect(schema.itemListElement).toEqual([
-    { '@type': 'ListItem', position: 1, name: 'Queue', item: `${window.location.origin}/queue` },
+    { '@type': 'ListItem', position: 1, name: 'My Comics', item: `${window.location.origin}/queue` },
     { '@type': 'ListItem', position: 2, name: 'Saga' },
   ])
 
   // The visible trail and the schema describe the same pages in the same order.
   const schemaNames = schema.itemListElement.map(node => node.name)
-  expect(visibleBreadcrumbLabels()).toEqual(['Queue', 'Saga'])
-  expect(schemaNames).toEqual(['Queue', 'Saga'])
+  expect(visibleBreadcrumbLabels()).toEqual(['My Comics', 'Saga'])
+  expect(schemaNames).toEqual(['My Comics', 'Saga'])
 })
 
 test('unmounting the breadcrumb trail removes its schema', () => {
@@ -87,14 +87,14 @@ test('unmounting the breadcrumb trail removes its schema', () => {
 test('re-rendering with new items updates the schema in place', () => {
   const view = render(
     <MemoryRouter>
-      <Breadcrumbs items={[{ label: 'Queue', to: '/queue' }, { label: 'Saga' }]} />
+      <Breadcrumbs items={[{ label: 'My Comics', to: '/queue' }, { label: 'Saga' }]} />
     </MemoryRouter>,
   )
   const firstScript = breadcrumbScript()
 
   view.rerender(
     <MemoryRouter>
-      <Breadcrumbs items={[{ label: 'Queue', to: '/queue' }, { label: 'Monstress' }]} />
+      <Breadcrumbs items={[{ label: 'My Comics', to: '/queue' }, { label: 'Monstress' }]} />
     </MemoryRouter>,
   )
 
@@ -102,5 +102,5 @@ test('re-rendering with new items updates the schema in place', () => {
   expect(secondScript).toBe(firstScript)
   // SAFETY: script.textContent is valid JSON from the scaffolded BreadcrumbList structure
   const schema = JSON.parse(secondScript?.textContent ?? '') as BreadcrumbList
-  expect(schema.itemListElement.map(node => node.name)).toEqual(['Queue', 'Monstress'])
+  expect(schema.itemListElement.map(node => node.name)).toEqual(['My Comics', 'Monstress'])
 })

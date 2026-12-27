@@ -5,10 +5,10 @@
     "workflow_path": {
       "include": [
         ".github/workflows/factory-issue-pr-state-reconciler.yml",
-        ".github/workflows/factory-migration-lane-release.yml",
         ".github/workflows/factory-pr-review-wakeup.yml",
         ".github/workflows/factory-revocation-fence.yml",
         ".github/workflows/release-writer.yml",
+        ".github/workflows/rotisserie-board.yml",
         ".github/workflows/rotisserie-label-claim.yml"
       ],
       "exclude": []

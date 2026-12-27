@@ -260,7 +260,7 @@ export default function Modal({
           className={
             isFloating
               ? 'absolute inset-0 bg-[var(--theme-bg-page)]/20 touch-none'
-              : 'absolute inset-0 bg-[var(--theme-bg-page)]/60 surface-glass touch-none'
+              : 'absolute inset-0 bg-[var(--theme-bg-page)]/60 touch-none'
           }
           onClick={() => {
             // A floating inspection panel's backdrop is inert (#6874): a stray

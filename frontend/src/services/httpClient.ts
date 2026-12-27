@@ -15,6 +15,11 @@ export type ApiRequestConfig<D = unknown> = AxiosRequestConfig<D> & {
   /** AuthProvider performs the single refresh/retry for its shared validation. */
   requiredCredentialGeneration?: number
   skipAuthRefresh?: boolean
+  /**
+   * Send no Authorization header (#7518). The edge CDN stores no response to a
+   * request that carries one, so public shared reads go out without it.
+   */
+  anonymous?: boolean
 }
 
 /**

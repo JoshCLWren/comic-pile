@@ -49,7 +49,7 @@ export default function ThreadDetailView() {
   const issueToggleListRef = useRef<IssueToggleListHandle>(null)
 
   // Normalize malformed ids (non-numeric, fractional, or non-positive) to null
-  // so the view renders "Thread not found" instead of stalling on the loading
+  // so the view renders "Series not found" instead of stalling on the loading
   // spinner: the thread/connected/issues hooks stay disabled with no error.
   const parsedThreadId = id ? Number(id) : NaN
   const threadId =
@@ -278,16 +278,16 @@ export default function ThreadDetailView() {
 
     return (
       <div className="space-y-6 md:space-y-8 pb-20">
-        <header className="px-2">
+        <header className="cover-wall-backing px-2">
           <h1 className="mb-1 text-2xl font-black tracking-tighter text-[var(--theme-text-primary)] md:text-4xl">
-            Thread Details
+            Series Details
           </h1>
           <p className="text-base font-semibold text-[var(--theme-text-dim)]">
-            View thread information
+            View series information
           </p>
         </header>
         <div className="text-center text-[var(--theme-text-dim)]">
-          {threadError ? getApiErrorDetail(threadError) : 'Thread not found'}
+          {threadError ? getApiErrorDetail(threadError) : 'Series not found'}
         </div>
       </div>
     )
@@ -312,7 +312,9 @@ export default function ThreadDetailView() {
       <SeriesDetailHero
         threadId={thread.id}
         title={thread.title}
+        status={thread.status}
         coverImageUrl={heroCoverImageUrl}
+        comicVineIssueId={cardsByIssue.get(nextBoundaryIssueId ?? -1)?.comicvine_issue_id ?? null}
         lastRating={thread.last_rating ?? null}
         readCount={progress.status === 'known' ? progress.readCount : null}
         totalIssues={progress.status === 'known' ? progress.totalIssues : null}
@@ -423,7 +425,7 @@ export default function ThreadDetailView() {
 
         {thread.status === 'active' && (
           <div className="surface-panel p-3 md:p-4 space-y-2">
-            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Queue Position</h2>
+            <h2 className="text-base font-bold text-[var(--theme-text-primary)]">Position in My Comics</h2>
             <p className="text-sm text-[var(--theme-text-primary)]">Position #{thread.queue_position}</p>
           </div>
         )}

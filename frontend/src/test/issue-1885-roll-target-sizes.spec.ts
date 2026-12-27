@@ -173,7 +173,7 @@ test.describe('Roll pointer target sizes (#1885)', () => {
     await expect(page.locator('#die-selector')).toBeVisible()
 
     expectMinimumTargets(await measureVisibleBoxes(page, '#die-selector button'), PRIMARY_TARGET_MIN_HEIGHT)
-    // Pick manually, Reset Dice and Shuffle queue share this trigger (#6939).
+    // Pick manually, Reset Dice and Shuffle My Comics share this trigger (#6939).
     expectMinimumTargets(
       await measureVisibleBoxes(page, 'header [data-testid="roll-header-overflow"]'),
       WCAG_MIN_TARGET,

@@ -14,6 +14,7 @@ mod etag_revalidation;
 
 /// #7501: the cheap pool version answers 304 and every writer rotates it.
 mod pool_version_http;
+mod library_version_http;
 
 /// Owner-scoping and cross-reader isolation for the two Roll resources.
 mod reader_scope_tests;
@@ -189,37 +190,6 @@ fn frontier(thread_id: i32) -> crate::reading_constraints::EligibleFrontier {
         issue_id: thread_id * 100,
         queue_position: thread_id,
     }
-}
-
-#[test]
-fn snooze_hints_are_bounded_positive_and_never_invent_a_thread() {
-    assert!(parse_snoozed(None).unwrap().is_empty());
-    assert!(parse_snoozed(Some("")).unwrap().is_empty());
-    assert_eq!(
-        parse_snoozed(Some("2, 7,2")).unwrap(),
-        HashSet::from([2, 7]),
-        "duplicate hints collapse into one exclusion"
-    );
-    for invalid in ["0", "-1", "abc", "1,x", "1.5"] {
-        assert!(
-            parse_snoozed(Some(invalid)).is_err(),
-            "{invalid} must not become a thread exclusion"
-        );
-    }
-    // Literal bounds pin the contract value itself, not the constant.
-    let at_bound = (1..=200)
-        .map(|id| id.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(parse_snoozed(Some(&at_bound)).expect("at bound").len(), 200);
-    let too_many = (1..=201)
-        .map(|id| id.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(
-        parse_snoozed(Some(&too_many)).unwrap_err().status(),
-        StatusCode::UNPROCESSABLE_ENTITY
-    );
 }
 
 #[test]
@@ -418,12 +388,12 @@ async fn empty_library_reports_no_series_at_eligible_ids() {
     };
     let token = fixture.token("reader-empty", "reader-empty-jti", STORED_EPOCH);
 
-    let issued = ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
+    let issued = eligible_statements_issued();
     let (status, eligible) = fixture
         .get("/api/v2/roll/eligible-issue-ids", Some(&token))
         .await;
     assert_eq!(
-        ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed) - issued,
+        eligible_statements_issued() - issued,
         1,
         "graph health must ride the one eligible statement, not a second read"
     );

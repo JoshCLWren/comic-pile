@@ -299,7 +299,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     )
     // The shared panel starts collapsed (#7355 / A2): reveal it before reading
     // its empty state or adopting rows.
-    await page.getByRole('button', { name: 'Show shared lists' }).click()
+    await page.getByRole('button', { name: 'Browse shared orders' }).click()
     // A followed or authored order is hidden until Include my lists. Waiting
     // for the rendered empty state proves the filtered response arrived, so
     // the zero-count assertion cannot pass before the catalog renders.

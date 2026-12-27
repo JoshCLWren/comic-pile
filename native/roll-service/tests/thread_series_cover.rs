@@ -34,7 +34,7 @@ struct Ctx {
 #[path = "thread_series_cover/support.rs"]
 mod support;
 
-use support::{register_user, setup};
+use support::{comicvine_fixture_id, register_user, setup};
 
 fn authed(method: &str, path: &str, token: &str, csrf: &str) -> Request<Body> {
     Request::builder()
@@ -133,7 +133,7 @@ async fn seed_confirmed_cover(
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &metadata],
+            &[&comicvine_fixture_id(external_id), &metadata],
         )
         .await
         .unwrap()
@@ -145,7 +145,7 @@ async fn seed_confirmed_cover(
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await
@@ -241,8 +241,8 @@ async fn series_cover_uses_the_issue_card_mapping_preference() {
     // Two identities and two mappings land in one set-based statement each, so
     // the fixture does not issue SQL per row.
     let external_ids = vec![
-        "low-confidence-id".to_owned(),
-        "high-confidence-id".to_owned(),
+        comicvine_fixture_id("low-confidence-id"),
+        comicvine_fixture_id("high-confidence-id"),
     ];
     let metadata: Vec<String> = ["https://cv.example/low.jpg", "https://cv.example/high.jpg"]
         .iter()
@@ -272,8 +272,8 @@ async fn series_cover_uses_the_issue_card_mapping_preference() {
     client
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             confidence, created_at, updated_at, evidence_json) \
-             SELECT $1, ident, 'confirmed', conf, NOW(), NOW(), '{}'::json \
+             confidence, created_at, updated_at) \
+             SELECT $1, ident, 'confirmed', conf, NOW(), NOW() \
              FROM unnest($2::int4[], $3::float8[]) AS m(ident, conf)",
             &[&issue, &identity_ids, &confidences],
         )
@@ -528,7 +528,7 @@ async fn seed_confirmed_cover_raw(
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &metadata],
+            &[&comicvine_fixture_id(external_id), &metadata],
         )
         .await
         .unwrap()
@@ -540,7 +540,7 @@ async fn seed_confirmed_cover_raw(
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await
@@ -564,7 +564,7 @@ async fn series_cover_finds_raw_provider_payload_image() {
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
             &[
-                &"raw-cover-5677",
+                &comicvine_fixture_id("raw-cover-5677"),
                 &json!({
                     "raw_provider_payload": {
                         "image": {
@@ -584,7 +584,7 @@ async fn series_cover_finds_raw_provider_payload_image() {
         .unwrap()
         .execute(
             "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-             created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
+             created_at, updated_at) VALUES ($1, $2, 'confirmed', NOW(), NOW())",
             &[&issue_id, &identity],
         )
         .await

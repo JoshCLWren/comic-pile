@@ -25,7 +25,7 @@ const DESKTOP_VIEWPORT = { width: 1920, height: 1080 }
 
 const DESTINATIONS = [
   'Roll page',
-  'Queue page',
+  'My Comics page',
   'Reading Lists page',
   'History page',
   'Creators page',
@@ -120,7 +120,7 @@ test.describe('Desktop navigation redesign (#1887)', () => {
     await expect(page).toHaveURL(/\/search$/)
     await desktopNav.getByRole('link', { name: "What's new page" }).click()
     await expect(page).toHaveURL(/\/whats-new$/)
-    await desktopNav.getByRole('link', { name: 'Queue page' }).click()
+    await desktopNav.getByRole('link', { name: 'My Comics page' }).click()
     await expect(page).toHaveURL(/\/queue$/)
 
     // #1645 coordination: the fixed sidebar must not overlap page content and

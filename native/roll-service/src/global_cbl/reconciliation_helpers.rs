@@ -36,8 +36,6 @@ pub(crate) fn sequence_from_definition(
             ),
             external_issue_identity_id: entry.external_issue_identity_id,
             issue_id: entry.issue_id,
-            is_checkpoint: entry.is_checkpoint,
-            checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids.clone(),
             gate: entry.gate.clone(),
         })
         .collect()

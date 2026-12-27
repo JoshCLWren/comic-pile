@@ -20,6 +20,9 @@ impl std::fmt::Display for ConfigError {
 }
 impl std::error::Error for ConfigError {}
 
+/// Fixed PostgreSQL client name so `pg_stat_activity` can identify this API (#7683).
+pub const APPLICATION_NAME: &str = "comicpile-api";
+
 /// Secret reserved for authenticated handlers; intentionally has no Debug implementation.
 pub struct JwtSecret(String);
 impl JwtSecret {
@@ -134,7 +137,7 @@ impl Config {
         if environment == Environment::Development && !bind.ip().is_loopback() {
             return Err(ConfigError("development binding must be loopback"));
         }
-        let database = PostgresConfig::from_str(
+        let mut database = PostgresConfig::from_str(
             &get("RUST_ROLL_DATABASE_URL").ok_or(ConfigError("RUST_ROLL_DATABASE_URL required"))?,
         )
         .map_err(|e| {
@@ -144,6 +147,7 @@ impl Config {
             );
             ConfigError("invalid RUST_ROLL_DATABASE_URL")
         })?;
+        database.application_name(APPLICATION_NAME);
         if environment == Environment::Production && database.get_ssl_mode() != SslMode::Require {
             return Err(ConfigError("production database requires sslmode=require"));
         }
@@ -238,6 +242,10 @@ mod vercel_tests {
         assert_eq!(config.environment, Environment::Production);
         assert_eq!(config.database.get_ssl_mode(), SslMode::Require);
         assert_eq!(config.database.get_dbname(), Some("neondb"));
+        assert_eq!(
+            config.database.get_application_name(),
+            Some("comicpile-api")
+        );
         assert_eq!(config.jwt_secret.as_bytes(), b"synthetic-jwt-key");
     }
 
@@ -260,6 +268,22 @@ mod vercel_tests {
             assert_eq!(config.database.get_ssl_mode(), SslMode::Require);
             assert_eq!(config.jwt_secret.as_bytes(), b"native-override");
         }
+    }
+
+    #[test]
+    fn url_supplied_application_name_cannot_replace_the_api_name() {
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => {
+                Some("postgresql://localhost/app?application_name=the-reader".into())
+            }
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic".into()),
+            _ => None,
+        })
+        .expect("config parses");
+        assert_eq!(
+            config.database.get_application_name(),
+            Some(APPLICATION_NAME)
+        );
     }
 
     #[test]

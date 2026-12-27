@@ -1,0 +1,18 @@
+/* Keep native date fields inside their containers on iOS/WebKit (#8104).
+   WebKit gives input[type='date'] an intrinsic width and content-box sizing
+   that ignores w-full, so the field can run past its card. Dropping the
+   native appearance lets the shared form-control width constrain it while
+   the platform date picker still opens. */
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+
+input[type='date']::-webkit-date-and-time-value {
+  min-height: 1.4em;
+  text-align: left;
+}

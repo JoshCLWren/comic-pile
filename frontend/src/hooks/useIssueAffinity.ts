@@ -11,7 +11,7 @@ interface IssueAffinityGate {
 }
 
 /** Only mounted for the current Roll selection, never a candidate preview. */
-export function useIssueAffinity(issueId: number, { rollPending = false }: IssueAffinityGate = {}) {
+export function useIssueAffinity(issueId: number | null, { rollPending = false }: IssueAffinityGate = {}) {
   const auth = useContext(AuthContext)
   const queryClient = useQueryClient()
 
@@ -30,12 +30,15 @@ export function useIssueAffinity(issueId: number, { rollPending = false }: Issue
     { requestedIssueId: number; prediction: IssueAffinityResponse },
     Error
   > = {
-    queryKey: queryKeys.affinity.detail(issueId, auth?.user?.id),
-    queryFn: async () => ({
-      requestedIssueId: issueId,
-      prediction: await issuesApi.getAffinity(issueId),
-    }),
-    enabled: !rollPending,
+    queryKey: queryKeys.affinity.detail(issueId ?? 0, auth?.user?.id),
+    queryFn: async () => {
+      if (issueId == null) throw new Error('affinity query ran without an issue id')
+      return {
+        requestedIssueId: issueId,
+        prediction: await issuesApi.getAffinity(issueId),
+      }
+    },
+    enabled: issueId != null && !rollPending,
   }
   // The reader retries on idle, never while a roll is pending.
   if (rollPending) {

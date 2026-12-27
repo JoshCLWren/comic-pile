@@ -21,6 +21,7 @@ type BugReportSubmit = (
 
 interface NavigationProps {
   onBugReportSubmit: BugReportSubmit
+  preserveDegradedShell?: boolean
 }
 
 type NavItem = DerivedNavItem
@@ -140,7 +141,7 @@ function NavIcon({ name }: { name: NavIconName }) {
   )
 }
 
-export default function Navigation({ onBugReportSubmit }: NavigationProps) {
+export default function Navigation({ onBugReportSubmit, preserveDegradedShell = false }: NavigationProps) {
   const location = useLocation()
   const { authState, logout } = useAuth()
   const { collapsed, toggleCollapsed } = useNavCollapse()
@@ -184,10 +185,13 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   }, [logout, navigate])
 
   // A transient auth/bootstrap failure (service_unavailable / network_error)
-  // keeps the signed-in shell mounted: the desktop grid and navigation
-  // geometry are preserved while the dependency recovers. Only a definitive
-  // unauthenticated state removes navigation (#7944).
+  // keeps the signed-in shell mounted while the dependency recovers (#7944).
+  // Only a definitive unauthenticated state removes navigation; a degraded
+  // bootstrap with no resolved user stays off the guest layout unless the
+  // authenticated shell is explicitly preserved (#8151).
   if (!authState || authState.status === 'unauthenticated') return null
+  const degraded = authState.status === 'service_unavailable' || authState.status === 'network_error'
+  if (degraded && !authState.user && !preserveDegradedShell) return null
 
   const effectiveCollapsed = isTablet ? true : collapsed
 
@@ -196,7 +200,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
       active ? 'active' : 'hover:bg-[var(--theme-bg-hover)]'
     }`
 
-  const mobileNavLabelClass = 'nav-label max-w-full break-words text-center text-xs font-bold uppercase leading-tight tracking-wide'
+  const mobileNavLabelClass = 'nav-label max-w-full whitespace-nowrap text-center text-[10px] min-[375px]:text-xs font-bold uppercase leading-tight tracking-normal'
 
   const desktopNavItemClass = (active: boolean) =>
     `desktop-nav-item flex w-full items-center rounded-lg transition-all duration-200 ${

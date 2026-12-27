@@ -38,8 +38,8 @@ function Toasts({ children }: { children: ReactNode }) {
   return <ToastProvider>{children}</ToastProvider>
 }
 
-const NEW_SERIES_COPY = 'This will create a new series in your queue with 3 issues from the ComicVine volume.'
-const IMPORTED_COPY_FRAGMENT = '"Saga" is already in your queue'
+const NEW_SERIES_COPY = 'This will create a new series in My Comics with 3 issues from the ComicVine volume.'
+const IMPORTED_COPY_FRAGMENT = '"Saga" is already in My Comics'
 
 describe('AddSeriesFromComicVineDialog same-session re-add copy (#3854)', () => {
   /**
@@ -143,7 +143,7 @@ describe('AddSeriesFromComicVineDialog same-session re-add copy (#3854)', () => 
       expect(screen.getByTestId('add-series-confirm-card')).toHaveTextContent(IMPORTED_COPY_FRAGMENT),
     )
     expect(
-      screen.queryByText(/This will create a new series in your queue/),
+      screen.queryByText(/This will create a new series in My Comics/),
     ).not.toBeInTheDocument()
     // The second answer came from a fresh status read, not the cache.
     expect(sent(IMPORT_STATUS)).toBe(2)

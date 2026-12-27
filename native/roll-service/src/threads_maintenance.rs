@@ -6,10 +6,12 @@
 //! row filter, filtered count and maintenance summary share one definition, and
 //! [`rows`] owns the bounded per-series projection.
 
+mod cover;
 mod filter;
 mod rows;
 mod sql;
 
 pub use filter::QueueBrowseFilter;
 pub use rows::{ThreadMaintenanceIssue, ThreadMaintenanceSummary, MAINTENANCE_ISSUE_LIMIT};
-pub use sql::{build_threads_sql, cover_url_expression};
+pub use cover::{cover_url_expression, TYPED_COVER_JOIN};
+pub use sql::build_threads_sql;

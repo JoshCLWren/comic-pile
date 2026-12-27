@@ -241,7 +241,7 @@ describe('useQueueThreadActions', () => {
     await act(() => result.current.confirmShuffle())
     // The dialog stays open, so the failure must be dialog state; the shared
     // toast paints below the modal layer and is invisible on mobile.
-    expect(result.current.shuffleError).toBe('Failed to shuffle queue. Please try again.')
+    expect(result.current.shuffleError).toBe('Failed to shuffle My Comics. Please try again.')
     expect(toastSpy).not.toHaveBeenCalled()
     expect(result.current.isShuffleConfirmOpen).toBe(true)
   })
@@ -297,6 +297,98 @@ describe('useQueueThreadActions', () => {
     await act(() => result.current.confirmShuffle())
     expect(shuffle.mutate).toHaveBeenCalledTimes(1)
     expect(result.current.isShuffleConfirmOpen).toBe(false)
+  })
+
+  it('shows the destination and Moving state while a move to front is pending, then clears it (#7728)', async () => {
+    let resolveMove: () => void = () => undefined
+    const moveFront = {
+      mutate: vi.fn().mockReturnValue(new Promise<void>((resolve) => { resolveMove = resolve })),
+      isPending: false,
+      isError: false,
+    }
+    const { result } = renderHook(
+      () =>
+        useQueueThreadActions(
+          {
+            restoreSeriesActionsFocus: vi.fn(),
+          },
+          buildDeps({ moveToFrontHook: () => moveFront }),
+        ),
+      { wrapper },
+    )
+
+    let pending: Promise<void> | void
+    act(() => {
+      pending = result.current.handleMoveToFront(2)
+    })
+    expect(result.current.pendingMoves[2]).toBe(1)
+
+    await act(async () => {
+      resolveMove()
+      await pending
+    })
+    expect(result.current.pendingMoves[2]).toBeUndefined()
+  })
+
+  it('clears the optimistic move and shows a toast when a move to front fails (#7728)', async () => {
+    const moveFront = { mutate: vi.fn().mockRejectedValue(new Error('nope')), isPending: false, isError: false }
+    const { result } = renderHook(
+      () =>
+        useQueueThreadActions(
+          {
+            restoreSeriesActionsFocus: vi.fn(),
+          },
+          buildDeps({ moveToFrontHook: () => moveFront }),
+        ),
+      { wrapper },
+    )
+
+    await act(async () => {
+      await result.current.handleMoveToFront(2)
+    })
+    expect(result.current.pendingMoves[2]).toBeUndefined()
+    expect(toastSpy).toHaveBeenCalledWith('Failed to move series to front. Please try again.', 'error')
+  })
+
+  it('keeps the newest move marker when an older move of the same series settles (#7728)', async () => {
+    let resolveFirst: () => void = () => undefined
+    let resolveSecond: () => void = () => undefined
+    const mutate = vi.fn()
+      .mockReturnValueOnce(new Promise<void>((resolve) => { resolveFirst = resolve }))
+      .mockReturnValueOnce(new Promise<void>((resolve) => { resolveSecond = resolve }))
+    const { result } = renderHook(
+      () =>
+        useQueueThreadActions(
+          {
+            restoreSeriesActionsFocus: vi.fn(),
+          },
+          buildDeps({ moveToPositionHook: () => ({ mutate, isPending: false, isError: false }) }),
+        ),
+      { wrapper },
+    )
+
+    let first: Promise<void> | void
+    let second: Promise<void> | void
+    act(() => {
+      first = result.current.handleReposition(2, 5, 10)
+    })
+    act(() => {
+      second = result.current.handleReposition(2, 1, 10)
+    })
+    expect(result.current.pendingMoves[2]).toBe(1)
+
+    await act(async () => {
+      resolveFirst()
+      await first
+    })
+    // The older move's settle must not clear the newer move's marker.
+    expect(result.current.pendingMoves[2]).toBe(1)
+
+    await act(async () => {
+      resolveSecond()
+      await second
+    })
+    expect(result.current.pendingMoves[2]).toBeUndefined()
   })
 
   it('validates reposition bounds before calling the mutation', async () => {

@@ -361,6 +361,6 @@ async fn upcoming_is_bounded_to_the_canonical_browse_vocabulary() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
     assert_eq!(
         body["detail"].as_str(),
-        Some("browse must be one of: all, unmapped, missing_cover, upcoming")
+        Some("browse must be one of: all, unmapped, missing_cover, upcoming, blocked, ready")
     );
 }

@@ -30,6 +30,7 @@ use std::{
     sync::Arc,
 };
 
+mod snapshot_state;
 mod source_identity;
 pub use source_identity::ReplacementEntryView;
 
@@ -104,10 +105,6 @@ pub struct ReplacementCommitRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReplacementEntryIntent {
-    #[serde(default)]
-    pub is_checkpoint: bool,
-    #[serde(default)]
-    pub checkpoint_target_issue_ids: Vec<i32>,
     #[serde(default = "default_gate")]
     pub gate: String,
     #[serde(default)]
@@ -180,8 +177,6 @@ struct EntryRow {
     position: i32,
     series_name: String,
     issue_number: String,
-    is_checkpoint: bool,
-    checkpoint_target_issue_ids: Vec<i32>,
     gate: String,
     skipped: bool,
 }
@@ -194,8 +189,6 @@ impl EntryRow {
             position: self.position,
             series_name: self.series_name.clone(),
             issue_number: self.issue_number.clone(),
-            is_checkpoint: self.is_checkpoint,
-            checkpoint_target_issue_ids: self.checkpoint_target_issue_ids.clone(),
             gate: self.gate.clone(),
             skipped: self.skipped,
             saved,
@@ -211,7 +204,6 @@ async fn load_entries(
     let rows = tx
         .query(
             "SELECT e.issue_id, e.position, t.title, i.issue_number,
-                    e.is_checkpoint, e.checkpoint_target_issue_ids::text,
                     e.gate, e.skipped
              FROM custom_cbl_entries e
              JOIN issues i ON i.id = e.issue_id
@@ -222,22 +214,17 @@ async fn load_entries(
         )
         .await
         .map_err(db::query_error)?;
-    rows.into_iter()
-        .map(|row| {
-            let targets: Vec<i32> =
-                serde_json::from_str(&row.get::<_, String>(5)).unwrap_or_default();
-            Ok(EntryRow {
-                issue_id: row.get(0),
-                position: row.get(1),
-                series_name: row.get(2),
-                issue_number: row.get(3),
-                is_checkpoint: row.get(4),
-                checkpoint_target_issue_ids: targets,
-                gate: row.get(6),
-                skipped: row.get(7),
-            })
+    Ok(rows
+        .into_iter()
+        .map(|row| EntryRow {
+            issue_id: row.get(0),
+            position: row.get(1),
+            series_name: row.get(2),
+            issue_number: row.get(3),
+            gate: row.get(4),
+            skipped: row.get(5),
         })
-        .collect()
+        .collect())
 }
 
 async fn load_overlap_decisions(
@@ -275,8 +262,6 @@ fn intent_json(
         map.insert(
             entry.issue_id.to_string(),
             json!({
-                "is_checkpoint": entry.is_checkpoint,
-                "checkpoint_target_issue_ids": entry.checkpoint_target_issue_ids,
                 "gate": entry.gate,
                 "skipped": entry.skipped,
             }),
@@ -287,8 +272,6 @@ fn intent_json(
             map.insert(
                 issue_id.to_string(),
                 json!({
-                    "is_checkpoint": intent.is_checkpoint,
-                    "checkpoint_target_issue_ids": intent.checkpoint_target_issue_ids,
                     "gate": intent.gate,
                     "skipped": intent.skipped,
                 }),
@@ -296,101 +279,6 @@ fn intent_json(
         }
     }
     JsonValue::Object(map)
-}
-
-fn state_json(
-    name: &str,
-    description: Option<&str>,
-    mode: &str,
-    entries: &[EntryRow],
-    overlaps: &JsonValue,
-) -> JsonValue {
-    json!({
-        "name": name,
-        "description": description,
-        "mode": mode,
-        "entries": entries.iter().map(|entry| {
-            json!({
-                "issue_id": entry.issue_id,
-                "position": entry.position,
-                "series_name": entry.series_name,
-                "issue_number": entry.issue_number,
-                "is_checkpoint": entry.is_checkpoint,
-                "checkpoint_target_issue_ids": entry.checkpoint_target_issue_ids,
-                "gate": entry.gate,
-                "skipped": entry.skipped,
-            })
-        }).collect::<Vec<_>>(),
-        "overlap_decisions": overlaps,
-    })
-}
-
-fn entries_from_state(state: &JsonValue) -> Result<Vec<EntryRow>, ApiError> {
-    let entries = state
-        .get("entries")
-        .and_then(|value| value.as_array())
-        .ok_or_else(|| {
-            structured(
-                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                "replacement_snapshot_invalid",
-                "Replacement snapshot has no entries",
-            )
-        })?;
-    entries
-        .iter()
-        .map(|entry| {
-            let targets = entry
-                .get("checkpoint_target_issue_ids")
-                .and_then(|value| value.as_array())
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|value| value.as_i64().map(|id| id as i32))
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            Ok(EntryRow {
-                issue_id: entry
-                    .get("issue_id")
-                    .and_then(|value| value.as_i64())
-                    .ok_or_else(|| {
-                        structured(
-                            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                            "replacement_snapshot_invalid",
-                            "Replacement snapshot entry has no issue_id",
-                        )
-                    })? as i32,
-                position: entry
-                    .get("position")
-                    .and_then(|value| value.as_i64())
-                    .unwrap_or(0) as i32,
-                series_name: entry
-                    .get("series_name")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-                issue_number: entry
-                    .get("issue_number")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
-                is_checkpoint: entry
-                    .get("is_checkpoint")
-                    .and_then(|value| value.as_bool())
-                    .unwrap_or(false),
-                checkpoint_target_issue_ids: targets,
-                gate: entry
-                    .get("gate")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("none")
-                    .to_string(),
-                skipped: entry
-                    .get("skipped")
-                    .and_then(|value| value.as_bool())
-                    .unwrap_or(false),
-            })
-        })
-        .collect()
 }
 
 /// Set-based membership write. Intents for retained entries are merged in SQL
@@ -417,19 +305,14 @@ async fn write_entries(
     tx.execute(
         r#"
         INSERT INTO custom_cbl_entries
-          (list_id, issue_id, position, created_at, is_checkpoint,
-           checkpoint_target_issue_ids, gate, skipped)
+          (list_id, issue_id, position, created_at, gate, skipped)
         SELECT $1, ids.issue_id, (ids.ord - 1)::int, NOW(),
-               COALESCE((intent ->> 'is_checkpoint')::bool, false),
-               COALESCE(intent -> 'checkpoint_target_issue_ids', '[]'::jsonb)::json,
                COALESCE(intent ->> 'gate', 'none'),
                COALESCE((intent ->> 'skipped')::bool, false)
         FROM unnest($2::int[]) WITH ORDINALITY AS ids(issue_id, ord)
         CROSS JOIN LATERAL (SELECT $3::jsonb -> ids.issue_id::text AS intent) AS chosen
         ON CONFLICT (list_id, issue_id) DO UPDATE SET
           position = EXCLUDED.position,
-          is_checkpoint = EXCLUDED.is_checkpoint,
-          checkpoint_target_issue_ids = EXCLUDED.checkpoint_target_issue_ids,
           gate = EXCLUDED.gate,
           skipped = EXCLUDED.skipped
         "#,
@@ -518,14 +401,6 @@ fn project_after(
                 position: index as i32,
                 series_name,
                 issue_number,
-                is_checkpoint: intent
-                    .map(|value| value.is_checkpoint)
-                    .or_else(|| old_entry.map(|entry| entry.is_checkpoint))
-                    .unwrap_or(false),
-                checkpoint_target_issue_ids: intent
-                    .map(|value| value.checkpoint_target_issue_ids.clone())
-                    .or_else(|| old_entry.map(|entry| entry.checkpoint_target_issue_ids.clone()))
-                    .unwrap_or_default(),
                 gate: intent
                     .map(|value| value.gate.clone())
                     .or_else(|| old_entry.map(|entry| entry.gate.clone()))
@@ -761,25 +636,33 @@ pub async fn commit_replacement(
     if let Some(key) = request.idempotency_key.as_deref() {
         let replay = tx
             .query_opt(
-                "SELECT id, response_json::text FROM custom_cbl_replacement_snapshots
-                 WHERE user_id = $1 AND list_id = $2 AND idempotency_key = $3",
+                "SELECT s.id, state.updated_at::text
+                 FROM custom_cbl_replacement_snapshots AS s
+                 LEFT JOIN cbl_replacement_states AS state
+                   ON state.snapshot_id = s.id AND state.side = 'after'
+                 WHERE s.user_id = $1 AND s.list_id = $2 AND s.idempotency_key = $3",
                 &[&user.id(), &list_id, &key],
             )
             .await
             .map_err(db::query_error)?;
         if let Some(row) = replay {
-            let mut response: ReplacementCommitResponse = serde_json::from_str(
-                &row.get::<_, String>(1),
-            )
-            .unwrap_or(ReplacementCommitResponse {
+            let snapshot_id: i32 = row.get(0);
+            let response = ReplacementCommitResponse {
                 target_list_id: list_id,
-                snapshot_id: row.get(0),
-                updated_at: current_updated_at.clone(),
-                applied_issue_ids: Vec::new(),
-                preserved_manual_issue_ids: Vec::new(),
+                snapshot_id,
+                updated_at: row
+                    .get::<_, Option<String>>(1)
+                    .unwrap_or_else(|| current_updated_at.clone()),
+                applied_issue_ids: snapshot_state::load_result_issues(&tx, snapshot_id, "applied")
+                    .await?,
+                preserved_manual_issue_ids: snapshot_state::load_result_issues(
+                    &tx,
+                    snapshot_id,
+                    "preserved_manual",
+                )
+                .await?,
                 replayed: true,
-            });
-            response.replayed = true;
+            };
             tx.commit().await.map_err(db::query_error)?;
             return Ok(Json(response));
         }
@@ -875,13 +758,6 @@ pub async fn commit_replacement(
         &series_names,
     );
     let final_ids: Vec<i32> = after_entries.iter().map(|entry| entry.issue_id).collect();
-    let before_state = state_json(
-        &list_row.get::<_, String>(0),
-        list_row.get::<_, Option<String>>(1).as_deref(),
-        &list_row.get::<_, String>(2),
-        &old,
-        &overlaps,
-    );
     let new_overlaps = request
         .overlap_decisions
         .clone()
@@ -910,16 +786,6 @@ pub async fn commit_replacement(
         .await
         .map_err(db::query_error)?
         .get(0);
-    let mut after_state = state_json(
-        &list_row.get::<_, String>(0),
-        list_row.get::<_, Option<String>>(1).as_deref(),
-        &list_row.get::<_, String>(2),
-        &after_entries,
-        &new_overlaps,
-    );
-    if let JsonValue::Object(map) = &mut after_state {
-        map.insert("updated_at".to_string(), json!(updated_at));
-    }
     let response = ReplacementCommitResponse {
         target_list_id: list_id,
         snapshot_id: 0,
@@ -933,9 +799,8 @@ pub async fn commit_replacement(
             r#"
             INSERT INTO custom_cbl_replacement_snapshots
               (user_id, list_id, source_list_id, source_revision_sha, source_content_hash,
-               idempotency_key, list_version_before, list_version_after,
-               before_state_json, after_state_json, response_json, created_at)
-            VALUES ($1,$2,$3,$4,$5,$6,0,1,$7::jsonb,$8::jsonb,$9::jsonb,NOW())
+               idempotency_key, list_version_before, list_version_after, created_at)
+            VALUES ($1,$2,$3,$4,$5,$6,0,1,NOW())
             RETURNING id
             "#,
             &[
@@ -945,9 +810,6 @@ pub async fn commit_replacement(
                 &projection.revision_sha,
                 &projection.content_hash,
                 &request.idempotency_key,
-                &tokio_postgres::types::Json(&before_state),
-                &tokio_postgres::types::Json(&after_state),
-                &tokio_postgres::types::Json(&response),
             ],
         )
         .await
@@ -971,12 +833,43 @@ pub async fn commit_replacement(
         snapshot_id,
         ..response
     };
-    tx.execute(
-        "UPDATE custom_cbl_replacement_snapshots SET response_json = $1::jsonb WHERE id = $2",
-        &[&tokio_postgres::types::Json(&response), &snapshot_id],
+    snapshot_state::write_state(
+        &tx,
+        snapshot_id,
+        "before",
+        &snapshot_state::StateMeta {
+            name: list_row.get(0),
+            mode: list_row.get(2),
+            description: list_row.get(1),
+            updated_at: None,
+        },
+        &old,
+        &overlaps,
     )
-    .await
-    .map_err(db::query_error)?;
+    .await?;
+    snapshot_state::write_state(
+        &tx,
+        snapshot_id,
+        "after",
+        &snapshot_state::StateMeta {
+            name: list_row.get(0),
+            mode: list_row.get(2),
+            description: list_row.get(1),
+            updated_at: Some(updated_at.clone()),
+        },
+        &after_entries,
+        &new_overlaps,
+    )
+    .await?;
+    snapshot_state::write_result_issues(&tx, snapshot_id, "applied", &response.applied_issue_ids)
+        .await?;
+    snapshot_state::write_result_issues(
+        &tx,
+        snapshot_id,
+        "preserved_manual",
+        &response.preserved_manual_issue_ids,
+    )
+    .await?;
     // #7111: link the replaced list into the shared-definition contract in
     // this transaction. Catalog identity ignores the reader's final entries,
     // and an existing adoption link is never re-pointed.
@@ -1051,7 +944,7 @@ pub async fn undo_replacement(
     if let Some(key) = request.idempotency_key.as_deref() {
         let replay = tx
             .query_opt(
-                "SELECT undo_response_json::text FROM custom_cbl_replacement_snapshots
+                "SELECT id FROM custom_cbl_replacement_snapshots
                  WHERE user_id = $1 AND list_id = $2 AND undo_idempotency_key = $3
                    AND undone_at IS NOT NULL",
                 &[&user.id(), &list_id, &key],
@@ -1059,10 +952,26 @@ pub async fn undo_replacement(
             .await
             .map_err(db::query_error)?;
         if let Some(row) = replay {
-            let mut response: ReplacementUndoResponse =
-                serde_json::from_str(&row.get::<_, String>(0))
-                    .map_err(|error| ApiError::Internal(error.to_string()))?;
-            response.replayed = true;
+            let snapshot_id: i32 = row.get(0);
+            let original_updated_at = snapshot_state::load_undo_response_updated_at(&tx, snapshot_id)
+                .await?
+                .ok_or_else(|| {
+                    ApiError::Internal(
+                        "Missing typed replacement undo response timestamp".to_string(),
+                    )
+                })?;
+            let response = ReplacementUndoResponse {
+                target_list_id: list_id,
+                snapshot_id,
+                updated_at: original_updated_at,
+                restored_issue_ids: snapshot_state::load_result_issues(
+                    &tx,
+                    snapshot_id,
+                    "restored",
+                )
+                .await?,
+                replayed: true,
+            };
             tx.commit().await.map_err(db::query_error)?;
             return Ok(Json(response));
         }
@@ -1080,7 +989,7 @@ pub async fn undo_replacement(
     let snapshot = tx
         .query_opt(
             r#"
-            SELECT id, before_state_json::text, after_state_json::text
+            SELECT id
             FROM custom_cbl_replacement_snapshots
             WHERE user_id = $1 AND list_id = $2 AND undone_at IS NULL
               AND ($3::int IS NULL OR id = $3::int)
@@ -1098,15 +1007,11 @@ pub async fn undo_replacement(
             ))
         })?;
     let snapshot_id: i32 = snapshot.get(0);
-    let before: JsonValue = serde_json::from_str(&snapshot.get::<_, String>(1))
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let after: JsonValue = serde_json::from_str(&snapshot.get::<_, String>(2))
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
     // The snapshot must be the state that produced the version token the
     // client reviewed. Otherwise a later replacement already changed the list.
-    let after_updated_marker = after
-        .get("updated_at")
-        .and_then(|value| value.as_str())
+    let after_updated_marker = snapshot_state::load_state_meta(&tx, snapshot_id, "after")
+        .await?
+        .and_then(|state| state.updated_at)
         .unwrap_or_default();
     if !after_updated_marker.is_empty() && after_updated_marker != current_updated_at {
         return Err(structured(
@@ -1116,14 +1021,18 @@ pub async fn undo_replacement(
         ));
     }
 
-    let entries = entries_from_state(&before)?;
+    let before = snapshot_state::load_state_meta(&tx, snapshot_id, "before")
+        .await?
+        .ok_or_else(|| {
+            ApiError::NotFound(format!(
+                "No reversible replacement snapshot for Reading List {list_id}"
+            ))
+        })?;
+    let entries = snapshot_state::load_state_entries(&tx, snapshot_id, "before").await?;
     let ids: Vec<i32> = entries.iter().map(|entry| entry.issue_id).collect();
     let intents = intent_json(&entries, &None);
     write_entries(&tx, list_id, &ids, &intents).await?;
-    let before_overlaps = before
-        .get("overlap_decisions")
-        .cloned()
-        .unwrap_or_else(|| json!([]));
+    let before_overlaps = snapshot_state::load_state_overlaps(&tx, snapshot_id, "before").await?;
     write_overlap_decisions(&tx, user.id(), list_id, &before_overlaps).await?;
     tx.execute(
         "UPDATE custom_cbl_lists
@@ -1132,15 +1041,9 @@ pub async fn undo_replacement(
         &[
             &list_id,
             &user.id(),
-            &before
-                .get("name")
-                .and_then(|value| value.as_str())
-                .unwrap_or_default(),
-            &before.get("description").and_then(|value| value.as_str()),
-            &before
-                .get("mode")
-                .and_then(|value| value.as_str())
-                .unwrap_or("strict"),
+            &before.name,
+            &before.description,
+            &before.mode,
         ],
     )
     .await
@@ -1160,14 +1063,16 @@ pub async fn undo_replacement(
         restored_issue_ids: ids,
         replayed: false,
     };
+    snapshot_state::write_result_issues(&tx, snapshot_id, "restored", &response.restored_issue_ids)
+        .await?;
+    snapshot_state::write_undo_response(&tx, snapshot_id, &response.updated_at).await?;
     tx.execute(
         "UPDATE custom_cbl_replacement_snapshots
-         SET undone_at = NOW(), undo_idempotency_key = $2, undo_response_json = $3::jsonb
+         SET undone_at = NOW(), undo_idempotency_key = $2
          WHERE id = $1",
         &[
             &snapshot_id,
             &request.idempotency_key,
-            &tokio_postgres::types::Json(&response),
         ],
     )
     .await
@@ -1198,8 +1103,6 @@ mod tests {
                 position: 0,
                 series_name: "A".into(),
                 issue_number: "1".into(),
-                is_checkpoint: false,
-                checkpoint_target_issue_ids: vec![],
                 gate: "none".into(),
                 skipped: false,
             },
@@ -1208,8 +1111,6 @@ mod tests {
                 position: 1,
                 series_name: "B".into(),
                 issue_number: "1".into(),
-                is_checkpoint: false,
-                checkpoint_target_issue_ids: vec![],
                 gate: "none".into(),
                 skipped: false,
             },

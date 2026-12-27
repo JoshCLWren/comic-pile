@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { ComicIssueCard, ComicIssueCover, ComicIssueIdentity } from './ComicIssueCard'
+import { DirectReaderHeading, ReaderPickerLink } from './DirectReaderHeading'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
@@ -57,6 +58,8 @@ export function DirectReadIssuePanel({
   seriesNavigation = false,
   showPrediction = false,
 }: DirectReadIssuePanelProps) {
+  const pickerId = useId()
+  const reader = Boolean(renderEditor && onCancel)
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null)
   const [browseOpen, setBrowseOpen] = useState(false)
   const [editorBusy, setEditorBusy] = useState(false)
@@ -179,12 +182,86 @@ export function DirectReadIssuePanel({
   const issueTitle = metadata?.name || null
   const hasPersonalActivity = resolvedStatus === 'read' || resolvedRating != null
 
+  const picker = (
+      <fieldset disabled={editorBusy} className="min-w-0 space-y-2">
+      {reader ? (
+        <ReaderPickerLink targetId={pickerId} open={browseOpen} disabled={editorBusy} onToggle={() => setBrowseOpen((open) => !open)} />
+      ) : <button
+        type="button"
+        aria-expanded={browseOpen}
+        onClick={() => setBrowseOpen((open) => !open)}
+        className="min-h-11 rounded-lg px-3 text-sm font-bold text-[var(--theme-primary-action)] hover:underline"
+      >
+        {browseOpen ? 'Hide issue picker' : 'Choose another owned issue'}
+      </button>}
+      {browseOpen && (
+        <div className="space-y-2" id={pickerId} data-testid="direct-read-issue-picker">
+          {browse.isPending && <p role="status">Loading owned issues…</p>}
+          {browse.isError && (
+            <p role="alert" className="text-sm text-[var(--theme-danger)]">
+              Unable to list issues: {getApiErrorDetail(browse.error)}
+              <button type="button" onClick={() => void browse.refetch()} className="ml-2 font-bold underline">
+                Retry
+              </button>
+            </p>
+          )}
+          <div className="max-h-64 space-y-1 overflow-y-auto" role="group" aria-label="Owned issues">
+            {choices.map((candidate) => (
+              <div
+                key={candidate.id}
+                className="space-y-1 rounded-lg border border-[var(--theme-border)] px-3 py-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedIssue(candidate)
+                    setBrowseOpen(false)
+                  }}
+                  className="block min-h-11 w-full text-left text-sm hover:bg-[var(--theme-bg-hover)]"
+                >
+                  {threadTitle} #{candidate.issue_number} ({candidate.status})
+                </button>
+                {Number.isInteger(candidate.id) && candidate.id > 0 ? (
+                <CompactIssueCardTrigger
+                  issueId={candidate.id}
+                  threadTitle={threadTitle}
+                  issueNumber={String(candidate.issue_number)}
+                  status={candidate.status === 'read' ? 'read' : 'unread'}
+                  card={browseCardsByIssue.get(candidate.id) ?? null}
+                  hideTitle
+                />
+                ) : null}
+              </div>
+            ))}
+          </div>
+          {browse.hasNextPage && (
+            <button
+              type="button"
+              disabled={browse.isFetchingNextPage}
+              onClick={() => void browse.fetchNextPage()}
+              className="min-h-11 font-bold text-[var(--theme-primary-action)] disabled:opacity-50"
+            >
+              {browse.isFetchingNextPage ? 'Loading…' : 'Load more issues'}
+            </button>
+          )}
+        </div>
+      )}
+      </fieldset>
+  )
+
   return (
     <section className="relative space-y-3" data-testid="direct-read-issue-panel">
-      <p className="text-xs text-[var(--theme-text-muted)]">
-        Choose an owned issue to read or rate. Automatic Roll prerequisites are advisory only.
-        Nothing is saved until you select Save; your pending Roll and die are preserved.
-      </p>
+      {reader && onCancel ? (
+        <DirectReaderHeading threadId={threadId} seriesTitle={threadTitle} issueTitle={resolvedTitle}
+          issueNumber={wrongThread ? '' : resolvedNumber} busy={editorBusy} onBack={onCancel}>
+          {picker}
+        </DirectReaderHeading>
+      ) : (
+        <p className="text-xs text-[var(--theme-text-muted)]">
+          Choose an owned issue to read or rate. Automatic Roll prerequisites are advisory only.
+          Nothing is saved until you select Save; your pending Roll and die are preserved.
+        </p>
+      )}
       {lookup.isPending && !selectedIssue && (
         <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading exact issue…</p>
       )}
@@ -408,71 +485,11 @@ export function DirectReadIssuePanel({
           </p>
         )
       )}
-      {onCancel && (!issue || wrongThread || !canShowEditor) && (
+      {!reader && onCancel && (!issue || wrongThread || !canShowEditor) && (
         <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 font-bold">Cancel reading</button>
       )}
-      <fieldset disabled={editorBusy} className="min-w-0 space-y-2">
-      <button
-        type="button"
-        aria-expanded={browseOpen}
-        onClick={() => setBrowseOpen((open) => !open)}
-        className="min-h-11 rounded-lg px-3 text-sm font-bold text-[var(--theme-primary-action)] hover:underline"
-      >
-        {browseOpen ? 'Hide issue picker' : 'Choose another owned issue'}
-      </button>
-      {browseOpen && (
-        <div className="space-y-2" data-testid="direct-read-issue-picker">
-          {browse.isPending && <p role="status">Loading owned issues…</p>}
-          {browse.isError && (
-            <p role="alert" className="text-sm text-[var(--theme-danger)]">
-              Unable to list issues: {getApiErrorDetail(browse.error)}
-              <button type="button" onClick={() => void browse.refetch()} className="ml-2 font-bold underline">
-                Retry
-              </button>
-            </p>
-          )}
-          <div className="max-h-64 space-y-1 overflow-y-auto" role="group" aria-label="Owned issues">
-            {choices.map((candidate) => (
-              <div
-                key={candidate.id}
-                className="space-y-1 rounded-lg border border-[var(--theme-border)] px-3 py-2"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedIssue(candidate)
-                    setBrowseOpen(false)
-                  }}
-                  className="block min-h-11 w-full text-left text-sm hover:bg-[var(--theme-bg-hover)]"
-                >
-                  {threadTitle} #{candidate.issue_number} ({candidate.status})
-                </button>
-                {Number.isInteger(candidate.id) && candidate.id > 0 ? (
-                <CompactIssueCardTrigger
-                  issueId={candidate.id}
-                  threadTitle={threadTitle}
-                  issueNumber={String(candidate.issue_number)}
-                  status={candidate.status === 'read' ? 'read' : 'unread'}
-                  card={browseCardsByIssue.get(candidate.id) ?? null}
-                  hideTitle
-                />
-                ) : null}
-              </div>
-            ))}
-          </div>
-          {browse.hasNextPage && (
-            <button
-              type="button"
-              disabled={browse.isFetchingNextPage}
-              onClick={() => void browse.fetchNextPage()}
-              className="min-h-11 font-bold text-[var(--theme-primary-action)] disabled:opacity-50"
-            >
-              {browse.isFetchingNextPage ? 'Loading…' : 'Load more issues'}
-            </button>
-          )}
-        </div>
-      )}
-      </fieldset>
+      {!reader && picker}
+
     </section>
   )
 }

@@ -50,7 +50,7 @@ function ResultState({
       </div>
     )
   }
-  if (empty) return <p className="text-sm text-[var(--theme-text-muted)]">{emptyMessage}</p>
+  if (empty) return <p className="cover-wall-backing w-fit text-sm text-[var(--theme-text-muted)]">{emptyMessage}</p>
   return null
 }
 
@@ -106,7 +106,7 @@ export default function SearchPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
+      <header className="cover-wall-backing space-y-1">
         <h1 className="text-2xl font-black text-[var(--theme-text-primary)]">Search</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">
           Find owned comics and series, Reading Lists, and creators.
@@ -127,7 +127,7 @@ export default function SearchPage() {
       </div>
 
       {!enabled ? (
-        <p className="text-sm text-[var(--theme-text-muted)]">
+        <p className="cover-wall-backing w-fit px-1 text-sm text-[var(--theme-text-muted)]">
           Enter a search term to find results across your collection.
         </p>
       ) : (

@@ -7,26 +7,33 @@
 //! records one snooze event, steps the die up, excludes that offer, and
 //! immediately selects again. A Roll without that name is a fresh roll.
 use crate::{
-    auth::AuthenticatedUser,
+    auth::{AuthenticatedUser, VerifiedAccessClaims},
     db,
     dice_mutation::{self, DiceCommand},
     dice_state, option_inputs,
     roll_faces::{self, SystemFaceRng},
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
-    ApiError, AppState,
+    roll_resources::mutation_projection::eligible_from_snapshot,
+    thread_snoozes, ApiError, AppState,
 };
-use axum::{extract::State, Json};
+use axum::{extract::{Query, State}, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::HashSet, sync::Arc, time::Instant};
 use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
 
+mod latest_roll;
+mod names;
 pub(crate) mod result_view;
 mod timing;
 mod write;
+
+pub(crate) use latest_roll::latest_roll_for_issue;
+pub mod write_through;
+use names::{graph_problem_summary, issue_number};
 use timing::{timed, Phase};
-use write::{existing_offer, persist_offer, reconcile_pool, OfferSequence, OfferWrite};
+use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
 
 /// Leave room for the derived snooze key inside the writer's 128-byte limit.
 const MAX_OFFER_KEY: usize = 100;
@@ -34,8 +41,8 @@ const MAX_OFFER_KEY: usize = 100;
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RollOfferRequest {
-    /// Browser timezone retained for wire compatibility; offers no longer
-    /// initialize or persist a session (#4350), so it is not stored.
+    /// Browser timezone; a named snooze expires at its next local midnight
+    /// in this zone (#7903). Offers persist no session (#4350).
     #[serde(default)]
     pub timezone: Option<String>,
     /// Threads this browser has temporarily snoozed (cookie authority only).
@@ -91,6 +98,8 @@ pub struct RollOfferResponse {
     /// issue. The schema keeps it optional so the change stays additive for
     /// clients and fixtures written before it.
     pub result_view: Option<result_view::RollResultView>,
+    #[serde(flatten)]
+    pub write_through: write_through::RollWriteThrough,
 }
 
 fn invalid_key() -> ApiError {
@@ -117,9 +126,7 @@ fn empty_pool(has_candidates: bool) -> ApiError {
         }.to_string())
 }
 
-/// Cookie IDs are exclusion hints only. Intersecting with the live Reading List
-/// frontier keeps them from granting or removing anything else, and clearing
-/// the cookie restores the thread without touching die history.
+/// Browser IDs exclude only threads in the live eligible frontier.
 fn cookie_exclusions(snoozed: &[i32], eligible: &HashSet<i32>) -> HashSet<i32> {
     snoozed
         .iter()
@@ -242,6 +249,7 @@ fn response(
         last_rolled_result: Some(result),
         snoozed_thread_id,
         result_view,
+        write_through: Default::default(),
     }
 }
 
@@ -255,7 +263,7 @@ fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Resul
     Ok(())
 }
 
-/// Draw one offer from the reconciled pool on an injectable RNG.
+/// Draw one offer from the eligible pool on an injectable RNG.
 ///
 /// Kept pure so a scripted RNG can prove an automatic Roll Again repeats on
 /// the frozen plan without any write, snooze, die step or extra request.
@@ -293,6 +301,7 @@ fn draw_offer(
 pub async fn offer(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
+    claims: VerifiedAccessClaims,
     Json(request): Json<RollOfferRequest>,
 ) -> Result<Json<RollOfferResponse>, ApiError> {
     validate_key(&request.idempotency_key)?;
@@ -301,45 +310,9 @@ pub async fn offer(
             "Too many temporary snoozes".to_string(),
         ));
     }
-    // Event-derived offer (#4350, completed by #3230): no session is
-    // resolved, created or written; the previous offer is derived from
-    // `events` inside the locked transaction.
+    // Event-derived offer (#4350/#3230): no sessions; read events under the lock.
     let total_started = Instant::now();
     let mut phases = timing::Phases::default();
-    // Compute the read-only reading-order snapshot before taking the write
-    // connection so this request never nests two pool checkouts.
-    let validated = timed!(
-        phases,
-        Phase::Inputs,
-        option_inputs::load_option_inputs_contained(&state, user).await?
-    );
-    // The canonical position shown for a pending Roll comes from the same
-    // evaluated ordering the Queue list and Thread Detail use.
-    let eligible_ids = timed!(
-        phases,
-        Phase::Candidates,
-        crate::threads::eligible_candidate_ids(&validated)?
-    );
-    let candidates = timed!(
-        phases,
-        Phase::Frontiers,
-        validated.eligible_frontiers().map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            ApiError::Internal("Invalid reading constraints".to_string())
-        })?
-    );
-    if candidates.is_empty() {
-        if let Some(problem) = validated.graph_problem() {
-            return Err(ApiError::Conflict(format!(
-                    "No healthy series remain while a reading constraint cycle exists. {} Open Reading Graph to repair.",
-                    problem.summary()
-                )));
-        }
-    }
-
     let mut pending = timed!(
         phases,
         Phase::WriteCheckout,
@@ -356,8 +329,7 @@ pub async fn offer(
             .await
             .map_err(db::query_error)?
     );
-    // The write transaction's first statement is the per-reader advisory lock;
-    // the read-only snapshot above uses its own connection.
+    // The write transaction's first statement is the per-reader advisory lock.
     timed!(
         phases,
         Phase::Lock,
@@ -368,6 +340,42 @@ pub async fn offer(
         .await
         .map_err(db::query_error)?
     );
+
+    let snoozing = request.expected_pending_thread_id.is_some();
+    let version_before = write_through::version_before(&tx, user.id(), snoozing).await?;
+    // One snapshot, read after taking the Roll lock and on the same connection,
+    // so no other Roll can change this offer between the read and the write
+    // below (#7814). Queue and list edits take a different lock, so an edit
+    // committed after this read shows up in the next Roll.
+    let validated = timed!(
+        phases,
+        Phase::Inputs,
+        option_inputs::compact::load_contained_in_transaction(&tx, user).await?
+    );
+    // Canonical position uses the same ordering as Queue and Thread Detail.
+    let eligible_ids = timed!(
+        phases,
+        Phase::Candidates,
+        crate::threads::eligible_candidate_ids(&validated)?
+    );
+    let candidates = timed!(
+        phases,
+        Phase::Frontiers,
+        validated.eligible_frontiers().map_err(|e| {
+            tracing::debug!(
+                error_kind = crate::error_kind(&e),
+                "preserved underlying error before mapping"
+            );
+            ApiError::Internal("Invalid reading constraints".to_string())
+        })?
+    );
+    if candidates.is_empty() && validated.graph_problem().is_some() {
+        let summary = graph_problem_summary(&tx, user).await?;
+        tx.rollback().await.map_err(db::query_error)?;
+        return Err(ApiError::Conflict(format!(
+            "No healthy series remain while a reading constraint cycle exists. {summary} Open Reading Graph to repair."
+        )));
+    }
 
     if let Some(stored) = timed!(
         phases,
@@ -399,11 +407,8 @@ pub async fn offer(
         )));
     }
 
-    // Re-read the pending offer under the lock, so two different-key presses
-    // cannot both roll and overwrite the first offer without snoozing it.
-    // The previous offer is event-derived for every reader (#3230: the
-    // legacy session bridge is retired); the per-reader advisory lock held
-    // since the transaction's first statement serializes this read.
+    // The per-reader lock serializes event-derived pending offer reads (#3230),
+    // so different-key presses cannot overwrite a named offer without snoozing.
     let previous_offer = timed!(
         phases,
         Phase::PendingRead,
@@ -413,24 +418,20 @@ pub async fn offer(
     );
     require_expected_pending(request.expected_pending_thread_id, previous_offer)?;
 
-    // Temporary snoozes are cookie-owned. Legacy session skip/snooze arrays and
-    // the durable Fibonacci backoff must not remove candidates from the new
-    // offer, or clearing the midnight cookie could not restore them.
+    // Exclude active stored snoozes and browser hints, never legacy backoff.
     let mut excluded: HashSet<i32> = HashSet::new();
-    let candidate_ids: Vec<i32> = candidates
-        .iter()
-        .map(|candidate| candidate.thread_id)
-        .collect();
 
-    let mut die = timed!(phases, Phase::Die, dice_state::current_die(&tx, user).await?);
+    let mut die = timed!(
+        phases,
+        Phase::Die,
+        dice_state::current_die(&tx, user).await?
+    );
     let mut snoozed_thread_id = None;
     // The snooze event is linked to the offer event written below, in this
     // same transaction, so Activity never re-matches their JSON keys.
     let mut snooze_event_id = None;
-    // The browser owns the pending selection (#6541) and Cancel is a local
-    // clear (#4340), so the stored pointer can outlive a cancelled offer. Only
-    // a Roll Again that names the offer it is passing snoozes it and steps the
-    // die; a fresh Roll simply replaces a stale pointer.
+    // Browser selection/Cancel (#6541/#4340) may leave a stale pointer.
+    // Only named Roll Again snoozes and steps the die; fresh Roll replaces it.
     if let Some(previous) = request.expected_pending_thread_id.and(previous_offer) {
         let snooze_key = format!("{}-snooze", request.idempotency_key);
         let mutation = timed!(
@@ -447,34 +448,32 @@ pub async fn offer(
             .await?
         );
         snooze_event_id = Some(mutation.event_id);
+        thread_snoozes::record_snooze(&tx, user.id(), previous, request.timezone.as_deref())
+            .await?;
         die = mutation.die_after;
         excluded.insert(previous);
         snoozed_thread_id = Some(previous);
     }
 
-    let eligible_threads: HashSet<i32> = candidate_ids.iter().copied().collect();
+    let eligible_threads: HashSet<i32> = candidates.iter().map(|c| c.thread_id).collect();
     excluded.extend(cookie_exclusions(
         &request.snoozed_thread_ids,
         &eligible_threads,
     ));
 
-    let pool = timed!(
-        phases,
-        Phase::Reconcile,
-        reconcile_pool(&tx, user, offer_frontiers(&candidates, &excluded, die)).await?
-    );
+    excluded.extend(thread_snoozes::active_exclusions(&tx, user.id(), &eligible_threads).await?);
+
+    let pool = offer_frontiers(&candidates, &excluded, die);
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(empty_pool(!candidates.is_empty()));
     }
-    // The eligible read and this offer compose the same ordered plan, Deep Cut
-    // included: both rank the bounded pool with the same owner-scoped history
-    // statement (#6790). The draw is pure: an automatic Roll Again repeats on
-    // the frozen plan and never re-enters the snooze/die-step path above.
-    // Deep Cut and Finish Him! rank only for a reader who turned special
-    // faces on (#7528). Otherwise both stay `None`: comic faces only.
+    // Rank the same bounded plan/history as eligible reads (#6790). Automatic
+    // Roll Again uses the frozen plan without another snooze or die step.
+    // Rank special faces only when the reader enables them (#7528).
     let (deep_cut, finish_him) =
         special_faces::targets_in(tx.client(), user.id(), &pool, die, &mut phases).await?;
+    let targets = (deep_cut.clone(), finish_him.clone());
     let (selected, sequence) = timed!(
         phases,
         Phase::Draw,
@@ -484,13 +483,7 @@ pub async fn offer(
     // `result` keeps its existing meaning: the one-based direct comic face.
     let result = sequence.direct_face as i32;
 
-    let issue_number = validated
-        .inputs()
-        .core
-        .issues
-        .iter()
-        .find(|issue| issue.id == selected.issue_id)
-        .map(|issue| issue.issue_number.clone());
+    let issue_number = issue_number(&tx, selected.issue_id).await?;
     let roll_event_id = timed!(
         phases,
         Phase::Persist,
@@ -520,6 +513,9 @@ pub async fn offer(
         .await
         .map_err(db::query_error)?;
     }
+    let snoozed_pool = write_through::committed_version(&tx, user.id(), version_before.filter(|_| snoozed_thread_id.is_some()))
+        .await?
+        .map(|version| eligible_from_snapshot(&validated, &candidates, pool.clone(), die, targets, version));
     timed!(
         phases,
         Phase::Commit,
@@ -539,15 +535,12 @@ pub async fn offer(
     );
     pending.release();
     phases.log(total_started.elapsed());
-    Ok(Json(response(
-        display,
-        Some(selected.issue_id),
-        issue_number,
-        die,
-        result,
-        snoozed_thread_id,
-        &sequence,
-    )))
+    let mut body = response(display, Some(selected.issue_id), issue_number, die, result, snoozed_thread_id, &sequence);
+    if let Some(thread) = snoozed_thread_id {
+        let snoozed = write_through::after_snooze(&request.snoozed_thread_ids, thread);
+        body.write_through = write_through::project(&state, &claims, snoozed, snoozed_pool).await;
+    }
+    Ok(Json(body))
 }
 
 /// Request body for unsnoozing a thread.
@@ -592,6 +585,8 @@ pub struct UnsnoozeResponse {
     /// snooze was removed (older snooze, later die choice, or an already-removed
     /// snooze replayed after a lost response).
     pub restored: bool,
+    #[serde(flatten)]
+    pub write_through: write_through::RollWriteThrough,
 }
 
 /// Remove a temporary snooze. When it is the latest snooze and no later die
@@ -602,6 +597,7 @@ pub struct UnsnoozeResponse {
     tag = "roll",
     operation_id = "unsnooze",
     request_body = UnsnoozeRequest,
+    params(crate::roll_resources::EligibleIssueIdsQuery),
     responses(
         (status = 200, description = "Restored the previously snoozed roll", body = UnsnoozeResponse),
         (status = 400, description = "Body is not valid JSON (plain text)"),
@@ -618,16 +614,14 @@ pub struct UnsnoozeResponse {
 pub async fn unsnooze(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
+    claims: VerifiedAccessClaims,
+    Query(query): Query<crate::roll_resources::EligibleIssueIdsQuery>,
     Json(request): Json<UnsnoozeRequest>,
 ) -> Result<Json<UnsnoozeResponse>, ApiError> {
+    let snoozed = write_through::after_unsnooze(query.snoozed.as_deref(), request.thread_id)?;
     // Event-derived restore (#4350, completed by #3230): the newest-event
     // check, the die and the restored pending selection all come from
     // `events`/`dice_state`; no session is resolved, created or written.
-
-    // Compute the read-only reading-order snapshot before taking the write
-    // connection so this request never nests two pool checkouts.
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-    let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
 
     let mut pending = crate::dice_api::Pending::new(db::checkout(&state).await?);
     let tx = pending
@@ -646,8 +640,13 @@ pub async fn unsnooze(
     .await
     .map_err(db::query_error)?;
 
-    // Temporary snoozes are browser-owned (the cookie); the server keeps no
-    // snooze list. Removing the cookie entry is the client's job. The pending
+    crate::thread_snoozes::remove_snooze(&tx, user.id(), request.thread_id).await?;
+    let version_before = write_through::version_before(&tx, user.id(), true).await?;
+    // One snapshot, on the connection that already holds the lock (#7814).
+    let validated = option_inputs::compact::load_contained_in_transaction(&tx, user).await?;
+    let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
+
+    // Removing the cookie entry is still the client's job. The pending
     // roll and die are restored only when the newest event of any kind is the
     // snooze of this series, so an unsnooze never erases a newer decision
     // (manual pick, die choice, rating, undo, reset) and a replay after a lost
@@ -684,10 +683,7 @@ pub async fn unsnooze(
                 .map(|row| row.get(0))
                 .unwrap_or(false);
             if thread == request.thread_id && still_active {
-                // #3230: the restored pending selection is carried by the
-                // unsnooze event alone; the retired session bridge is not
-                // written. The unsnooze event below is what every
-                // event-derived pending reader consumes.
+                // #3230: unsnooze event carries restored pending; no retired session bridge.
                 let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
                 let context = json!({
                     "dice_command_key": unsnooze_key,
@@ -695,14 +691,15 @@ pub async fn unsnooze(
                 });
                 tx.execute(
                     "INSERT INTO events
-                       (user_id, type, timestamp, die, die_after, thread_id, context)
-                     VALUES ($1, 'unsnooze', clock_timestamp(), $2, $3, $4, $5::text::json)",
+                       (user_id, type, timestamp, die, die_after, thread_id, context, dice_command_key)
+                     VALUES ($1, 'unsnooze', clock_timestamp(), $2, $3, $4, $5::text::json, $6)",
                     &[
                         &user.id(),
                         &die_before,
                         &die_before,
                         &request.thread_id,
                         &context.to_string(),
+                        &unsnooze_key,
                     ],
                 )
                 .await
@@ -713,14 +710,17 @@ pub async fn unsnooze(
         }
     }
     let snoozed_thread = request.thread_id;
-
+    let pool = match write_through::committed_version(&tx, user.id(), version_before).await? {
+        Some(version) => Some(write_through::pool_in(&tx, user.id(), &validated, &snoozed, die_size, version).await?),
+        None => None,
+    };
     tx.commit().await.map_err(db::query_error)?;
 
     // Fetch metadata for the restored thread.
     let metadata =
         offer_metadata(&*pending.connection(), user, snoozed_thread, eligible_ids).await?;
     pending.release();
-
+    let write_through = write_through::project(&state, &claims, snoozed, pool).await;
     Ok(Json(UnsnoozeResponse {
         thread_id: metadata.thread_id,
         title: metadata.title,
@@ -739,29 +739,8 @@ pub async fn unsnooze(
         last_rolled_result: None,
         unsnoozed_thread_id: Some(snoozed_thread),
         restored,
+        write_through,
     }))
-}
-
-/// The newest Roll offer event for one issue, if any.
-///
-/// A Roll completion rates the issue its offer presented, so the receipt traces
-/// to that offer instead of to any roll of the same series. Kept beside the
-/// offer writer so the ordering rule has one home.
-pub(crate) async fn latest_roll_for_issue(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-    issue_id: i32,
-) -> Result<Option<i32>, ApiError> {
-    Ok(tx
-        .query_opt(
-            "SELECT id FROM events
-             WHERE user_id=$1 AND type='roll' AND issue_id=$2
-             ORDER BY timestamp DESC, id DESC LIMIT 1",
-            &[&user_id, &issue_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0)))
 }
 
 /// The documented operations in this module, registered from their handlers
@@ -776,6 +755,8 @@ mod special_faces;
 
 #[cfg(test)]
 mod face_tests;
+#[cfg(test)]
+mod read_once_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

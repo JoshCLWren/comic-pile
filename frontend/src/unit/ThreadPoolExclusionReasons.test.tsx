@@ -61,7 +61,7 @@ describe('Retired Roll exclusion details (#4441)', () => {
     mount({ snoozedThreads: [{ id: 2, title: 'Paused' }] })
 
     expect(screen.getByText('Every series is snoozed')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Go to Queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to My Comics' })).toBeInTheDocument()
     expect(screen.queryByText('Completed Vol. 2')).not.toBeInTheDocument()
   })
 
