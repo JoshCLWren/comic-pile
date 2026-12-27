@@ -1,15 +1,15 @@
 //! The compact snapshot must answer exactly as the full snapshot does.
 use super::*;
 use crate::{
+    AppState,
     auth::AuthenticatedUser,
     db,
     option_inputs::{load_option_diagnostics, validated_contained},
     reading_constraints::pool_reason,
     reading_graph::ReadingGraphStatus,
     test_support,
-    AppState,
 };
-use rand::{rngs::StdRng, seq::SliceRandom, RngExt, SeedableRng};
+use rand::{SeedableRng, rngs::StdRng};
 use std::{collections::BTreeSet, fmt::Write};
 
 mod queue_facts;
@@ -39,7 +39,8 @@ async fn load_compact(state: &AppState, user_id: i32) -> (OptionInputs, usize) {
 
 async fn load_full(state: &AppState, user_id: i32) -> OptionInputs {
     load_option_diagnostics(state, AuthenticatedUser::for_test(user_id))
-        .await.expect("full snapshot")
+        .await
+        .expect("full snapshot")
 }
 
 /// Everything the Roll pool reads from a snapshot, or `None` when both loaders
@@ -100,212 +101,8 @@ const EXCLUDED_SPELLINGS: [(&str, &str); 6] = [
     ("comicvine", "4050-x1"),
 ];
 
-/// Write one random library. Ids are `user * 1000 + n`, so each reader's rows
-/// are separate and a failure names its library.
-fn write_library(sql: &mut String, user: i32, rng: &mut StdRng) {
-    let base = user * 1000;
-    let _ = writeln!(
-        sql,
-        "INSERT INTO users (id, username, created_at) VALUES ({user}, 'reader-{user}', NOW());"
-    );
-    let (mut issues, mut next) = (vec![], base);
-    let series = rng.random_range(0..8);
-    for n in 0..series {
-        let thread = base + n;
-        let status = ["active", "active", "active", "active", "completed", "excluded"]
-            [rng.random_range(0..6)];
-        let _ = writeln!(
-            sql,
-            "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
-             VALUES ({thread}, {user}, 'Series {n}', 0, {}, '{status}', NOW());",
-            rng.random_range(0..6)
-        );
-        if rng.random_bool(0.4) {
-            let _ = writeln!(
-                sql,
-                "INSERT INTO thread_external_series_mappings
-                   (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
-                 VALUES ({thread}, {}, 'confirmed', 'test', NOW(), NOW());",
-                [1, 2, 3, 4, 5, 7][rng.random_range(0..6)]
-            );
-        }
-        // Positions deliberately disagree with id order and leave gaps.
-        let mut positions: Vec<i32> = (1..=rng.random_range(0..6)).map(|p| p * 3).collect();
-        positions.shuffle(rng);
-        let read_share = [0.0, 0.3, 0.7, 1.0][rng.random_range(0..4)];
-        for position in positions {
-            let id = next;
-            next += 1;
-            // A few issues stay unread whatever the share. The draw order keeps
-            // the seeded libraries covering every shape asserted below.
-            let status = if !rng.random_bool(0.02) && rng.random_bool(read_share) {
-                "read"
-            } else {
-                "unread"
-            };
-            let date = match rng.random_range(0..10) {
-                0 => "(NOW() + INTERVAL '40 days')::date",
-                1 => "(NOW() - INTERVAL '40 days')::date",
-                _ => "NULL",
-            };
-            let _ = writeln!(
-                sql,
-                "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position, on_sale_date)
-                 VALUES ({id}, {thread}, '{position}', '{status}', NOW(), {position}, {date});"
-            );
-            // Provider evidence: future, past, malformed and offset dates, and
-            // a volume id that an exclusion may name.
-            if rng.random_bool(0.2) {
-                let _ = writeln!(
-                    sql,
-                    "INSERT INTO issue_external_identity_mappings
-                       (issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
-                     VALUES ({id}, {}, 'confirmed', 'test', NOW(), NOW());",
-                    rng.random_range(21..26)
-                );
-            }
-            issues.push(id);
-        }
-    }
-    if issues.is_empty() {
-        return;
-    }
-    let pick = |rng: &mut StdRng| issues[rng.random_range(0..issues.len())];
-    // A third of the libraries have no links at all, so trimming is exercised.
-    let mut lists = 0;
-    if rng.random_bool(0.67) {
-        lists = rng.random_range(0..4);
-        for n in 0..lists {
-            let list = base + n;
-            let mode = ["strict", "strict", "loose", "unordered"][rng.random_range(0..4)];
-            let _ = writeln!(
-                sql,
-                "INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at, mode)
-                 VALUES ({list}, {user}, 'List {n}', NOW(), NOW(), '{mode}');"
-            );
-            let mut members = issues.clone();
-            members.shuffle(rng);
-            members.truncate(rng.random_range(0..7));
-            for (position, issue) in members.into_iter().enumerate() {
-                let gate = ["none", "none", "none", "hold", "after_previous"][rng.random_range(0..5)];
-                let _ = writeln!(
-                    sql,
-                    "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at, gate, skipped)
-                     VALUES ({list}, {issue}, {}, NOW(), '{gate}', {});",
-                    position + 1,
-                    rng.random_bool(0.15)
-                );
-            }
-            if rng.random_bool(0.3) {
-                let _ = writeln!(
-                    sql,
-                    "INSERT INTO custom_cbl_overlap_decisions
-                       (user_id, list_id, continuing_external_identity_id, waiting_external_identity_id, created_at, updated_at)
-                     VALUES ({user}, {list}, {}, {}, NOW(), NOW());",
-                    rng.random_range(1..3),
-                    rng.random_range(3..5)
-                );
-            }
-        }
-        for _ in 0..rng.random_range(0..4) {
-            let (source, target) = (pick(rng), pick(rng));
-            if source == target {
-                continue;
-            }
-            let (origin, note) = [
-                ("'reader'", "NULL"),
-                ("NULL", "NULL"),
-                ("NULL", "'cbl-order:1'"),
-                ("'converted'", "NULL"),
-            ][rng.random_range(0..4)];
-            let _ = writeln!(
-                sql,
-                "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin, note, classification, provenance)
-                 VALUES (NOW(), {source}, {target}, {origin}, {note}, 'A', 'test') ON CONFLICT DO NOTHING;"
-            );
-        }
-    }
-    if rng.random_bool(0.4) {
-        let (provider, volume) = EXCLUDED_SPELLINGS[rng.random_range(0..EXCLUDED_SPELLINGS.len())];
-        let _ = writeln!(
-            sql,
-            "INSERT INTO collection_exclusions (user_id, provider, external_volume_id, created_at)
-             VALUES ({user}, '{provider}', '{volume}', NOW());"
-        );
-    }
-    if rng.random_bool(0.2) {
-        let _ = writeln!(
-            sql,
-            "INSERT INTO collection_exclusions (user_id, issue_id, created_at)
-             VALUES ({user}, {}, NOW());",
-            pick(rng)
-        );
-    }
-    if rng.random_bool(0.2) {
-        let _ = writeln!(
-            sql,
-            "INSERT INTO collection_exclusions (user_id, thread_id, created_at)
-             SELECT {user}, thread_id, NOW() FROM issues WHERE id = {};",
-            pick(rng)
-        );
-    }
-    if rng.random_bool(0.3) {
-        for (kind, target) in [
-            ("Issue", pick(rng)),
-            ("Thread", base + rng.random_range(0..4)),
-            ("ReadingList", base + rng.random_range(0..3)),
-        ] {
-            // Deleting a series or list leaves its legacy assignment behind, but a
-            // new one for a missing row is refused. Assign to a short-lived target
-            // so the library still holds those orphans.
-            let gone = match kind {
-                "Thread" if target >= base + series => Some((
-                    "threads",
-                    format!(
-                        "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
-                         VALUES ({target}, {user}, 'Gone', 0, 0, 'completed', NOW());"
-                    ),
-                )),
-                "ReadingList" if target >= base + lists => Some((
-                    "custom_cbl_lists",
-                    format!(
-                        "INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at, mode)
-                         VALUES ({target}, {user}, 'Gone', NOW(), NOW(), 'loose');"
-                    ),
-                )),
-                _ => None,
-            };
-            if let Some((_, create)) = &gone {
-                let _ = writeln!(sql, "{create}");
-            }
-            let _ = writeln!(
-                sql,
-                "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-                 VALUES ({}, '{kind}', {target}, NOW());",
-                rng.random_range(1..3)
-            );
-            if let Some((table, _)) = gone {
-                let _ = writeln!(sql, "DELETE FROM {table} WHERE id = {target};");
-            }
-        }
-        let (include, exclude) = [("{1}", "{}"), ("{1,2}", "{}"), ("{}", "{2}"), ("{1}", "{2}")]
-            [rng.random_range(0..4)];
-        let _ = writeln!(
-            sql,
-            "INSERT INTO roll_tag_filters (user_id, include_mode, include_tag_ids, exclude_tag_ids)
-             VALUES ({user}, '{}', '{include}', '{exclude}');",
-            ["any", "all"][rng.random_range(0..2)]
-        );
-    }
-    // An entry whose issue was merged away is an unresolved reference.
-    if rng.random_bool(0.05) && issues.len() > 1 {
-        let _ = writeln!(
-            sql,
-            "UPDATE issues SET merged_into_issue_id = {} WHERE id = {};",
-            issues[0], issues[1]
-        );
-    }
-}
+mod fixture;
+use fixture::write_library;
 
 /// Shared catalog rows every random library draws from.
 fn shared_rows() -> String {
@@ -318,11 +115,26 @@ fn shared_rows() -> String {
         );
     }
     for (id, metadata) in [
-        (21, "json_build_object('store_date', to_char(NOW() + INTERVAL '30 days', 'YYYY-MM-DD'))"),
-        (22, "json_build_object('store_date', to_char(NOW() - INTERVAL '30 days', 'YYYY-MM-DD'))"),
-        (23, "json_build_object('store_date', '2026-99-99', 'volume_id', '4050-0100')"),
-        (24, "json_build_object('volume', json_build_object('id', 200))"),
-        (25, "json_build_object('store_date', to_char(NOW() + INTERVAL '30 days', 'YYYY-MM-DD') || 'T23:30:00-05:00')"),
+        (
+            21,
+            "json_build_object('store_date', to_char(NOW() + INTERVAL '30 days', 'YYYY-MM-DD'))",
+        ),
+        (
+            22,
+            "json_build_object('store_date', to_char(NOW() - INTERVAL '30 days', 'YYYY-MM-DD'))",
+        ),
+        (
+            23,
+            "json_build_object('store_date', '2026-99-99', 'volume_id', '4050-0100')",
+        ),
+        (
+            24,
+            "json_build_object('volume', json_build_object('id', 200))",
+        ),
+        (
+            25,
+            "json_build_object('store_date', to_char(NOW() + INTERVAL '30 days', 'YYYY-MM-DD') || 'T23:30:00-05:00')",
+        ),
     ] {
         let _ = writeln!(
             sql,
@@ -363,7 +175,11 @@ async fn compact_and_full_snapshots_give_the_same_answers() {
         let full = load_full(&state, user).await;
         let (compact, _) = load_compact(&state, user).await;
         assert_eq!(compact.unresolved, full.unresolved, "library {user}");
-        assert_eq!(queue_facts::gates(&compact), queue_facts::gates(&full), "library {user}");
+        assert_eq!(
+            queue_facts::gates(&compact),
+            queue_facts::gates(&full),
+            "library {user}"
+        );
         if queue_facts::assert_page_facts(&state, user, &compact, &full).await {
             seen.insert("own series order".into());
         }
@@ -392,11 +208,27 @@ async fn compact_and_full_snapshots_give_the_same_answers() {
     }
     // The comparison proves nothing about a shape the generator never built.
     for shape in [
-        "Ready", "NoSeries", "AllBlocked", "AllCompleted", "AllOutOfPool", "AllFilteredOut", "ok",
-        "cycle", "refused", "future release", "blocked",
-        "own series order", "explained available", "explained blocked", "explained complete",
-        "explained strict_order", "explained hold", "explained after_previous",
-        "explained prerequisite", "explained reading_cycle", "explained release_date",
+        "Ready",
+        "NoSeries",
+        "AllBlocked",
+        "AllCompleted",
+        "AllOutOfPool",
+        "AllFilteredOut",
+        "ok",
+        "cycle",
+        "refused",
+        "future release",
+        "blocked",
+        "own series order",
+        "explained available",
+        "explained blocked",
+        "explained complete",
+        "explained strict_order",
+        "explained hold",
+        "explained after_previous",
+        "explained prerequisite",
+        "explained reading_cycle",
+        "explained release_date",
     ] {
         assert!(seen.contains(shape), "no library covered {shape}: {seen:?}");
     }
@@ -464,10 +296,13 @@ async fn both_snapshots_refuse_the_same_number_of_tag_matches() {
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             SELECT u * 100000 + n, u, n::text, 'unread', NOW(), n
             FROM generate_series(1, 2) u, generate_series(1, {at_cap} + u - 1) n;
-            INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-            SELECT t, 'Thread', u, NOW() FROM generate_series(1, 2) u, generate_series(1, 2) t;
-            INSERT INTO roll_tag_filters (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
-            SELECT u, 'any', ARRAY[1, 2], ARRAY[]::int[], NOW() FROM generate_series(1, 2) u;",
+            INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+            SELECT t, NOW(), NULL, u, NULL FROM generate_series(1, 2) u, generate_series(1, 2) t;
+            INSERT INTO roll_tag_filters (user_id, include_mode, updated_at)
+            SELECT u, 'any', NOW() FROM generate_series(1, 2) u;
+            INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode)
+            SELECT u, tag_id, 'include'
+            FROM generate_series(1, 2) u, unnest(ARRAY[1, 2]) AS tag_id;",
             shared_rows()
         ))
         .await

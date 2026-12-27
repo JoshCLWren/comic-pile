@@ -14,9 +14,9 @@ async fn seed(conn: &tokio_postgres::Client, user_id: i32) -> BTreeMap<i64, Valu
     conn.execute(
         "INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status,
-            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+            is_test, is_blocked, queue_position_is_manual, created_at)
          VALUES (910701, $1, 'Typed Cover Search', 12, 20, 'active',
-                 '[]'::json, false, false, false, NOW())",
+                 false, false, false, NOW())",
         &[&user_id],
     )
     .await
@@ -126,11 +126,11 @@ async fn issue_search_returns_exact_owned_cover_and_series_identity() {
     conn.batch_execute(&format!(
         "INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status,
-            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+            is_test, is_blocked, queue_position_is_manual, created_at)
          VALUES (910401, {user_id}, 'Mutant X', 1, 10, 'active',
-                 '[]'::json, false, false, false, NOW()),
+                 false, false, false, NOW()),
                 (910402, {user_id}, 'Mutant X', 1, 11, 'active',
-                 '[]'::json, false, false, false, NOW());
+                 false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES (910411, 910401, '1', 'unread', NOW(), 1),
                 (910421, 910402, '1', 'unread', NOW(), 1);

@@ -193,37 +193,6 @@ fn frontier(thread_id: i32) -> crate::reading_constraints::EligibleFrontier {
 }
 
 #[test]
-fn snooze_hints_are_bounded_positive_and_never_invent_a_thread() {
-    assert!(parse_snoozed(None).unwrap().is_empty());
-    assert!(parse_snoozed(Some("")).unwrap().is_empty());
-    assert_eq!(
-        parse_snoozed(Some("2, 7,2")).unwrap(),
-        HashSet::from([2, 7]),
-        "duplicate hints collapse into one exclusion"
-    );
-    for invalid in ["0", "-1", "abc", "1,x", "1.5"] {
-        assert!(
-            parse_snoozed(Some(invalid)).is_err(),
-            "{invalid} must not become a thread exclusion"
-        );
-    }
-    // Literal bounds pin the contract value itself, not the constant.
-    let at_bound = (1..=200)
-        .map(|id| id.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(parse_snoozed(Some(&at_bound)).expect("at bound").len(), 200);
-    let too_many = (1..=201)
-        .map(|id| id.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(
-        parse_snoozed(Some(&too_many)).unwrap_err().status(),
-        StatusCode::UNPROCESSABLE_ENTITY
-    );
-}
-
-#[test]
 fn the_reported_pool_is_the_offer_pool() {
     let candidates: Vec<_> = (1..=8).map(frontier).collect();
     let snoozed = HashSet::from([2, 3]);

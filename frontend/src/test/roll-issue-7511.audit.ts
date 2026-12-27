@@ -118,7 +118,7 @@ for (const viewport of VIEWPORTS) {
     try {
       await die.click()
       await offer.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
       await expect(reason).toHaveCount(0)
       offer.release()
       // Only advance the animation clock once the actual XHR has answered.
@@ -127,6 +127,7 @@ for (const viewport of VIEWPORTS) {
       await expect(reason).toBeVisible({ timeout: OFFER_DELAY_MS + 10_000 })
     } finally {
       offer.release()
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
       await page.clock.resume()
     }
     await expect(reason).toHaveText(RESULT_VIEW.reason)
@@ -163,7 +164,11 @@ for (const viewport of VIEWPORTS) {
     const offerDoneAt = timeline.offerDoneAt ?? 0
     // Exactly one request between the tap and the rendered result.
     const between = timeline.requests.filter((request) => request.at >= tapAt && request.at <= resultAt)
-    expect(between.map((request) => request.url.replace(/^(\w+) .*?(\/api\/.*?)(\?.*)?$/, '$1 $2'))).toEqual([
+    const requestNames = between
+      .map((request) => request.url.replace(/^(\w+) .*?(\/api\/.*?)(\?.*)?$/, '$1 $2'))
+      // Decorative ambient covers are not needed to render the result (#7511).
+      .filter((url) => !url.endsWith('/ambientCovers'))
+    expect(requestNames).toEqual([
       'POST /api/v2/roll/offer',
     ])
     // The offer was held for 2 s, and the result followed it within the throw budget.

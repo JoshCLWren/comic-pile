@@ -146,12 +146,14 @@ async fn every_pool_writer_rotates_the_validator() {
         ),
         (
             "tag on a thread",
-            "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-             VALUES (901, 'Thread', 10, NOW())",
+            "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+             VALUES (901, NOW(), NULL, 10, NULL)",
         ),
         (
             "filter tag change",
-            "UPDATE roll_tag_filters SET include_tag_ids = ARRAY[901] WHERE user_id = 1",
+            "INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode) VALUES (1, 901, 'include') \
+             ON CONFLICT DO NOTHING; \
+             UPDATE roll_tag_filters SET updated_at = now() WHERE user_id = 1",
         ),
         (
             "reading-list change",
@@ -180,8 +182,8 @@ async fn every_pool_writer_rotates_the_validator() {
         ),
         (
             "shared tag on a thread",
-            "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-             VALUES (902, 'Issue', 100, NOW())",
+            "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+             VALUES (902, NOW(), 100, NULL, NULL)",
         ),
     ];
     for (writer, sql) in writers {

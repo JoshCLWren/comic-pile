@@ -58,7 +58,7 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
   try {
     await die.click()
     await offerRequested
-    await page.clock.runFor(2000)
+    await page.clock.fastForward(2000)
     const elapsed = await page.evaluate(() => performance.now() - Number(document.documentElement.dataset.auditRollClick))
     expect(elapsed).toBeGreaterThanOrEqual(2000)
     await expect(title).toBeHidden()
