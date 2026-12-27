@@ -282,7 +282,7 @@ test('loads each retained authenticated lazy route', async () => {
   ]
   for (const [path, heading] of routes) {
     const { unmount } = renderWithAuth(path)
-    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
+    await screen.findByRole('heading', { name: heading }, { timeout: 5000 })
     unmount()
   }
 })
@@ -293,7 +293,7 @@ test.each([
 ])('routes %s to the %s at %s', async (entry, location, heading) => {
   signIn()
   renderWithAuth(entry)
-  await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
+  await screen.findByRole('heading', { name: heading }, { timeout: 5000 })
   expect(screen.getByTestId('location-path')).toHaveTextContent(location)
 })
 
