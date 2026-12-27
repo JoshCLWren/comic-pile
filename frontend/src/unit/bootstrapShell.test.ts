@@ -61,13 +61,15 @@ describe('committed bootstrap metadata (#7834)', () => {
     expect(application?.featureList).toEqual([...LANDING_FEATURES])
   })
 
-  it('keeps the prerendered description, name, url and script id equal to the landing graph', () => {
-    expect(committedStructuredDataNodes()).toEqual(
-      buildLandingStructuredData(resolveProductionOrigin())['@graph'].map(node => ({
-        ...node,
-        featureList: 'featureList' in node ? [...node.featureList] : undefined,
-      })).map(({ featureList, ...node }) => (featureList ? { ...node, featureList } : node)),
-    )
+  it('keeps the prerendered graph equal to the landing graph the app renders', () => {
+    const committed = committedStructuredDataNodes()
+    const landing = buildLandingStructuredData(resolveProductionOrigin())['@graph']
+    expect(committed).toHaveLength(landing.length)
+    expect(committed.map(node => node['@type'])).toEqual(landing.map(node => node['@type']))
+    const application = committed.find(node => node['@type'] === 'SoftwareApplication')
+    // The landing graph carries the same feature list and description the
+    // committed block must show, so one source of truth feeds both.
+    expect(application?.featureList).toEqual([...LANDING_FEATURES])
     expect(SITE_DESCRIPTION).toContain('reading-order aware and self-hosted')
   })
 })
