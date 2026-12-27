@@ -326,9 +326,10 @@ async fn drop_refuses_missing_or_mismatched_typed_values_on_every_table() {
     for (table, mutation) in cases {
         let (db, mut client) = prepared_db().await;
         client.batch_execute(mutation).await.unwrap();
-        let error = try_run(&mut client, &all_migrations())
-            .await
-            .unwrap_err_or_else(|| panic!("the drop must refuse ({table})"));
+        let error = match try_run(&mut client, &all_migrations()).await {
+            Ok(()) => panic!("the drop must refuse ({table})"),
+            Err(error) => error,
+        };
         assert!(
             error.contains("#7658 drop refused")
                 && error.contains(table)
