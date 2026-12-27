@@ -45,8 +45,8 @@ TRANSIENT_API_ERRORS = (
     "connection reset", "connection refused", "temporarily unavailable", "unexpected eof",
 )
 # Older factory versions wrote this onto the linked issue when an attempt was
-# retired; nothing writes it now. Policy says "Never delete the branch" for
-# retired work, so a branch linked to such an issue is kept out of cleanup.
+# retired; keep protecting it while any writer may still emit it. Policy says
+# "Never delete the branch" for retired work, so keep it out of cleanup.
 RETIRE_MARKER = "comic-pile-factory-no-progress-retired-v1"
 
 
