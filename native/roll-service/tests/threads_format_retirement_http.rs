@@ -102,9 +102,9 @@ async fn seed_thread(ctx: &Ctx, user_id: i32, title: &str, status: &str) -> i32 
         .unwrap()
         .query_one(
             "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
-                                  status, manual_creator_credits, is_test, is_blocked,
+                                  status, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
-             VALUES ($1, $2, 2, 1, $3, '[]'::json, false, false, false, NOW())
+             VALUES ($1, $2, 2, 1, $3, false, false, false, NOW())
              RETURNING id",
             &[&user_id, &title, &status],
         )
