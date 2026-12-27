@@ -5,6 +5,8 @@ use comicpile_roll_service::{config::Config, test_support, AppState};
 use std::sync::Arc;
 
 async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    // V15 still writes the old evidence columns; its exact SQL is historical.
+    test_support::canonical_schema::pin_before_migration(1_798_344_370);
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {

@@ -10,6 +10,9 @@
 use comicpile_migrate::run;
 use tokio_postgres::Client;
 
+#[path = "support/historical_runner.rs"]
+mod historical_runner;
+
 #[path = "support/comicvine.rs"]
 mod support;
 use support::Scratch;
@@ -236,35 +239,13 @@ async fn global_comicvine_backfill_colliding_identity_applies_and_is_idempotent(
 
 #[tokio::test]
 async fn global_comicvine_backfill_reports_the_real_db_error_not_db_error() {
-    // Start from a fully migrated clone so the runner records/history
-    // hold the real embedded checksums; then rewind to the pre-V15 state: drop
-    // V15/V16 history and the global rows, seed the colliding identities, and
-    // pre-insert a legacy row whose edition_key collides with the corrected
-    // V15's winner for a DIFFERENT identity. V15's `ON CONFLICT
-    // (external_identity_id)` does not cover the edition_key constraint, so
-    // V15 fails on uq_global_comicvine_series_edition_key through the runner's
-    // real error path -- the operator must see the database's own message, not
-    // refinery's opaque `db error`.
-    let db = Scratch::create_migrated().await;
-    let client = db.client().await;
-    client
-        .batch_execute(
-            "DELETE FROM public.refinery_schema_history WHERE version > 14; \
-             ALTER TABLE public.global_comicvine_series_mappings \
-             ADD CONSTRAINT uq_global_comicvine_series_edition_key UNIQUE (edition_key)",
-        )
-        .await
-        .unwrap();
-    client
-        .batch_execute(
-            "DELETE FROM public.global_comicvine_series_mappings; \
-             DELETE FROM public.global_comicvine_issue_mappings; \
-             DELETE FROM public.global_comicvine_mapping_conflicts; \
-             UPDATE public.threads SET global_series_mapping_id = NULL; \
-             UPDATE public.issues SET global_issue_mapping_id = NULL",
-        )
-        .await
-        .unwrap();
+    // Run the actual pre-V15 migration prefix. V14 still has the original
+    // edition-key constraint and the legacy evidence columns V15 writes.
+    // Seed the precise collision so the runner surfaces SQLSTATE 23505 and
+    // the real constraint name rather than refinery's opaque error.
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    historical_runner::migrate_before(&mut client, 15).await;
     seed_colliding_identities(&client).await;
     // A legacy row for identity 8009002 (Detective Comics) carrying the edition_key
     // of identity 8009001's winner ('Batman'). The corrected V15 derives the same

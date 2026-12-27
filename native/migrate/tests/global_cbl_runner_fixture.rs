@@ -6,8 +6,8 @@ use comicpile_migrate::connect;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
-#[path = "support/migrated_template.rs"]
-mod migrated_template;
+#[path = "support/historical_runner.rs"]
+mod historical_runner;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -70,19 +70,25 @@ struct Scratch {
 }
 
 impl Scratch {
-    /// Fully-migrated clone (see `support/migrated_template.rs`); both
-    /// tests here only used `run()` as unasserted setup.
-    async fn create_migrated() -> Scratch {
+    /// V12/V13 are immutable historical SQL and still write legacy evidence.
+    async fn create_before_drop() -> Scratch {
         let name = format!(
             "migrate_test_{}_{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::SeqCst)
         );
-        migrated_template::create_migrated(&admin_url(), &name).await;
-        Scratch {
-            url: with_database(&admin_url(), &name),
+        let admin_url = admin_url();
+        let admin = connect(&admin_url).await.unwrap();
+        admin
+            .batch_execute(&format!("CREATE DATABASE {name}"))
+            .await
+            .unwrap();
+        let db = Scratch {
+            url: with_database(&admin_url, &name),
             name,
-        }
+        };
+        historical_runner::migrate_before(&mut db.client().await, 1_798_344_370).await;
+        db
     }
 
     async fn client(&self) -> Client {
@@ -100,7 +106,7 @@ impl Scratch {
 
 #[tokio::test]
 async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
-    let db = Scratch::create_migrated().await;
+    let db = Scratch::create_before_drop().await;
     let client = db.client().await;
     client
         .batch_execute(include_str!(
@@ -179,7 +185,7 @@ async fn global_cbl_migration_fixture_runs_after_refinery_migrations() {
 
 #[tokio::test]
 async fn global_cbl_upgrade_reconciles_v12_keys_and_keeps_legacy_evidence() {
-    let db = Scratch::create_migrated().await;
+    let db = Scratch::create_before_drop().await;
     let client = db.client().await;
     client
         .batch_execute(include_str!(
