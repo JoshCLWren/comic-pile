@@ -15,11 +15,12 @@
 //! roll cannot produce, and the roll never picks a face the reader could not
 //! see.
 //!
-//! Temporary snoozes stay browser-owned. The server never reconstructs them
-//! from stored state: the browser passes its snoozed thread identifiers in the
-//! `snoozed` query parameter and the resource applies exactly those, so the
-//! reported pool and the offer's pool stay identical for the same browser
-//! state.
+//! Temporary snoozes combine the browser's hints with the reader's active
+//! `thread_snoozes` rows, exactly as `POST /api/v2/roll/offer` excludes them.
+//! The browser passes its snoozed thread identifiers in the `snoozed` query
+//! parameter; the resource unions those with the durable active rows so the
+//! reported pool and the offer's pool stay identical, and the ETag covers both
+//! sets.
 //!
 //! Both reads describe *committed* state only (#6029). The eligible list is the
 //! pool of the committed logical die: an unacted-on offer stays in it, and the
@@ -32,7 +33,8 @@ use crate::{
     db,
     dice_state::{self, LATEST_DIE_CTE},
     option_inputs,
-    roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
+    roll_pool::offer_frontiers,
+    thread_snoozes,
     ApiError, AppState,
 };
 use axum::{
@@ -196,10 +198,6 @@ fn invalid_projection() -> ApiError {
     ApiError::Internal("Invalid native Roll projection".to_string())
 }
 
-fn invalid_snoozes() -> ApiError {
-    ApiError::Unprocessable("Invalid temporary snooze identifiers".to_string())
-}
-
 /// The last recorded roll, with the same owner source and ordering as the die.
 const LAST_ROLL_CTE: &str = r#"last_roll AS (
     SELECT selected_thread_id, issue_id, issue_number, result, die,
@@ -325,43 +323,6 @@ async fn load_eligible_payload(
     })?;
     validate_folded_auth(claims, payload.auth.as_ref())?;
     Ok(payload)
-}
-
-/// Parse the browser's temporary snooze hints.
-///
-/// The hints are exclusion hints only: they can remove a thread from the
-/// reported pool and can never add one, grant an issue, or change an
-/// owner-scoped reading constraint.
-pub(crate) fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
-    let Some(raw) = raw else {
-        return Ok(HashSet::new());
-    };
-    let mut snoozed = HashSet::new();
-    let mut count = 0usize;
-    for part in raw.split(',') {
-        let part = part.trim();
-        if part.is_empty() {
-            continue;
-        }
-        let thread_id: i32 = part.parse().map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            invalid_snoozes()
-        })?;
-        if thread_id <= 0 {
-            return Err(invalid_snoozes());
-        }
-        count += 1;
-        if count > MAX_TEMPORARY_SNOOZES {
-            return Err(ApiError::Unprocessable(
-                "Too many temporary snoozes".to_string(),
-            ));
-        }
-        snoozed.insert(thread_id);
-    }
-    Ok(snoozed)
 }
 
 /// Select the committed die's eligible identifiers.
@@ -503,7 +464,11 @@ pub async fn eligible_issue_ids(
     request_headers: HeaderMap,
     Query(query): Query<EligibleIssueIdsQuery>,
 ) -> Result<Response, ApiError> {
-    let snoozed = parse_snoozed(query.snoozed.as_deref())?;
+    let mut snoozed = thread_snoozes::parse_snoozed(query.snoozed.as_deref())?;
+    {
+        let connection = db::checkout(&state).await?;
+        thread_snoozes::include_active(&connection, claims.username(), &mut snoozed).await?;
+    }
     if let Some(unchanged) =
         pool_version::not_modified(&state, &claims, &request_headers, &snoozed).await?
     {
