@@ -44,7 +44,7 @@ export function adaptNativeV2Rate(native: IssueReadRateResponse): RateResponsePa
     total_issues: undefined,
     reading_progress: thread.reading_progress ?? undefined,
     next_unread_issue_id: thread.next_unread_issue_id ?? undefined,
-    next_unread_issue_number: thread.next_unread_issue_number ?? undefined,
+    next_unread_issue_number: undefined, // Not in native thread progress
     manual_creator_credits: [],
     blocking_reasons: [],
     roll_reconciliation: rollReconciliation,

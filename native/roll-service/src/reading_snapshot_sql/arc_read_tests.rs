@@ -83,8 +83,11 @@ async fn snapshots_read_filter_joins_and_assignment_arcs_directly() {
         VALUES (99114, 9910, 'Arc List', NOW(), NOW(), 'loose');
         INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, gate, skipped)
         VALUES (99115, 99114, 99113, 1, NOW(), 'none', false);
-        INSERT INTO roll_tag_filters (user_id, include_mode, updated_at)
-        VALUES (9910, 'any', NOW());
+        -- Legacy arrays stay empty; the trigger mirrors them into the join table.
+        INSERT INTO roll_tag_filters
+            (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
+        VALUES (9910, 'any', '{}', '{}', NOW());
+        -- New-storage-only writes.
         INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode)
         VALUES (9910, 99101, 'include'),
                (9910, 99102, 'include'),
@@ -145,6 +148,17 @@ async fn snapshots_read_filter_joins_and_assignment_arcs_directly() {
     )
     .await
     .expect("change new-storage rows");
+    let legacy = conn
+        .query_one(
+            "SELECT include_tag_ids, exclude_tag_ids FROM roll_tag_filters WHERE user_id = 9910",
+            &[],
+        )
+        .await
+        .expect("legacy filter row");
+    let include: Option<Vec<i32>> = legacy.get(0);
+    let exclude: Option<Vec<i32>> = legacy.get(1);
+    assert!(include.as_ref().is_none_or(Vec::is_empty));
+    assert!(exclude.as_ref().is_none_or(Vec::is_empty));
     let legacy_assignments: i64 = conn
         .query_one("SELECT count(*) FROM tag_assignments", &[])
         .await

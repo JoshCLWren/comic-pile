@@ -501,12 +501,6 @@
             ],
             "format": "int32"
           },
-          "next_unread_issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "reading_progress": {
             "type": [
               "string",
