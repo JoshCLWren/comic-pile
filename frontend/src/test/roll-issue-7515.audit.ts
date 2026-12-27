@@ -72,7 +72,11 @@ test('#7515 saving a tag filter changes the pool without a follow-up GET', async
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
-    await page.clock.fastForward(5_000)
+    // runFor flushes the timer-driven promise chains (seedFromOffer's
+    // storage write, enterRatingView's state update) so React has re-rendered
+    // the offered comic before the title assertion runs. fastForward would
+    // fire the timers but return before the re-render settles.
+    await page.clock.runFor(5_000)
   }
   expect((await response).ok()).toBe(true)
   await expect(title).toContainText('Stage Comic 1')
