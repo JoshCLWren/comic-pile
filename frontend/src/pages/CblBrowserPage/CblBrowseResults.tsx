@@ -1,10 +1,13 @@
 import { Fragment } from 'react'
 import { CblBrowsePagination } from '../../components/CblBrowsePagination'
+import ImageWithLoading from '../../components/ImageWithLoading'
 import type {
   CBLCatalogBrowsePage,
+  CBLCatalogListItem,
   CBLSourceListDiscoveryItem,
 } from '../../services/api-cbl-sources'
-import { catalogSourceTitle, displayCblRepository } from '../../utils/cblSourceDisplay'
+import { catalogSourceTitle } from '../../utils/cblSourceDisplay'
+import { coverUrlForDisplay } from '../../utils/coverImageSource'
 import { catalogTotalLabel } from '../../utils/cblCatalogBrowse'
 import {
   FALLBACK_SOURCE_TITLE,
@@ -34,6 +37,33 @@ interface CblBrowseResultsProps {
   onOpenFolder: (path: string) => void
   onOpenSource: (source: CBLSourceListDiscoveryItem) => void
   onOpenPage: (page: number) => void
+}
+
+/** Earliest-to-latest declared publication years, never invented. */
+function yearRangeLabel(
+  yearStart: number | null | undefined,
+  yearEnd: number | null | undefined,
+): string | null {
+  if (yearStart != null && yearEnd != null) return `${yearStart}–${yearEnd}`
+  if (yearStart != null) return String(yearStart)
+  if (yearEnd != null) return String(yearEnd)
+  return null
+}
+
+/** Up to three distinct safe cover URLs, each shown once, never repeated to fill slots. */
+function distinctCovers(
+  covers: NonNullable<CBLCatalogListItem['preview_covers']> | undefined,
+): { src: string; seriesName: string; issueNumber: string }[] {
+  const seen = new Set<string>()
+  const result: { src: string; seriesName: string; issueNumber: string }[] = []
+  for (const cover of covers ?? []) {
+    const src = coverUrlForDisplay(cover.cover_image_url, 'compact')
+    if (src && !seen.has(src)) {
+      seen.add(src)
+      result.push({ src, seriesName: cover.series_name, issueNumber: cover.issue_number })
+    }
+  }
+  return result.slice(0, 3)
 }
 
 /**
@@ -207,14 +237,14 @@ export function CblBrowseResults({
           {browsePage.items.length > 0 && (
             <ul className="grid gap-2" aria-label="Source candidates">
               {browsePage.items.map((source) => {
-                const publicRepo = displayCblRepository(source.source_repository)
                 const parts = catalogSourceTitle(source.name, source.source_path)
                 const title = parts.title || FALLBACK_SOURCE_TITLE
                 const entryCount = source.entry_count ?? source.declared_issue_count
+                const covers = distinctCovers(source.preview_covers)
                 const meta = [
                   parts.context || null,
-                  publicRepo,
                   entryCount != null ? `${entryCount} issues` : null,
+                  yearRangeLabel(source.year_start, source.year_end),
                 ].filter(Boolean)
                 return (
                   <li key={source.id}>
@@ -222,16 +252,41 @@ export function CblBrowseResults({
                       type="button"
                       onClick={() => onOpenSource(source)}
                       disabled={isCommitting || browseIsPlaceholderData}
-                      className="w-full rounded-xl border border-[var(--theme-border)] p-3 text-left hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+                      className="w-full rounded-xl border border-[var(--theme-border)] p-3 text-left hover:bg-[var(--theme-bg-hover)] disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2"
                     >
-                      <span className="block text-sm font-bold text-[var(--theme-text-primary)]">
-                        {title}
-                      </span>
-                      {meta.length > 0 && (
-                        <span className="mt-1 block text-xs text-[var(--theme-text-dim)]">
-                          {meta.join(' · ')}
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-start gap-3">
+                        {covers.length > 0 && (
+                          <ul
+                            aria-label="Covers from this source list"
+                            className="flex flex-wrap items-end gap-1.5 shrink-0"
+                          >
+                            {covers.map((cover) => (
+                              <li key={cover.src}>
+                                <div className="overflow-hidden rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)]">
+                                  <ImageWithLoading
+                                    src={cover.src}
+                                    alt={`Cover for ${cover.seriesName} #${cover.issueNumber}`}
+                                    width={44}
+                                    height={66}
+                                    loading="lazy"
+                                    className="h-[66px] w-11 object-cover"
+                                  />
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-[var(--theme-text-primary)]">
+                            {title}
+                          </span>
+                          {meta.length > 0 && (
+                            <span className="mt-1 block text-xs text-[var(--theme-text-dim)]">
+                              {meta.join(' · ')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </button>
                   </li>
                 )
