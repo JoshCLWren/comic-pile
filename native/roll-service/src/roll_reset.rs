@@ -37,7 +37,13 @@ pub(crate) async fn persist_reset(
     user: AuthenticatedUser,
     idempotency_key: &str,
 ) -> Result<dice_mutation::DiceMutation, ApiError> {
-    dice_mutation::persist_in_transaction(tx, user, idempotency_key, &DiceCommand::Reset).await
+    let mutation =
+        dice_mutation::persist_in_transaction(tx, user, idempotency_key, &DiceCommand::Reset)
+            .await?;
+    if !mutation.replayed {
+        crate::thread_snoozes::clear_snoozes(tx, user.id()).await?;
+    }
+    Ok(mutation)
 }
 
 #[utoipa::path(
@@ -275,5 +281,4 @@ mod tests {
             .unwrap();
         assert_eq!(count.get::<_, i32>(0), 1);
     }
-
 }
