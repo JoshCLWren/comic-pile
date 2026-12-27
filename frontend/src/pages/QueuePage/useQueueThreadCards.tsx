@@ -64,12 +64,15 @@ export function useQueueThreadCards({
   onOpenIssueSheet,
 }: UseQueueThreadCardsParams) {
   const navigate = useNavigate()
-  const boundaryThreadIds = useMemo(() => activeThreads.map((thread) => thread.id), [activeThreads])
-  const { data: boundaryData, isPending: boundaryPending, isError: boundaryError, refetch: refetchBoundaries } = useReadingBoundaries(boundaryThreadIds)
   // Rows whose details region is open. Detail data (blocked-issue cards and
   // covers) is only requested for expanded blocked rows, so a collapsed row
   // never fetches detail it won't render (#7827 acceptance).
   const [expandedThreadIds, setExpandedThreadIds] = useState<Set<number>>(new Set())
+  const boundaryThreadIds = useMemo(
+    () => activeThreads.map((thread) => thread.id).filter((id) => expandedThreadIds.has(id)),
+    [activeThreads, expandedThreadIds],
+  )
+  const { data: boundaryData, isPending: boundaryPending, isError: boundaryError, refetch: refetchBoundaries } = useReadingBoundaries(boundaryThreadIds)
   // One bounded batch for the visible blocked rows only (never one request per row).
   const blockedIssueIds = useMemo(
     () =>
