@@ -188,10 +188,16 @@ pub(super) fn write_library(sql: &mut String, user: i32, rng: &mut StdRng) {
             if let Some((_, create)) = &gone {
                 let _ = writeln!(sql, "{create}");
             }
+            let (issue_id, thread_id, list_id) = match kind {
+                "Issue" => (target.to_string(), "NULL".to_string(), "NULL".to_string()),
+                "Thread" => ("NULL".to_string(), target.to_string(), "NULL".to_string()),
+                "ReadingList" => ("NULL".to_string(), "NULL".to_string(), target.to_string()),
+                _ => ("NULL".to_string(), "NULL".to_string(), "NULL".to_string()),
+            };
             let _ = writeln!(
                 sql,
-                "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-                 VALUES ({}, '{kind}', {target}, NOW());",
+                "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+                 VALUES ({}, NOW(), {issue_id}, {thread_id}, {list_id});",
                 rng.random_range(1..3)
             );
             if let Some((table, _)) = gone {
