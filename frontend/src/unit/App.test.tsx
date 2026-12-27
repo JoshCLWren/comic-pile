@@ -282,6 +282,9 @@ test('loads each retained authenticated lazy route', async () => {
   ]
   for (const [path, heading] of routes) {
     const { unmount } = renderWithAuth(path)
+    await waitFor(() => expect(authContextValue?.isAuthenticated).toBe(true))
+    // Authentication starts the real route import; settle it before inspecting Suspense's output.
+    await act(async () => { await vi.dynamicImportSettled() })
     await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
     unmount()
   }
