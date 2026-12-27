@@ -116,6 +116,20 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
                 self.assertEqual(len(hits), 1)
                 self.assertIn(f"{table}.evidence_json", hits[0])
 
+    def test_flags_mapping_evidence_json_in_raw_multiline_sql_7658(self) -> None:
+        """A raw multi-line SQL fixture is scanned like an escaped literal."""
+        source = (
+            'let fixture = r#"\n'
+            "INSERT INTO issue_external_identity_mappings\n"
+            "    (id, issue_id, external_identity_id, status, evidence_source, evidence_json,\n"
+            "     created_at, updated_at)\n"
+            "VALUES (9351, 9251, 8051, 'confirmed', 'parity', '{}'::json, NOW(), NOW());\n"
+            '"#;'
+        )
+        hits = self.hits(source)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("issue_external_identity_mappings.evidence_json", hits[0])
+
     def test_allows_typed_mapping_evidence_reads_7658(self) -> None:
         """Typed evidence reads and other tables' evidence columns pass."""
         hits = self.hits(
