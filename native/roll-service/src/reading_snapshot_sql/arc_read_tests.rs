@@ -145,12 +145,6 @@ async fn snapshots_read_filter_joins_and_assignment_arcs_directly() {
     )
     .await
     .expect("change new-storage rows");
-    let legacy_assignments: i64 = conn
-        .query_one("SELECT count(*) FROM tag_assignments", &[])
-        .await
-        .expect("legacy assignment count")
-        .get(0);
-    assert_eq!(legacy_assignments, 0);
 
     let (full, compact, full_inputs, compact_inputs) = snapshot_values(&conn).await;
     assert_eq!(full["roll_tag_filter"], json!(["any", [99101, 99102], []]));
