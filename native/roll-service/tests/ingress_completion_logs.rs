@@ -76,6 +76,9 @@ async fn completion_formatter_emits_one_json_line_for_a_probe() {
     assert_eq!(lines[0]["request_id"], "probe-id");
     assert_eq!(lines[0]["status"], 200);
     assert!(lines[0]["elapsed_ms"].is_u64());
+    // The probe touches no database, and sends no User-Agent (#7614).
+    assert_eq!(lines[0]["db_bytes"], 0);
+    assert_eq!(lines[0]["agent"], "none");
 }
 
 #[tokio::test]
