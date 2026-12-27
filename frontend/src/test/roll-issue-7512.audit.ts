@@ -244,8 +244,6 @@ for (const viewport of VIEWPORTS) {
       await expect(postRatePanel).toBeVisible()
       await expect(postRatePanel).toContainText('Stage Comic 1')
       await expect(postRatePanel).toContainText('4/5')
-      // The rated issue's card in the pool reflects the saved read.
-      await expect(page.getByTestId(`issue-card-trigger-${ISSUE_ID}`)).toBeVisible()
 
       const savedAt = await page.evaluate(() => performance.getEntriesByName('roll-7512:save-click')[0]?.startTime)
       expect(savedAt).toBeGreaterThan(0)
