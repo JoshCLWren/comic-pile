@@ -247,7 +247,6 @@ def default_disposition(path: str) -> tuple[str, str, str, str]:
         "docs/RELEASE_COLLECTION_EXCLUSIONS.md",
         "docs/REPOSITORY_STRUCTURE_DECISION.md",
         "docs/RUST_FACTORY_ENDPOINT_PATTERN.md",
-        "docs/SELECTION_ANIMATIONS_SPEC.md",
         "docs/VERCEL_ARCHITECTURE.md",
         "docs/VERCEL_DEPLOYMENT.md",
         "docs/frontend-request-audit-4499.md",

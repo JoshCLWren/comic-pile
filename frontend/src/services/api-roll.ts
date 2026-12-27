@@ -69,11 +69,6 @@ function nextMidnight(): Date {
   return midnight
 }
 
-function nextMidnightMaxAge(): number {
-  const midnight = nextMidnight()
-  return Math.max(0, Math.floor((midnight.getTime() - Date.now()) / 1000))
-}
-
 function readPendingResetKey(): string | null {
   try {
     const raw = globalThis.sessionStorage?.getItem(PENDING_RESET_KEY)
@@ -321,10 +316,9 @@ export function writeRollSnoozes(ids: number[]): void {
     const bounded = Array.from(
       new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0)),
     ).slice(-MAX_ROLL_SNOOZES)
-    const maxAge = nextMidnightMaxAge()
     globalThis.document.cookie = `${SNOOZE_COOKIE}=${encodeURIComponent(
       JSON.stringify(bounded),
-    )}; expires=${nextMidnight().toUTCString()}; Max-Age=${maxAge}; path=/; SameSite=Lax`
+    )}; expires=${nextMidnight().toUTCString()}; path=/; SameSite=Lax`
   } catch {
     // A blocked cookie must not disable Roll; the server still snoozes pending.
   }

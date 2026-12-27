@@ -538,7 +538,7 @@ function RootRoute({ onBugReportSubmit, route, children }: { onBugReportSubmit: 
     <ProtectedRoute>
       <ServiceUnavailableWrapper>
         <AuthenticatedLayout wide roll onBugReportSubmit={onBugReportSubmit}>
-          <Suspense fallback={<RollLoading isRetrying={false} onRetry={() => undefined} />}>{children}</Suspense>
+          {children}
         </AuthenticatedLayout>
       </ServiceUnavailableWrapper>
     </ProtectedRoute>
@@ -553,7 +553,7 @@ function AuthenticatedLayout({ children, onBugReportSubmit, wide = false, roll =
       data-app-shell-ready
       data-authenticated-shell data-roll-shell={roll || undefined}
     >
-      <Navigation onBugReportSubmit={onBugReportSubmit} preserveDegradedShell />
+      <Navigation onBugReportSubmit={onBugReportSubmit} />
       <main className={`container mx-auto min-w-0 px-3 md:px-4 py-4 md:py-6 ${maxWidthClass} pb-28 md:pb-6`}>
         {children}
       </main>
@@ -592,7 +592,12 @@ function declaredRouteElement(
   // open (#7685). Public credential pages keep their guest-first pending screen.
   if (authState.isLoading) {
     switch (route.layout) {
-      case 'root': break
+      case 'root':
+        return (
+          <AuthenticatedLayout wide roll onBugReportSubmit={submit}>
+            {rollPage ?? <RollLoading isRetrying={false} onRetry={() => undefined} />}
+          </AuthenticatedLayout>
+        )
       case 'demo':
         // DemoRollPage paints its own seeding skeleton until the answer
         // arrives, so its guest sign-in CTA cannot flash at a signed-in reader.
@@ -607,11 +612,7 @@ function declaredRouteElement(
 
   switch (route.layout) {
     case 'root':
-      return (
-        <RootRoute onBugReportSubmit={submit} route={route}>
-          {rollPage ?? (authState.status === 'checking' ? <RollLoading isRetrying={false} onRetry={() => undefined} /> : <Page />)}
-        </RootRoute>
-      )
+      return <RootRoute onBugReportSubmit={submit} route={route}>{rollPage ?? <Page />}</RootRoute>
     case 'demo':
       return isAuthenticated
         ? <AuthenticatedLayout onBugReportSubmit={submit}><Page /></AuthenticatedLayout>
