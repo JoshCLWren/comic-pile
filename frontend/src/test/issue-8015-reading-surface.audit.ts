@@ -142,7 +142,7 @@ for (const look of LOOKS) {
       expect(hardToRead(back), `${cover}: way back`).toEqual([])
     }
   })
-})
+}
 
 test('#8015 measuring a surface does not fade its text for the next reading', async ({ page }) => {
   // A long CSS transition makes an accidentally started fade observable without waiting for it.
