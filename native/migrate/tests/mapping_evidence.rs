@@ -167,7 +167,13 @@ async fn migrate_before(client: &mut Client) {
 /// migration must carry its schema.
 async fn migrate_all(client: &mut Client) -> Result<(), refinery::Error> {
     client.batch_execute("SET search_path = ''").await.unwrap();
-    let all = all_migrations();
+    // Pin to the pre-drop schema: this test seeds and reads the legacy
+    // evidence_json column to prove the #7641 backfill and trigger. The
+    // #7658 drop is covered by mapping_evidence_drop.rs.
+    let all: Vec<_> = all_migrations()
+        .into_iter()
+        .filter(|migration| migration.version() < 1798344370)
+        .collect();
     let mut runner = Runner::new(&all);
     runner.set_migration_table_name("public.refinery_schema_history");
     let result = runner.run_async(client).await.map(|_| ());
