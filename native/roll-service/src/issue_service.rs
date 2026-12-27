@@ -667,7 +667,7 @@ pub(crate) async fn persist(
     let existing = tx
         .query_opt(
             "SELECT context::text FROM events
-         WHERE user_id=$1 AND issue_command_key=$2
+         WHERE user_id=$1 AND COALESCE(issue_command_key, context->>'issue_command_key')=$2
          ORDER BY id DESC LIMIT 1",
             &[&user.id(), &request.idempotency_key],
         )
