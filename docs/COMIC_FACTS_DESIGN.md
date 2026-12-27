@@ -73,20 +73,37 @@ Constraints/indexes: subject exclusive arc `CHECK (num_nonnulls(subject_catalog_
 | `comicvine_issue_external_identity_id` | `integer NULL REFERENCES external_identities(id) ON DELETE CASCADE` (the ComicVine feed row that asserted an issue fact) |
 | `comicvine_series_external_identity_id` | `integer NULL REFERENCES external_identities(id) ON DELETE CASCADE` (the ComicVine feed row that asserted a series fact; only one of issue/series origin is set per row) |
 | `gcd_source_row_id` / `metron_source_row_id` | nullable real FKs to the source's own feed row(s) |
-| `file_scan_ref` / `admin_user_id` | nullable; `admin_user_id REFERENCES users(id) ON DELETE SET NULL` records who made an admin assertion |
-| `source_record_ref` | `text` nullable opaque provider record id (only where no local feed-row FK exists; not a join key) |
+| `file_scan_ref` | `text` nullable origin of a `file_scan` row |
+| `admin_user_id` | `integer NULL REFERENCES users(id) ON DELETE SET NULL` (the actor of an admin row. It is **not** an origin column) |
+| `source_record_ref` | `text` nullable stable provider record key. `NOT NULL` on each row that is not an admin row (the writer copies the key from the feed record or from `file_scan_ref`) |
 | `last_seen_at` | `timestamptz NOT NULL` |
 | `is_correction` | `boolean NOT NULL DEFAULT false` (admin correction/hide marker; see Corrections) |
-| `corrected_fact_source_id` | `bigint NULL REFERENCES fact_sources(id) ON DELETE SET NULL` (the wrong assertion this correction targets; SET NULL so a correction outlives the assertion it retracts) |
+| `target_source_kind` | `metadata_source_kind` nullable (correction rows only: the source whose assertion is wrong) |
+| `target_record_ref` | `text` nullable (correction rows only: the provider record key of the wrong assertion) |
 | `note` | `text NULL` (admin reason; optional) |
 
-Constraints/indexes: exclusive arc for source origin (exactly one origin payload per row — either `comicvine_issue_external_identity_id`, `comicvine_series_external_identity_id`, `gcd_source_row_id`, `metron_source_row_id`, or `file_scan_ref`/`admin_user_id`). `UNIQUE` per (fact, source origin) so a source asserts a fact once; `last_seen_at` updates on re-seen. Index `fact_id`, and indexes on each source FK column. Retention: ordinary support rows are removed when their source feed row is deleted (`CASCADE`) or when an admin removes an assertion; no time-expiry (facts are curated metadata). **Correction rows (`is_correction=true`) are durable: their `corrected_fact_source_id` target is `SET NULL` when that assertion's feed row is deleted, and they survive feed removal; they are removed only by an explicit admin undo.** A fact is visible when it has >=1 non-corrected supporting source row and is not hidden by an active admin correction (below). A fact with no supporting source rows is deleted by the write transaction that removed the last source row, **unless** it has an `admin` source row (`source_kind='admin'`) - admin-authored facts survive feed removal.
+Constraints/indexes:
+
+- Origin rule. A row with `source_kind = 'admin'` has no origin column: the source kind is the origin. All feed columns and `file_scan_ref` are `NULL` on that row. Each other row has exactly one of the four feed columns or `file_scan_ref`, and that column agrees with `source_kind`. A `CHECK` enforces this. A user delete sets `admin_user_id` to `NULL` and the row stays valid, so `purge_account` does not fail.
+- `UNIQUE` per fact and origin, so a source asserts a fact once. `last_seen_at` updates on re-seen. A partial unique index allows one plain admin assertion per fact.
+- Index `fact_id` and each source FK column.
+- Retention. A feed row delete removes its support rows (`CASCADE`). An admin can remove an assertion. Facts do not expire with time.
+
+**Correction rows (`is_correction = true`) are durable.** A correction is an admin row, so no feed delete removes it. It does not point at a feed row. It copies its target into `target_source_kind` and `target_record_ref`:
+
+- Both set: suppress only the assertion of that source record. A later import that adds the same record again stays suppressed.
+- Both `NULL`: hide the whole fact, from every source.
+
+A `CHECK` allows these two columns only on correction rows, with both set or both `NULL`. Partial unique indexes allow one correction per fact and target, and one whole-fact hide per fact. Only an explicit admin undo removes a correction.
+
+A fact is visible when no whole-fact hide exists and at least one supporting row is not suppressed. A supporting row is a row with `is_correction = false`. The write transaction that removes the last source row also deletes the fact, **unless** an `admin` row remains (`source_kind = 'admin'`). Thus admin facts and corrected facts stay.
 
 ### `catalog_issue_external_identities` / `catalog_series_external_identities` (shared comic/series-to-provider links)
 
 A shared, non-per-reader many-to-many link from a catalog issue or series to one or more provider identities. `catalog_issues.canonical_external_identity_id` holds only one canonical identity; this table holds every confirmed link (ComicVine, GCD, etc.) so a comic or series can carry facts from any source even without a canonical link. This is the replacement for the per-reader `issue_external_identity_mappings` and `thread_external_series_mappings` tables — confirmed-link writes go here (shared, admin-owned), not to per-user rows.
 
 | table | column | type / constraint |
+| --- | --- | --- |
 | `catalog_issue_external_identities` | `catalog_issue_id` | `bigint NOT NULL REFERENCES catalog_issues(id) ON DELETE CASCADE` |
 | | `external_identity_id` | `integer NOT NULL REFERENCES external_identities(id) ON DELETE CASCADE` |
 | | UNIQUE (`catalog_issue_id`, `external_identity_id`) |
@@ -94,11 +111,14 @@ A shared, non-per-reader many-to-many link from a catalog issue or series to one
 | | `external_identity_id` | `integer NOT NULL REFERENCES external_identities(id) ON DELETE CASCADE` |
 | | UNIQUE (`catalog_series_id`, `external_identity_id`) |
 
+Each link table also has an index on `external_identity_id`.
+
 ### `catalog_field_corrections` (shared field-level corrections, no entity needed)
 
 Field-level corrections change any provider field by name (e.g. title, date) on a catalog subject. They are not `facts` — a `fact_sources` row requires an `entity_id` and the fact kinds are credit, character, team, story arc and location, so a bare field value has no place there. This shared, admin-owned table holds them keyed by catalog subject plus field name.
 
 | column | type / constraint |
+| --- | --- |
 | `id` | `bigint` PK |
 | `subject_catalog_issue_id` | `bigint NULL REFERENCES catalog_issues(id) ON DELETE CASCADE` |
 | `subject_catalog_series_id` | `bigint NULL REFERENCES catalog_series(id) ON DELETE CASCADE` |
@@ -114,7 +134,7 @@ Field-level corrections change any provider field by name (e.g. title, date) on 
 
 - **Sources, not a source.** ComicVine and GCD both crediting Dave Stewart as colorist = one `facts` row + two `fact_sources` rows. Disagreeing sources are both shown, each attributed. Agreement is rendered as one fact listing all its sources.
 - **Source removal.** When a source stops asserting a fact, delete only that source's `fact_sources` row (keyed by its own feed row/id). The fact remains while any other source still supports it. When the last supporting source row is removed, delete the fact in the same transaction (unless an admin `fact_sources` row exists).
-- **Corrections always win.** An admin correction is a `fact_sources` row with `source_kind='admin', is_correction=true` targeting the wrong fact/source (or an admin action that records a "hide" correction for a wrong fact). The shared query excludes a fact (or a specific wrong assertion) that has an active admin correction; corrections are shown as "corrected by admin" with actor/time, never silently dropped. Corrections are per-fact (shared), not per-reader. If a provider later clears and re-adds the same wrong assertion, the correction stays active and the reasserted assertion remains suppressed until an admin explicitly retracts the correction; the reasserted source row is retained for audit but does not reappear.
+- **Corrections always win.** An admin correction is a `fact_sources` row with `source_kind='admin', is_correction=true`. It names one wrong source record, or it hides the whole fact. The shared query excludes a fact (or a specific wrong assertion) that has an active admin correction; corrections are shown as "corrected by admin" with actor/time, never silently dropped. Corrections are per-fact (shared), not per-reader. If a provider later clears and re-adds the same wrong assertion, the correction stays active and the reasserted assertion remains suppressed until an admin explicitly retracts the correction; the reasserted source row is retained for audit but does not reappear.
 - **No personal versions.** No per-reader correction, no approval queue, no user metadata shadow tables. Reader-owned tags/ratings/reading order/progress are not metadata and remain private.
 
 ## How facts get in
@@ -164,7 +184,7 @@ Today `catalog_issues.canonical_external_identity_id` and `catalog_series.canoni
 Current readers (from code refs): `creators.rs` / `native/roll-service/src/creators_v2/creator_credits.rs`, `library_search.rs` + `native/roll-service/src/library_search/sql.rs`, `issue_cover.rs`, `blocked_state.rs`, `reading_snapshot_sql/*`, `stop_reading_support.rs`, `issue_alias_offers.rs`, `issue_identity.rs`, `custom_cbl.rs`, `native/roll-service/src/option_inputs/compact/sql.rs`, `comicvine_normalize` (feed) and the `comicvine_*` tables/migrations.
 
 Plan to avoid a second rewrite per screen:
-1. **One shared read model.** Introduce a single shared query/view-layer function (Rust db helper) "facts for subject/catalog issue (and series)" that returns entities+roles+all source attributions from `facts`/`fact_sources`/`entities`/`entity_source_ids`. It joins through `catalog_issues` -> subject facts (and series facts) and is the only reader-path entry point.
+1. **One shared read model.** Introduce a single shared query/view-layer function (Rust db helper) "facts for subject/catalog issue (and series)" that returns entities+roles+all source attributions from `facts`/`fact_sources`/`entities`/`entity_source_ids`. It joins through `catalog_issues` -> subject facts (and series facts) and is the only reader-path entry point. The same helper applies `catalog_field_corrections` to the fields of the comic and the series.
 2. **Roll rating screen first** (child issue 2), then comic details, Library search, Creators, Roll filters move to that helper. Each screen switches its data source, not its UX contract.
 3. **Feed stays, readers leave.** `comicvine_*` remain feed tables; `comicvine_normalize` stops being the reader source of truth and only maintains feed + fact_sources. Once all readers use the shared helper and GCD tags are migrated, drop the direct `comicvine_*` reads and then retire the copied metadata tags (child issue 3).
 4. **No per-screen second rewrite** because the subject key is the catalog issue/series id (our id) and the helper's shape is stable; adding a source kind only adds `fact_sources` rows/feed mapping, not a new reader query.
