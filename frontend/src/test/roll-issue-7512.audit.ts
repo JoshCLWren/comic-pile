@@ -138,7 +138,8 @@ for (const viewport of VIEWPORTS) {
         await expect(die).toHaveAttribute('aria-busy', 'true')
       } finally {
         offers[0].release()
-        await page.clock.runFor(5_000)
+        // Resume so post-response timers/RAF fire when the real fallback response arrives.
+        await page.clock.resume()
       }
 
       await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {

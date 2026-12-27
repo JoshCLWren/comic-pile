@@ -47,8 +47,9 @@ export async function rollThroughHeldOffer(
     await whileHeld?.()
   } finally {
     gate.release()
-    // Advance the fake clock so the released response is processed (timers/RAF).
-    // Keep it controlled so a later held offer in the same test can runFor() again.
-    await page.clock.runFor(5_000)
+    // Resume so post-response UI timers fire when the real network response arrives.
+    // A fixed runFor can finish before the fallback response lands, leaving the
+    // clock paused and the UI stuck waiting for timers that never fire.
+    await page.clock.resume()
   }
 }
