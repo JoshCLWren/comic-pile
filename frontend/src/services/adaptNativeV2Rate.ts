@@ -25,6 +25,7 @@ export function adaptNativeV2Rate(native: IssueReadRateResponse): RateResponsePa
   return {
     rated_issue_read_at: issue.read_at ?? null,
     die_after: native.die_after,
+    undo_snapshot_id: native.undo_snapshot_id ?? null,
     issue: native.issue ?? null,
     die_state: native.die_state ?? null,
     pool_version: native.pool_version ?? null,
