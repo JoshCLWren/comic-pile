@@ -9854,7 +9854,7 @@
         "type": "object"
       },
       "ManualCreatorCredit": {
-        "description": "One manual creator credit as carried on a thread response.\n\nReaders rebuild this shape from `thread_manual_credits`, which the trigger\ndual-writes from `threads.manual_creator_credits` (#7586). The published\ncontract pins `name` and `roles` instead of an arbitrary value.",
+        "description": "One manual creator credit as carried on a thread response.\n\nReaders rebuild this shape from `thread_manual_credits` (#7586, #7776). The\npublished contract pins `name` and `roles` instead of an arbitrary value.",
         "properties": {
           "name": {
             "type": "string"
@@ -11757,6 +11757,19 @@
           "sort_order": {
             "format": "int32",
             "type": "integer"
+          },
+          "source_merge_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_pr_number": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "summary": {
             "type": "string"
@@ -14869,6 +14882,40 @@
           "id",
           "name",
           "total_items"
+        ],
+        "type": "object"
+      },
+      "RecordedSourceIdentity": {
+        "properties": {
+          "source_merge_sha": {
+            "type": "string"
+          },
+          "source_pr_number": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_pr_number",
+          "source_merge_sha"
+        ],
+        "type": "object"
+      },
+      "RecordedSourceIdentityResponse": {
+        "properties": {
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedSourceIdentity"
+            },
+            "type": "array"
+          },
+          "since": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identities",
+          "since"
         ],
         "type": "object"
       },
@@ -29370,6 +29417,62 @@
           }
         },
         "summary": "`GET /api/v2/releases` — public, newest-first published release notes.",
+        "tags": [
+          "releases"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/releases/sourceIdentities": {
+      "get": {
+        "description": "Source PR number and merge SHA for every recorded release row in a bounded window, including internal and retracted rows. No release text is returned. No reader credential is needed.",
+        "operationId": "releases_recorded_sources",
+        "parameters": [
+          {
+            "description": "Source repository (owner/name)",
+            "in": "query",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Window start as ISO-8601 with timezone, within the last 720 hours",
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedSourceIdentityResponse"
+                }
+              }
+            },
+            "description": "Recorded source identities in the window"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid repository or window"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "summary": "`GET /api/v2/releases/sourceIdentities` — recorded source identities in a\nbounded release-time window, including hidden rows, with no release text.",
         "tags": [
           "releases"
         ],

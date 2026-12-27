@@ -96,7 +96,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       offers[0].release()
       await page.clock.fastForward(5_000)
     }
-    }
     await answered
     await page.evaluate(() => { window.__rollT2 = performance.now() })
     // Verify the eventual winner.
