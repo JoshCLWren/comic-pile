@@ -68,7 +68,7 @@ export function useRollModals({
         maxPages,
       })
       if (collected.stopReason === 'max-pages') {
-        throw new Error('Unable to load the complete override thread list.')
+        throw new Error('Unable to load the full list of series for this choice.')
       }
 
       if (!cancelled) {

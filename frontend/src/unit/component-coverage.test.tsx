@@ -190,7 +190,7 @@ describe('small and dialog components', () => {
       }] as never}
     />)
     expect(screen.getByText('Issue #104')).toBeInTheDocument()
-    expect(screen.getByText('Issue gate')).toBeInTheDocument()
+    expect(screen.getByText('This issue')).toBeInTheDocument()
     expect(screen.getByText('Current position')).toBeInTheDocument()
     expect(screen.getByText('You are here')).toBeInTheDocument()
   })

@@ -21,7 +21,7 @@ export function sourceLabel(source: InheritanceSource): string {
   const name = source.display_name.trim() || `#${source.target_id}`
   switch (source.target_type) {
     case 'Thread':
-      return `Thread: ${name}`
+      return `Series: ${name}`
     case 'ReadingList':
       return `Reading list: ${name}`
     case 'ContinuityPlan':

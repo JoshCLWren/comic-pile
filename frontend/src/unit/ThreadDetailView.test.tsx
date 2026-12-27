@@ -1263,7 +1263,7 @@ it('treats a malformed issue deep link as plain thread navigation', async () => 
   expect(document.querySelector('.issue-deep-link-target')).toBeNull()
   expect(issuesCalls()).toEqual([])
   expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
-  await waitFor(() => expect(screen.getByText("That issue isn't in this thread.")).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText("That issue isn't in this series.")).toBeInTheDocument())
   scrollIntoView.mockRestore()
 })
 
@@ -1283,13 +1283,13 @@ it('shows deep-link notice when issue param references a missing issue', async (
   } as never)
   await renderPage('/thread/1?issue=999')
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
-  await waitFor(() => expect(screen.getByText("That issue isn't in this thread.")).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText("That issue isn't in this series.")).toBeInTheDocument())
 })
 
 it('does not show deep-link notice when no issue param present', async () => {
   await renderPage('/thread/1')
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
-  expect(screen.queryByText("That issue isn't in this thread.")).not.toBeInTheDocument()
+  expect(screen.queryByText("That issue isn't in this series.")).not.toBeInTheDocument()
 })
 
 function creatorsResponseFor(

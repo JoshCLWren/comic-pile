@@ -172,7 +172,7 @@ describe('AddToComicPileDialog', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(
-      'Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that thread instead of adding a duplicate.',
+      'Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that series instead of adding a duplicate.',
     )
     expect(alert).not.toHaveTextContent('Request failed with status code 409')
   })

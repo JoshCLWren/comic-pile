@@ -250,6 +250,10 @@ const readerWordsPlugin = {
         const checkTexts = (node: any, texts: any[]) => {
           for (const text of new Set(texts)) check(node, text)
         }
+        // Scope: JSX text, template text in JSX expressions (including conditional/logical
+        // branches), and reader-facing JSX attributes. It does not scan plain string
+        // literals outside JSX (e.g. toast/error/confirmation strings in functions) —
+        // keep those in sync with the word list manually.
         return {
           JSXText(node: any) {
             check(node, node.value)

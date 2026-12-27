@@ -92,7 +92,7 @@ export function QueueList({
     const hasOtherMatches = completedMatches.length > 0 || excludedMatches.length > 0
     const filterCopy =
       browseFilter === 'unmapped'
-        ? 'No active series have unmapped comics.'
+        ? 'No active series have comics not matched to ComicVine.'
         : browseFilter === 'missing_cover'
           ? 'No active series have comics missing a cover.'
           : browseFilter === 'upcoming'
@@ -120,7 +120,7 @@ export function QueueList({
               {browseFilter === 'all'
                 ? 'Found in completed or removed series:'
                 : browseFilter === 'unmapped'
-                  ? 'Completed or removed series with unmapped comics:'
+                  ? 'Completed or removed series with comics not matched to ComicVine:'
                   : browseFilter === 'missing_cover'
                     ? 'Completed or removed series with comics missing a cover:'
                     : browseFilter === 'upcoming'
