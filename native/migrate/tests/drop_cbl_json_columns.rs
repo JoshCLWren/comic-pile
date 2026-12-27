@@ -271,3 +271,143 @@ async fn the_drop_refuses_a_retired_key_that_holds_data() {
     assert_refused(&mut client, &all, "differs from the typed tables").await;
     db.drop_database().await;
 }
+
+#[tokio::test]
+async fn the_drop_accepts_legacy_source_link_and_receipt_shapes() {
+    let (db, mut client, all) = before_drop_with_snapshot().await;
+    client
+        .batch_execute(&format!(
+            "INSERT INTO public.cbl_sources
+               (id, repository, revision_sha, synced_at, created_at, updated_at)
+             VALUES (7965620, 'fixture/drop', 'rev', NOW(), NOW(), NOW());
+             INSERT INTO public.cbl_source_lists
+               (id, source_id, source_path, name, declared_issue_count, content_hash,
+                revision_sha, active, created_at, updated_at)
+             VALUES (7965621, 7965620, 'a.cbl', 'A', 2, 'hash-a', 'rev', true, NOW(), NOW()),
+                    (7965622, 7965620, 'b.cbl', 'B', 0, 'hash-b', 'rev', true, NOW(), NOW());
+             INSERT INTO public.custom_cbl_lists
+               (id, user_id, name, description, mode, created_at, updated_at)
+             VALUES (7965631, {USER}, 'Empty decisions', NULL, 'loose', NOW(), NOW());
+             INSERT INTO public.custom_cbl_source_links
+               (id, user_id, cbl_source_list_id, custom_cbl_list_id,
+                source_revision_sha, source_content_hash, list_version,
+                selections_json, overlap_decisions_json, created_at, updated_at)
+             VALUES
+               (7965650, {USER}, 7965621, {LIST}, 'rev', 'hash-a', 1,
+                '{{\"entry_decisions\":{{\"0\":\"include\"}},\"series_decisions\":{{\"series-a\":\"exclude\"}},\"series_overrides\":{{\"0\":\"include\"}},\"adopted_issue_ids\":[{ISSUE2},{ISSUE1}]}}'::jsonb,
+                '[{{\"overlap_id\":\"ov-1\",\"choice\":\"protect_order\"}}]'::jsonb, NOW(), NOW()),
+               (7965651, {USER}, 7965622, 7965631, 'rev', 'hash-b', 1,
+                '{{}}'::jsonb, 'null'::jsonb, NOW(), NOW());
+             INSERT INTO public.cbl_source_link_entry_decisions (link_id, entry_key, decision)
+             VALUES (7965650, 0, 'include');
+             INSERT INTO public.cbl_source_link_series_decisions (link_id, series_key, decision)
+             VALUES (7965650, 'series-a', 'exclude');
+             INSERT INTO public.cbl_source_link_series_overrides (link_id, cbl_position, decision)
+             VALUES (7965650, 0, 'include');
+             INSERT INTO public.cbl_source_link_adopted_issues (link_id, ordinal, issue_id)
+             VALUES (7965650, 0, {ISSUE2}), (7965650, 1, {ISSUE1});
+             INSERT INTO public.cbl_source_link_overlap_decisions
+               (link_id, ordinal, overlap_id, choice)
+             VALUES (7965650, 0, 'ov-1', 'protect_order');
+             INSERT INTO public.cbl_adoption_receipts
+               (id, user_id, cbl_source_list_id, custom_cbl_list_id,
+                request_fingerprint, created_at, response_json)
+             VALUES
+               (7965660, {USER}, 7965621, {LIST}, 'fp-legacy', NOW(),
+                '{{\"id\":1,\"user_id\":{USER},\"nodes\":[],\"lanes\":[]}}'::jsonb),
+               (7965661, {USER}, 7965622, {LIST}, 'fp-null', NOW(), 'null'::jsonb);
+             INSERT INTO public.catalog_commit_receipts
+               (id, user_id, idempotency_key, endpoint, request_fingerprint,
+                response_json, created_at, updated_at)
+             VALUES (7965680, {USER}, 'key-null', 'catalog_series_mapping_commit',
+                     'fp-null', 'null'::json, NOW(), NOW())",
+            USER = USER,
+            LIST = LIST,
+            ISSUE1 = ISSUE1,
+            ISSUE2 = ISSUE2,
+        ))
+        .await
+        .unwrap();
+
+    let applied = run(&mut client, &all).await;
+    assert!(applied.contains(&DROP_JSON), "the drop runs: {applied:?}");
+    assert_eq!(json_columns(&client).await, 0, "all JSON columns are gone");
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn the_drop_refuses_receipt_json_that_differs_from_typed_rows() {
+    let (db, mut client, all) = before_drop_with_snapshot().await;
+    client
+        .batch_execute(&format!(
+            "INSERT INTO public.external_identities
+               (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES (7965670, 'comicvine', 'series', 'cv-7965', '{{}}'::json, NOW(), NOW());
+             INSERT INTO public.catalog_commit_receipts
+               (id, user_id, idempotency_key, endpoint, request_fingerprint,
+                response_json, created_at, updated_at)
+             VALUES (7965671, {USER}, 'key-copy', 'catalog_series_mapping_commit', 'fp-copy',
+                '{{\"idempotency_key\":\"key-copy\",\"confirmed_issue_ids\":[{ISSUE1}],\"already_confirmed_issue_ids\":[],\"needs_review_issue_ids\":[],\"hydration_queued_issue_ids\":[],\"series_mapping\":{{\"provider\":\"comicvine\",\"external_id\":\"cv-7965\",\"status\":\"confirmed\",\"evidence_source\":\"user_series_confirmation\"}},\"refused_rows\":[],\"cover_outcomes\":[]}}'::json,
+                NOW(), NOW());
+             INSERT INTO public.catalog_commit_receipt_series
+               (receipt_id, external_identity_id, status, evidence_source)
+             VALUES (7965671, 7965670, 'confirmed', 'user_series_confirmation')",
+            USER = USER,
+            ISSUE1 = ISSUE1,
+        ))
+        .await
+        .unwrap();
+    assert_refused(&mut client, &all, "catalog commit receipts hold issue JSON").await;
+    client
+        .execute(
+            "INSERT INTO public.catalog_commit_receipt_issues
+               (receipt_id, outcome, position, issue_id)
+             VALUES (7965671, 'confirmed', 0, $1)",
+            &[&ISSUE1],
+        )
+        .await
+        .unwrap();
+
+    client
+        .batch_execute(&format!(
+            "INSERT INTO public.cbl_sources
+               (id, repository, revision_sha, synced_at, created_at, updated_at)
+             VALUES (7965620, 'fixture/drop', 'rev', NOW(), NOW(), NOW());
+             INSERT INTO public.cbl_source_lists
+               (id, source_id, source_path, name, declared_issue_count, content_hash,
+                revision_sha, active, created_at, updated_at)
+             VALUES (7965621, 7965620, 'a.cbl', 'A', 2, 'hash-a', 'rev', true, NOW(), NOW());
+             INSERT INTO public.cbl_adoption_receipts
+               (id, user_id, cbl_source_list_id, custom_cbl_list_id,
+                request_fingerprint, created_at, response_json)
+             VALUES (7965672, {USER}, 7965621, {LIST}, 'fp-cbl-copy', NOW(),
+                '{{\"reused_positions\":[],\"created_positions\":[1,2],\"excluded_positions\":[],\"unresolved_positions\":[],\"overlap_decisions\":[]}}'::jsonb);
+             INSERT INTO public.cbl_adoption_receipt_positions
+               (receipt_id, outcome, ordinal, position)
+             VALUES (7965672, 'created', 0, 1)",
+            USER = USER,
+            LIST = LIST,
+        ))
+        .await
+        .unwrap();
+    assert_refused(
+        &mut client,
+        &all,
+        "CBL adoption receipts hold position JSON",
+    )
+    .await;
+    client
+        .execute(
+            "INSERT INTO public.cbl_adoption_receipt_positions
+               (receipt_id, outcome, ordinal, position)
+             VALUES (7965672, 'created', 1, 2)",
+            &[],
+        )
+        .await
+        .unwrap();
+
+    let applied = run(&mut client, &all).await;
+    assert!(applied.contains(&DROP_JSON), "the drop runs: {applied:?}");
+    assert_eq!(json_columns(&client).await, 0, "all JSON columns are gone");
+    db.drop_database().await;
+}
