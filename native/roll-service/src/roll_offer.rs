@@ -540,9 +540,9 @@ pub async fn offer(
         )
         .await?
     );
+    let active_snoozed = Some(thread_snoozes::active_ids(&*pending.connection(), user.id()).await?);
     pending.release();
     phases.log(total_started.elapsed());
-    let active_snoozed = Some(thread_snoozes::active_ids(&*pending.connection(), user.id()).await?);
     let mut body = response(display, Some(selected.issue_id), issue_number, die, result, snoozed_thread_id, &sequence);
     body.snoozed_thread_ids = active_snoozed;
     if let Some(thread) = snoozed_thread_id {
