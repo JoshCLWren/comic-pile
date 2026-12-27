@@ -158,7 +158,16 @@ def test_factory_workflows_are_thin_callers_of_rotisserie_main() -> None:
     for path, workflow in callers.items():
         assert list(workflow["jobs"]) == ["rotisserie"], path.name
         job = workflow["jobs"]["rotisserie"]
-        assert set(job) <= {"cache-mode", "uses", "with", "secrets"}, path.name
+        allowed = {"cache-mode", "uses", "with", "secrets"}
+        if path.name == "factory-ready-merge-drain.yml" and "if" in job:
+            # Only the CI-completion wake may skip the drain on a failed
+            # event. No other caller may add a job-level condition.
+            assert job["if"] == (
+                "${{ github.event_name != 'workflow_run' || "
+                "github.event.workflow_run.conclusion == 'success' }}"
+            ), path.name
+            allowed.add("if")
+        assert set(job) <= allowed, path.name
         called = REUSABLE.match(job["uses"])
         assert called is not None and called["name"] == path.name, path.name
         assert job.get("secrets") != "inherit", path.name
