@@ -104,9 +104,8 @@ for (const viewport of VIEWPORTS) {
       }
     } finally {
       reroll.release()
-      // Advance the fake clock so the released response is processed (timers/RAF).
-      // Keep it controlled so a later held offer in the same test can runFor() again.
-      await page.clock.fastForward(5_000)
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
     }
     // The die settles and the new result returns, live again.
     await expect(rateStage).toBeVisible({ timeout: 15_000 })

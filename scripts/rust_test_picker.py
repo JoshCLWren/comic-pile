@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pick the server tests a change must run; doubt runs everything (#8022).
+"""Pick the server tests a pull request runs (#8022).
 
-Selection, for a change confined to known server modules:
+Selection:
 
 - unit tests of each changed module and of modules that reference it
   (direct ``crate::<module>`` paths or grouped crate imports in their source);
@@ -9,15 +9,13 @@ Selection, for a change confined to known server modules:
   module token;
 - a short fixed smoke set (sign in, roll, rate, queue).
 
-Anything else is ``full``: migrations, the database layer, auth, config,
-ingress, crate roots, test support, build files, unknown paths, a changed
-module with no discoverable tests, or a missing smoke category. Non-server
-areas (website, docs, file-size lists, factory) add nothing, matching
-``factory_ci_scope.classify``.
+Shared foundations (database layer, auth, crate roots) add their own tests but
+not their dependents, which would be everything. Paths outside the server add
+nothing. The full suite runs on main every three hours, on merge batches and on
+manual runs, so a pull request does not repeat it.
 
 CI runs this script from the trusted base revision, never from the pull
-request, so a change cannot weaken its own gate. Until the picker exists on
-the base, CI runs the full suite.
+request, so a change cannot weaken its own gate.
 """
 from __future__ import annotations
 
@@ -30,20 +28,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rust_test_shards import parse_list_output
 
-FULL = "full"
 SRC = "native/roll-service/src/"
 TESTS = "native/roll-service/tests/"
 
-# Shared foundations: a change here can move any test, so run everything.
+# Shared foundations: nearly everything references these.
 BROAD_MODULES = frozenset({
     "auth", "config", "db", "ingress", "lib", "main", "api_error",
     "test_support", "routes", "router",
 })
-BROAD_PREFIXES = (
-    "native/migrate/", "native/contracts/", "api/",
-    SRC + "db/", SRC + "auth/", SRC + "routes/",
-)
-IGNORED_PREFIXES = ("frontend/", "docs/", ".file-size-baseline/")
+
 
 # Smoke categories: name substrings, two deterministic picks each.
 SMOKE = {
@@ -63,32 +56,18 @@ def _module_of(path: str) -> str | None:
     return None
 
 
-def changed_modules(paths: list[str]) -> frozenset[str] | None:
-    """Changed server modules, or None when the change must run full.
-
-    Test-file changes map to the module token in the file name. Paths in
-    non-server areas are ignored; any other path is unknown impact.
-    """
+def changed_modules(paths: list[str]) -> frozenset[str]:
+    """Server modules a change touches; test files map to their name token."""
     modules: set[str] = set()
     for path in paths:
-        if path.startswith(IGNORED_PREFIXES):
-            continue
-        if path.startswith(BROAD_PREFIXES):
-            return None
         module = _module_of(path)
         if module is not None:
-            if module in BROAD_MODULES or "test_support" in path:
-                return None
             modules.add(module)
-            continue
-        if path.startswith(TESTS) and path.endswith(".rs"):
-            stem = Path(path).stem
-            if "support" in stem or "fixture" in stem:
-                return None
-            modules.add(stem)
-            continue
-        return None
-    return frozenset(modules) if modules else None
+        elif path.startswith("native/migrate/"):
+            modules.add("migrate")
+        elif path.startswith(TESTS) and path.endswith(".rs"):
+            modules.add(Path(path).stem)
+    return frozenset(modules)
 
 
 def _grouped_imports(text: str) -> Iterator[str]:
@@ -156,17 +135,13 @@ def pick(
     pairs: list[tuple[str, str]],
     root: Path,
 ) -> tuple[list[str], list[str]]:
-    """Return (selected test names, report lines); full set on any doubt."""
+    """Return (selected test names, report lines)."""
     all_names = sorted({name for _, name in pairs})
     modules = changed_modules(paths)
-    if modules is None:
-        return all_names, [f"full suite: broad, shared or unknown impact "
-                            f"({len(all_names)} tests)"]
-    deps = dependents(modules, root)
+    deps = dependents(modules - BROAD_MODULES, root)
     wanted = modules | deps
     selected: set[str] = set()
     reasons: dict[str, str] = {}
-    covered: set[str] = set()
     binary_patterns = {
         module: _binary_module_pattern(module) for module in wanted
     }
@@ -180,17 +155,10 @@ def pick(
         hits = binary_matches[binary]
         if head in wanted:
             selected.add(name)
-            covered.add(head)
             reasons.setdefault(name, f"module {head}")
         elif hits:
             selected.add(name)
             reasons.setdefault(name, f"integration binary for {sorted(hits)[0]}")
-        covered.update(hits)
-    # A changed module with no discoverable tests is unknown impact.
-    for module in sorted(modules):
-        if module not in covered:
-            return all_names, [f"full suite: no tests discovered for "
-                                f"changed module {module}"]
     for category, needles in SMOKE.items():
         hits = sorted(
             name for name in all_names
@@ -203,7 +171,7 @@ def pick(
             selected.add(name)
             reasons.setdefault(name, f"smoke: {category}")
     report = [
-        f"changed modules: {', '.join(sorted(modules))}",
+        f"changed modules: {', '.join(sorted(modules)) or 'none'}",
         f"dependent modules: {', '.join(sorted(deps)) or 'none'}",
         f"selected {len(selected)} of {len(all_names)} server tests",
     ]
