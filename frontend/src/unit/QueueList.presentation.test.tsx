@@ -75,7 +75,7 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-describe('QueueList responsive rows', () => {
+describe('QueueList responsive columns', () => {
   it('falls back to one column when no breakpoint matches', () => {
     renderList()
     expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument()
@@ -89,30 +89,23 @@ describe('QueueList responsive rows', () => {
     expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
   })
 
-  it('keeps one column of wide rows on tablet', () => {
+  it('uses two columns on tablet', () => {
     viewport.tablet = true
     renderList()
-    expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
-  })
-
-  it('keeps one column of wide rows on a wide desktop', () => {
-    viewport.desktop = true
-    viewport.wide = true
-    renderList()
-    expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
-  })
-
-  it('keeps one column of wide rows on a narrow desktop', () => {
-    viewport.desktop = true
-    renderList()
-    expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
-  })
-
-  it('pairs compact search results in two columns on a wide desktop', () => {
-    viewport.desktop = true
-    viewport.wide = true
-    renderList({ isSearching: true })
     expect(galleryColumns()).toBe('repeat(2, minmax(0px, 1fr))')
+  })
+
+  it('uses four columns on a wide desktop', () => {
+    viewport.desktop = true
+    viewport.wide = true
+    renderList()
+    expect(galleryColumns()).toBe('repeat(4, minmax(0px, 1fr))')
+  })
+
+  it('uses three columns on a narrow desktop', () => {
+    viewport.desktop = true
+    renderList()
+    expect(galleryColumns()).toBe('repeat(3, minmax(0px, 1fr))')
   })
 })
 

@@ -1,8 +1,8 @@
-/** Estimated height of one collapsed wide Queue row in pixels (#7827). */
-export const CARD_HEIGHT = 64
+/** Height of a single card in pixels. */
+export const CARD_HEIGHT = 160
 
-/** Vertical gap between single-column rows; they are separated by a border. */
-export const ROW_GAP = 0
+/** Vertical gap between rows (matches Tailwind `gap-4` = 16px). */
+export const ROW_GAP = 16
 
 /**
  * Total height of one virtual row: card height + vertical gap.
