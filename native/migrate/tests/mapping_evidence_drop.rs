@@ -43,13 +43,6 @@ fn before_drop() -> Vec<Migration> {
         .collect()
 }
 
-fn drop_only() -> Vec<Migration> {
-    all_migrations()
-        .into_iter()
-        .filter(|migration| migration.version() == DROP_VERSION)
-        .collect()
-}
-
 async fn try_run(client: &mut Client, migrations: &[Migration]) -> Result<(), String> {
     client.batch_execute("SET search_path = ''").await.unwrap();
     let mut runner = Runner::new(migrations);
@@ -224,7 +217,7 @@ async fn drop_removes_the_five_columns_and_keeps_every_typed_value() {
     assert_eq!(evidence_columns(&client).await, 5);
     assert_eq!(evidence_triggers(&client).await, 5);
 
-    run(&mut client, &drop_only()).await;
+    run(&mut client, &all_migrations()).await;
     assert_eq!(evidence_columns(&client).await, 0, "all five columns are gone");
     assert_eq!(evidence_triggers(&client).await, 0, "all five triggers are gone");
 
@@ -334,7 +327,7 @@ async fn drop_refuses_missing_or_mismatched_typed_values_on_every_table() {
     for (table, mutation) in cases {
         let (db, mut client) = prepared_db().await;
         client.batch_execute(mutation).await.unwrap();
-        let error = try_run(&mut client, &drop_only())
+        let error = try_run(&mut client, &all_migrations())
             .await
             .expect_err("the drop must refuse");
         assert!(
