@@ -120,7 +120,7 @@ export function ReadingContextPillar({
     if (dependencyEdges.length === 0) return null
     if (dependencyEdges.every(e => e.target_issue_id === currentIssueId)) return 'Read first:'
     if (dependencyEdges.every(e => e.source_issue_id === currentIssueId)) return 'Comes before:'
-    return 'Read first:'
+    return 'Reading order links:'
   }, [dependencyEdges, currentIssueId])
 
   const openCurrentThread = () => {

@@ -150,7 +150,7 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     expect(screen.queryByText('Your Reading Order')).not.toBeInTheDocument()
   })
 
-  it('labels mixed-direction dependency edges as Read first', async () => {
+  it('uses a neutral heading when reading order links run both ways', async () => {
     const context: ReaderContextResponse = {
       ...baseContext,
       local_chain: {
@@ -170,13 +170,25 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
             id: 11,
             kind: 'dependency',
             source_issue_id: 98,
-            target_issue_id: 102,
+            target_issue_id: 101,
             source_thread_id: 7,
-            target_thread_id: 8,
-            source_label: 'Source',
-            target_label: 'Target',
+            target_thread_id: 1,
+            source_label: 'Earlier issue',
+            target_label: 'Current issue',
             note: null,
-            explanation: 'A dependency',
+            explanation: null,
+          },
+          {
+            id: 12,
+            kind: 'dependency',
+            source_issue_id: 101,
+            target_issue_id: 102,
+            source_thread_id: 1,
+            target_thread_id: 8,
+            source_label: 'Current issue',
+            target_label: 'Later issue',
+            note: null,
+            explanation: null,
           },
         ],
       },
@@ -185,8 +197,11 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(screen.getByText('Read first:')).toBeInTheDocument(),
+      expect(screen.getByText('Reading order links:')).toBeInTheDocument(),
     )
+    expect(screen.getByText('Earlier issue')).toBeVisible()
+    expect(screen.getByText('Later issue')).toBeVisible()
+    expect(screen.queryByText('Read first:')).not.toBeInTheDocument()
   })
 
   it('renders edge endpoint as a span when threadId is null', async () => {

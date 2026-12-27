@@ -231,7 +231,10 @@ const readerWordsPlugin = {
           // A string literal's source starts with a quote; numbers and booleans do not.
           if (node.type === 'Literal' && /^['"]/.test(node.raw ?? '')) return [String(node.value)]
           if (node.type === 'TemplateLiteral') {
-            return node.quasis.map((quasi) => quasi.value.cooked ?? '').filter(Boolean)
+            return [
+              ...node.quasis.map((quasi) => quasi.value.cooked ?? '').filter(Boolean),
+              ...node.expressions.flatMap((expression) => staticTexts(expression)),
+            ]
           }
           if (node.type === 'ConditionalExpression') {
             return [...staticTexts(node.consequent), ...staticTexts(node.alternate)]
