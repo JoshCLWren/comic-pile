@@ -207,13 +207,9 @@ export function resolveRollLandingSequence(
 
   const landings: number[] = []
   const raw = Array.isArray(response.face_landings) ? response.face_landings : []
-  // The server's list ends on its own resolving face, numbered for the die after
-  // the snooze. That stop is the winner, added below on the face shown here.
-  const intermediate = raw.length > 0 && raw[raw.length - 1] === response.resolving_face
-    ? raw.slice(0, -1)
-    : raw
-  for (const value of intermediate.slice(0, MAX_ANIMATED_LANDINGS)) {
-    if (usableFace(snapshot, value) != null && value !== resolving.face) {
+  const serverResolvingFace = isPositiveInteger(response.resolving_face) ? response.resolving_face : null
+  for (const value of raw.slice(0, MAX_ANIMATED_LANDINGS)) {
+    if (usableFace(snapshot, value) != null && value !== resolving.face && value !== serverResolvingFace) {
       landings.push(value)
     }
   }
