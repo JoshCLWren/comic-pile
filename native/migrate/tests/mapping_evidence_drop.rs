@@ -13,11 +13,11 @@
 
 #[path = "support/comicvine.rs"]
 mod comicvine;
-#[path = "support/migration_files.rs"]
-mod migration_files;
 #[path = "support/mapping_evidence_conflict_support.rs"]
 #[allow(dead_code)]
 mod conflict_support;
+#[path = "support/migration_files.rs"]
+mod migration_files;
 #[path = "support/mapping_evidence_series.rs"]
 #[allow(dead_code)]
 mod series_support;
@@ -218,8 +218,16 @@ async fn drop_removes_the_five_columns_and_keeps_every_typed_value() {
     assert_eq!(evidence_triggers(&client).await, 5);
 
     run(&mut client, &all_migrations()).await;
-    assert_eq!(evidence_columns(&client).await, 0, "all five columns are gone");
-    assert_eq!(evidence_triggers(&client).await, 0, "all five triggers are gone");
+    assert_eq!(
+        evidence_columns(&client).await,
+        0,
+        "all five columns are gone"
+    );
+    assert_eq!(
+        evidence_triggers(&client).await,
+        0,
+        "all five triggers are gone"
+    );
 
     assert_eq!(
         rebuilt_for(&client, "issue_identity_mapping_id", ISSUE_MAPPING).await,
@@ -230,7 +238,12 @@ async fn drop_removes_the_five_columns_and_keeps_every_typed_value() {
         })
     );
     assert_eq!(
-        rebuilt_for(&client, "issue_identity_mapping_id", ISSUE_MAPPING_NON_OBJECT).await,
+        rebuilt_for(
+            &client,
+            "issue_identity_mapping_id",
+            ISSUE_MAPPING_NON_OBJECT
+        )
+        .await,
         Value::Null,
         "a whole non-object document survives verbatim"
     );
