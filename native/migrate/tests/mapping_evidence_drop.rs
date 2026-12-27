@@ -307,6 +307,44 @@ async fn drop_removes_the_five_columns_and_keeps_every_typed_value() {
 }
 
 #[tokio::test]
+async fn drop_accepts_unresolved_reference_written_by_new_app_path_before_drop() {
+    let (db, mut client) = prepared_db().await;
+
+    // #8084 app path: insert without evidence_json (column keeps default '{}'),
+    // then sync the typed copy. The legacy column and typed copy differ by
+    // design for this row; the drop must accept it.
+    client
+        .execute(
+            "INSERT INTO public.global_cbl_definition_unresolved_references
+               (id, definition_id, custom_cbl_list_id, \"position\",
+                external_issue_identity_id, external_series_identity_id,
+                series_name, issue_number, created_at)
+             VALUES (8800402, 8800001, NULL, 2, NULL, NULL, 'Series', '2', NOW())",
+            &[],
+        )
+        .await
+        .unwrap();
+    client
+        .execute(
+            "SELECT public.mapping_evidence_sync_unresolved_reference(
+                 8800402, '{\"source\":\"adopter_participation\",\"reason\":\"missing\"}'::jsonb)",
+            &[],
+        )
+        .await
+        .unwrap();
+
+    run(&mut client, &all_migrations()).await;
+    assert_eq!(evidence_columns(&client).await, 0);
+
+    assert_eq!(
+        rebuilt_for(&client, "unresolved_reference_id", 8800402).await,
+        json!({"source": "adopter_participation", "reason": "missing"})
+    );
+
+    db.drop_database().await;
+}
+
+#[tokio::test]
 async fn drop_refuses_missing_or_mismatched_typed_values_on_every_table() {
     let cases: [(&str, &str); 5] = [
         (
