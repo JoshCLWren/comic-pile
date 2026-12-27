@@ -213,6 +213,55 @@ describe('committed Roll Again landing (#7387)', () => {
     expect(harness.enterRatingView).toHaveBeenCalledWith(907, 7, expect.objectContaining({ thread_id: 907 }))
   })
 
+  it('shows the server-saved comic when a stale die face belongs to another comic (#8106)', async () => {
+    const staleFaces = initialFaces.map(face => face.face === 2
+      ? { ...face, issueId: 205, threadId: 905, coverUrl: '/swamp-thing.jpg', identityLabel: 'Swamp Thing (1985) #5' }
+      : face)
+    const saved = {
+      ...offer(7, 2),
+      title: 'Greyshirt: Indigo Sunset',
+      issue_number: '1',
+      face_landings: [2],
+      resolving_face: 2,
+      direct_face: 2,
+      result_view: {
+        series_title: 'Greyshirt: Indigo Sunset',
+        issue_number: '1',
+        story_title: null,
+        cover_url: '/greyshirt.jpg',
+        cover_date: null,
+        credits: [],
+        tags: { characters: [], teams: [], other: [] },
+        reason: null,
+      },
+    }
+    const harness = renderReroll(() => Promise.resolve(saved), { faces: () => staleFaces })
+    await enterRating(harness)
+
+    act(() => { void harness.result.current.actions.handleReroll(900) })
+    await flushMicrotasks()
+
+    const resolvingFace = harness.result.current.actions.rerollPresentation?.faceArt
+      ?.find(face => face.face === 2)
+    expect(resolvingFace).toMatchObject({
+      face: 2,
+      issueId: 107,
+      threadId: 907,
+      coverUrl: '/greyshirt.jpg',
+      identityLabel: 'Greyshirt: Indigo Sunset #1',
+      action: null,
+    })
+    expect(harness.result.current.actions.spin).toMatchObject({
+      face: 2,
+      issueId: 107,
+      threadId: 907,
+      identityLabel: 'Greyshirt: Indigo Sunset #1',
+    })
+    // No other stale face cover is presented as the rolled comic.
+    expect(harness.result.current.actions.rerollPresentation?.faceArt
+      ?.some(face => face.coverUrl === '/swamp-thing.jpg')).toBe(false)
+  })
+
   it('restores the pending rating view after a definite reroll failure', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const reroll = vi.fn(() => Promise.reject(
