@@ -71,7 +71,10 @@ export async function measureTextContrast(page: Page, selector: string): Promise
   // before sampling the background pixels the reader actually sees.
   await page.evaluate(async () => {
     await document.fonts.ready
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    await Promise.all(Array.from(document.images).map(image => image.decode().catch(() => {})))
+    for (let frame = 0; frame < 4; frame += 1) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    }
   })
   const screenshot = await page.screenshot({ scale: 'css' }).finally(() =>
     style.evaluate((element, freeze) => {
