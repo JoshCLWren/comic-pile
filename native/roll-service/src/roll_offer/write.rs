@@ -91,7 +91,12 @@ pub(crate) async fn existing_offer(
              WHERE user_id=$1 AND type='roll'
                AND selected_thread_id IS NOT NULL
                AND die IS NOT NULL AND result IS NOT NULL
-               AND context->>'roll_offer_key'=$2
+               AND id IN (
+                   SELECT id FROM events WHERE user_id=$1 AND roll_offer_key=$2
+                   UNION ALL
+                   SELECT id FROM events WHERE user_id=$1 AND roll_offer_key IS NULL
+                       AND context->>'roll_offer_key'=$2
+               )
              ORDER BY timestamp DESC,id DESC LIMIT 1",
             &[&user.id(), &key],
         )
@@ -127,8 +132,8 @@ pub(crate) async fn existing_offer(
 /// storage was dropped in #5886.
 pub(crate) const OFFER_EVENT_INSERT: &str = "INSERT INTO events
    (type,user_id,selected_thread_id,die,result,issue_id,
-    issue_number,selection_method,context,timestamp)
- VALUES ('roll',$1,$2,$3,$4,$5,$6,'rust_uniform',$7::text::json,NOW())
+    issue_number,selection_method,context,timestamp,roll_offer_key)
+ VALUES ('roll',$1,$2,$3,$4,$5,$6,'rust_uniform',$7::text::json,NOW(),$8)
  RETURNING id";
 
 pub(crate) struct OfferWrite<'a> {
@@ -168,6 +173,7 @@ pub(crate) async fn persist_offer(
                 &write.issue_id,
                 &write.issue_number,
                 &context.to_string(),
+                &write.idempotency_key,
             ],
         )
         .await
