@@ -16,9 +16,9 @@
 }
 
 /* #8015: one shared reading surface for text-heavy content columns on the wall.
-   Same semantic page colour as cover-wall-backing, with enough opacity for AA
-   contrast over bright, dark and busy covers while keeping the art visible. */
+   Opaque page colour so text keeps AA contrast over bright, dark and busy cover
+   art (including the rating-stage scrim) in every appearance. */
 .reading-surface {
-  background: color-mix(in srgb, var(--theme-bg-page) 95%, transparent);
+  background: var(--theme-bg-page);
   border-radius: 0.5rem;
 }
