@@ -76,16 +76,16 @@ Constraints/indexes: subject exclusive arc `CHECK (num_nonnulls(subject_catalog_
 | `source_record_ref` | `text` nullable opaque provider record id (only where no local feed-row FK exists; not a join key) |
 | `last_seen_at` | `timestamptz NOT NULL` |
 | `is_correction` | `boolean NOT NULL DEFAULT false` (admin correction/hide marker; see Corrections) |
-| `corrected_fact_source_id` | `bigint NULL REFERENCES fact_sources(id) ON DELETE CASCADE` (the wrong assertion this correction targets) |
+| `corrected_fact_source_id` | `bigint NULL REFERENCES fact_sources(id) ON DELETE SET NULL` (the wrong assertion this correction targets; SET NULL so a correction outlives the assertion it retracts) |
 | `note` | `text NULL` (admin reason; optional) |
 
-Constraints/indexes: exclusive arc for source origin (exactly one origin payload). `UNIQUE` per (fact, source origin) so a source asserts a fact once; `last_seen_at` updates on re-seen. Index `fact_id`, and indexes on each source FK column. Retention: rows are removed when their source feed row is deleted (`CASCADE`) or when an admin removes an assertion; no time-expiry (facts are curated metadata). A fact is visible when it has >=1 non-corrected supporting source row and is not hidden by an admin correction (below). A fact with no supporting source rows is deleted by the write transaction that removed the last source row, **unless** it has an `admin` source row (`source_kind='admin'`) - admin-authored facts survive feed removal.
+Constraints/indexes: exclusive arc for source origin (exactly one origin payload). `UNIQUE` per (fact, source origin) so a source asserts a fact once; `last_seen_at` updates on re-seen. Index `fact_id`, and indexes on each source FK column. Retention: ordinary support rows are removed when their source feed row is deleted (`CASCADE`) or when an admin removes an assertion; no time-expiry (facts are curated metadata). **Correction rows (`is_correction=true`) are durable: their `corrected_fact_source_id` target is `SET NULL` when that assertion's feed row is deleted, and they survive feed removal; they are removed only by an explicit admin undo.** A fact is visible when it has >=1 non-corrected supporting source row and is not hidden by an active admin correction (below). A fact with no supporting source rows is deleted by the write transaction that removed the last source row, **unless** it has an `admin` source row (`source_kind='admin'`) - admin-authored facts survive feed removal.
 
 ## Semantics
 
 - **Sources, not a source.** ComicVine and GCD both crediting Dave Stewart as colorist = one `facts` row + two `fact_sources` rows. Disagreeing sources are both shown, each attributed. Agreement is rendered as one fact listing all its sources.
 - **Source removal.** When a source stops asserting a fact, delete only that source's `fact_sources` row (keyed by its own feed row/id). The fact remains while any other source still supports it. When the last supporting source row is removed, delete the fact in the same transaction (unless an admin `fact_sources` row exists).
-- **Corrections always win.** An admin correction is a `fact_sources` row with `source_kind='admin', is_correction=true` targeting the wrong fact/source (or an admin action that records a "hide" correction for a wrong fact). The shared query excludes a fact (or a specific wrong assertion) that has an active admin correction; corrections are shown as "corrected by admin" with actor/time, never silently dropped. Corrections are per-fact (shared), not per-reader.
+- **Corrections always win.** An admin correction is a `fact_sources` row with `source_kind='admin', is_correction=true` targeting the wrong fact/source (or an admin action that records a "hide" correction for a wrong fact). The shared query excludes a fact (or a specific wrong assertion) that has an active admin correction; corrections are shown as "corrected by admin" with actor/time, never silently dropped. Corrections are per-fact (shared), not per-reader. If a provider later clears and re-adds the same wrong assertion, the correction stays active and the reasserted assertion remains suppressed until an admin explicitly retracts the correction; the reasserted source row is retained for audit but does not reappear.
 - **No personal versions.** No per-reader correction, no approval queue, no user metadata shadow tables. Reader-owned tags/ratings/reading order/progress are not metadata and remain private.
 
 ## How facts get in
@@ -94,6 +94,8 @@ Constraints/indexes: exclusive arc for source origin (exactly one origin payload
 2. **Admin API (shared).** Add an admin-only write API that creates/links entities and adds/removes facts with an explicit source (`admin` or a named external source ref) in one transaction, recording `created_by_user_id`/actor and writing an audit event. Bulk routes never take a user id; they act on shared catalog subjects.
 3. **comic-ripper / `comicpile_tags.py`.** `comicpile_tags.py` (comic-ripper) currently writes tags; it must switch to the admin/facts API (or a dedicated admin ingest endpoint) that writes `fact_sources` with `source_kind='gcd'` (or `file_scan` as appropriate) and real source refs. Until it switches, new GCD facts would keep appearing as tags - the migration plan includes cutting it over before retiring tag-carried GCD facts. <!-- docs-path-check: ignore -->
 4. **File scan / other sources.** Same path as (2): assert facts with a source kind; no new table set.
+
+**Bulk ingest contracts (comic-ripper cutover).** The comic-ripper / `comicpile_tags.py` cutover needs three API surfaces on the admin ingest endpoint before it can stop writing tags: (a) a paged read for missing facts — list catalog subjects without a shared fact for a given source kind, paged, so the ripper finds its work; (b) a bulk readback of existing facts/tags — return the current shared facts plus tag-carried facts for a subject so the ripper can verify what's already present; (c) a replay-safe bulk write with per-row outcomes — accept a batch of fact assertions, write each idempotently in one set-based transaction, and return per-row success/skip/conflict outcomes so a partial failure can be replayed without duplicating facts. Child issue 1 defines these routes (or names existing routes that fulfill them); exact request/response shapes remain follow-up work. <!-- docs-path-check: ignore -->
 
 All write paths are owner-scoped to admins (see Authz) and run as set-based transactions (no per-user loops; metadata is shared).
 
@@ -119,10 +121,14 @@ Today `catalog_issues.canonical_external_identity_id` and `catalog_series.canoni
 | `issue_metadata_corrections` (issue_id -> user-owned issue, `user_id`/owner via issue) | per-user metadata correction payload | replace with shared admin correction `fact_sources`/audit; migrate any admin-worthy corrections, then drop |
 | `comicvine_metadata_refresh_requests.user_id` / per-user refresh state (if present) | per-user refresh request/metadata action | remove; refresh becomes an admin/shared feed action with audit |
 | tag assignments used as metadata proxies (`writer:`, `character:`, etc. per user thread/issue via tags) | per-reader copied metadata facts (~178k rows) | replaced by shared `facts`; delete only after name-by-name comparison finds nothing missing (child issue 3) |
+| `issue_external_identity_mappings` | per-user confirmed issue -> external identity links (ComicVine); live writes in `catalog_commit/confirmed_links.rs` | redirect confirmed-link writes to shared `entity_source_ids`/fact attributions, migrate curatable links, then drop | <!-- docs-path-check: ignore -->
+| `thread_external_series_mappings` | per-user confirmed series -> external identity links; live writes in `catalog_commit/confirmed_links.rs` (`confirmed_links::persist`) | same replacement path as issue mappings; stop per-user writes once the shared helper serves reads, then drop | <!-- docs-path-check: ignore -->
+| `mapping_conflict_facts` | per-user personal-vs-global mapping conflict snapshots (`user_id` FK) | fold the #6521/#6522 mapping-evidence and conflict resolutions into shared entity links and admin corrections, then drop |
+| manual creator credits (#7776: `thread_manual_credits` + normalized dual-write tables) | per-thread manual creator credits read via `thread_manual_credits_json` | move credits to shared `facts`/`entity_source_ids` with `source_kind='admin'`, then drop `thread_manual_credits` |
 | `reading_order_*`/progress/rating/snooze (`thread_snoozes`, positions, read state) | reader state, **not metadata** | keep (private) |
 | reader-created tags (non-`kind:` metadata tags) | reader organization, **not provider metadata** | keep (private) |
 
-(Child issue 1 inventories the exact columns with a query in the migration PR; this list is the design contract.)
+(Child issue 1 inventories the exact columns with a query in the migration PR; this list is the design contract. #6521/#6522 mapping-evidence work is folded into the shared entity-link/correction replacement path above.)
 
 ## Screens / read paths that touch `comicvine_*` today (move over without a second rewrite)
 
@@ -142,7 +148,7 @@ Plan to avoid a second rewrite per screen:
 ## Credit / licensing
 
 - Every fact renders all its sources by name (e.g. "ComicVine", "Grand Comics Database", "Metron", "Admin", "File scan") using `fact_sources.source_kind` + source record ref.
-- Before importing/displaying GCD-sourced facts, verify the Grand Comics Database license/attribution requirement for the specific data used and record the required credit string in the source-kind metadata/constants and in the UI footer/detail where GCD data appears. (GCD license terms must be confirmed during child issue 1; do not ship GCD data without the required attribution.)
+- Before importing/displaying GCD-sourced facts, confirm the Grand Comics Database (comics.org) data-use terms: its FAQ asks for attribution and a link back from any end use, and identifies CC BY-SA 4.0 except where noted. Name GCD as `CC BY-SA 4.0 (except where noted)` in the source-kind metadata/constants, render the required credit string with a linked attribution back to comics.org wherever GCD data appears in the UI footer/detail, and keep any dataset-specific exception check for implementation (do not ship GCD data without the required attribution).
 
 ## Acceptance mapping
 
