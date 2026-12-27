@@ -14,9 +14,9 @@ async fn seed(conn: &tokio_postgres::Client, user_id: i32) -> BTreeMap<i64, Valu
     conn.execute(
         "INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status,
-            manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+            is_test, is_blocked, queue_position_is_manual, created_at)
          VALUES (910701, $1, 'Typed Cover Search', 12, 20, 'active',
-                 '[]'::json, false, false, false, NOW())",
+                 false, false, false, NOW())",
         &[&user_id],
     )
     .await

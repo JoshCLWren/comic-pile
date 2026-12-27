@@ -102,9 +102,9 @@ async fn seed_base(fixture: &Fixture) {
         r#"
         INSERT INTO threads
           (id, user_id, title, issues_remaining, queue_position, status,
-           manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+           is_test, is_blocked, queue_position_is_manual, created_at)
         VALUES (765001, {user_id}, 'Source Link Series', 0, 1, 'active',
-                '[]'::json, false, false, false, NOW());
+                false, false, false, NOW());
 
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES (765010, 765001, '1', 'unread', NOW(), 1),

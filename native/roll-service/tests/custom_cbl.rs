@@ -70,9 +70,9 @@ async fn setup() -> Fixture {
          VALUES ({own_thread_id}, {user_id}, 'Saga', 1, 1, 'active',
                  false, false, false, NOW()),
                 ({other_thread_id}, {OTHER_USER_ID}, 'Saga', 1, 1, 'active',
-                 '[]'::json, false, false, false, NOW()),
+                 false, false, false, NOW()),
                 ({exiles_thread_id}, {user_id}, 'Exiles', 1, 2, 'active',
-                 '[]'::json, false, false, false, NOW());
+                 false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES ({own_issue_id}, {own_thread_id}, '7', 'unread', NOW(), 1),
                 ({other_issue_id}, {other_thread_id}, '7', 'unread', NOW(), 1),
