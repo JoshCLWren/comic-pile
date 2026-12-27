@@ -248,6 +248,56 @@ class TestDeterminismGuardTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn("non-allowlisted fe-waitfortimeout", failures[0])
 
+    def test_audit_real_sleep_caught(self) -> None:
+        """A real sleep in a screen test fails the guard; the test time limit does not (#7759)."""
+        root = self.temporary_root()
+        relative = "frontend/src/test/held.audit.ts"
+        write(
+            root / relative,
+            "import { setTimeout as delay } from 'node:timers/promises'\n"
+            "await new Promise((resolve) => setTimeout(resolve, 2000))\n"
+            "test.setTimeout(60_000)\n"
+            "await page.clock.runFor(2000)\n"
+            "import { setInterval } from \"timers\"\n"
+            "// setTimeout( in prose is not a hit\n"
+            "window.setTimeout(resolve, 2000)\n"
+            "globalThis.setTimeout(resolve, 2000)\n"
+            "setInterval(poll, 50)\n",
+        )
+        hits = guard.collect_hits(root)
+        self.assertEqual(
+            [(hit.line, hit.pattern) for hit in hits],
+            [(line, guard.FE_AUDIT_REAL_SLEEP) for line in (1, 2, 5, 7, 8, 9)],
+        )
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 6)
+        self.assertIn("non-allowlisted fe-audit-real-sleep", failures[0])
+
+    def test_comment_marker_in_string_does_not_hide_code(self) -> None:
+        """A glob like '/**' in a string must not hide a later sleep (#7759)."""
+        root = self.temporary_root()
+        write(
+            root / "frontend/src/test/glob.audit.ts",
+            "await page.route('https://cdn.example.test/**', (route) => route.fulfill())\n"
+            "await page.waitForTimeout(200)\n"
+            "const path = \"a/*b\" // a /* real */ comment\n"
+            "await page.waitForTimeout(100)\n",
+        )
+        write(
+            root / "native/roll-service/tests/glob.rs",
+            "fn f<'a>(x: &'a str) { let g = \"/assets/**\"; }\n"
+            "std::thread::sleep(Duration::from_millis(5));\n",
+        )
+        hits = guard.collect_hits(root)
+        self.assertEqual(
+            sorted((hit.path.rsplit("/", 1)[-1], hit.line, hit.pattern) for hit in hits),
+            [
+                ("glob.audit.ts", 2, guard.FE_WAITFORTIMEOUT),
+                ("glob.audit.ts", 4, guard.FE_WAITFORTIMEOUT),
+                ("glob.rs", 2, guard.RUST_SLEEP),
+            ],
+        )
+
     def test_comment_mentions_pass(self) -> None:
         """Prose mentioning a banned call is not a hit."""
         root = self.temporary_root()

@@ -127,7 +127,7 @@ for (const viewport of VIEWPORTS) {
       await expect(reason).toBeVisible({ timeout: OFFER_DELAY_MS + 10_000 })
     } finally {
       offer.release()
-      await page.clock.resume()
+      await page.clock.fastForward(5_000)
     }
     await expect(reason).toHaveText(RESULT_VIEW.reason)
     await expect(page.getByTestId('comic-header-title').first()).toContainText('Stage Comic 1')

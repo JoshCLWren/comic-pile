@@ -30,16 +30,21 @@ Patterns (matched on comment-stripped lines):
 * ``fe-waitfortimeout``: a ``waitForTimeout(`` call in ``*.audit.ts``
   (#7759). Screen tests wait for the state itself (``waitForState`` /
   ``waitForQuietState``) or release a gated mocked response; a fixed
-  sleep fails on slow runners when the app is correct. Audit files are
-  scanned for these two patterns; their remaining real sleeps (mocked
-  route delays) stay tracked by the #7759 burn-down.
+  sleep fails on slow runners when the app is correct.
+* ``fe-audit-real-sleep``: a real sleep in ``*.audit.ts`` (#7759): a bare
+  ``setTimeout(`` call or an import from ``timers`` /
+  ``timers/promises``. A mocked response is held with a gate that the
+  test releases (``gateRollOffers`` / ``rollThroughHeldOffer``), and
+  waiting time moves on the fake page clock (``page.clock.runFor``).
+  ``test.setTimeout(`` (the Playwright test time limit) is not a hit.
 
 Scopes: ``native/roll-service/tests/**`` plus the ``#[cfg(test)]`` test
 modules in ``native/roll-service/src/db.rs`` (both test modules run to
 end-of-file there today, so the region starts at the first ``mod tests``
 boundary; production sleeps at ``db.rs`` backoff sites stay unscanned),
 and ``frontend/src/**/*.test.{ts,tsx}``, plus ``frontend/src/**/*.audit.ts``
-for ``fe-pauseat-running-clock`` and ``fe-waitfortimeout``. Production ``src/**`` is out of
+for ``fe-pauseat-running-clock``, ``fe-waitfortimeout`` and
+``fe-audit-real-sleep``. Production ``src/**`` is out of
 scope: backoff, deadline and logging code legitimately sleeps and reads
 elapsed time. Other inline ``#[cfg(test)]`` modules under ``src/`` are a
 documented v1 limitation, not scanned. String literals are not parsed,
@@ -92,6 +97,17 @@ FRONTEND_PATTERNS = (
 FE_PAUSEAT_RUNNING_CLOCK = "fe-pauseat-running-clock"
 FE_WAITFORTIMEOUT = "fe-waitfortimeout"
 FE_WAITFORTIMEOUT_RE = re.compile(r"\bwaitForTimeout\s*\(")
+FE_AUDIT_REAL_SLEEP = "fe-audit-real-sleep"
+# A bare or global-object timer is a real sleep. Other member calls, such as
+# `test.setTimeout`, are not.
+FE_AUDIT_REAL_SLEEP_RE = re.compile(
+    r"(?:(?<![.\w$])|(?<![\w$])(?:window|globalThis|self)\??\.)set(?:Timeout|Interval)\s*\("
+    r"|['\"](?:node:)?timers(?:/promises)?['\"]"
+)
+AUDIT_PATTERNS = (
+    (FE_WAITFORTIMEOUT, FE_WAITFORTIMEOUT_RE),
+    (FE_AUDIT_REAL_SLEEP, FE_AUDIT_REAL_SLEEP_RE),
+)
 PAUSE_AT_CALL_RE = re.compile(r"\bpauseAt\s*\(")
 RUNNING_CLOCK_RE = re.compile(
     r"(?:\bDate|\bperformance)\.now\s*\(|\bnew\s+Date\s*\(\s*\)"
@@ -127,12 +143,41 @@ class Hit:
 ALLOWLIST: tuple[AllowEntry, ...] = ()
 
 
-def strip_comments(lines: list[str]) -> list[str]:
+def string_quotes(path: str) -> str:
+    """Return the string quote characters of the file's language.
+
+    Rust uses ``'`` for lifetimes as well as characters, so only ``"`` opens a
+    Rust string. TypeScript strings open with ``'``, ``"`` or a backtick.
+    """
+    return "\"" if path.endswith(".rs") else "'\"`"
+
+
+def string_end(line: str, start: int) -> int:
+    """Return the index after the string that opens at ``start``.
+
+    A backslash escapes the next character. A string with no closing quote
+    on this line runs to the end of the line.
+    """
+    quote = line[start]
+    index = start + 1
+    while index < len(line):
+        if line[index] == "\\":
+            index += 2
+        elif line[index] == quote:
+            return index + 1
+        else:
+            index += 1
+    return len(line)
+
+
+def strip_comments(lines: list[str], quotes: str = "") -> list[str]:
     """Blank out ``//`` and ``/* */`` comments, preserving line count.
 
     Nesting depth is tracked so Rust block comments behave; ``//`` after a
     ``:`` (as in ``https://`` inside a string) is not treated as a comment.
-    String literals are left untouched (documented v1 limitation).
+    A string that opens with one of ``quotes`` is kept as written and its
+    contents never start a comment, so a glob such as ``'/assets/**'`` does
+    not hide the code after it (#7759). Strings stay scanned for patterns.
     """
     result: list[str] = []
     depth = 0
@@ -160,6 +205,10 @@ def strip_comments(lines: list[str]) -> list[str]:
             elif line.startswith("//", index) and (index == 0 or line[index - 1] != ":"):
                 chars.append(" " * (len(line) - index))
                 index = len(line)
+            elif line[index] in quotes:
+                end = string_end(line, index)
+                chars.append(line[index:end])
+                index = end
             else:
                 chars.append(line[index])
                 index += 1
@@ -195,7 +244,7 @@ def scan_lines(
 ) -> list[Hit]:
     """Return pattern hits in ``lines[start:]`` with 1-based positions."""
     hits: list[Hit] = []
-    stripped = strip_comments(lines)
+    stripped = strip_comments(lines, string_quotes(path))
     for offset in range(start, len(lines)):
         for pattern, regex in patterns:
             if regex.search(stripped[offset]):
@@ -235,7 +284,7 @@ def call_argument(text: str, open_paren: int) -> str:
 
 def scan_pause_at_calls(path: str, lines: list[str]) -> list[Hit]:
     """Return hits where an audit ``pauseAt`` target reads a moving clock."""
-    stripped = strip_comments(lines)
+    stripped = strip_comments(lines, string_quotes(path))
     text = "\n".join(stripped)
     hits: list[Hit] = []
     for match in PAUSE_AT_CALL_RE.finditer(text):
@@ -290,9 +339,7 @@ def collect_hits(root: Path) -> list[Hit]:
             if lines is not None:
                 rel = path.relative_to(root).as_posix()
                 hits.extend(scan_pause_at_calls(rel, lines))
-                hits.extend(
-                    scan_lines(rel, lines, ((FE_WAITFORTIMEOUT, FE_WAITFORTIMEOUT_RE),))
-                )
+                hits.extend(scan_lines(rel, lines, AUDIT_PATTERNS))
     return hits
 
 

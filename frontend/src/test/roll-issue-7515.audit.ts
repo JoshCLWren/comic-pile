@@ -72,7 +72,7 @@ test('#7515 saving a tag filter changes the pool without a follow-up GET', async
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
-    await page.clock.resume()
+    await page.clock.fastForward(5_000)
   }
   expect((await response).ok()).toBe(true)
   await expect(title).toContainText('Stage Comic 1')
