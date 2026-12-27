@@ -83,14 +83,14 @@ async fn a_public_error_or_cookie_response_is_never_stored() {
 }
 
 #[test]
-fn release_source_identity_window_is_public_short_cache() {
+fn release_source_identity_window_is_public_cache() {
     assert_eq!(
         policy(&Method::GET, "/api/v2/releases/sourceIdentities"),
-        Policy::PublicShort
+        Policy::Public
     );
     assert_ne!(
         policy(&Method::POST, "/api/v2/releases/sourceIdentities"),
-        Policy::PublicShort
+        Policy::Public
     );
 }
 
