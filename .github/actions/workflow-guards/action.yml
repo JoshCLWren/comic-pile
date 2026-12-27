@@ -146,7 +146,7 @@ runs:
 
     - name: Rotisserie adopter contract
       shell: bash
-      run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py tests/test_rotisserie_factory_boundary.py
+      run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py tests/test_rotisserie_factory_boundary.py tests/test_rotisserie_merge_drain_contract.py
     # The contributor fork CI guards must actually gate CI, not merely be
     # linted/type-checked. This job is required on both the full and the
     # factory-only fast path, so the assertions run for every pull request.

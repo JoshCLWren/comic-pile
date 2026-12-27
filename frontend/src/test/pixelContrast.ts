@@ -14,7 +14,6 @@ export interface TextContrast {
 }
 
 const FREEZE_TRANSITIONS = '*, *::before, *::after { transition: none !important; }'
-
 const HIDE_TEXT = `*, *::before, *::after {
   color: transparent !important; -webkit-text-fill-color: transparent !important;
   text-decoration-color: transparent !important; text-shadow: none !important;
@@ -69,9 +68,7 @@ export async function measureTextContrast(page: Page, selector: string): Promise
 
   const style = await page.addStyleTag({ content: HIDE_TEXT })
   // Let the browser paint the hidden-text state (and any in-flight cover decode)
-  // before sampling the background pixels the reader actually sees. A reload or
-  // cover swap can leave the screenshot capturing a mid-paint frame, which makes
-  // text look like it has no contrast against the cover.
+  // before sampling the background pixels the reader actually sees.
   await page.evaluate(async () => {
     await document.fonts.ready
     await Promise.all(Array.from(document.images).map(image => image.decode().catch(() => {})))

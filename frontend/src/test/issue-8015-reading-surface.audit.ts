@@ -135,6 +135,14 @@ for (const look of LOOKS) {
       await expect.poll(() => page.locator('.roll-rate-art img').evaluateAll(images =>
         images.length > 0 && images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
       )).toBe(true)
+      // Measure the settled screen, not the intentional reduced-motion entrance.
+      const stage = page.getByTestId('roll-rate-stage')
+      await stage.evaluate(async element => {
+        await Promise.all(element.getAnimations()
+          .filter(animation => animation instanceof CSSAnimation && animation.animationName === 'reduced-die-appear')
+          .map(animation => animation.finished))
+      })
+      await expect(stage).toHaveCSS('opacity', '1')
       await expectReadable(page, `rating over a ${cover} cover`, '[data-testid="rating-region-comic"]')
       await page.evaluate(() => window.scrollTo(0, 0))
       const back = await measureTextContrast(page, '[data-testid="roll-rate-back-to-queue"], [data-testid="roll-back-to-queue"]')
