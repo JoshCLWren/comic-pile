@@ -53,9 +53,11 @@ BEGIN
         canonical_value := entry.value;
 
         IF entry.key = 'method'
-           AND public.mapping_evidence_parse('text', doc -> 'match_method') IS NOT NULL
-           AND public.mapping_evidence_parse('text', doc -> 'match_method')
-               = public.mapping_evidence_parse('text', entry.value) THEN
+           AND NOT (
+               public.mapping_evidence_parse('text', doc -> 'match_method') IS NOT NULL
+               AND public.mapping_evidence_parse('text', doc -> 'match_method')
+                   <> public.mapping_evidence_parse('text', entry.value)
+           ) THEN
             expected_key := 'match_method';
         END IF;
 
