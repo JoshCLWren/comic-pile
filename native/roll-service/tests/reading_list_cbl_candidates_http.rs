@@ -103,12 +103,12 @@ async fn seed_catalog_and_fixture(state: &Arc<AppState>, user_id: i32) {
         -- Reader-owned threads and issues
         INSERT INTO threads
           (id, user_id, title, issues_remaining, queue_position, status,
-           manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+           is_test, is_blocked, queue_position_is_manual, created_at)
         VALUES
           (910101, {user_id}, 'Mister Miracle', 3, 1, 'active',
-           '[]'::json, false, false, false, NOW()),
+           false, false, false, NOW()),
           (910102, {user_id}, 'Justice League International', 2, 2, 'active',
-           '[]'::json, false, false, false, NOW());
+           false, false, false, NOW());
 
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES
