@@ -140,7 +140,7 @@ pub(super) fn after_unsnooze(
     browser: Option<&str>,
     thread_id: i32,
 ) -> Result<HashSet<i32>, ApiError> {
-    let mut snoozed = crate::roll_resources::parse_snoozed(browser)?;
+    let mut snoozed = crate::thread_snoozes::parse_snoozed(browser)?;
     snoozed.remove(&thread_id);
     Ok(snoozed)
 }
