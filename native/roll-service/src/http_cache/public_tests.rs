@@ -81,3 +81,39 @@ async fn a_public_error_or_cookie_response_is_never_stored() {
     let error = apply_response(Policy::Public, &HeaderMap::new(), error).await;
     assert_eq!(error.headers()[header::CACHE_CONTROL], "no-store");
 }
+
+#[test]
+fn release_source_identity_window_is_public_short_cache() {
+    assert_eq!(
+        policy(&Method::GET, "/api/v2/releases/sourceIdentities"),
+        Policy::PublicShort
+    );
+    assert_ne!(
+        policy(&Method::POST, "/api/v2/releases/sourceIdentities"),
+        Policy::PublicShort
+    );
+}
+
+#[tokio::test]
+async fn release_source_identity_window_uses_short_public_cache() {
+    let selected = policy(&Method::GET, "/api/v2/releases/sourceIdentities");
+    let response = apply_response(selected, &HeaderMap::new(), json()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "public, max-age=0, s-maxage=60, must-revalidate"
+    );
+    assert!(response.headers().contains_key(header::ETAG));
+    assert!(!response.headers().contains_key(header::VARY));
+    assert!(!response.headers().contains_key(header::SET_COOKIE));
+
+    let mut conditional = HeaderMap::new();
+    conditional.insert(header::IF_NONE_MATCH, response.headers()[header::ETAG].clone());
+    let same = apply_response(Policy::PublicShort, &conditional, json()).await;
+    assert_eq!(same.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(
+        same.headers()[header::CACHE_CONTROL],
+        "public, max-age=0, s-maxage=60, must-revalidate"
+    );
+    assert!(!same.headers().contains_key(header::VARY));
+}

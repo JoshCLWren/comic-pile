@@ -116,8 +116,8 @@ async fn seed_chew(
     };
     let sql = format!(
         r#"
-        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, created_at, is_blocked, is_test, manual_creator_credits, queue_position_is_manual)
-        VALUES ({thread_id}, {uid}, 'Chew', 0, 1, 'active', 2, now(), false, false, '[]', false);
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, created_at, is_blocked, is_test, queue_position_is_manual)
+        VALUES ({thread_id}, {uid}, 'Chew', 0, 1, 'active', 2, now(), false, false, false);
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES ({issue1}, {thread_id}, '1', 'unread', now(), 1), ({issue2}, {thread_id}, '2', 'unread', now(), 2);
         {series_sql}

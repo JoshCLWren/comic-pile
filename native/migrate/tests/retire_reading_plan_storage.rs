@@ -451,8 +451,11 @@ async fn retirement_preserves_canonical_data_and_drops_obsolete_storage() {
     // Tags keep ReadingList and Thread assignments; ContinuityPlan rows go.
     let tags = client
         .query(
-            "SELECT target_type, target_id FROM tag_assignments \
-             WHERE tag_id = 700201 ORDER BY target_type, target_id",
+            "SELECT CASE WHEN issue_id IS NOT NULL THEN 'Issue' \
+                    WHEN thread_id IS NOT NULL THEN 'Thread' \
+                    ELSE 'ReadingList' END AS target_type, \
+                    COALESCE(issue_id, thread_id, custom_cbl_list_id) AS target_id \
+             FROM tag_assignments_arc WHERE tag_id = 700201 ORDER BY target_type, target_id",
             &[],
         )
         .await
@@ -480,7 +483,7 @@ async fn retirement_preserves_canonical_data_and_drops_obsolete_storage() {
                (SELECT count(*) FROM custom_cbl_entries), \
                (SELECT count(*) FROM dependencies), \
                (SELECT count(*) FROM thread_release_follows), \
-               (SELECT count(*) FROM tag_assignments), \
+               (SELECT count(*) FROM tag_assignments_arc), \
                (SELECT count(*) FROM cbl_adoption_receipts), \
                (SELECT count(*) FROM collection_exclusions))",
             &[],

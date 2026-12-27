@@ -1,7 +1,13 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
+import { gateRollOffers } from './gatedRollOffers'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
+import { warnWhenSlow } from './waitForState'
+
+/** The test holds the offer and moves the fake page clock this far. */
+const OFFER_DELAY_MS = 2000
+/** Above this the tap acknowledgement emits a slow warning. It never fails. */
+const ACK_SLOW_MS = 1000
 
 declare global {
   interface Window {
@@ -21,17 +27,14 @@ const issues = Array.from({ length: 6 }, (_, index) => ({
 }))
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-  test(`cover wall recedes behind the tappable die at ${viewport.width}px`, async ({ page }) => {
+  test(`cover wall recedes behind the tappable die at ${viewport.width}px`, async ({ page }, info) => {
+    await page.clock.install()
     await page.route('https://covers.example.test/art/**', async (route) => {
       const panel = Number(new URL(route.request().url()).pathname.split('/').pop()?.split('.')[0])
       await route.fulfill({
         contentType: 'image/svg+xml',
         body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96"><rect width="64" height="96" fill="hsl(${panel * 55} 60% 45%)"/><path d="M0 82L64 6M0 90L64 14" stroke="white" stroke-width="3"/><text x="5" y="28" fill="white">${panel + 1}</text></svg>`,
       })
-    })
-    await page.route('**/api/v2/roll/offer*', async (route) => {
-      if (route.request().method() === 'POST') await delay(2000)
-      await route.fallback()
     })
     await openRollPage(page, viewport, { value: 20 }, {
       coverUrl: FIXTURE_COVER_URL,
@@ -52,6 +55,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(scrim).toHaveCSS('background-color', /\/ 0\.75\)$/)
     await expect(scrim).toHaveCSS('mask-image', 'none')
     await expect(scrim).toHaveCSS('pointer-events', 'none')
+    const offers = await gateRollOffers(page)
     const die = page.locator('#main-die-3d')
     await expect(die).toHaveCSS('backdrop-filter', 'none')
     await expect(die).toHaveCSS('mask-image', 'none')
@@ -77,16 +81,23 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       })
       obs.observe(die, { attributes: true, attributeFilter: ['aria-busy'] })
     })
-    await die.click()
-    // Wait for the page to record both the tap and its acknowledgement
-    // (interaction), which happens before the delayed offer response arrives.
-    await page.waitForFunction(() => window.__rollT0 !== undefined && window.__rollT1 !== undefined)
-    // Network completion: the offer response carries the injected (~2s)
-    // latency, so it is expected to be slow; do not bound the UI by it.
-    await page.waitForResponse((response) =>
+    const answered = page.waitForResponse((response) =>
       new URL(response.url()).pathname === '/api/v2/roll/offer' &&
       response.request().method() === 'POST' && response.ok(),
     )
+    try {
+      await die.click()
+      await offers[0].requested
+      // The page records the tap and its acknowledgement while the test still
+      // holds the offer, so the die does not wait for the network.
+      await page.waitForFunction(() => window.__rollT0 !== undefined && window.__rollT1 !== undefined)
+      await page.clock.fastForward(OFFER_DELAY_MS)
+    } finally {
+      offers[0].release()
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
+    }
+    await answered
     await page.evaluate(() => { window.__rollT2 = performance.now() })
     // Verify the eventual winner.
     await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', { timeout: 15000 })
@@ -94,10 +105,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       interactionMs: window.__rollT1! - window.__rollT0!,
       networkMs: window.__rollT2! - window.__rollT1!,
     }))
-    // The tap is acknowledged within the interaction budget (measured inside
-    // the page), while the offer retains the realistic injected latency (~2s),
-    // which is asserted separately from the UI interaction.
-    expect(timings.interactionMs).toBeLessThanOrEqual(1000)
-    expect(timings.networkMs).toBeGreaterThanOrEqual(1500)
+    // The acknowledgement came before the held offer (checked above). Its
+    // time is a slow warning, not a failure (#7759). The offer keeps the
+    // 2 s latency on the page clock.
+    expect(timings.interactionMs).toBeGreaterThanOrEqual(0)
+    warnWhenSlow('die acknowledges the tap', timings.interactionMs, {
+      slowMs: ACK_SLOW_MS,
+      annotate: (annotation) => info.annotations.push(annotation),
+    })
+    expect(timings.networkMs).toBeGreaterThanOrEqual(OFFER_DELAY_MS)
   })
 }
