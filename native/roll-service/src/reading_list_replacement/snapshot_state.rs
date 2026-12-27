@@ -1,8 +1,7 @@
 //! #7647: typed storage for Reading List replacement snapshots.
 //!
-//! Reads come only from the `cbl_replacement_*` tables; every writer keeps
-//! writing the legacy JSON columns too (dual write) until the #7661 drop step,
-//! so rolling the app back is safe.
+//! Reads and writes use only the `cbl_replacement_*` tables; the legacy JSON
+//! columns are retired (#7661) and a later contract migration drops them.
 
 use super::EntryRow;
 use crate::{db, ApiError};
