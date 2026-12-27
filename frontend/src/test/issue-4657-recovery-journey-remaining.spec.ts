@@ -234,7 +234,9 @@ test('#4657 an ordering cycle is caught before commit and repaired only on expli
 
   // Back on the originating surface: no blocked row, and Roll agrees because
   // the settled boundary is what makes the issue eligible.
+  await page.getByRole('button', { name: `Show details for ${seriesTitle}` }).click()
   await expect(page.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
+  await page.getByRole('button', { name: `Hide details for ${seriesTitle}` }).click()
   // The authored series still holds its single authored issue, still #3.
   await page.goto(`/thread/${thread.id}?issue=${issueId}`)
   const authoredRows = page.locator('[id^="issue-"]')

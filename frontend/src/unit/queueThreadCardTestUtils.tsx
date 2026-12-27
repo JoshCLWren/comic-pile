@@ -1,6 +1,7 @@
 import { render } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
+import { useState } from 'react'
 import { vi } from 'vitest'
 import QueueThreadCard from '../pages/QueuePage/QueueThreadCard'
 import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
@@ -32,9 +33,14 @@ export function renderCard(
   thread: ThreadListItem,
   overrides: Partial<Parameters<typeof QueueThreadCard>[0]> = {},
 ) {
+  // The card is now controlled: the list owns `expanded`. Tests that render a
+  // single row in isolation drive expansion through this wrapper so the
+  // expand/collapse toggle works in both directions.
+  const { expanded: initialExpanded = true, ...cardProps } = overrides
   const defaults = {
     thread,
     index: 0,
+    expanded: initialExpanded,
     isBlocked: false,
     // SAFETY: this fixture declares no blocking dependencies
     blockingDependencies: [] as BlockingDependency[],
@@ -52,7 +58,18 @@ export function renderCard(
     onReposition: vi.fn(),
     onEdit: vi.fn(),
     onDependencies: vi.fn(),
-    ...overrides,
+    ...cardProps,
+  }
+  function RenderCard() {
+    const [expanded, setExpanded] = useState(initialExpanded)
+    return (
+      <QueueThreadCard
+        {...defaults}
+        thread={thread}
+        expanded={expanded}
+        onToggleExpanded={() => setExpanded((open) => !open)}
+      />
+    )
   }
   return {
     props: defaults,
@@ -61,7 +78,7 @@ export function renderCard(
         <MemoryRouter>
           <ToastProvider>
             <PositionMenuProvider>
-              <QueueThreadCard {...defaults} />
+              <RenderCard />
             </PositionMenuProvider>
           </ToastProvider>
         </MemoryRouter>

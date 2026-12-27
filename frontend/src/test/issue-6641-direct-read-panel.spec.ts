@@ -267,6 +267,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
     const row = page.locator(SELECTORS.threadList.threadItem).filter({ hasText: BLOCKED_TITLE })
+    await row.getByRole('button', { name: `Show details for ${BLOCKED_TITLE}` }).click()
     await expect(row.getByTestId('queue-thread-blocked-detail')).toBeVisible()
     await row.getByRole('button', { name: 'Read & Rate', exact: true }).click()
     const panel = page.getByTestId('direct-read-issue-panel')
