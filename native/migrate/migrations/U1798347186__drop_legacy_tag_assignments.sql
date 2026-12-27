@@ -27,32 +27,42 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public
 AS $$
 DECLARE
-    v_rows public.tag_assignments_arc[] := ARRAY[]::public.tag_assignments_arc[];
-    v_row public.tag_assignments_arc;
+    v_tag_id bigint;
+    v_thread_id bigint;
+    v_issue_id bigint;
+    v_custom_cbl_list_id bigint;
+    v_pass integer;
 BEGIN
-    IF TG_OP IN ('UPDATE', 'DELETE') THEN
-        v_rows := array_append(v_rows, OLD);
-    END IF;
-    IF TG_OP IN ('INSERT', 'UPDATE') THEN
-        v_rows := array_append(v_rows, NEW);
-    END IF;
+    FOR v_pass IN 1..2 LOOP
+        IF v_pass = 1 AND TG_OP IN ('UPDATE', 'DELETE') THEN
+            v_tag_id := OLD.tag_id;
+            v_thread_id := OLD.thread_id;
+            v_issue_id := OLD.issue_id;
+            v_custom_cbl_list_id := OLD.custom_cbl_list_id;
+        ELSIF v_pass = 2 AND TG_OP IN ('INSERT', 'UPDATE') THEN
+            v_tag_id := NEW.tag_id;
+            v_thread_id := NEW.thread_id;
+            v_issue_id := NEW.issue_id;
+            v_custom_cbl_list_id := NEW.custom_cbl_list_id;
+        ELSE
+            CONTINUE;
+        END IF;
 
-    -- Bump the tag owner and the owner of the tagged row. A shared tag has no
-    -- owner but still changes the filter of the reader who owns the target.
-    FOREACH v_row IN ARRAY v_rows LOOP
+        -- Bump the tag owner and the owner of the tagged row. A shared tag has no
+        -- owner but still changes the filter of the reader who owns the target.
         PERFORM public.bump_roll_pool_version(
-            (SELECT g.owner_user_id FROM public.tags g WHERE g.id = v_row.tag_id), false);
+            (SELECT g.owner_user_id FROM public.tags g WHERE g.id = v_tag_id), false);
         PERFORM public.bump_roll_pool_version(
-            (SELECT t.user_id FROM public.threads t WHERE t.id = v_row.thread_id), false);
+            (SELECT t.user_id FROM public.threads t WHERE t.id = v_thread_id), false);
         PERFORM public.bump_roll_pool_version(
             (SELECT t.user_id
              FROM public.issues i
              JOIN public.threads t ON t.id = i.thread_id
-             WHERE i.id = v_row.issue_id),
+             WHERE i.id = v_issue_id),
             false);
         PERFORM public.bump_roll_pool_version(
             (SELECT l.user_id FROM public.custom_cbl_lists l
-             WHERE l.id = v_row.custom_cbl_list_id),
+             WHERE l.id = v_custom_cbl_list_id),
             false);
     END LOOP;
     RETURN NULL;
