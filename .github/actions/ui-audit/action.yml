@@ -1,5 +1,5 @@
 name: Ui Audit
-description: CI steps for the ui-audit job in ci.yml
+description: Nightly Playwright steps (rendered audit and P0 regression)
 runs:
   using: composite
   steps:
@@ -40,8 +40,8 @@ runs:
       run: pnpm --filter frontend exec playwright install chromium
 
     # The inventory selector (scripts/e2e_regression_select.py) needs PyYAML.
-    # The PR lane and the scheduled regression lane both resolve the P0
-    # scope through this one selector; uv provides the locked environment.
+    # The rendered-audit lane and the scheduled regression lane both resolve
+    # the P0 scope through this one selector; uv provides the locked environment.
     - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
       with:
         python-version: '3.14'
@@ -54,15 +54,15 @@ runs:
     # One-selector proof: drive the shared runner's selection path and
     # compare its artifact against a direct selector run and an independent
     # inventory oracle, before spending browser time on the audit.
-    - name: Prove PR lane and regression lane share one selector
+    - name: Prove rendered-audit and regression lanes share one selector
       shell: bash
       run: uv run --frozen python -m pytest -q --no-cov tests/test_test_lane_unification.py
 
     - name: Set up Docker Buildx for the audit image cache
       uses: docker/setup-buildx-action@v4
 
-    # Produce one Docker-daemon image from this checkout. PRs still read the
-    # existing cache scope; only trusted main writes back to that scope.
+    # Produce one Docker-daemon image from this checkout. This nightly job
+    # reads the existing cache scope; only runs on main write back to that scope.
     - name: Build and load the audit backend image
       uses: docker/build-push-action@v7
       with:

@@ -118,9 +118,11 @@ for (const viewport of VIEWPORTS) {
     try {
       await page.getByTestId('main-die-3d').click()
       await offer.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
     } finally {
       offer.release()
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
     }
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20_000 })
 
