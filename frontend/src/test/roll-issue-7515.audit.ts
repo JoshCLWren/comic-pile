@@ -72,9 +72,11 @@ test('#7515 saving a tag filter changes the pool without a follow-up GET', async
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
-    // The response can arrive after this turn; let its landing animation finish.
-    await page.clock.resume()
   }
   expect((await response).ok()).toBe(true)
+  // The response can arrive after this turn; let its landing animation finish on
+  // real timers after the response is in hand. Resuming earlier jumps the paused
+  // fake clock to wall-clock time and can strand the landing (#7515).
+  await page.clock.resume()
   await expect(title).toContainText('Stage Comic 1')
 })

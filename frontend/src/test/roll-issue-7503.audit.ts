@@ -147,7 +147,9 @@ async function installTimeline(page: Page): Promise<void> {
       this.addEventListener('loadend', () => recordDone(href), { once: true })
       originalOpen.call(this, method, url, args[2] ?? true, args[3], args[4])
     }
-    document.addEventListener('pointerdown', () => { timeline.tapAt ??= now() }, { capture: true })
+    const markTap = () => { timeline.tapAt ??= now() }
+    document.addEventListener('pointerdown', markTap, { capture: true })
+    document.addEventListener('click', markTap, { capture: true })
   })
 }
 
@@ -199,6 +201,9 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
 
   const offer = page.getByRole('region', { name: 'Your next comic' })
   const readIt = offer.getByRole('button', { name: 'Read it' })
+  const offerResponse = page.waitForResponse(
+    (res) => res.url().endsWith('/api/v2/roll/offer') && res.request().method() === 'POST',
+  )
   try {
     // Use a real pointer at the measured button center. A synthetic click skips
     // pointerdown (the tap timestamp) and can activate an obscured control.
@@ -213,9 +218,12 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
     expect(affinityRequests).toEqual([])
   } finally {
     offers[0].release()
-    // The response can arrive after this turn; let its landing animation finish.
-    await page.clock.resume()
   }
+  expect((await offerResponse).ok()).toBe(true)
+  // The response can arrive after this turn; let its landing animation finish on
+  // real timers after the response is in hand. Resuming earlier jumps the paused
+  // fake clock to wall-clock time and can strand the landing (#7515).
+  await page.clock.resume()
 
   // The offer arrives after the held 2 s with the matching issue.
   await expect(readIt).toBeVisible({ timeout: OFFER_DELAY_MS + 20_000 })

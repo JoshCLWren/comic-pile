@@ -64,9 +64,12 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
-    await page.clock.resume()
   }
   expect((await response).ok()).toBe(true)
+  // The response can arrive after this turn; let its landing animation finish on
+  // real timers after the response is in hand. Resuming earlier jumps the paused
+  // fake clock to wall-clock time and can strand the landing (#7515).
+  await page.clock.resume()
   await expect(title).toContainText('Stage Comic 1')
   expect(offers).toBe(1)
 })
