@@ -7,8 +7,8 @@ pub(super) async fn replay_cbl_adoption_receipt(
     fingerprint: &str,
 ) -> Result<Option<CblAdoptionCommitResponseWire>, CommitErr> {
     // Rebuild the replayed response from the typed receipt rows plus the live
-    // canonical list (#7648, #7650). The receipt's JSON column is still
-    // dual-written by the writer but no read here touches it.
+    // canonical list (#7648, #7650). The legacy JSON column is no longer read
+    // or written; a later #7661 contract migration drops it.
     let row = tx
         .run_query_opt(
             concat!(
@@ -146,18 +146,18 @@ pub(super) async fn store_cbl_adoption_receipt(
 ) -> Result<(), CommitErr> {
     let response_json =
         serde_json::to_value(response).map_err(|e| CommitErr::Unexpected(e.to_string()))?;
-    // Dual write (#7648): the JSON column stays the rollback copy until the
-    // drop issue, and the typed rows are written from the same in-memory
-    // response in the same transaction. The receipt is upserted per
-    // (reader, source list), so its child rows are replaced with it.
+    // Write the typed rows from the same in-memory response in the same
+    // transaction; the legacy JSON column is retired (#7661) and no longer
+    // written. The receipt is upserted per (reader, source list), so its child
+    // rows are replaced with it.
     let receipt_id: i32 = tx
         .run_query_one(
-            "INSERT INTO cbl_adoption_receipts (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at, response_json)
-             VALUES ($1,$2,$3,$4,NOW(),$5)
+            "INSERT INTO cbl_adoption_receipts (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at)
+             VALUES ($1,$2,$3,$4,NOW())
              ON CONFLICT (user_id, cbl_source_list_id)
-             DO UPDATE SET custom_cbl_list_id = EXCLUDED.custom_cbl_list_id, request_fingerprint = EXCLUDED.request_fingerprint, response_json = EXCLUDED.response_json, created_at = NOW()
+             DO UPDATE SET custom_cbl_list_id = EXCLUDED.custom_cbl_list_id, request_fingerprint = EXCLUDED.request_fingerprint, created_at = NOW()
              RETURNING id",
-            &[&user_id, &list_id, &custom_cbl_list_id, &fingerprint, &response_json],
+            &[&user_id, &list_id, &custom_cbl_list_id, &fingerprint],
         )
         .await
         .map_err(receipt_write_error("store adoption receipt"))?
