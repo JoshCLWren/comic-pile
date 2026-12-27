@@ -25126,8 +25126,7 @@
         "summary": "`GET /api/v2/releases/sourceIdentities` — recorded source identities in a\nbounded release-time window, including hidden rows, with no release text.",
         "tags": [
           "releases"
-        ],
-        "x-comicpile-native-v2": true
+        ]
       }
     },
     "/api/v2/releases/sources": {
