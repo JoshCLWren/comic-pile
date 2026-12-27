@@ -33,6 +33,22 @@ DROP TRIGGER IF EXISTS tr_global_cbl_migration_snapshots_copy
 DROP FUNCTION IF EXISTS public.global_cbl_copy_personal_state_snapshot(integer);
 DROP FUNCTION IF EXISTS public.global_cbl_copy_migration_snapshot(integer);
 
+-- U1798044842 retired the checkpoint keys but did not rewrite stored documents.
+-- An entry can hold `"is_checkpoint": false` or an empty target list. These
+-- values carry no data, so the guard ignores them. Other values still count.
+CREATE FUNCTION pg_temp.without_retired_keys(entries jsonb) RETURNS jsonb
+LANGUAGE sql IMMUTABLE AS $strip$
+    SELECT CASE WHEN jsonb_typeof(entries) = 'array' THEN (
+        SELECT COALESCE(jsonb_agg(
+            CASE WHEN x.e -> 'checkpoint_target_issue_ids' = '[]'::jsonb
+                 THEN y.e - 'checkpoint_target_issue_ids' ELSE y.e END
+            ORDER BY x.ordinal), '[]'::jsonb)
+        FROM jsonb_array_elements(entries) WITH ORDINALITY AS x(e, ordinal)
+        CROSS JOIN LATERAL (SELECT CASE WHEN x.e -> 'is_checkpoint' = 'false'::jsonb
+                                        THEN x.e - 'is_checkpoint' ELSE x.e END) AS y(e)
+    ) ELSE entries END
+$strip$;
+
 DO $drop_guard$
 DECLARE
     bad bigint;
@@ -43,11 +59,13 @@ BEGIN
     SELECT count(*), min(s.id) INTO bad, first_id
     FROM public.global_cbl_personal_state_snapshots AS s
     WHERE (s.personal_state_json IS NOT NULL
-           AND s.personal_state_json::text IS DISTINCT FROM
-               public.global_cbl_personal_state_json(s.id)::text)
+           AND pg_temp.without_retired_keys(s.personal_state_json::jsonb)
+               IS DISTINCT FROM pg_temp.without_retired_keys(
+                   public.global_cbl_personal_state_json(s.id)::jsonb))
        OR (s.definition_identity_sequence IS NOT NULL
-           AND s.definition_identity_sequence::text IS DISTINCT FROM
-               public.global_cbl_identity_sequence_json(s.id)::text);
+           AND pg_temp.without_retired_keys(s.definition_identity_sequence::jsonb)
+               IS DISTINCT FROM pg_temp.without_retired_keys(
+                   public.global_cbl_identity_sequence_json(s.id)::jsonb));
     IF bad > 0 THEN
         RAISE EXCEPTION
             '#7661 drop refused: % global CBL personal snapshots hold JSON that differs from the typed tables (first id %)',
@@ -58,8 +76,9 @@ BEGIN
     SELECT count(*), min(s.id) INTO bad, first_id
     FROM public.global_cbl_migration_snapshots AS s
     WHERE s.snapshot_json IS NOT NULL
-      AND s.snapshot_json::text IS DISTINCT FROM
-          public.global_cbl_migration_snapshot_json(s.id)::text;
+      AND jsonb_set(s.snapshot_json::jsonb, '{entries}',
+              pg_temp.without_retired_keys(s.snapshot_json::jsonb -> 'entries'), false)
+          IS DISTINCT FROM public.global_cbl_migration_snapshot_json(s.id)::jsonb;
     IF bad > 0 THEN
         RAISE EXCEPTION
             '#7661 drop refused: % global CBL migration snapshots hold JSON that differs from the typed tables (first id %)',
@@ -81,8 +100,8 @@ BEGIN
        OR (payload ->> 'description') IS DISTINCT FROM st.description
        OR (payload ->> 'mode') IS DISTINCT FROM st.mode
        OR (payload ->> 'updated_at')::timestamptz IS DISTINCT FROM st.updated_at
-       OR payload -> 'entries' IS DISTINCT FROM (
-           SELECT COALESCE(jsonb_agg(jsonb_build_object(
+       OR pg_temp.without_retired_keys(payload -> 'entries') IS DISTINCT FROM (
+           SELECT pg_temp.without_retired_keys(COALESCE(jsonb_agg(jsonb_build_object(
                'issue_id', e.issue_id,
                'position', e.position,
                'series_name', t.title,
@@ -97,7 +116,7 @@ BEGIN
                ), '[]'::jsonb),
                'gate', e.gate,
                'skipped', e.skipped
-           ) ORDER BY e.position), '[]'::jsonb)
+           ) ORDER BY e.position), '[]'::jsonb))
            FROM public.cbl_replacement_state_entries AS e
            JOIN public.issues AS i ON i.id = e.issue_id
            JOIN public.threads AS t ON t.id = i.thread_id
@@ -225,13 +244,12 @@ BEGIN
            ))
        OR (sl.overlap_decisions_json IS NOT NULL
            AND sl.overlap_decisions_json IS DISTINCT FROM (
-               SELECT COALESCE((
-                   SELECT jsonb_agg(
-                       jsonb_build_object('overlap_id', d.overlap_id, 'choice', d.choice)
-                       ORDER BY d.ordinal
-                   ), '[]'::jsonb)
-                   FROM public.cbl_source_link_overlap_decisions AS d
-                   WHERE d.link_id = sl.id)
+               SELECT COALESCE(jsonb_agg(
+                   jsonb_build_object('overlap_id', d.overlap_id, 'choice', d.choice)
+                   ORDER BY d.ordinal
+               ), '[]'::jsonb)
+               FROM public.cbl_source_link_overlap_decisions AS d
+               WHERE d.link_id = sl.id
            ));
     IF bad > 0 THEN
         RAISE EXCEPTION

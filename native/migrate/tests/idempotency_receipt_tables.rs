@@ -344,8 +344,11 @@ async fn assert_round_trip(client: &Client) {
 
 #[tokio::test]
 async fn receipt_tables_backfill_round_trip_replay_and_cascade() {
-    let migrations = real_migrations();
+    let mut migrations = real_migrations();
     let version = target_version(&migrations);
+    // Only migrations through the one under test (#7648): #7661's drop
+    // removes the JSON columns this round-trip compares against.
+    migrations.retain(|(candidate, _, _)| *candidate <= version);
     let prior = refinery_migrations(&migrations, Some(version));
     let all = refinery_migrations(&migrations, None);
 

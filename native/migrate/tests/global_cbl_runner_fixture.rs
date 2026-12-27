@@ -6,8 +6,12 @@ use comicpile_migrate::connect;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
-#[path = "support/migrated_template.rs"]
-mod migrated_template;
+#[allow(dead_code)] // only the migration list helpers are used here
+#[path = "support/migration_scratch.rs"]
+mod migration_scratch;
+
+/// #7661 drops `snapshot_json`, which these fixtures write.
+const DROP_JSON: i32 = 1798317672;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -70,19 +74,29 @@ struct Scratch {
 }
 
 impl Scratch {
-    /// Fully-migrated clone (see `support/migrated_template.rs`); both
-    /// tests here only used `run()` as unasserted setup.
+    /// Migrated to just before #7661. Both tests here use the migrations as
+    /// unasserted setup.
     async fn create_migrated() -> Scratch {
         let name = format!(
             "migrate_test_{}_{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::SeqCst)
         );
-        migrated_template::create_migrated(&admin_url(), &name).await;
-        Scratch {
-            url: with_database(&admin_url(), &name),
-            name,
-        }
+        let admin = connect(&admin_url()).await.unwrap();
+        admin
+            .batch_execute(&format!("CREATE DATABASE {name}"))
+            .await
+            .unwrap();
+        let url = with_database(&admin_url(), &name);
+        let mut client = connect(&url).await.unwrap();
+        let before =
+            migration_scratch::migrations_before(&migration_scratch::real_migrations(), DROP_JSON);
+        migration_scratch::run_migrations(
+            &mut client,
+            &migration_scratch::refinery_migrations(&before, None),
+        )
+        .await;
+        Scratch { url, name }
     }
 
     async fn client(&self) -> Client {

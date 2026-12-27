@@ -31,10 +31,23 @@ use tokio_postgres::Client;
 const TABLES: i32 = 1797826685;
 /// The #7651 copy migration (triggers and backfill).
 const COPY: i32 = 1797826686;
+/// #7661 drops the JSON columns that these tests write and compare, so every
+/// run in this file stops before it.
+const DROP_JSON: i32 = 1798317672;
+
+async fn before_json_drop() -> Scratch {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    let migrations = all_migrations();
+    let mut runner = Runner::new(&migrations);
+    runner.set_migration_table_name("public.refinery_schema_history");
+    runner.run_async(&mut client).await.unwrap();
+    db
+}
 
 #[tokio::test]
 async fn the_triggers_copy_every_shape_and_the_rebuild_returns_it() {
-    let db = Scratch::create_migrated().await;
+    let db = before_json_drop().await;
     let client = db.client().await;
     seed_world(&client).await;
     insert_shapes(&client, true).await;
@@ -100,7 +113,7 @@ async fn the_triggers_copy_every_shape_and_the_rebuild_returns_it() {
 
 #[tokio::test]
 async fn the_copy_stops_on_a_snapshot_that_does_not_fit() {
-    let db = Scratch::create_migrated().await;
+    let db = before_json_drop().await;
     let client = db.client().await;
     seed_world(&client).await;
 
@@ -204,6 +217,7 @@ fn all_migrations() -> Vec<Migration> {
             let version: i32 = prefix.get(1..).unwrap().parse().unwrap();
             (version, stem, std::fs::read_to_string(&path).unwrap())
         })
+        .filter(|(version, _, _)| *version < DROP_JSON)
         .collect();
     migrations.sort_by_key(|(version, _, _)| *version);
     migrations

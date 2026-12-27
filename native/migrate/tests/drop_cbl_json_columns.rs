@@ -101,41 +101,8 @@ async fn before_drop_with_snapshot() -> (Scratch, Client, Vec<Migration>) {
         .execute(
             "INSERT INTO public.global_cbl_migration_snapshots
                (id, custom_cbl_list_id, user_id, definition_key, snapshot_json, created_at)
-             VALUES ($1, $2, $3, $4, $5::jsonb, NOW())",
+             VALUES ($1, $2, $3, $4, $5::text::jsonb, NOW())",
             &[&SNAPSHOT, &LIST, &USER, &"test:key", &SNAPSHOT_JSON],
-        )
-        .await
-        .unwrap();
-    client
-        .execute(
-            "INSERT INTO public.global_cbl_migration_snapshot_fields
-               (snapshot_id, custom_cbl_list_id, user_id, name, description, mode,
-                source_cbl_source_list_id, source_revision_sha, source_content_hash, entry_count)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-            &[
-                &SNAPSHOT,
-                &LIST,
-                &USER,
-                &"Migration snapshot",
-                &(None as Option<String>),
-                &"loose",
-                &(None as Option<i32>),
-                &(None as Option<&str>),
-                &(None as Option<&str>),
-                &2i32,
-            ],
-        )
-        .await
-        .unwrap();
-    client
-        .execute(
-            "INSERT INTO public.global_cbl_migration_snapshot_entries
-               (snapshot_id, ordinal, position, issue_id, is_checkpoint, gate)
-             VALUES ($1, $2, $3, $4, $5, $6), ($1, $7, $8, $9, $10, $11)",
-            &[
-                &SNAPSHOT, &0i32, &0i32, &ISSUE1, &false, &"none", &SNAPSHOT, &1i32, &1i32,
-                &ISSUE2, &false, &"none",
-            ],
         )
         .await
         .unwrap();
@@ -189,8 +156,15 @@ async fn migration_snapshot_json(client: &Client, id: i32) -> Value {
     serde_json::from_str(row.get::<_, &str>(0)).unwrap()
 }
 
+/// The stored document keeps the retired checkpoint keys. The typed copy does not.
 fn expected_json() -> Value {
-    serde_json::from_str(SNAPSHOT_JSON).unwrap()
+    let mut document: Value = serde_json::from_str(SNAPSHOT_JSON).unwrap();
+    for entry in document["entries"].as_array_mut().unwrap() {
+        let entry = entry.as_object_mut().unwrap();
+        entry.remove("is_checkpoint");
+        entry.remove("checkpoint_target_issue_ids");
+    }
+    document
 }
 
 #[tokio::test]
@@ -273,6 +247,22 @@ async fn the_drop_refuses_a_document_that_differs_from_its_typed_copy() {
         .execute(
             "UPDATE public.global_cbl_migration_snapshots
              SET snapshot_json = jsonb_set(snapshot_json, '{name}', '\"tampered\"'::jsonb)
+             WHERE id = $1",
+            &[&SNAPSHOT],
+        )
+        .await
+        .unwrap();
+    assert_refused(&mut client, &all, "differs from the typed tables").await;
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn the_drop_refuses_a_retired_key_that_holds_data() {
+    let (db, mut client, all) = before_drop_with_snapshot().await;
+    client
+        .execute(
+            "UPDATE public.global_cbl_migration_snapshots
+             SET snapshot_json = jsonb_set(snapshot_json, '{entries,0,is_checkpoint}', 'true')
              WHERE id = $1",
             &[&SNAPSHOT],
         )
