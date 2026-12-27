@@ -481,4 +481,64 @@ mod tests {
             .get(0);
         assert_eq!(stored, 1, "rejected evidence row remains stored");
     }
+
+    /// #7926: undoing a rating retires the rating and its companion Roll dice
+    /// event by joining on the typed `dice_command_key` / `issue_command_key`
+    /// columns rather than `events.context` keys.
+    #[tokio::test]
+    async fn undo_rating_retires_the_rating_and_its_dice_companion() {
+        let state = test_support::test_state(2)
+            .await
+            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+        let _guard = test_support::reset_for_test(&state).await;
+        let connection = db::checkout(&state).await.expect("fixture connection");
+        connection
+            .batch_execute(
+                "INSERT INTO users (id, username) VALUES (9201, 'undo-rating');
+                 INSERT INTO threads (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (9301, 9201, 'Rating series', 1, 'active', 1);
+                 INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (9401, 9301, '1', 'unread', NOW(), 1);
+                 INSERT INTO events (id, user_id, type, timestamp, thread_id, issue_id,
+                                     issue_number, rating, issues_read, context,
+                                     dice_command_key, issue_command_key)
+                 VALUES (9601, 9201, 'rate', NOW(), 9301, 9401, '1', 5.0, 1,
+                         '{\"issue_command_key\":\"rate-key-1\"}'::json,
+                         NULL, 'rate-key-1');
+                 INSERT INTO events (id, user_id, type, timestamp, thread_id, issue_id,
+                                     issue_number, rating, issues_read, context,
+                                     dice_command_key, issue_command_key)
+                 VALUES (9602, 9201, 'rate', NOW(), 9301, 9401, '1', NULL, NULL,
+                         '{\"dice_command_key\":\"roll-rating-9301-rate-key-1\"}'::json,
+                         'roll-rating-9301-rate-key-1', NULL);
+                 INSERT INTO snapshots (id, user_id, event_id, created_at, expires_at, description, snapshot_kind, schema_version)
+                 VALUES (9501, 9201, 9601, NOW(), NOW() + interval '90 days', 'Before rating', 'delta', 2);
+                 SELECT public.snapshot_state_copy(9501,
+                     '{\"_version\": 2, \"9301\": {\"uses_issue_tracking\": true, \"issue_changes\": []}}'::json,
+                     '{}'::json);",
+            )
+            .await
+            .expect("seed undo-rating fixture");
+        drop(connection);
+        let user = AuthenticatedUser::for_test(9201);
+
+        let status = undo_snapshot(Path(9501), user, State(state.clone()))
+            .await
+            .expect("undo rating");
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        let connection = db::checkout(&state).await.expect("post-undo connection");
+        let undone: i32 = connection
+            .query_one("SELECT undone_by_snapshot_id FROM events WHERE id = 9601", &[])
+            .await
+            .map(|row| row.get(0))
+            .expect("the rating is retired");
+        assert_eq!(undone, 9501, "the rating carries the undo snapshot id");
+        let companion: i32 = connection
+            .query_one("SELECT undone_by_snapshot_id FROM events WHERE id = 9602", &[])
+            .await
+            .map(|row| row.get(0))
+            .expect("the dice companion is retired");
+        assert_eq!(companion, 9501, "the companion dice event carries the undo snapshot id");
+    }
 }
