@@ -16,6 +16,8 @@ use std::sync::Arc;
 use utoipa::ToSchema;
 
 mod filters;
+#[cfg(test)]
+mod index_path_tests;
 mod openapi;
 mod sql;
 
