@@ -22,8 +22,10 @@ for (const width of [390, 1280]) {
     const jliCard = page.getByTestId('queue-thread-item').filter({ has: page.getByRole('heading', { name: 'JLI', exact: true }) })
     const miracleCard = page.getByTestId('queue-thread-item').filter({ has: page.getByRole('heading', { name: 'Mister Miracle', exact: true }) })
     // Available Queue rows do not render a blocked-details panel in v2.
+    await jliCard.getByRole('button', { name: 'Show details for JLI' }).click()
     await expect(jliCard.getByTestId('queue-thread-blocked-detail')).toHaveCount(0)
     await expect(jliCard.getByRole('list', { name: 'Active reading blockers' })).toHaveCount(0)
+    await miracleCard.getByRole('button', { name: 'Show details for Mister Miracle' }).click()
     await expect(miracleCard.getByText('Read Fourth World #2 first')).toBeVisible()
     await expect(miracleCard.getByRole('link', { name: 'Open Fourth World issue #2' })).toHaveAttribute('href', `/thread/${fourth.id}?issue=${fourth.id}#issue-${fourth.id}`)
     await expect(miracleCard.getByRole('link', { name: 'Edit Mister Miracle prerequisites' })).toHaveAttribute('href', `/thread/${miracle.id}?prerequisites=1`)
