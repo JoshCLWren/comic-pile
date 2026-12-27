@@ -1,5 +1,5 @@
-import { resolve } from 'node:path'
 import { ESLint } from 'eslint'
+import type { Linter } from 'eslint'
 import { describe, expect, it } from 'vitest'
 import {
   findReaderWord,
@@ -57,8 +57,10 @@ describe('reader word guard', () => {
   })
 
   it('flags a listed term in a conditional template substitution in an aria-label', async () => {
-    const cwd = resolve(__dirname, '../..')
-    const eslint = new ESLint({ cwd, overrideConfigFile: resolve(cwd, 'eslint.config.ts') })
+    const { default: config } = await import('../../eslint.config')
+    // SAFETY: eslint.config.ts exports a flat config array; ESLint accepts it as overrideConfig.
+    const overrideConfig = config as Linter.Config[]
+    const eslint = new ESLint({ overrideConfigFile: true, overrideConfig })
     const [result] = await eslint.lintText(
       "export const rating = (partial: boolean, metadata: number) => <span data-testid={'metadata'} aria-label={`Average rating ${metadata}${partial ? ', partial coverage — lower bound' : ''}`} />",
       { filePath: 'src/reader-word-guard-fixture.tsx' },
