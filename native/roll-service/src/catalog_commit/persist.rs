@@ -324,15 +324,14 @@ pub(super) async fn persist_commit_series_mapping_handler(
     let receipt = match tx
         .query_one(
             "INSERT INTO catalog_commit_receipts
-             (user_id, idempotency_key, endpoint, request_fingerprint, response_json, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+             (user_id, idempotency_key, endpoint, request_fingerprint, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, NOW(), NOW())
              RETURNING id",
             &[
                 &user_id,
                 &idempotency_key,
                 &COMMIT_ENDPOINT,
                 &request_fingerprint,
-                &response_json,
             ],
         )
         .await
@@ -355,10 +354,9 @@ pub(super) async fn persist_commit_series_mapping_handler(
     Ok(response)
 }
 
-/// Dual-write the typed receipt rows from the same in-memory response that the
-/// JSON column still stores (#7648). Both stores are written in one
-/// transaction, so a receipt can never hold one without the other. The JSON
-/// stays the rollback copy until the drop issue.
+/// Write the typed receipt rows from the same in-memory response in the same
+/// transaction (#7648). The legacy JSON column is retired (#7661) and no longer
+/// written; a later contract migration drops it.
 async fn persist_receipt_rows(
     tx: &deadpool_postgres::Transaction<'_>,
     receipt_id: i32,
