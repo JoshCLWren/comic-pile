@@ -26,10 +26,10 @@ describe('generated OpenAPI client surface', () => {
     expect(violations).toEqual([])
   })
 
-  it('retains canonical v1 coverage and publishes migrated v2 operations', () => {
+  it('publishes no legacy v1 paths and retains migrated v2 operations', () => {
     const paths = Object.keys(schema.paths)
 
-    expect(paths.some((path) => path.startsWith('/api/v1/'))).toBe(true)
+    expect(paths.some((path) => path.startsWith('/api/v1/'))).toBe(false)
     expect(paths).not.toContain('/api/ping')
     expect(paths).toContain('/api/metrics')
     expect(paths).not.toContain('/api/v1/metrics')
