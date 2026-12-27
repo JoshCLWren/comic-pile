@@ -217,7 +217,7 @@ describe('ReadingGraphOverlapDialog', () => {
     // JLI #2 is the current overlap's blocked exact issue (fixture id 105).
     expect(screen.getByTestId('issue-card-trigger-105')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Reading and mapping actions for Justice League International #2' }),
+      screen.getByRole('button', { name: 'Reading and ComicVine match actions for Justice League International #2' }),
     ).toBeInTheDocument()
     expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
   })
