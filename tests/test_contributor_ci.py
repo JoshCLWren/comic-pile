@@ -405,7 +405,7 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
     archive_command = str(archive_step["run"])
     assert re.search(r"^\s*cargo nextest archive [^\n]* --zstd-long(?:\s|$)", archive_command, re.M)
     assert "DISCOVERED_TEST_NAMES" in build_commands
-    # Picker (#8022): policy from the trusted base, full suite on any doubt,
+    # Picker (#8022): policy from the trusted base, full suite if the picker fails,
     # and a literal diff proving shards cover the picked list exactly once.
     assert "trusted-picker.py" in build_commands
     assert "running the full server suite" in build_commands
@@ -428,10 +428,13 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
     shard_job = jobs["rust-test"]
     assert shard_job["needs"] == ["rust-build-test-archive"]
     commands = _run_commands(shard_job)
-    shard_count_match = re.search(r"--shard-count\s+(\d+)", commands)
-    assert shard_count_match is not None
-    shard_count = int(shard_count_match.group(1))
-    assert shard_job["strategy"]["matrix"]["shard"] == list(range(1, shard_count + 1))
+    # The build job sizes the matrix; each shard derives its count from it.
+    assert "--shard-count ${{ strategy.job-total }}" in commands
+    assert shard_job["strategy"]["matrix"]["shard"] == (
+        "${{ fromJSON(needs.rust-build-test-archive.outputs.shards) }}"
+    )
+    assert 'echo "shards=' in build_commands
+    assert '--shard-count "$count"' in build_commands
     assert "cargo nextest list" not in commands
     assert "--workspace" not in commands
     assert "cargo nextest run --archive-file" in commands
