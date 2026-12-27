@@ -326,14 +326,6 @@ async fn drop_refuses_missing_or_mismatched_typed_values_on_every_table() {
     for (table, mutation) in cases {
         let (db, mut client) = prepared_db().await;
         client.batch_execute(mutation).await.unwrap();
-        if table == "global_comicvine_issue_mappings" {
-            let row = client.query_one(
-                "SELECT (SELECT evidence_json::text FROM public.global_comicvine_issue_mappings WHERE id = 96495),
-                        (SELECT proof FROM public.mapping_evidence WHERE global_issue_mapping_id = 96495)",
-                &[],
-            ).await.unwrap();
-            println!("BEFORE DROP stored={:?} proof={:?}", row.get::<_, Option<String>>(0), row.get::<_, Option<String>>(1));
-        }
         let error = match try_run(&mut client, &all_migrations()).await {
             Ok(()) => panic!("the drop must refuse ({table})"),
             Err(error) => error,

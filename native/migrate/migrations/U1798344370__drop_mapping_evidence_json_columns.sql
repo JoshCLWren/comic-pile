@@ -41,11 +41,12 @@ BEGIN
         RETURN doc;
     END IF;
 
-    doc := doc
-        - CASE WHEN doc -> 'confirmed_issue_mapping_ids' = '[]'::JSONB
-               THEN 'confirmed_issue_mapping_ids'::TEXT END
-        - CASE WHEN doc -> 'confirmed_series_mapping_ids' = '[]'::JSONB
-               THEN 'confirmed_series_mapping_ids'::TEXT END;
+    IF doc -> 'confirmed_issue_mapping_ids' = '[]'::JSONB THEN
+        doc := doc - 'confirmed_issue_mapping_ids'::TEXT;
+    END IF;
+    IF doc -> 'confirmed_series_mapping_ids' = '[]'::JSONB THEN
+        doc := doc - 'confirmed_series_mapping_ids'::TEXT;
+    END IF;
 
     FOR entry IN SELECT key, value FROM jsonb_each(doc) LOOP
         expected_key := entry.key;
