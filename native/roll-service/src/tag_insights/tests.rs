@@ -73,11 +73,11 @@ async fn seed_tagged_library(state: &AppState, comics: i32) -> (i32, i32) {
               SELECT 1, 'rate', now(), n, 4.0 FROM generate_series(1, {comics}) n;
          INSERT INTO tags (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
               VALUES (1, 'physical', 'physical', 'private', 1, '#DC2626', now(), now());
-         INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-              SELECT 1, 'Issue', n, now() FROM generate_series(1, {comics}) n;
-         INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-              VALUES (1, 'Thread', 1, now());
-         ANALYZE threads, issues, events, tag_assignments;"
+         INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+              SELECT 1, now(), n, NULL, NULL FROM generate_series(1, {comics}) n;
+         INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+              VALUES (1, now(), NULL, 1, NULL);
+         ANALYZE threads, issues, events, tag_assignments_arc;"
     ))
     .await
     .expect("seed tagged library");
