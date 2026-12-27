@@ -15,7 +15,14 @@ async fn replacement_snapshot_tables_backfill_round_trip_and_cascade() {
     let migrations = real_migrations();
     let version = target_version(&migrations);
     let prior = refinery_migrations(&migrations_before(&migrations, version), None);
-    let all = refinery_migrations(&migrations, None);
+    // Only migrations through the one under test (#7647): later migrations
+    // (#7661's drop) remove the JSON columns this round-trip compares
+    // against, so they must not run before the comparison.
+    let all: Vec<refinery::Migration> = migrations
+        .iter()
+        .filter(|(candidate, _, _)| *candidate <= version)
+        .map(|(_, name, sql)| refinery::Migration::unapplied(name, sql).unwrap())
+        .collect();
 
     let db = Scratch::create().await;
     let mut client = db.client().await;

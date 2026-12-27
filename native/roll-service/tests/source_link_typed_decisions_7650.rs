@@ -20,6 +20,13 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 
+#[allow(dead_code)] // the scratch helper also exposes unused client accessors
+#[path = "support/pre_drop_migration_db.rs"]
+mod pre_drop_migration_db;
+
+/// #7661 drops the JSON columns this rehearsal copies from; run before it.
+const DROP_JSON: i32 = 1798317672;
+
 const MIGRATION: &str =
     include_str!("../../migrate/migrations/U1797943779__source_link_typed_decisions.sql");
 
@@ -27,11 +34,12 @@ struct Fixture {
     state: Arc<AppState>,
     token: String,
     user_id: i32,
-    _guard: tokio::sync::MutexGuard<'static, ()>,
+    db: pre_drop_migration_db::ScratchDb,
 }
 
 async fn setup() -> Fixture {
-    let url = test_support::database_url().await;
+    let db = pre_drop_migration_db::ScratchDb::migrated_before(DROP_JSON).await;
+    let url = db.url();
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
@@ -41,7 +49,6 @@ async fn setup() -> Fixture {
         })
         .unwrap(),
     ));
-    let guard = test_support::reset_for_test(&state).await;
     let suffix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -52,25 +59,8 @@ async fn setup() -> Fixture {
         state,
         token,
         user_id,
-        _guard: guard,
+        db,
     }
-}
-
-/// Admin connection used only to replay the idempotent migration SQL. The DML
-/// test role deliberately cannot issue schema DDL.
-async fn admin_connection() -> deadpool_postgres::Object {
-    let url = test_support::process_admin_url();
-    let state = AppState::new(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
-            _ => None,
-        })
-        .unwrap(),
-    )
-    .unwrap();
-    state.pool.get().await.unwrap()
 }
 
 async fn get(state: &Arc<AppState>, token: &str, uri: &str) -> (StatusCode, Value) {
@@ -102,9 +92,9 @@ async fn seed_base(fixture: &Fixture) {
         r#"
         INSERT INTO threads
           (id, user_id, title, issues_remaining, queue_position, status,
-           manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+           is_test, is_blocked, queue_position_is_manual, created_at)
         VALUES (765001, {user_id}, 'Source Link Series', 0, 1, 'active',
-                '[]'::json, false, false, false, NOW());
+                false, false, false, NOW());
 
         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
         VALUES (765010, 765001, '1', 'unread', NOW(), 1),
@@ -241,7 +231,7 @@ async fn source_link_json_backfills_typed_and_the_read_path_round_trips_it() {
     let overlap = full_overlap();
     seed_links(&fixture, &selections, &overlap).await;
 
-    let admin = admin_connection().await;
+    let admin = fixture.state.pool.get().await.unwrap();
     let link_before: String = admin
         .query_one(
             "SELECT to_jsonb(s)::text FROM custom_cbl_source_links s WHERE s.id = 765040",
@@ -360,6 +350,7 @@ async fn source_link_json_backfills_typed_and_the_read_path_round_trips_it() {
         "{null_body}"
     );
     assert_eq!(null_body["overlap_decisions"], json!([]), "{null_body}");
+    fixture.db.drop_database().await;
 }
 
 #[tokio::test]
@@ -370,7 +361,7 @@ async fn malformed_source_link_json_aborts_the_backfill_before_copying() {
     let overlap = json!([{"overlap_id": "pair-a", "choice": "nope"}]);
     seed_links(&fixture, &selections, &overlap).await;
 
-    let admin = admin_connection().await;
+    let admin = fixture.state.pool.get().await.unwrap();
     let error = admin
         .batch_execute(MIGRATION)
         .await
@@ -390,4 +381,5 @@ async fn malformed_source_link_json_aborts_the_backfill_before_copying() {
     let counts = table_counts(&admin).await;
     assert_eq!(counts[7], "0", "no overlap rows copied: {counts:?}");
     assert_eq!(counts[8], "0", "no adopted rows copied: {counts:?}");
+    fixture.db.drop_database().await;
 }

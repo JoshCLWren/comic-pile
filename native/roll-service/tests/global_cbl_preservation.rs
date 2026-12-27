@@ -2,46 +2,21 @@
 //! #6287: shared CBL definitions must not block a reader from deleting their own
 //! thread, issue or Reading List, and provenance must survive where it can.
 
-use comicpile_roll_service::{config::Config, test_support, AppState};
-use std::sync::Arc;
+#[path = "support/pre_drop_migration_db.rs"]
+mod pre_drop_migration_db;
 
-async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let url = test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = test_support::reset_for_test(&state).await;
-    (state, guard)
-}
+/// #7661 drops `snapshot_json`, which V13 writes. Replay V13 on the pre-drop schema.
+const DROP_JSON: i32 = 1798317672;
 
-/// Admin connection used only to re-run the idempotent backfill SQL.
-/// The DML-only test role deliberately cannot issue schema DDL.
-async fn admin_connection() -> deadpool_postgres::Object {
-    let url = test_support::process_admin_url();
-    let state = AppState::new(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
-            _ => None,
-        })
-        .unwrap(),
-    )
-    .unwrap();
-    state.pool.get().await.unwrap()
+async fn setup() -> pre_drop_migration_db::ScratchDb {
+    pre_drop_migration_db::ScratchDb::migrated_before(DROP_JSON).await
 }
 
 #[tokio::test]
 async fn deleting_owner_thread_and_list_keeps_shared_definition() {
-    let (state, _guard) = setup().await;
-    let conn = state.pool.get().await.unwrap();
-    let admin = admin_connection().await;
+    let db = setup().await;
+    let conn = db.client().await;
+    let admin = db.admin_client().await;
 
     conn.batch_execute(
         r#"
@@ -118,4 +93,5 @@ async fn deleting_owner_thread_and_list_keeps_shared_definition() {
         survivors, 1,
         "shared definition must survive the local delete"
     );
+    db.drop_database().await;
 }

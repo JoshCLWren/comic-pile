@@ -96,8 +96,11 @@ async fn seed_with_deleted_rows(client: &Client) {
 
 #[tokio::test]
 async fn deleted_issue_and_thread_ids_are_skipped_not_refused() {
-    let migrations = real_migrations();
+    let mut migrations = real_migrations();
     let version = target_version(&migrations);
+    // Only migrations through the one under test (#7648): later migrations
+    // (#7661's drop) need its tables and remove the JSON columns it reads.
+    migrations.retain(|(candidate, _, _)| *candidate <= version);
     let prior = refinery_migrations(&migrations, Some(version));
     let all = refinery_migrations(&migrations, None);
 
