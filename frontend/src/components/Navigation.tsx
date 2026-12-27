@@ -21,6 +21,7 @@ type BugReportSubmit = (
 
 interface NavigationProps {
   onBugReportSubmit: BugReportSubmit
+  preserveDegradedShell?: boolean
 }
 
 type NavItem = DerivedNavItem
@@ -140,7 +141,7 @@ function NavIcon({ name }: { name: NavIconName }) {
   )
 }
 
-export default function Navigation({ onBugReportSubmit }: NavigationProps) {
+export default function Navigation({ onBugReportSubmit, preserveDegradedShell = false }: NavigationProps) {
   const location = useLocation()
   const { authState, logout } = useAuth()
   const { collapsed, toggleCollapsed } = useNavCollapse()
@@ -185,7 +186,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
 
   if (!authState || authState.status === 'unauthenticated') return null
   const degraded = authState.status === 'service_unavailable' || authState.status === 'network_error'
-  if (degraded && !authState.user) return null
+  if (degraded && !authState.user && !preserveDegradedShell) return null
 
   const effectiveCollapsed = isTablet ? true : collapsed
 
