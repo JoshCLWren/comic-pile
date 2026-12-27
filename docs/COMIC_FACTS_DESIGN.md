@@ -70,7 +70,8 @@ Constraints/indexes: subject exclusive arc `CHECK (num_nonnulls(subject_catalog_
 | `id` | `bigint` PK |
 | `fact_id` | `bigint NOT NULL REFERENCES facts(id) ON DELETE CASCADE` |
 | `source_kind` | `metadata_source_kind` NOT NULL |
-| `comicvine_issue_external_identity_id` | `integer NULL REFERENCES external_identities(id) ON DELETE CASCADE` (the ComicVine feed row that asserted it) |
+| `comicvine_issue_external_identity_id` | `integer NULL REFERENCES external_identities(id) ON DELETE CASCADE` (the ComicVine feed row that asserted an issue fact) |
+| `comicvine_series_external_identity_id` | `integer NULL REFERENCES external_identities(id) ON DELETE CASCADE` (the ComicVine feed row that asserted a series fact; only one of issue/series origin is set per row) |
 | `gcd_source_row_id` / `metron_source_row_id` | nullable real FKs to the source's own feed row(s) |
 | `file_scan_ref` / `admin_user_id` | nullable; `admin_user_id REFERENCES users(id) ON DELETE SET NULL` records who made an admin assertion |
 | `source_record_ref` | `text` nullable opaque provider record id (only where no local feed-row FK exists; not a join key) |
@@ -79,7 +80,35 @@ Constraints/indexes: subject exclusive arc `CHECK (num_nonnulls(subject_catalog_
 | `corrected_fact_source_id` | `bigint NULL REFERENCES fact_sources(id) ON DELETE SET NULL` (the wrong assertion this correction targets; SET NULL so a correction outlives the assertion it retracts) |
 | `note` | `text NULL` (admin reason; optional) |
 
-Constraints/indexes: exclusive arc for source origin (exactly one origin payload). `UNIQUE` per (fact, source origin) so a source asserts a fact once; `last_seen_at` updates on re-seen. Index `fact_id`, and indexes on each source FK column. Retention: ordinary support rows are removed when their source feed row is deleted (`CASCADE`) or when an admin removes an assertion; no time-expiry (facts are curated metadata). **Correction rows (`is_correction=true`) are durable: their `corrected_fact_source_id` target is `SET NULL` when that assertion's feed row is deleted, and they survive feed removal; they are removed only by an explicit admin undo.** A fact is visible when it has >=1 non-corrected supporting source row and is not hidden by an active admin correction (below). A fact with no supporting source rows is deleted by the write transaction that removed the last source row, **unless** it has an `admin` source row (`source_kind='admin'`) - admin-authored facts survive feed removal.
+Constraints/indexes: exclusive arc for source origin (exactly one origin payload per row — either `comicvine_issue_external_identity_id`, `comicvine_series_external_identity_id`, `gcd_source_row_id`, `metron_source_row_id`, or `file_scan_ref`/`admin_user_id`). `UNIQUE` per (fact, source origin) so a source asserts a fact once; `last_seen_at` updates on re-seen. Index `fact_id`, and indexes on each source FK column. Retention: ordinary support rows are removed when their source feed row is deleted (`CASCADE`) or when an admin removes an assertion; no time-expiry (facts are curated metadata). **Correction rows (`is_correction=true`) are durable: their `corrected_fact_source_id` target is `SET NULL` when that assertion's feed row is deleted, and they survive feed removal; they are removed only by an explicit admin undo.** A fact is visible when it has >=1 non-corrected supporting source row and is not hidden by an active admin correction (below). A fact with no supporting source rows is deleted by the write transaction that removed the last source row, **unless** it has an `admin` source row (`source_kind='admin'`) - admin-authored facts survive feed removal.
+
+### `catalog_issue_external_identities` / `catalog_series_external_identities` (shared comic/series-to-provider links)
+
+A shared, non-per-reader many-to-many link from a catalog issue or series to one or more provider identities. `catalog_issues.canonical_external_identity_id` holds only one canonical identity; this table holds every confirmed link (ComicVine, GCD, etc.) so a comic or series can carry facts from any source even without a canonical link. This is the replacement for the per-reader `issue_external_identity_mappings` and `thread_external_series_mappings` tables — confirmed-link writes go here (shared, admin-owned), not to per-user rows.
+
+| table | column | type / constraint |
+| `catalog_issue_external_identities` | `catalog_issue_id` | `bigint NOT NULL REFERENCES catalog_issues(id) ON DELETE CASCADE` |
+| | `external_identity_id` | `integer NOT NULL REFERENCES external_identities(id) ON DELETE CASCADE` |
+| | UNIQUE (`catalog_issue_id`, `external_identity_id`) |
+| `catalog_series_external_identities` | `catalog_series_id` | `bigint NOT NULL REFERENCES catalog_series(id) ON DELETE CASCADE` |
+| | `external_identity_id` | `integer NOT NULL REFERENCES external_identities(id) ON DELETE CASCADE` |
+| | UNIQUE (`catalog_series_id`, `external_identity_id`) |
+
+### `catalog_field_corrections` (shared field-level corrections, no entity needed)
+
+Field-level corrections change any provider field by name (e.g. title, date) on a catalog subject. They are not `facts` — a `fact_sources` row requires an `entity_id` and the fact kinds are credit, character, team, story arc and location, so a bare field value has no place there. This shared, admin-owned table holds them keyed by catalog subject plus field name.
+
+| column | type / constraint |
+| `id` | `bigint` PK |
+| `subject_catalog_issue_id` | `bigint NULL REFERENCES catalog_issues(id) ON DELETE CASCADE` |
+| `subject_catalog_series_id` | `bigint NULL REFERENCES catalog_series(id) ON DELETE CASCADE` |
+| `field_name` | `text NOT NULL` (trimmed/lowercased, e.g. `title`, `onsale_date`) |
+| `canonical_value` | `text NOT NULL` (trimmed, the corrected value) |
+| `source_kind` | `metadata_source_kind` NOT NULL (`admin` or a named external ref) |
+| `source_record_ref` | `text` nullable opaque provider record id |
+| `created_by_user_id` | `integer NULL REFERENCES users(id) ON DELETE SET NULL` (actor) |
+| `created_at` | `timestamptz NOT NULL` |
+| Constraints | subject exclusive arc `CHECK (num_nonnulls(subject_catalog_issue_id, subject_catalog_series_id) = 1)`; UNIQUE (`subject_*`, `field_name`, `source_kind`) |
 
 ## Semantics
 
@@ -118,11 +147,11 @@ Today `catalog_issues.canonical_external_identity_id` and `catalog_series.canoni
 
 | location | what it stores per reader | retirement |
 | --- | --- | --- |
-| `issue_metadata_corrections` (issue_id -> user-owned issue, `user_id`/owner via issue) | per-user metadata correction payload | replace with shared admin correction `fact_sources`/audit; migrate any admin-worthy corrections, then drop |
+| `issue_metadata_corrections` (issue_id -> user-owned issue, `user_id`/owner via issue) | per-user metadata correction payload (field_name, canonical_value for any provider field such as title or date) | replace with shared admin field corrections (`catalog_field_corrections`) keyed by catalog subject id + field_name + source ref; migrate any admin-worthy corrections, then drop |
 | `comicvine_metadata_refresh_requests.user_id` / per-user refresh state (if present) | per-user refresh request/metadata action | remove; refresh becomes an admin/shared feed action with audit |
 | tag assignments used as metadata proxies (`writer:`, `character:`, etc. per user thread/issue via tags) | per-reader copied metadata facts (~178k rows) | replaced by shared `facts`; delete only after name-by-name comparison finds nothing missing (child issue 3) |
-| `issue_external_identity_mappings` | per-user confirmed issue -> external identity links (ComicVine); live writes in `catalog_commit/confirmed_links.rs` | redirect confirmed-link writes to shared `entity_source_ids`/fact attributions, migrate curatable links, then drop | <!-- docs-path-check: ignore -->
-| `thread_external_series_mappings` | per-user confirmed series -> external identity links; live writes in `catalog_commit/confirmed_links.rs` (`confirmed_links::persist`) | same replacement path as issue mappings; stop per-user writes once the shared helper serves reads, then drop | <!-- docs-path-check: ignore -->
+| `issue_external_identity_mappings` | per-user confirmed issue -> external identity links (ComicVine); live writes in `catalog_commit/confirmed_links.rs` | redirect confirmed-link writes to shared `catalog_issue_external_identities`, migrate curatable links, then drop | <!-- docs-path-check: ignore -->
+| `thread_external_series_mappings` | per-user confirmed series -> external identity links; live writes in `catalog_commit/confirmed_links.rs` (`confirmed_links::persist`) | same replacement path as issue mappings (to `catalog_series_external_identities`); stop per-user writes once the shared helper serves reads, then drop | <!-- docs-path-check: ignore -->
 | `mapping_conflict_facts` | per-user personal-vs-global mapping conflict snapshots (`user_id` FK) | fold the #6521/#6522 mapping-evidence and conflict resolutions into shared entity links and admin corrections, then drop |
 | manual creator credits (#7776: `thread_manual_credits` + normalized dual-write tables) | per-thread manual creator credits read via `thread_manual_credits_json` | move credits to shared `facts`/`entity_source_ids` with `source_kind='admin'`, then drop `thread_manual_credits` |
 | `reading_order_*`/progress/rating/snooze (`thread_snoozes`, positions, read state) | reader state, **not metadata** | keep (private) |
@@ -142,7 +171,7 @@ Plan to avoid a second rewrite per screen:
 
 ## Corrections and unclear names
 
-- **Unclear names.** No automatic merge by display name. Ambiguous names go to an admin review queue/table (`entity_merge_reviews` or equivalent, real FKs: candidate entity ids + source evidence refs, status) populated by import when normalized names collide across distinct provider ids; an admin resolves by linking source ids to one entity or confirming distinct entities. Until resolved, both entities exist and each keeps its own sourced facts.
+- **Unclear names.** No automatic merge by display name. Ambiguous names go to an admin review queue/table (`entity_merge_reviews` or equivalent, real FKs: candidate entity ids + source evidence refs, status) populated by import when normalized names collide across distinct provider ids; an admin resolves by linking source ids to one entity or confirming distinct entities. Until resolved, both entities exist and each keeps its own sourced facts. Tag facts that carry only a name (no provider id) are filled by matching the tag name to an existing entity row under admin review; the fill never merges by name alone and never creates an entity from a tag name without an admin link decision.
 - **Wrong fact.** Admin adds a correction `fact_sources` row (`is_correction=true`, actor recorded) that hides the wrong assertion/fact from the shared query; the underlying source row is kept for audit. If a provider later fixes it, the correction remains until an admin retracts it (correction wins).
 
 ## Credit / licensing
