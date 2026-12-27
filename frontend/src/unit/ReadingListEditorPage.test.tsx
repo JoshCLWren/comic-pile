@@ -160,7 +160,7 @@ describe('shared participation', () => {
     setup({ ...shared, is_authority: false })
     const order = await screen.findByRole('list', { name: 'Shared order' })
     expect(order.children[0]).toHaveTextContent('Unresolved: Lost #8')
-    expect(order.children[1]).toHaveTextContent('Mapped #9 · read · Skipped · Read first: hold')
+    expect(order.children[1]).toHaveTextContent('Mapped #9 · read · Skipped · Waiting rule: Hold')
     expect(screen.getByLabelText('Skip Mapped #9')).toBeChecked()
     expect(screen.queryByText('Save shared definition')).not.toBeInTheDocument()
   })

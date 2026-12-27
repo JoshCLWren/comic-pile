@@ -91,7 +91,7 @@ it('hands an issue editor off to the owning Thread with focus containment', asyn
   await waitFor(() => expect(screen.getByTitle(`Inherited from ${THREAD_TITLE}`)).toBeInTheDocument(), { timeout: 4000 })
   await user.click(screen.getByTitle(`Inherited from ${THREAD_TITLE}`))
   const issueDialog = screen.getByRole('dialog', { name: 'Tags · #11' })
-  await user.click(within(issueDialog).getByRole('link', { name: `Edit tags on Thread: ${THREAD_TITLE}` }))
+  await user.click(within(issueDialog).getByRole('link', { name: `Edit tags on Series: ${THREAD_TITLE}` }))
   const destination = await screen.findByRole('dialog', { name: `Tags · ${THREAD_TITLE}` })
   expect(screen.queryByRole('dialog', { name: 'Tags · #11' })).not.toBeInTheDocument()
   await waitFor(() => expect(destination.contains(document.activeElement)).toBe(true))

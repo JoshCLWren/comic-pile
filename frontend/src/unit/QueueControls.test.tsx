@@ -279,7 +279,7 @@ describe('QueueControls', () => {
     const group = screen.getByRole('group', { name: 'Filter comics' })
     expect(group).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: 'Unmapped' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Not matched' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
