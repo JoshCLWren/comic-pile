@@ -15,6 +15,7 @@ pub struct CblSourceListDiscoveryItem {
     pub source_path: String,
     pub source_repository: String,
     pub declared_issue_count: Option<i32>,
+    pub entry_count: Option<i32>,
     pub content_hash: String,
     pub revision_sha: String,
 }
