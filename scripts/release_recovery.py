@@ -736,7 +736,9 @@ def main() -> int:
                     window_since = (
                         anchor.astimezone(UTC)
                         if anchor is not None
-                        else datetime.now(UTC) - timedelta(hours=args.lookback_hours)
+                        else (datetime.now(UTC) - timedelta(hours=args.lookback_hours)).replace(
+                            minute=0, second=0, microsecond=0
+                        )
                     )
                     published_keys = fetch_public_release_keys(
                         public_url,

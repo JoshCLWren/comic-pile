@@ -22,11 +22,22 @@ enum Policy {
     ProviderSearch,
     /// Identical for every reader (#7518): the edge CDN may store it.
     Public,
+    /// Public and identical for every reader, but short-lived so a newly
+    /// published row is visible to recovery without a DB-waking check on
+    /// every no-op pass (#7623).
+    PublicShort,
 }
 
 /// Edge freshness for public reads. The CDN serves a stored copy for a day
 /// and refreshes it in the background for a week after that.
 const PUBLIC_CACHE_CONTROL: &str = "public, s-maxage=86400, stale-while-revalidate=604800";
+
+/// Short edge freshness for public recovery windows. Release-recovery checks
+/// must not wake the production database on every no-op pass, but a plain day-
+/// long cache can hide a row published moments before and make recovery select
+/// the same source again. A one-minute edge TTL bounds that staleness while
+/// keeping repeated checks off origin (#7623).
+const PUBLIC_SHORT_CACHE_CONTROL: &str = "public, max-age=0, s-maxage=60, must-revalidate";
 
 fn policy(method: &Method, path: &str) -> Policy {
     if method != Method::GET {
@@ -41,6 +52,10 @@ fn policy(method: &Method, path: &str) -> Policy {
         // #7518: the shared CBL catalog reads take no session.
         ["api", "v2", "cblSources" | "cblOccurrences"] => Policy::Public,
         ["api", "v2", "cblSources", id] if numeric(id) => Policy::Public,
+        // #7623: recovery reads recorded source identities (including hidden
+        // rows) without a DB-waking check on every no-op pass. Short edge TTL
+        // so a publish moments before is visible quickly.
+        ["api", "v2", "releases", "sourceIdentities"] => Policy::PublicShort,
         ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
             Policy::Revalidate
         }
@@ -216,18 +231,17 @@ async fn apply_response(
     parts.headers.insert(
         header::CACHE_CONTROL,
         handler_cache_control.unwrap_or_else(|| {
-            HeaderValue::from_static(if selected == Policy::Public {
-                PUBLIC_CACHE_CONTROL
-            } else if fresh {
-                "private, max-age=300, must-revalidate"
-            } else {
-                "private, no-cache"
+            HeaderValue::from_static(match selected {
+                Policy::Public => PUBLIC_CACHE_CONTROL,
+                Policy::PublicShort => PUBLIC_SHORT_CACHE_CONTROL,
+                _ if fresh => "private, max-age=300, must-revalidate",
+                _ => "private, no-cache",
             })
         }),
     );
     // A public body never depends on the credential. Vercel stores no response
     // that varies on Cookie, so a public read sends no Vary at all (#7518).
-    if selected != Policy::Public {
+    if !matches!(selected, Policy::Public | Policy::PublicShort) {
         parts.headers.append(
             header::VARY,
             HeaderValue::from_static("Authorization, Cookie"),
