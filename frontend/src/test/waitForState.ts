@@ -46,6 +46,18 @@ function reportSlow(
 }
 
 /**
+ * Report a time the page measured itself. Above `slowMs` it emits the slow
+ * warning. It never fails, so a busy runner cannot turn a correct screen red.
+ */
+export function warnWhenSlow(
+  label: string,
+  elapsedMs: number,
+  options: Pick<WaitForStateOptions, 'slowMs' | 'annotate'>,
+): void {
+  reportSlow(label, elapsedMs, options)
+}
+
+/**
  * Wait until `check` reports the wanted state, measuring how long it took.
  * Returns the elapsed milliseconds. Throws when the state never arrives.
  */
