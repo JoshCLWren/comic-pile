@@ -27,5 +27,5 @@ export interface SelectionAnimationChoice {
   /** The animation to play for this roll. */
   id: SelectionAnimationId
   /** Why this animation was chosen (useful for tests/diagnostics). */
-  reason: 'empty-pool' | 'die-matching-pool' | 'preferred' | 'rotation' | 'fallback-wheel'
+  reason: 'empty-pool' | 'die-matching-pool' | 'preferred' | 'rotation'
 }

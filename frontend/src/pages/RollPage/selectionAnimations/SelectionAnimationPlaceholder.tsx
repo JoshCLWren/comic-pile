@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { NonDieSelectionAnimation } from './types'
 
 const LABELS: Record<NonDieSelectionAnimation, string> = {
@@ -23,14 +24,25 @@ export function SelectionAnimationPlaceholder({
   isRolling,
   resultLabel,
 }: SelectionAnimationPlaceholderProps) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true })
+  }, [])
+
   return (
     <div
+      ref={ref}
       className="roll-selection-animation-placeholder"
       data-testid="selection-animation-placeholder"
       data-selection-animation={animation}
       data-rolling={isRolling ? 'true' : 'false'}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
       aria-busy={isRolling}
       aria-label={`${LABELS[animation]} selection animation`}
+      tabIndex={-1}
     >
       <div className="roll-selection-animation-placeholder-label">
         {LABELS[animation]}

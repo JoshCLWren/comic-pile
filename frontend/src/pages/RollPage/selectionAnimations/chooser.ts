@@ -67,10 +67,6 @@ export function chooseSelectionAnimation(options: {
     return { id: preference, reason: 'preferred' }
   }
 
-  if (eligible.length === 0) {
-    return { id: 'wheel', reason: 'fallback-wheel' }
-  }
-
   const completedRollCount = unlock?.completedRollCount ?? 0
   return {
     id: rotateNonDie(eligible, completedRollCount),

@@ -217,4 +217,98 @@ describe('useRollActions selection animation playback', () => {
 
     expect(result.current.actions.selectionAnimation).toEqual({ id: 'die', reason: 'die-matching-pool' })
   })
+
+  it('reveals a non-die result immediately when reduced motion is enabled', async () => {
+    const response = rollResponse(2, 3)
+    const rollMutation = { mutate: vi.fn().mockResolvedValue(response), isPending: false, refreshPoolAfterResult: vi.fn() }
+    const enterRatingView = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      const pendingSelection = useRollPendingSelectionController(1)
+      const actions = useRollActions({
+        state,
+        pendingSelection,
+        // SAFETY: routing is never invoked by the activation paths exercised here.
+        navigate: vi.fn() as NavigateFunction,
+        mutations: {
+          rollMutation,
+          rerollMutation: { mutate: vi.fn(), isPending: false },
+          setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          snoozeMutation: { mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })), isPending: false },
+          moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          unsnoozeMutation: { mutate: vi.fn(() => Promise.resolve({ ...response, restored: true })), isPending: false },
+        },
+        refetchRollPool: vi.fn(() => Promise.resolve()),
+        enterRatingView,
+        getFaceArt: () => null,
+        getDieSides: () => 6,
+        getPoolSize: () => 7,
+        getSelectionAnimationPreference: () => 'auto',
+        getSelectionAnimationUnlock: () => null,
+        reducedMotion: true,
+      })
+      return { state, actions }
+    })
+
+    await act(async () => {
+      result.current.actions.handleRoll()
+      await Promise.resolve()
+    })
+
+    expect(result.current.actions.selectionAnimation).toEqual({ id: 'wheel', reason: 'rotation' })
+    expect(enterRatingView).toHaveBeenCalledWith(902, 3, response)
+    expect(result.current.state.isRolling).toBe(false)
+  })
+
+  it('keeps the die path when Roll Again runs on a non-die pool', async () => {
+    const first = rollResponse(2, 3)
+    const reroll = { ...rollResponse(1, 2), thread_id: 901, issue_id: 101 }
+    const rerollMutation = { mutate: vi.fn().mockResolvedValue(reroll), isPending: false }
+    const enterRatingView = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      const pendingSelection = useRollPendingSelectionController(1)
+      const actions = useRollActions({
+        state,
+        pendingSelection,
+        // SAFETY: routing is never invoked by the activation paths exercised here.
+        navigate: vi.fn() as NavigateFunction,
+        mutations: {
+          rollMutation: { mutate: vi.fn().mockResolvedValue(first), isPending: false, refreshPoolAfterResult: vi.fn() },
+          rerollMutation,
+          setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          snoozeMutation: { mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })), isPending: false },
+          moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          unsnoozeMutation: { mutate: vi.fn(() => Promise.resolve({ ...first, restored: true })), isPending: false },
+        },
+        refetchRollPool: vi.fn(() => Promise.resolve()),
+        enterRatingView,
+        getFaceArt: () => faceArt,
+        getDieSides: () => 6,
+        getPoolSize: () => 7,
+        getSelectionAnimationPreference: () => 'auto',
+        getSelectionAnimationUnlock: () => null,
+        reducedMotion: false,
+      })
+      return { state, actions }
+    })
+
+    act(() => {
+      result.current.state.setIsRatingView(true)
+    })
+
+    await act(async () => {
+      await result.current.actions.handleReroll(902)
+    })
+
+    expect(rerollMutation.mutate).toHaveBeenCalledWith(902)
+    expect(result.current.actions.selectionAnimation).toEqual({ id: 'die', reason: 'die-matching-pool' })
+    expect(result.current.actions.spin).not.toBeNull()
+  })
 })

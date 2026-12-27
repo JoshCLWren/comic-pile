@@ -336,7 +336,9 @@ export function useRollActions({
         : await rerollMutation.mutate(passedThreadId)
       if (attemptRef.current !== attempt) return
 
-      const choice = chooseSelectionAnimation({ poolSize: getPoolSize?.() ?? getDieSides(), preference: getSelectionAnimationPreference?.() ?? 'auto', unlock: getSelectionAnimationUnlock?.() ?? null })
+      const choice = isReroll
+        ? ({ id: 'die', reason: 'die-matching-pool' } as const)
+        : chooseSelectionAnimation({ poolSize: getPoolSize?.() ?? getDieSides(), preference: getSelectionAnimationPreference?.() ?? 'auto', unlock: getSelectionAnimationUnlock?.() ?? null })
 
       // Non-die animations play the pre-decided server result (response is already in hand).
       if (!isReroll && !isDieSelectionAnimation(choice)) {
