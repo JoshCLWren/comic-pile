@@ -195,6 +195,8 @@ async fn purge_removes_account_without_archive_and_keeps_other_rows() {
         "SELECT count(*) FROM public.global_cbl_definitions WHERE id = 7786001",
         "SELECT count(*) FROM public.global_cbl_personal_state_snapshots WHERE user_id = 7781002",
         "SELECT count(*) FROM public.reader_history_records WHERE user_id = 7781002",
+        "SELECT count(*) FROM public.reader_history_events_archive WHERE user_id = 7781002",
+        "SELECT count(*) FROM public.reader_history_threads WHERE user_id = 7781002",
     ] {
         assert_eq!(count(&client, sql).await, 0, "{sql}");
     }
@@ -241,6 +243,7 @@ async fn purge_removes_account_without_archive_and_keeps_other_rows() {
     for sql in [
         "DELETE FROM public.reader_history_records",
         "UPDATE public.reader_history_records SET reason = 'changed'",
+        "DELETE FROM public.reader_history_events_archive",
     ] {
         let error = client.batch_execute(sql).await.unwrap_err();
         assert_eq!(sqlstate(&error), "23001", "{sql}");
