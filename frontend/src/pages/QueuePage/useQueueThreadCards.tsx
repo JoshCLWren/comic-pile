@@ -68,9 +68,12 @@ export function useQueueThreadCards({
   // covers) is only requested for expanded blocked rows, so a collapsed row
   // never fetches detail it won't render (#7827 acceptance).
   const [expandedThreadIds, setExpandedThreadIds] = useState<Set<number>>(new Set())
+  // Reading state (blocked vs available) is needed for every row so the short
+  // row can show its Blocked badge on mount; only the detail cards/covers wait
+  // for expand (#7827).
   const boundaryThreadIds = useMemo(
-    () => activeThreads.map((thread) => thread.id).filter((id) => expandedThreadIds.has(id)),
-    [activeThreads, expandedThreadIds],
+    () => activeThreads.map((thread) => thread.id),
+    [activeThreads],
   )
   const { data: boundaryData, isPending: boundaryPending, isError: boundaryError, refetch: refetchBoundaries } = useReadingBoundaries(boundaryThreadIds)
   // One bounded batch for the visible blocked rows only (never one request per row).
