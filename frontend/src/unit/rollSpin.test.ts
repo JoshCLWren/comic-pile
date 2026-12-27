@@ -211,6 +211,21 @@ describe('authoritative Roll spin target (#6046)', () => {
     expect(sequence?.steps.map((step) => step.face)).toEqual([5, 2])
   })
 
+  it('plays one landing when a snooze left the winner on another face (#8167)', () => {
+    // The die still on screen lost the snoozed comic on face 2 and keeps its old
+    // numbers. The server renumbered, so its face 4 is face 5 here.
+    const snapshot = snapshotRollFaces(fullPool(6).filter((entry) => entry.face !== 2), 6)
+    const sequence = resolveRollLandingSequence(snapshot, {
+      thread_id: 9004,
+      issue_id: 1004,
+      result: 4,
+      face_landings: [4],
+      resolving_face: 4,
+      direct_face: 4,
+    })
+    expect(sequence?.steps.map((step) => step.face)).toEqual([5])
+  })
+
   it('requires every supplied identifier to match exactly, never a mismatched pair (#6793)', () => {
     const snapshot = snapshotRollFaces(actionPool(), 6)
     // Same thread, different issue: face 3 is thread 9002 / issue 1002, but the
