@@ -288,7 +288,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/frontend-unit-tests
   ui-audit:
-    name: Rendered UI Audit (Chromium)
+    name: Browser P0 (Chromium)
     # ubuntu-24.04 GitHub-hosted runners already ship Chromium and the shared
     # libraries Playwright needs. Do not install browser system dependencies
     # with apt here: `playwright install --with-deps` runs `apt-get install`
@@ -303,8 +303,8 @@ jobs:
     # through CI Summary only, not through the needs graph.
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.frontend != 'false'
-    # The audit run also executes the inventory P0 regression scope against
-    # the same stack (see run_ui_audit.sh), so allow the extra browser time.
+    # Pull requests run only the inventory P0 behavior tests. The rendered
+    # screen audit runs nightly in e2e-chromium-regression.yml (#8193).
     timeout-minutes: 30
     env:
       UI_AUDIT_IMAGE: comicpile-ui-audit:${{ github.sha }}

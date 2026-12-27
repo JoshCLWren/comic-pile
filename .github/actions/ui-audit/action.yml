@@ -1,5 +1,10 @@
 name: Ui Audit
-description: CI steps for the ui-audit job in ci.yml
+description: Browser checks against the self-contained audit stack
+inputs:
+  suites:
+    description: 'p0 (every PR), rendered (nightly) or all'
+    required: false
+    default: p0
 runs:
   using: composite
   steps:
@@ -80,7 +85,7 @@ runs:
       shell: bash
       run: docker image inspect --format 'id={{.Id}}' "$UI_AUDIT_IMAGE" >> "$GITHUB_OUTPUT"
 
-    - name: Run self-contained rendered UI audit and inventory P0 regression
+    - name: Run browser checks on the self-contained audit stack
       shell: bash
       run: pnpm run audit:ui
       env:
@@ -95,6 +100,7 @@ runs:
         # (~126s of the audit step in run 49542377221). run_ui_audit.sh splits
         # the four between the P0 specs and the rendered audit, two each.
         REGRESSION_WORKERS: "4"
+        UI_AUDIT_SUITES: ${{ inputs.suites }}
 
     - name: Upload rendered audit evidence
       if: always()
