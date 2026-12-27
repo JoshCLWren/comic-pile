@@ -202,3 +202,56 @@ async fn orphan_links_refuse_and_roll_back() {
     drop(client);
     db.drop_database().await;
 }
+
+#[tokio::test]
+async fn links_to_removed_subjects_become_null() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    seed(&client).await;
+    client
+        .batch_execute(
+            "INSERT INTO public.reader_history_records
+                (source_table, source_id, operation, reason, user_id, thread_id, issue_id, row_data)
+             VALUES ('threads', 11, 'delete', 'thread_deleted', 1, 11, NULL, '{\"id\":11}'::jsonb),
+                    ('issues', 101, 'delete', 'issue_deleted', 1, 10, 101, '{\"id\":101}'::jsonb)",
+        )
+        .await
+        .unwrap();
+
+    let tx = client.transaction().await.unwrap();
+    tx.batch_execute(MIGRATION).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let rows: Vec<(i64, Option<i32>, Option<i32>)> = client
+        .query(
+            "SELECT source_id, thread_id, issue_id
+             FROM public.reader_history_records ORDER BY source_id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            (1, Some(10), Some(100)),
+            (11, None, None),
+            (101, Some(10), None),
+        ]
+    );
+
+    // the maintenance setting does not outlive the backfill
+    let err = client
+        .execute(
+            "UPDATE public.reader_history_records SET reason = 'tampered'",
+            &[],
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), Some(&SqlState::RESTRICT_VIOLATION));
+
+    drop(client);
+    db.drop_database().await;
+}

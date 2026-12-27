@@ -12,28 +12,40 @@
 -- tracked separately; this migration does not claim that column.
 LOCK TABLE public.reader_history_records IN SHARE ROW EXCLUSIVE MODE;
 
+-- An account that left without a purge is unexpected, so it stops the
+-- migration. A thread or comic that the reader removed is expected: the archive
+-- exists for those rows. Their links become NULL, which is what ON DELETE SET
+-- NULL does from now on. source_id and row_data keep the old ids.
 DO $$
 DECLARE
     missing_users bigint;
-    missing_threads bigint;
-    missing_issues bigint;
+    unlinked_threads bigint;
+    unlinked_issues bigint;
 BEGIN
     SELECT count(*) INTO missing_users
     FROM public.reader_history_records r
     WHERE r.user_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = r.user_id);
-    SELECT count(*) INTO missing_threads
-    FROM public.reader_history_records r
+    IF missing_users <> 0 THEN
+        RAISE EXCEPTION 'reader_history_records orphan links: % user_id; no rows changed',
+            missing_users;
+    END IF;
+
+    PERFORM set_config('comic_pile.reader_history_maintenance', 'on', true);
+    UPDATE public.reader_history_records r
+    SET thread_id = NULL
     WHERE r.thread_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = r.thread_id);
-    SELECT count(*) INTO missing_issues
-    FROM public.reader_history_records r
+    GET DIAGNOSTICS unlinked_threads = ROW_COUNT;
+    UPDATE public.reader_history_records r
+    SET issue_id = NULL
     WHERE r.issue_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM public.issues i WHERE i.id = r.issue_id);
-    IF missing_users <> 0 OR missing_threads <> 0 OR missing_issues <> 0 THEN
-        RAISE EXCEPTION 'reader_history_records orphan links: % user_id, % thread_id, % issue_id; no rows changed',
-            missing_users, missing_threads, missing_issues;
-    END IF;
+    GET DIAGNOSTICS unlinked_issues = ROW_COUNT;
+    PERFORM set_config('comic_pile.reader_history_maintenance', '', true);
+
+    RAISE NOTICE 'reader_history_records unlinked: % thread_id, % issue_id',
+        unlinked_threads, unlinked_issues;
 END
 $$;
 
@@ -44,6 +56,14 @@ AS $$
 BEGIN
     IF current_setting('comic_pile.reader_history_maintenance', true) = 'on' THEN
         RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    END IF;
+
+    -- A sanctioned account purge (#7618) removes the account's rows. The
+    -- nested IF keeps the function call out of the UPDATE path.
+    IF TG_OP = 'DELETE' THEN
+        IF public.account_purge_active() THEN
+            RETURN OLD;
+        END IF;
     END IF;
 
     -- Allow only FK-driven SET NULL on link columns: every other column must be
@@ -119,6 +139,11 @@ DECLARE
     v_rating double precision;
     v_occurred_at timestamp with time zone;
 BEGIN
+    -- A sanctioned account purge removes the account's rows without a copy.
+    IF public.account_purge_active() THEN
+        RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    END IF;
+
     IF TG_OP = 'UPDATE' THEN
         new_data := to_jsonb(NEW);
     END IF;
@@ -240,3 +265,77 @@ BEGIN
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END;
 $$;
+
+-- purge_account (U1798260672) with one change: it removes the history rows
+-- before it removes the rows that they point to. CREATE OR REPLACE keeps the
+-- earlier REVOKE.
+CREATE OR REPLACE FUNCTION public.purge_account(p_user_id integer, p_reason text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    v_thread_ids integer[];
+    v_issue_ids integer[];
+    v_threads integer;
+    v_history integer;
+    v_purge_id bigint;
+BEGIN
+    IF p_reason IS NULL OR btrim(p_reason) = '' THEN
+        RAISE EXCEPTION 'purge_account needs a reason' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = p_user_id) THEN
+        RAISE EXCEPTION 'purge_account: user % does not exist', p_user_id
+            USING ERRCODE = 'no_data_found';
+    END IF;
+    -- A shared definition that other readers adopted is not private data.
+    IF EXISTS (
+        SELECT 1
+        FROM public.global_cbl_definitions d
+        JOIN public.global_cbl_definition_adoptions a ON a.definition_id = d.id
+        WHERE d.authority_user_id = p_user_id AND a.user_id <> p_user_id
+    ) THEN
+        RAISE EXCEPTION 'purge_account: user % authors a definition that other readers adopted', p_user_id
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+
+    INSERT INTO public.account_purges (reason) VALUES (p_reason)
+    RETURNING id INTO v_purge_id;
+    PERFORM set_config('comic_pile.account_purge', 'on', true);
+
+    SELECT COALESCE(array_agg(t.id), '{}') INTO v_thread_ids
+    FROM public.threads t WHERE t.user_id = p_user_id;
+    SELECT COALESCE(array_agg(i.id), '{}') INTO v_issue_ids
+    FROM public.issues i WHERE i.thread_id = ANY (v_thread_ids);
+
+    -- History rows go before their threads and comics. ON DELETE SET NULL
+    -- would otherwise drop the links that find them.
+    DELETE FROM public.reader_history_records r
+    WHERE r.user_id = p_user_id
+       OR r.thread_id = ANY (v_thread_ids)
+       OR r.issue_id = ANY (v_issue_ids);
+    GET DIAGNOSTICS v_history = ROW_COUNT;
+
+    -- These references do not cascade from users, so they go first.
+    DELETE FROM public.issue_duplicate_reconciliations WHERE user_id = p_user_id;
+    DELETE FROM public.reading_orders WHERE user_id = p_user_id;
+    DELETE FROM public.performance_metrics WHERE user_id = p_user_id;
+    DELETE FROM public.global_cbl_definitions WHERE authority_user_id = p_user_id;
+    DELETE FROM public.threads WHERE user_id = p_user_id;
+    GET DIAGNOSTICS v_threads = ROW_COUNT;
+    DELETE FROM public.users WHERE id = p_user_id;
+
+    UPDATE public.account_purges
+    SET history_rows_removed = v_history
+    WHERE id = v_purge_id;
+    PERFORM set_config('comic_pile.account_purge', '', true);
+
+    RETURN jsonb_build_object(
+        'user_id', p_user_id,
+        'threads_removed', v_threads,
+        'history_rows_removed', v_history
+    );
+END;
+$$;
+
