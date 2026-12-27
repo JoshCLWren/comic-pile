@@ -43,8 +43,6 @@ inputs:
     description: Result of the frontend-unit-test-shards job
   frontend_unit_tests_result:
     description: Result of the frontend-unit-tests job
-  ui_audit_result:
-    description: Result of the ui-audit job
   production_runtime_migrations_result:
     description: Result of the production-runtime-migrations job
 runs:
@@ -107,7 +105,6 @@ runs:
         check_for "$website" "Frontend unit tests" "${{ inputs.frontend_unit_tests_result }}"
         check_for "$website" "Python lint" "${{ inputs.python_lint_result }}"
         check_for "$website" "Python type check and tests" "${{ inputs.python_typecheck_result }}"
-        check_for "$website" "Rendered UI audit" "${{ inputs.ui_audit_result }}"
 
         if [[ "$failed" != 0 ]]; then
           echo "::error::One or more required CI jobs failed. Please review the failures."

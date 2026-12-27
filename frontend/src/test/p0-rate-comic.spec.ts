@@ -61,7 +61,7 @@ test.describe('RATE-001: Rating a comic', () => {
     const response = await rateResponse
     expect(response.ok()).toBeTruthy()
 
-    const summary = page.getByTestId('last-read-floating-panel')
+    const summary = page.getByTestId('post-rate-floating-panel')
     await expect(summary).toBeVisible()
     await expect(summary).toContainText('Persist Rating Thread')
     const handle = summary.getByRole('button', { name: 'Move panel' })

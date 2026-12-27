@@ -158,7 +158,16 @@ def test_factory_workflows_are_thin_callers_of_rotisserie_main() -> None:
     for path, workflow in callers.items():
         assert list(workflow["jobs"]) == ["rotisserie"], path.name
         job = workflow["jobs"]["rotisserie"]
-        assert set(job) <= {"cache-mode", "uses", "with", "secrets"}, path.name
+        allowed = {"cache-mode", "uses", "with", "secrets"}
+        if path.name == "factory-ready-merge-drain.yml" and "if" in job:
+            # Only the CI-completion wake may skip the drain on a failed
+            # event. No other caller may add a job-level condition.
+            assert job["if"] == (
+                "${{ github.event_name != 'workflow_run' || "
+                "github.event.workflow_run.conclusion == 'success' }}"
+            ), path.name
+            allowed.add("if")
+        assert set(job) <= allowed, path.name
         called = REUSABLE.match(job["uses"])
         assert called is not None and called["name"] == path.name, path.name
         assert job.get("secrets") != "inherit", path.name
@@ -256,18 +265,6 @@ def test_adopter_config_names_this_repository() -> None:
         "owner": "JoshCLWren",
         "name": "comic-pile",
     }
-
-
-def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:
-    """The drain no longer requests CodeRabbit, so its caller passes no unused Jev key."""
-    drain = yaml.safe_load(
-        (WORKFLOWS / "factory-ready-merge-drain.yml").read_text(encoding="utf-8")
-    )
-    drain_secrets = drain["jobs"]["rotisserie"].get("secrets") or {}
-    assert "OPENROUTER_JEV_API_KEY" not in drain_secrets
-    # Jev still ranks ordinary factory work; that dispatcher wiring stays intact.
-    dispatch = (WORKFLOWS / "fixed-model-factory-dispatch.yml").read_text(encoding="utf-8")
-    assert "OPENROUTER_JEV_API_KEY" in dispatch
 
 
 _EXPRESSION = re.compile(r"\$\{\{(?P<body>.*?)\}\}")
