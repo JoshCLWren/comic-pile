@@ -67,6 +67,12 @@ export async function measureTextContrast(page: Page, selector: string): Promise
   }, selector)
 
   const style = await page.addStyleTag({ content: HIDE_TEXT })
+  // Let the browser paint the hidden-text state (and any in-flight cover decode)
+  // before sampling the background pixels the reader actually sees.
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  })
   const screenshot = await page.screenshot({ scale: 'css' }).finally(() =>
     style.evaluate((element, freeze) => {
       // Restore the ink before re-enabling transitions. Otherwise the audit starts
