@@ -15,6 +15,7 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { gateRollOffers } from './gatedRollOffers'
+import { msSincePageTimer, startPageTimerOnClick } from './pageTimer'
 import { openRollPage } from './rollStageFixtures'
 
 const OFFER_DELAY_MS = 2000
@@ -82,11 +83,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       expect(bounds?.height).toBeGreaterThanOrEqual(44)
 
       // Measure activation to rating on the page's own clock.
-      await die.evaluate(button => {
-        button.addEventListener('click', () => {
-          performance.mark('roll-7501:activation-start')
-        }, { capture: true, once: true })
-      })
+      await startPageTimerOnClick(die, 'activation')
 
       try {
         if (phone) await die.tap()
@@ -100,12 +97,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await page.clock.fastForward(5_000)
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
-      const elapsed = await page.evaluate(() => {
-        performance.mark('roll-7501:activation-end')
-        const start = performance.getEntriesByName('roll-7501:activation-start')[0]?.startTime
-        const end = performance.getEntriesByName('roll-7501:activation-end')[0]?.startTime
-        return start != null && end != null ? end - start : undefined
-      })
+      const elapsed = await msSincePageTimer(page, 'activation')
       expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })

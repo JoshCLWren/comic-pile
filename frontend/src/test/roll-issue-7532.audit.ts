@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { gateRollOffers } from './gatedRollOffers'
+import { msSincePageTimer } from './pageTimer'
 import { openRollPage } from './rollStageFixtures'
 
 // The test holds the offer and moves the fake page clock this far, so a slow
@@ -51,7 +52,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         const start = () => {
           if (started) return
           started = true
-          performance.mark('roll-7532:activation-start')
+          document.documentElement.setAttribute('data-audit-activation', String(performance.now()))
         }
         button.addEventListener('click', () => start(), { capture: true, once: true })
         button.addEventListener('keydown', (event) => {
@@ -89,12 +90,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await page.clock.fastForward(5_000)
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
-      const elapsed = await page.evaluate(() => {
-        performance.mark('roll-7532:activation-end')
-        const start = performance.getEntriesByName('roll-7532:activation-start')[0]?.startTime
-        const end = performance.getEntriesByName('roll-7532:activation-end')[0]?.startTime
-        return start != null && end != null ? end - start : undefined
-      })
+      const elapsed = await msSincePageTimer(page, 'activation')
       expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })

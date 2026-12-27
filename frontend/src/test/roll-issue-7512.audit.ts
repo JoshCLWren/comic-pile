@@ -11,6 +11,7 @@
  */
 import { expect, test } from './fixtures'
 import { gateRollOffers } from './gatedRollOffers'
+import { msSincePageTimer, startPageTimerOnClick } from './pageTimer'
 import { installFixtures } from './rollStageFixtures'
 import { waitForQuietState } from './waitForState'
 
@@ -127,11 +128,7 @@ for (const viewport of VIEWPORTS) {
       expect(dieBox?.height ?? 0).toBeGreaterThanOrEqual(44)
 
       // Measure activation to the offered result on the page's own clock.
-      await die.evaluate(button => {
-        button.addEventListener('click', () => {
-          performance.mark('roll-7512:activation-start')
-        }, { capture: true, once: true })
-      })
+      await startPageTimerOnClick(die, 'activation')
 
       try {
         if (phone) await die.tap()
@@ -147,12 +144,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
         timeout: OFFER_DELAY_MS + 15_000,
       })
-      const elapsed = await page.evaluate(() => {
-        performance.mark('roll-7512:activation-end')
-        const start = performance.getEntriesByName('roll-7512:activation-start')[0]?.startTime
-        const end = performance.getEntriesByName('roll-7512:activation-end')[0]?.startTime
-        return start != null && end != null ? end - start : undefined
-      })
+      const elapsed = await msSincePageTimer(page, 'activation')
       expect(elapsed, 'page-measured activation includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       expect(offers.posts()).toBe(1)
@@ -201,11 +193,7 @@ for (const viewport of VIEWPORTS) {
         response.request().method() === 'PATCH'
         && new URL(response.url()).pathname.endsWith(`/issues/${ISSUE_ID}`))
 
-      await save.evaluate(element => {
-        element.addEventListener('click', () => {
-          performance.mark('roll-7512:save-click')
-        }, { capture: true, once: true })
-      })
+      await startPageTimerOnClick(save, 'save')
       saving = true
       if (phone) await save.tap()
       else await save.click()
@@ -246,8 +234,8 @@ for (const viewport of VIEWPORTS) {
       // The rated issue's card in the pool reflects the saved read.
       await expect(page.getByTestId(`issue-card-trigger-${ISSUE_ID}`)).toBeVisible()
 
-      const savedAt = await page.evaluate(() => performance.getEntriesByName('roll-7512:save-click')[0]?.startTime)
-      expect(savedAt).toBeGreaterThan(0)
+      const sinceSave = await msSincePageTimer(page, 'save')
+      expect(sinceSave, 'the page saw the save click').toBeGreaterThan(0)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })
       test.info().annotations.push({ type: 'follow-up-reads', description: String(followUps.length) })
     })

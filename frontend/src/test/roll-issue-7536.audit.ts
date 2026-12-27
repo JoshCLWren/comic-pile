@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { gateRollOffers } from './gatedRollOffers'
+import { msSincePageTimer, startPageTimerOnClick } from './pageTimer'
 import { openRollPage } from './rollStageFixtures'
 
 /** The test holds the offer and moves the fake page clock this far. */
@@ -167,11 +168,7 @@ for (const viewport of viewports) {
 
     try {
       // Measure activation to the offer on the page's own (fake) clock.
-      await die.evaluate((button) => {
-        button.addEventListener('click', () => {
-          performance.mark('roll-7536:activation-start')
-        }, { capture: true, once: true })
-      })
+      await startPageTimerOnClick(die, 'activation')
       await die.click()
       await offers[0].requested
       await page.clock.runFor(OFFER_DELAY_MS)
@@ -184,12 +181,7 @@ for (const viewport of viewports) {
       await expect(page.getByTestId('read-offer')).toBeVisible()
       await expect(wall).toBeHidden()
       expect(offers.posts()).toBe(1)
-      const elapsed = await page.evaluate(() => {
-        performance.mark('roll-7536:activation-end')
-        const start = performance.getEntriesByName('roll-7536:activation-start')[0]?.startTime
-        const end = performance.getEntriesByName('roll-7536:activation-end')[0]?.startTime
-        return start != null && end != null ? end - start : undefined
-      })
+      const elapsed = await msSincePageTimer(page, 'activation')
       expect(elapsed, 'page-measured activation-to-offer includes the 2 s offer hold')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
     } finally {

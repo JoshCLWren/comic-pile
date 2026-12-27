@@ -162,7 +162,7 @@ for (const viewport of VIEWPORTS) {
       await expect(heading).toContainText(NEXT_TITLE, { timeout: OFFER_DELAY_MS + 10_000 })
     } finally {
       rollAgain.release()
-      await page.clock.fastForward(5_000)
+      await page.clock.resume()
     }
     await settleFrames(page)
 

@@ -98,8 +98,11 @@ FE_PAUSEAT_RUNNING_CLOCK = "fe-pauseat-running-clock"
 FE_WAITFORTIMEOUT = "fe-waitfortimeout"
 FE_WAITFORTIMEOUT_RE = re.compile(r"\bwaitForTimeout\s*\(")
 FE_AUDIT_REAL_SLEEP = "fe-audit-real-sleep"
+# A bare or global-object timer is a real sleep. Other member calls, such as
+# `test.setTimeout`, are not.
 FE_AUDIT_REAL_SLEEP_RE = re.compile(
-    r"(?<![.\w$])setTimeout\s*\(|['\"](?:node:)?timers(?:/promises)?['\"]"
+    r"(?:(?<![.\w$])|(?<![\w$])(?:window|globalThis|self)\??\.)set(?:Timeout|Interval)\s*\("
+    r"|['\"](?:node:)?timers(?:/promises)?['\"]"
 )
 AUDIT_PATTERNS = (
     (FE_WAITFORTIMEOUT, FE_WAITFORTIMEOUT_RE),

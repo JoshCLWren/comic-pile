@@ -259,19 +259,18 @@ class TestDeterminismGuardTests(unittest.TestCase):
             "test.setTimeout(60_000)\n"
             "await page.clock.runFor(2000)\n"
             "import { setInterval } from \"timers\"\n"
-            "// setTimeout( in prose is not a hit\n",
+            "// setTimeout( in prose is not a hit\n"
+            "window.setTimeout(resolve, 2000)\n"
+            "globalThis.setTimeout(resolve, 2000)\n"
+            "setInterval(poll, 50)\n",
         )
         hits = guard.collect_hits(root)
         self.assertEqual(
             [(hit.line, hit.pattern) for hit in hits],
-            [
-                (1, guard.FE_AUDIT_REAL_SLEEP),
-                (2, guard.FE_AUDIT_REAL_SLEEP),
-                (5, guard.FE_AUDIT_REAL_SLEEP),
-            ],
+            [(line, guard.FE_AUDIT_REAL_SLEEP) for line in (1, 2, 5, 7, 8, 9)],
         )
         failures = self.failures_for(root)
-        self.assertEqual(len(failures), 3)
+        self.assertEqual(len(failures), 6)
         self.assertIn("non-allowlisted fe-audit-real-sleep", failures[0])
 
     def test_comment_marker_in_string_does_not_hide_code(self) -> None:
