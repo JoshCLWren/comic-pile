@@ -1,8 +1,8 @@
 //! Typed adoption decisions for `custom_cbl_source_links` (#7650).
 //!
-//! `selections_json` and `overlap_decisions_json` stay dual-written until the
-//! drop step (#7661), but no read in this service touches them: the documents
-//! the wire contract returns are rebuilt from these typed rows.
+//! `selections_json` and `overlap_decisions_json` are retired (#7661) and no
+//! longer read or written; the documents the wire contract returns are rebuilt
+//! from these typed rows. A later contract migration drops the columns.
 
 use super::*;
 use crate::issue_identity::adoption_provenance::CreatedArtifacts;
@@ -90,11 +90,11 @@ fn override_rows(decisions: &HashMap<i32, String>) -> (Vec<i32>, Vec<String>) {
         .unzip()
 }
 
-/// Upsert the source link (JSON dual write), then replace its typed mirror.
+/// Upsert the source link, then replace its typed mirror.
 ///
 /// The caller already holds the source-link row lock, so delete + insert is the
 /// exact final state (no stale decision survives an update) and is atomic with
-/// the JSON write in the same transaction. Returns the document the wire
+/// the link write in the same transaction. Returns the document the wire
 /// contract projects and the linked Reading List id.
 pub(super) async fn commit_source_link(
     tx: &Transaction<'_>,
@@ -109,7 +109,6 @@ pub(super) async fn commit_source_link(
         "adopted_issue_ids": commit.adopted_issue_ids,
         "created_artifacts": commit.created_artifacts,
     });
-
     // The link's list ID is immutable on conflict: a concurrent or stale write
     // can never silently re-point this source at another Reading List. The
     // reader-row lock above serializes adoption writers, so the returned ID
@@ -122,16 +121,13 @@ pub(super) async fn commit_source_link(
             "WITH link AS (
                INSERT INTO custom_cbl_source_links
                  (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-                  source_content_hash, list_version, selections_json, overlap_decisions_json,
-                  created_at, updated_at)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
+                  source_content_hash, list_version, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,NOW(),NOW())
                ON CONFLICT (user_id, cbl_source_list_id)
                DO UPDATE SET
                   source_revision_sha = EXCLUDED.source_revision_sha,
                   source_content_hash = EXCLUDED.source_content_hash,
                   list_version = EXCLUDED.list_version,
-                  selections_json = EXCLUDED.selections_json,
-                  overlap_decisions_json = EXCLUDED.overlap_decisions_json,
                   updated_at = NOW()
                RETURNING id, custom_cbl_list_id
              ),
@@ -171,8 +167,6 @@ pub(super) async fn commit_source_link(
                 &commit.revision_sha,
                 &commit.content_hash,
                 &commit.list_version,
-                &selections,
-                &commit.overlap_decisions,
             ],
         )
         .await

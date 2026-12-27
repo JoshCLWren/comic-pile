@@ -68,10 +68,14 @@ async fn seed_snapshot_fixture(
 
         INSERT INTO global_cbl_personal_state_snapshots
             (id, definition_id, adoption_id, user_id, custom_cbl_list_id,
-             definition_key, captured_at, definition_identity_sequence, personal_state_json)
+             definition_key, captured_at)
         VALUES
             ({snapshot_id}, {definition_id}, {adoption_id}, {owner_user_id}, {list_id},
-             'def-{definition_id}', NOW(), '[]'::jsonb, '[]'::jsonb);
+             'def-{definition_id}', NOW());
+
+        INSERT INTO global_cbl_personal_snapshot_copies
+            (snapshot_id, sequence_entry_count, state_entry_count)
+        VALUES ({snapshot_id}, 0, 0);
         "#
     ))
     .await
@@ -90,7 +94,7 @@ async fn snapshot_delete_is_guarded_and_update_is_always_refused() {
     seed_snapshot_fixture(&conn, 9001, 9101, 9201, 9301, 9401, 9501).await;
     seed_snapshot_fixture(&conn, 9002, 9102, 9202, 9302, 9402, 9502).await;
 
-    // The copy trigger creates a detail row per snapshot.
+    // The fixture creates a detail row per snapshot.
     let copies_before: i64 = conn
         .query_one(
             "SELECT COUNT(*) FROM global_cbl_personal_snapshot_copies WHERE snapshot_id IN (9501, 9502)",
