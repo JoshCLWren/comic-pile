@@ -64,9 +64,9 @@ async fn seed_thread(ctx: &Ctx, title: &str, queue_position: i32) -> i32 {
         .unwrap()
         .query_one(
             "INSERT INTO threads (user_id, title, issues_remaining, queue_position, status,
-                                  manual_creator_credits, is_test, is_blocked,
+                                  is_test, is_blocked,
                                   queue_position_is_manual, created_at)
-             VALUES ($1, $2, 0, $3, 'active', '[]'::json, false, false, false,
+             VALUES ($1, $2, 0, $3, 'active', false, false, false,
                      NOW() - make_interval(mins => $3))
              RETURNING id",
             &[&ctx.user_id, &title, &queue_position],
@@ -462,8 +462,10 @@ async fn thread_tag_payload_preserves_scope_order_and_assignment_kind() {
             .unwrap()
             .get(0);
         conn.execute(
-            "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-             VALUES ($1, $2, $3, now())",
+            "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id) \
+             VALUES ($1, now(), CASE WHEN $2 = 'Issue' THEN $3::int4 END, \
+               CASE WHEN $2 = 'Thread' THEN $3::int4 END, \
+               CASE WHEN $2 = 'ReadingList' THEN $3::int4 END)",
             &[&id, &kind, &target],
         )
         .await
