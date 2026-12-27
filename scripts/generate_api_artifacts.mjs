@@ -51,14 +51,6 @@ const STAMP_INPUTS = [
   'scripts/generate_openapi_types.mjs',
 ];
 
-const FLOAT_MARK = '__comicpile_float__:';
-const FLOAT_RE = /"(?:[^"\\]|\\.)*"|-?\d+\.\d+(?:[eE][-+]?\d+)?/g;
-
-function parseJsonPreservingFloats(text) {
-  const marked = text.replace(FLOAT_RE, (m) => (m.startsWith('"') ? m : JSON.stringify(FLOAT_MARK + m)));
-  return JSON.parse(marked);
-}
-
 function sortKeysDeep(value) {
   if (Array.isArray(value)) return value.map(sortKeysDeep);
   if (value !== null && Object.prototype.toString.call(value) === '[object Object]') {
@@ -68,8 +60,7 @@ function sortKeysDeep(value) {
 }
 
 export function renderSnapshot(schema) {
-  const text = JSON.stringify(sortKeysDeep(schema), null, 2);
-  return `${text.replace(/"__comicpile_float__:([^"]+)"/g, '$1')}\n`;
+  return `${JSON.stringify(sortKeysDeep(schema), null, 2)}\n`;
 }
 
 /** Run the canonical Rust OpenAPI exporter, writing the contract under `dir`. */
@@ -94,7 +85,7 @@ export function generateContracts(root = ROOT, dir = root) {
 
 /** The snapshot text for a contract already written to disk. */
 export function renderSnapshotFromContract(contractPath) {
-  return renderSnapshot(parseJsonPreservingFloats(fs.readFileSync(contractPath, 'utf8')));
+  return renderSnapshot(JSON.parse(fs.readFileSync(contractPath, 'utf8')));
 }
 
 /** The snapshot text the Rust router describes right now. */
