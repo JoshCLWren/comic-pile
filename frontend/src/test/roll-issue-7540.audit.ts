@@ -19,7 +19,6 @@
  *   delayOffer; "timings measured inside the page" -> installTimeline.
  * - "truncated even on desktop" -> every group list wraps inside its width.
  */
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
@@ -104,8 +103,8 @@ async function delayOffer(page: Page): Promise<{ offers: number }> {
   await page.route('**/api/v2/roll/offer', async (route) => {
     if (route.request().method() === 'POST') {
       state.offers += 1
-      // Simulate service latency on this mocked response only.
-      await delayResponse(OFFER_DELAY_MS)
+      // Simulate service latency on the page's fake clock only.
+      await page.clock.runFor(OFFER_DELAY_MS)
     }
     return route.fallback()
   })
@@ -150,6 +149,7 @@ for (const viewport of VIEWPORTS) {
     await installTimeline(page)
     await openRollPage(page, viewport)
     await installTagFixture(page)
+    await page.clock.install()
     const offer = await delayOffer(page)
 
     const die = page.locator('#main-die-3d')

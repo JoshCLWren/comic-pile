@@ -56,7 +56,7 @@ async function installMockApi(page: Page, seen: SeenRequest[]): Promise<void> {
     const key = `${request.method()} ${path}`
     seen.push({ path, authorized: request.headers().authorization !== undefined })
     if (key === 'POST /api/v2/roll/offer') {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      await page.clock.runFor(2000)
       await route.fulfill({ status: 500, json: { detail: 'not part of this audit' } })
       return
     }
@@ -77,6 +77,7 @@ test.describe('#7518 shared catalog reads are public', () => {
       await page.setViewportSize({ width: layout.width, height: layout.height })
       const seen: SeenRequest[] = []
       await installMockApi(page, seen)
+      await page.clock.install()
 
       await page.goto('/cbl-sources', { waitUntil: 'domcontentloaded' })
       await expect(page.getByRole('heading', { name: 'CBL Sources' })).toBeVisible()

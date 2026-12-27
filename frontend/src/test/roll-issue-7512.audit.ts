@@ -8,10 +8,10 @@
  * held for 2 s through `page.route`, element sizes and clickability are read
  * from the real DOM, and timings come from `performance.now()` inside the page.
  */
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test } from './fixtures'
 import { installFixtures } from './rollStageFixtures'
 import { waitForQuietState } from './waitForState'
+import { gateRollOffers } from './gatedRollOffers'
 
 const OFFER_DELAY_MS = 2000
 const DIE = 6
@@ -112,14 +112,8 @@ for (const viewport of VIEWPORTS) {
         await route.fulfill({ json: RATE_RESPONSE })
       })
 
-      let offers = 0
-      await page.route('**/api/v2/roll/offer', async route => {
-        if (route.request().method() === 'POST') {
-          offers += 1
-          await delay(OFFER_DELAY_MS)
-        }
-        await route.fallback()
-      })
+      await page.clock.install()
+      const offerGate = (await gateRollOffers(page))[0]
 
       await page.goto('/', { waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('roll-stage')).toBeVisible()
@@ -148,6 +142,10 @@ for (const viewport of VIEWPORTS) {
       if (phone) await die.tap()
       else await die.click()
 
+      await offerGate.requested
+      await page.clock.runFor(OFFER_DELAY_MS)
+      offerGate.release()
+
       await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
         timeout: OFFER_DELAY_MS + 15_000,
       })
@@ -156,7 +154,7 @@ for (const viewport of VIEWPORTS) {
       )
       expect(elapsed, 'page-measured activation includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
-      expect(offers).toBe(1)
+      expect(offerGate.posts()).toBe(1)
 
       // Enter the rating stage for the offered issue and check the controls.
       await page.getByRole('button', { name: 'Read it', exact: true }).click()

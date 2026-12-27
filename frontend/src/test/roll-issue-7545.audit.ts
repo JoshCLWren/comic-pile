@@ -24,7 +24,6 @@
  * - "390 px and 1440 px with 2 s injected on roll/offer" -> the audit
  *   projects supply both viewports; delayOffer holds the offer for 2 s.
  */
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import { expect, test } from './fixtures'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 import type { EffectiveTagsResponse, Tag } from '../services/api-tags'
@@ -131,8 +130,8 @@ async function installTimeline(page: import('@playwright/test').Page): Promise<v
 async function delayOffer(page: import('@playwright/test').Page): Promise<void> {
   await page.route('**/api/v2/roll/offer', async (route) => {
     if (route.request().method() === 'POST') {
-      // Simulate service latency on this mocked response only.
-      await delayResponse(OFFER_DELAY_MS)
+      // Simulate service latency on the page's fake clock only.
+      await page.clock.runFor(OFFER_DELAY_MS)
     }
     return route.fallback()
   })
@@ -157,6 +156,7 @@ test('#7545 result sections reserve fixed skeleton slots at this viewport', asyn
       explanation: 'Next unread issue in your queue.',
     }],
   })
+  await page.clock.install()
   await delayOffer(page)
   await page.route(`**/api/v2/issues/${FIXTURE_ISSUE_ID}/comicvine**`, async (route) => {
     await metadataGate

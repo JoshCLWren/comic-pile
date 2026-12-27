@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
@@ -12,10 +11,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     test('is the sole Roll action and stays readable before a slow offer', async ({ page }) => {
       await openRollPage(page, viewport, { value: 20 })
       let offers = 0
+      await page.clock.install()
       await page.route('**/roll/offer', async route => {
         if (route.request().method() === 'POST') {
           offers += 1
-          await delay(2000)
+          await page.clock.runFor(2000)
         }
         await route.fallback()
       })

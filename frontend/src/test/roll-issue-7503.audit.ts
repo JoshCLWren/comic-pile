@@ -20,10 +20,10 @@
  * Timing numbers are recorded on the attachment, never asserted against
  * wall-clock waits, so the audit stays deterministic on a busy CI runner.
  */
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
+import { gateRollOffers } from './gatedRollOffers'
 
 const OFFER_DELAY_MS = 2000
 /** The offer the shared fixtures answer carries issue_id 10. */
@@ -151,22 +151,12 @@ async function installTimeline(page: Page): Promise<void> {
   })
 }
 
-/** Hold every POST offer for 2 s, then answer from the shared fixtures. */
-async function delayOffer(page: Page): Promise<void> {
-  await page.route('**/api/v2/roll/offer', async (route) => {
-    if (route.request().method() === 'POST') {
-      // Simulate service latency on this mocked response only.
-      await delayResponse(OFFER_DELAY_MS)
-    }
-    return route.fallback()
-  })
-}
-
 test('#7503 predicted rating names the offered issue and stays usable at this viewport', async ({ page }, info) => {
   const viewport = page.viewportSize()
   if (!viewport) throw new Error('Audit requires a viewport')
 
   await installTimeline(page)
+  await page.clock.install()
   await openRollPage(page, viewport, { value: 6 }, {
     coverUrl: FIXTURE_COVER_URL,
     offers: [{
@@ -177,7 +167,7 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
       [FIXTURE_ISSUE_ID]: { threadId: 1, title: 'Daredevil', comicVineIssueId: '21508' },
     },
   })
-  await delayOffer(page)
+  const offerGate = (await gateRollOffers(page))[0]
   await page.route(`**/api/v2/issues/${FIXTURE_ISSUE_ID}/comicvine**`, route =>
     route.fulfill({ json: METADATA }))
 
@@ -201,6 +191,10 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   expect(dieBox!.x + dieBox!.width).toBeLessThanOrEqual(viewport.width + 1)
 
   await die.click()
+
+  await offerGate.requested
+  await page.clock.runFor(OFFER_DELAY_MS)
+  offerGate.release()
 
   // The offer arrives after the injected delay with the matching issue.
   const offer = page.getByRole('region', { name: 'Your next comic' })

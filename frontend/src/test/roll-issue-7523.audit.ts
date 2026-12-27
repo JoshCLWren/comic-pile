@@ -1,4 +1,3 @@
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
@@ -85,10 +84,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"><rect width="80" height="120" fill="teal"/></svg>',
     }))
     let posts = 0
+    await page.clock.install()
     await page.route('**/api/v2/roll/offer', async route => {
       if (route.request().method() === 'POST') {
         posts += 1
-        await delayResponse(2000)
+        await page.clock.runFor(2000)
       }
       await route.fallback()
     })

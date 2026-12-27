@@ -11,10 +11,10 @@
  * controls stay usable, and a 2 s offer still reaches the rating on the
  * page's own clock.
  */
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
+import { gateRollOffers } from './gatedRollOffers'
 
 const OFFER_DELAY_MS = 2000
 const DIE = 6
@@ -69,14 +69,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       // Every card the page asked for is one of the served eligible issue ids.
       for (const issueId of requestedCards) expect(served).toContain(issueId)
 
-      let offers = 0
-      await page.route('**/roll/offer', async route => {
-        if (route.request().method() === 'POST') {
-          offers += 1
-          await delay(OFFER_DELAY_MS)
-        }
-        await route.fallback()
-      })
+      await page.clock.install()
+      const offer = (await gateRollOffers(page))[0]
 
       const die = page.getByRole('button', { name: `Roll the d${DIE}`, exact: true })
       await expect(die).toBeVisible()
@@ -103,7 +97,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       if (phone) await die.tap()
       else await die.click()
 
+      await offer.requested
       await expect(die).toHaveAttribute('aria-busy', 'true')
+      await page.clock.runFor(OFFER_DELAY_MS)
+      offer.release()
+
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
       const elapsed = await page.evaluate(() =>
         performance.getEntriesByName('roll-7501:activation-to-offer')[0]?.duration,
@@ -112,7 +110,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })
       test.info().annotations.push({ type: 'eligible-reads', description: String(eligibleReads) })
-      expect(offers).toBe(1)
+      expect(offer.posts()).toBe(1)
       for (const issueId of requestedCards) expect(served).toContain(issueId)
     })
   })

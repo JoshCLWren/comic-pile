@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
 
@@ -12,10 +11,13 @@ test('#7541: one Reading order disclosure on the Roll result', async ({ authenti
   await gotoRollPage(page)
   await waitForRollPageReady(page)
   let delayedOffers = 0
+  let releaseOffer!: () => void
+  const offerGate = new Promise<void>((resolve) => { releaseOffer = resolve })
+  await page.clock.install()
   await page.route('**/api/v2/roll/offer', async (route) => {
     if (route.request().method() === 'POST') {
       delayedOffers += 1
-      await delay(offerDelayMs)
+      await offerGate
     }
     await route.continue()
   })
@@ -26,7 +28,9 @@ test('#7541: one Reading order disclosure on the Roll result', async ({ authenti
   const toggle = section.getByRole('button', { name: 'Reading order', exact: true })
   await expect(section).toHaveCount(1)
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  expect(delayedOffers).toBe(1)
+  releaseOffer()
+  await expect.poll(() => delayedOffers).toBe(1)
+  await page.clock.runFor(offerDelayMs)
   expect(await page.evaluate((t) => performance.now() - t, start)).toBeGreaterThanOrEqual(offerDelayMs)
   for (const name of questions) {
     await expect(section.getByRole('heading', { name, exact: true })).toHaveCount(0)

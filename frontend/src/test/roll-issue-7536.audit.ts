@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openRollPage } from './rollStageFixtures'
 
@@ -164,12 +163,12 @@ for (const viewport of viewports) {
     let offers = 0
     let releaseOffer!: () => void
     const holdOffer = new Promise<void>((resolve) => { releaseOffer = resolve })
+    await page.clock.install()
     await page.route(OFFER, async (route) => {
       if (route.request().method() === 'POST') {
         offers += 1
-        // Model network latency, not browser/CI performance. The additional
-        // barrier keeps the offer pending until the DOM is inspected.
-        await Promise.all([delay(OFFER_DELAY_MS), holdOffer])
+        // Model network latency on the page's fake clock, not browser/CI performance.
+        await Promise.all([page.clock.runFor(OFFER_DELAY_MS), holdOffer])
       }
       await route.fallback()
     })

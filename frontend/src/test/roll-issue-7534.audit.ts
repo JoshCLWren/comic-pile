@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
@@ -29,8 +28,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 96"><rect width="64" height="96" fill="hsl(${panel * 55} 60% 45%)"/><path d="M0 82L64 6M0 90L64 14" stroke="white" stroke-width="3"/><text x="5" y="28" fill="white">${panel + 1}</text></svg>`,
       })
     })
+    await page.clock.install()
     await page.route('**/api/v2/roll/offer*', async (route) => {
-      if (route.request().method() === 'POST') await delay(2000)
+      if (route.request().method() === 'POST') await page.clock.runFor(2000)
       await route.fallback()
     })
     await openRollPage(page, viewport, { value: 20 }, {
