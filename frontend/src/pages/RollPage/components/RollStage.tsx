@@ -88,8 +88,16 @@ export function RollStage({
     // while the rating workspace hides the stage; ignore that zero so the
     // measured stage and its committed wall survive to the next reveal.
     if (node.clientWidth === 0 && node.clientHeight === 0) return
-    setStageBox({ width: node.clientWidth, height: node.clientHeight })
-    setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
+    const stageWidth = node.clientWidth
+    const stageHeight = node.clientHeight
+    setStageBox({ width: stageWidth, height: stageHeight })
+    // The creator credit and its controls occupy a reserved band inside the
+    // stage on phones (#8014). Size the die from the remaining content box so
+    // it stays square and clear of that band.
+    const style = getComputedStyle(node)
+    const paddingX = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
+    const paddingY = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
+    setSize(computeHeroDieSize(stageWidth - paddingX, stageHeight - paddingY))
   }, [isRatingView])
 
   useEffect(() => {
