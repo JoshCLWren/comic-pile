@@ -1,4 +1,4 @@
-//! Contract tests for the handler-registered public releases read (#6765).
+//! Contract tests for the handler-registered public releases reads (#6765, #7623).
 
 use super::*;
 use serde_json::{json, Value};
@@ -8,7 +8,34 @@ fn handler_registration_publishes_only_the_live_releases_read() {
     let document: Value =
         serde_json::to_value(contract_routes().into_openapi()).expect("releases OpenAPI");
     let paths = document["paths"].as_object().expect("paths");
-    assert_eq!(paths.keys().collect::<Vec<_>>(), ["/api/v2/releases"]);
+    assert_eq!(
+        paths.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["/api/v2/releases", "/api/v2/releases/sourceIdentities"]
+    );
+    let identities = paths["/api/v2/releases/sourceIdentities"]
+        .as_object()
+        .expect("source identities path item");
+    assert_eq!(
+        identities.keys().collect::<Vec<_>>(),
+        ["get"],
+        "read-only"
+    );
+    let identities_operation = &identities["get"];
+    assert_eq!(
+        identities_operation["operationId"],
+        json!("releases_recorded_sources")
+    );
+    assert!(
+        identities_operation.get("security").is_none(),
+        "recorded source identities are public"
+    );
+    let identity_names: Vec<&str> = identities_operation["parameters"]
+        .as_array()
+        .expect("parameters")
+        .iter()
+        .map(|parameter| parameter["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(identity_names, ["repository", "since"]);
     let item = paths["/api/v2/releases"].as_object().expect("path item");
     assert_eq!(item.keys().collect::<Vec<_>>(), ["get"], "read-only");
     let operation = &item["get"];
