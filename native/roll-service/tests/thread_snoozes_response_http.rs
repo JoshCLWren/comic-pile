@@ -132,7 +132,6 @@ fn snoozed_ids(body: &Value) -> Vec<i32> {
 #[tokio::test]
 async fn offer_response_carries_active_non_expired_snoozes_ascending() {
     let (reader, threads) = reader_with_series(3).await;
-    let (t1, t2, _t3) = (threads[0], threads[1], threads[2]);
 
     let (status, body) = reader.offer(None).await;
     assert_eq!(status, StatusCode::OK, "first offer: {body}");
