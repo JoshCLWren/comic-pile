@@ -165,7 +165,9 @@ export default function QueueThreadRow({
           <button
             type="button"
             aria-expanded={expanded}
-            aria-controls={detailsId}
+            // The details region is only mounted while expanded, so a collapsed
+            // row must not dangle an aria-controls IDREF at it (#8166 review).
+            aria-controls={expanded ? detailsId : undefined}
             aria-label={expanded ? `Hide details for ${thread.title}` : `Show details for ${thread.title}`}
             onClick={onToggleExpanded}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--theme-border)] text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] @2xl:h-9 @2xl:w-9"

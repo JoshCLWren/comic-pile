@@ -24,6 +24,9 @@ describe('Queue row details on expand (#7827)', () => {
     expect(screen.getByRole('button', { name: 'Open Saga' })).toBeInTheDocument()
     const toggle = screen.getByRole('button', { name: 'Show details for Saga' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    // The details region is not mounted while collapsed, so the toggle must not
+    // point aria-controls at an id that does not exist (#8166 review).
+    expect(toggle).not.toHaveAttribute('aria-controls')
     expect(screen.queryByTestId('queue-thread-details')).not.toBeInTheDocument()
     expect(screen.queryByText('A private note')).not.toBeInTheDocument()
     expect(screen.queryByTestId('queue-series-metadata')).not.toBeInTheDocument()
