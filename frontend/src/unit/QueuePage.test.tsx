@@ -637,12 +637,12 @@ it('shows one shared boundary failure notice and retries the batch', async () =>
   // Unblocked rows alone must still surface the failure, exactly once.
   expect(await screen.findAllByRole('alert')).toHaveLength(1)
   expect(
-    screen.getByText(/Reading boundaries could not be loaded/),
+    screen.getByText(/Reading order could not be loaded/),
   ).toBeInTheDocument()
 
   const boundaryCalls = () => transport.calls('POST /api/v2/reading-boundaries').length
   const before = boundaryCalls()
-  await user.click(screen.getByRole('button', { name: 'Retry reading boundaries' }))
+  await user.click(screen.getByRole('button', { name: 'Retry reading order' }))
   await waitFor(() => expect(boundaryCalls()).toBeGreaterThan(before))
 })
 
@@ -819,9 +819,9 @@ it('uses thread blocked state without loading dependency details, and handles ed
   await screen.findByText('Saga')
   expect(transport.calls('GET /api/v2/dependencies/blocked')).toEqual([])
   await user.click(await screen.findByRole('button', { name: /series actions/i }))
-  await user.click(await screen.findByRole('menuitem', { name: /dependencies/i }))
-  expect(await screen.findByRole('heading', { name: /dependencies:/i })).toBeInTheDocument()
-  await user.click(within(screen.getByRole('dialog', { name: /dependencies:/i })).getByLabelText('Close modal'))
+  await user.click(await screen.findByRole('menuitem', { name: /manage reading order/i }))
+  expect(await screen.findByRole('heading', { name: /read first:/i })).toBeInTheDocument()
+  await user.click(within(screen.getByRole('dialog', { name: /read first:/i })).getByLabelText('Close modal'))
   await user.click(await screen.findByRole('button', { name: /series actions/i }))
   await user.click(await screen.findByRole('menuitem', { name: /edit/i }))
   await user.click(await screen.findByRole('button', { name: /save changes/i }))

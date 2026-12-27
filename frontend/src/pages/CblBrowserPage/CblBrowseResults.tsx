@@ -86,7 +86,7 @@ export function CblBrowseResults({
        * instead of dropping that context until Clear.
        */}
       {submittedQuery && folder && (
-        <nav aria-label="CBL folder path" className="flex flex-wrap items-center gap-1 text-xs">
+        <nav aria-label="Shared reading list folder path" className="flex flex-wrap items-center gap-1 text-xs">
           {folderTrail(folder).map((crumb, index) => (
             <Fragment key={crumb.path || 'root'}>
               {index > 0 && (
@@ -116,14 +116,14 @@ export function CblBrowseResults({
             onClick={onRecoverCatalog}
             className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
           >
-            {catalogError.recover === 'browse-root' ? 'Browse all CBLs' : 'Try again'}
+            {catalogError.recover === 'browse-root' ? 'Browse all shared reading lists' : 'Try again'}
           </button>
         </div>
       )}
 
       {browseIsPending && (
         <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-          Loading the shared CBL catalog…
+          Loading the shared reading list catalog…
         </p>
       )}
 
@@ -133,7 +133,7 @@ export function CblBrowseResults({
        */}
       {browseStale && (
         <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-          {submittedQuery ? 'Loading matching source lists…' : 'Loading the shared CBL catalog…'}
+          {submittedQuery ? 'Loading matching source lists…' : 'Loading the shared reading list catalog…'}
         </p>
       )}
 
@@ -150,7 +150,7 @@ export function CblBrowseResults({
           )}
 
           {browsePage.scope === 'folder' && (
-            <nav aria-label="CBL folder path" className="flex flex-wrap items-center gap-1 text-xs">
+            <nav aria-label="Shared reading list folder path" className="flex flex-wrap items-center gap-1 text-xs">
               {browsePage.breadcrumbs.map((crumb, index) => {
                 const isCurrent = index === browsePage.breadcrumbs.length - 1
                 return (
@@ -180,7 +180,7 @@ export function CblBrowseResults({
           )}
 
           {browsePage.folders.length > 0 && (
-            <ul className="grid gap-2 sm:grid-cols-2" aria-label="CBL folders">
+            <ul className="grid gap-2 sm:grid-cols-2" aria-label="Shared reading list folders">
               {browsePage.folders.map((child) => (
                 <li key={child.path}>
                   <button
@@ -205,7 +205,7 @@ export function CblBrowseResults({
           )}
 
           {browsePage.items.length > 0 && (
-            <ul className="grid gap-2" aria-label="Source candidates">
+            <ul className="grid gap-2" aria-label="Shared reading list results">
               {browsePage.items.map((source) => {
                 const publicRepo = displayCblRepository(source.source_repository)
                 const parts = catalogSourceTitle(source.name, source.source_path)
@@ -244,8 +244,8 @@ export function CblBrowseResults({
               {browsePage.scope === 'search'
                 ? 'No matching source lists found.'
                 : browsePage.folder
-                  ? 'No CBL sources in this folder.'
-                  : 'No shared CBL sources are available yet.'}
+                  ? 'No shared reading lists in this folder.'
+                  : 'No shared reading lists are available yet.'}
             </p>
           )}
 

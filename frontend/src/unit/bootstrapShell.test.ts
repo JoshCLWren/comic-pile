@@ -2,6 +2,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startBootstrapShellLifecycle } from '../bootstrapShell'
+import {
+  buildLandingStructuredData,
+  LANDING_FEATURES,
+  resolveProductionOrigin,
+  SITE_DESCRIPTION,
+  STRUCTURED_DATA_SCRIPT_ID,
+} from '../seo/structuredData'
 
 describe('first-paint shell markup (#6452)', () => {
   it('renders the pre-React shell with inline SVG icons and no emoji', () => {
@@ -21,6 +28,49 @@ describe('first-paint shell markup (#6452)', () => {
     const shell = new DOMParser().parseFromString(shellMarkup, 'text/html')
     expect(shell.querySelector('#bootstrap-shell svg')).not.toBeNull()
     expect(shell.querySelectorAll('#bootstrap-shell svg').length).toBeGreaterThanOrEqual(5)
+  })
+})
+
+describe('committed bootstrap metadata (#7834)', () => {
+  /**
+   * Read the JSON-LD graph committed in the non-JS bootstrap page.
+   *
+   * @returns The parsed `@graph` nodes the prerendered head ships.
+   */
+  function committedStructuredDataNodes(): Array<{ '@type': string; featureList?: string[] }> {
+    const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+    const match = new RegExp(
+      `<script[^>]*id="${STRUCTURED_DATA_SCRIPT_ID}"[^>]*>([\\s\\S]*?)</script>`,
+    ).exec(html)
+    expect(match).not.toBeNull()
+    // SAFETY: the committed block is JSON.stringify output from
+    // buildLandingStructuredData, so it parses to the documented graph shape.
+    const parsed = JSON.parse(match?.[1] ?? '{}') as {
+      '@graph'?: Array<{ '@type': string; featureList?: string[] }>
+    }
+    expect(parsed['@graph']).toBeDefined()
+    return parsed['@graph'] ?? []
+  }
+
+  it('keeps the prerendered feature claims equal to the canonical landing features', () => {
+    const application = committedStructuredDataNodes().find(node => node['@type'] === 'SoftwareApplication')
+    expect(application).toBeDefined()
+    // The static head is what crawlers that never run React see, so a stale
+    // copy would claim a feature the landing page no longer shows. Compare it
+    // against the single source of truth instead of pinning the strings.
+    expect(application?.featureList).toEqual([...LANDING_FEATURES])
+  })
+
+  it('keeps the prerendered graph equal to the landing graph the app renders', () => {
+    const committed = committedStructuredDataNodes()
+    const landing = buildLandingStructuredData(resolveProductionOrigin())['@graph']
+    expect(committed).toHaveLength(landing.length)
+    expect(committed.map(node => node['@type'])).toEqual(landing.map(node => node['@type']))
+    const application = committed.find(node => node['@type'] === 'SoftwareApplication')
+    // The landing graph carries the same feature list and description the
+    // committed block must show, so one source of truth feeds both.
+    expect(application?.featureList).toEqual([...LANDING_FEATURES])
+    expect(SITE_DESCRIPTION).toContain('reading-order aware and self-hosted')
   })
 })
 

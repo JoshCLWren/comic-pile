@@ -78,8 +78,8 @@ describe('saved-list editor series skip controls', () => {
 
   it('shows one tri-state control per series and saves whole-series skip intents', async () => {
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     await screen.findByText('Starman #56')
 
     const starmanSeries = screen.getByLabelText('Skip Starman series in this list')
@@ -139,8 +139,8 @@ describe('saved-list editor series skip controls', () => {
   it('identifies same-named volumes by run in the label and accessible name', async () => {
     transport.handlers['GET /api/v2/reading-lists/9'] = () => ({ data: sameNameVolumesList })
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     await screen.findByText('Starman #1')
 
     // The ambiguous name alone must not remain as a control.

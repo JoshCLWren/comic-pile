@@ -4,7 +4,7 @@ import { getAuthToken } from './helpers'
 
 /**
  * #7837: the Queue header had three competing add-ish buttons
- * ("Add from ComicVine", "Map Series", "Add Series"). It now has exactly one
+ * ("Add from ComicVine", "Match Series", "Add Series"). It now has exactly one
  * add control per viewport (header button on md+, floating action on phones),
  * which always opens ComicVine search first; the typed form is its in-dialog
  * fallback and keeps the search text as the title. Matching, shuffle and
@@ -115,7 +115,7 @@ for (const viewport of VIEWPORTS) {
     const addControls = page.getByRole('button', { name: /^add series$/i })
     await expect(addControls).toHaveCount(1)
     // The competing header entries are gone, not merely restyled. Row-level
-    // mapping repair keeps its own "Map series" action outside the header.
+    // mapping repair keeps its own "Match series" action outside the header.
     const header = page
       .locator('header')
       .filter({ has: page.getByRole('heading', { name: 'My Comics', exact: true }) })

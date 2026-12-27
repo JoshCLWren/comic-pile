@@ -335,7 +335,7 @@ test('two synthetic readers share global CBL definitions with independent person
     await renderShared(other, adopterSourceList)
     await expect(other.getByRole('list', { name: 'Shared order' })).toBeVisible()
     await expect(other.getByText('Only the author can edit this shared definition or replace its order.')).toBeVisible()
-    await expect(other.getByRole('button', { name: 'Export shared order and my mapping' })).toBeVisible()
+    await expect(other.getByRole('button', { name: 'Export shared order and my ComicVine match' })).toBeVisible()
     await renderShared(page, authorCustomList)
     await expect(page.getByRole('list', { name: 'Shared order' })).toContainText('· read')
     await renderShared(other, adopterCustomList)
@@ -364,7 +364,7 @@ test('two synthetic readers share global CBL definitions with independent person
 
     // Export shared order + own mapping; XML API check; reader flow.
     await renderShared(page, authorCustomList)
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export shared order and my mapping' }).click()])
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export shared order and my ComicVine match' }).click()])
     expect(download.suggestedFilename()).toContain('.json')
     const downloadedPath = await download.path()
     if (downloadedPath == null) throw new Error('Shared order download has no local path')
@@ -463,7 +463,7 @@ test('two synthetic readers share global CBL definitions with independent person
     await renderShared(other, adopterCustomList)
     await other.getByRole('button', { name: 'Delete', exact: true }).click()
     const deleteDialog = other.getByTestId('delete-custom-cbl-dialog')
-    await deleteDialog.getByRole('button', { name: 'Delete custom CBL' }).click()
+    await deleteDialog.getByRole('button', { name: 'Delete custom list' }).click()
     await expect(deleteDialog).toBeHidden()
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()

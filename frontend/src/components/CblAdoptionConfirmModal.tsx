@@ -62,7 +62,7 @@ export function CblAdoptionConfirmModal({
       )}
       {!updating && (
         <p className="mt-3 text-sm text-[var(--theme-warning)]">
-          New Reading Lists from a CBL source use strict order, so every issue waits for the
+          New Reading Lists from a shared reading list use strict order, so every issue waits for the
           earlier issues in the list. You can switch this list to loose order later in the
           Reading List editor.
         </p>

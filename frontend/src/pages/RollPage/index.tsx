@@ -225,7 +225,7 @@ export default function RollPage() {
   const retrySnoozeRefresh = snoozeMutation.retryRefresh
   const reportSnoozeRefreshFailed = useCallback((refreshError: unknown) => {
     showToast(
-      `Snoozed, but the Roll pool did not refresh. ${getApiErrorDetail(refreshError)}`,
+      `Snoozed, but the comics in this roll did not refresh. ${getApiErrorDetail(refreshError)}`,
       'error',
       {
         label: 'Retry refresh',

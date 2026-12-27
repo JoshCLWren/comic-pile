@@ -3,9 +3,9 @@
  * plain word readers see. The owner approved every pair on 2026-12-22.
  *
  * `frontend/eslint-rules/reader-word-guard.ts` reads this list. It fails lint
- * when a listed word appears in text a reader sees: JSX text and the string
- * value of a reader-facing attribute such as `aria-label` or `title`. Code
- * names, routes, API fields and comments are not checked.
+ * when a listed word appears in text a reader sees: JSX text, template text and
+ * the string value of a reader-facing attribute such as `aria-label` or
+ * `title`. Code names, routes, API fields and comments are not checked.
  *
  * Kept as plain words: "Snooze", "die", "roll" and "ComicVine". "Queue" moves
  * to "My Comics" under #7831, so it is not listed here yet.

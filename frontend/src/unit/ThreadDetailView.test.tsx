@@ -1110,9 +1110,9 @@ it('offers per-issue tag editing directly without enabling Select mode (#3424)',
 it('retries canonical requirements without claiming a failed load means available', async () => {
   boundariesQueue.push({ status: 500, data: { detail: 'offline' } })
   await renderPage()
-  expect(await screen.findByText('Reading boundaries could not be loaded.')).toBeVisible()
+  expect(await screen.findByText('Reading order could not be loaded.')).toBeVisible()
   expect(screen.queryByText('Available now')).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Retry reading boundaries' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Retry reading order' }))
   expect(await screen.findByText('Available now')).toBeVisible()
   expect(transport.calls('POST /api/v2/reading-boundaries')).toHaveLength(2)
 })
@@ -1157,7 +1157,7 @@ it('falls back to the legacy availability explanation when canonical boundaries 
     'href',
     '/thread/2?issue=9#issue-9',
   )
-  expect(screen.queryByText('Reading boundaries are unavailable.')).not.toBeInTheDocument()
+  expect(screen.queryByText('Reading order is unavailable.')).not.toBeInTheDocument()
   expect(jsonBody<{ thread_ids: number[] }>(transport.calls('POST /api/v2/threads:explainEligibility')[0]!).thread_ids).toEqual([1])
 })
 

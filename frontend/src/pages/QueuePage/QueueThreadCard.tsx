@@ -295,13 +295,13 @@ export default function QueueThreadCard({
           >
             {thread.series_metadata != null ? (
               <>
-                <span className="sr-only">Series metadata: </span>
+                <span className="sr-only">Series details: </span>
                 {thread.series_metadata.year == null &&
                 thread.series_metadata.volume == null &&
                 thread.series_metadata.publisher == null &&
                 thread.series_metadata.publication == null ? (
                   <span className="text-xs text-[var(--theme-text-dim)]">
-                    No confirmed metadata
+                    No confirmed comic details
                   </span>
                 ) : (
                   seriesMetadataParts(thread.series_metadata).map((part, partIndex) => (
@@ -329,7 +329,7 @@ export default function QueueThreadCard({
               </>
             ) : (
               <span className="text-xs text-[var(--theme-text-dim)]" data-testid="series-unmapped">
-                Unmapped series
+                Series not matched to ComicVine
               </span>
             )}
           </div>
@@ -374,7 +374,7 @@ export default function QueueThreadCard({
                 }}
                 className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
               >
-                Read / Rate / Map issue
+                Read / Rate / Match issue
               </button>
             )}
           </div>
@@ -428,16 +428,16 @@ export default function QueueThreadCard({
                     <button
                       type="button"
                       onClick={onDependencies}
-                      aria-label={`View dependencies for ${thread.title}`}
+                      aria-label={`View comics to read first for ${thread.title}`}
                       className="min-h-11 text-sm font-semibold text-[var(--theme-continuity-accent)]"
                     >
-                      Manage prerequisites
+                      Manage reading order
                     </button>
                   </>
                 }
               />
               <RecoveryActionLinks links={recoveryLinks} />
-              {isBlocked && <p className="mt-1 text-[var(--theme-text-dim)]">Automatic Roll waits for prerequisites, but you can still read an exact issue manually.</p>}
+              {isBlocked && <p className="mt-1 text-[var(--theme-text-dim)]">Automatic Roll waits for comics to read first, but you can still read an exact issue manually.</p>}
             </div>
           )}
           <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">

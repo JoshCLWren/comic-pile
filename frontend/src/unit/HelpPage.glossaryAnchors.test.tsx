@@ -32,7 +32,7 @@ const LEGACY_ANCHORS: Array<[string, string]> = [
   ['die-ladder', 'Die size'],
   ['autoladder', 'Auto'],
   ['position', 'Pos'],
-  ['dependency', 'Prerequisite'],
+  ['dependency', 'Read first'],
   ['continuity-plan', 'Reading List'],
   ['reading-plan', 'Reading List'],
   ['ordering-mode', 'Reading List'],
@@ -45,7 +45,7 @@ const REPORTED_DEEP_LINKS: Array<[string, string]> = [
   ['auto-adjust', 'Auto-adjust'],
   ['auto', 'Auto'],
   ['pos', 'Pos'],
-  ['dependency-rule', 'Prerequisite'],
+  ['dependency-rule', 'Read first'],
   ['blocked', 'Blocked'],
   ['die-size', 'Die size'],
 ]

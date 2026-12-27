@@ -178,11 +178,11 @@ describe('ReadingContextPillar rendered typography (#1873)', () => {
       'metaLabel',
     )
 
-    const edgeEndpoint = within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByRole('button', { name: 'Open series for Saga #3' })
+    const edgeEndpoint = within(screen.getByRole('region', { name: 'Your Reading Order' })).getByRole('button', { name: 'Open series for Saga #3' })
     expectComputedFontSize(edgeEndpoint, 'primaryValue')
 
     expectComputedFontSize(
-      within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByText('Blocked by issue #3 in Saga (thread #42)'),
+      within(screen.getByRole('region', { name: 'Your Reading Order' })).getByText('Blocked by issue #3 in Saga (thread #42)'),
       'bodyCopy',
     )
 

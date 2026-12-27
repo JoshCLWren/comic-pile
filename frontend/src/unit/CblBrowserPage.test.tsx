@@ -40,7 +40,7 @@ import {
 describe('CblBrowserPage catalog', () => {
   it('browses the catalog root immediately without a search submission', async () => {
     renderPage()
-    expect(screen.getByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Shared Reading Lists', level: 1 })).toBeInTheDocument()
     expect(screen.getByLabelText('Search source lists')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()
     await waitFor(() => {
@@ -204,11 +204,11 @@ describe('CblBrowserPage catalog', () => {
     renderPage()
     await user.type(screen.getByLabelText('Search source lists'), 'ultimate')
     await user.click(screen.getByRole('button', { name: 'Search' }))
-    const row = await screen.findByRole('button', { name: /CBL source/ })
-    expect(row).toHaveTextContent('CBL source')
+    const row = await screen.findByRole('button', { name: /Shared reading list/ })
+    expect(row).toHaveTextContent('Shared reading list')
     await user.click(row)
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'CBL source' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Shared reading list' })).toBeInTheDocument()
     })
   })
 
@@ -270,7 +270,7 @@ describe('CblBrowserPage catalog', () => {
     renderPage()
 
     expect(await screen.findByTestId('cbl-catalog-total')).toHaveTextContent(
-      '138 sources in the shared CBL catalog across 2 folders',
+      '138 sources in the shared reading lists catalog across 2 folders',
     )
     // The pager's own total describes only direct sources; the grand total is
     // the stable, catalog-wide count the QA checklist asks for.
@@ -323,7 +323,7 @@ describe('CblBrowserPage catalog', () => {
           data: browsePage({
             folder,
             breadcrumbs: [
-              { name: 'All CBLs', path: '' },
+              { name: 'All shared reading lists', path: '' },
               { name: 'Marvel', path: 'Marvel' },
               { name: 'unsorted', path: 'Marvel/unsorted' },
             ],
@@ -343,10 +343,10 @@ describe('CblBrowserPage catalog', () => {
           breadcrumbs:
             folder === 'Marvel'
               ? [
-                  { name: 'All CBLs', path: '' },
+                  { name: 'All shared reading lists', path: '' },
                   { name: 'Marvel', path: 'Marvel' },
                 ]
-              : [{ name: 'All CBLs', path: '' }],
+              : [{ name: 'All shared reading lists', path: '' }],
           folders: [{ ...child, direct_list_count: 0, total_list_count: 1 }],
         }),
       }
@@ -373,7 +373,7 @@ describe('CblBrowserPage catalog', () => {
         pageSize: 50,
       })
     })
-    const trail = screen.getByRole('navigation', { name: 'CBL folder path' })
+    const trail = screen.getByRole('navigation', { name: 'Shared reading list folder path' })
     expect(trail).toHaveTextContent('Marvel')
     expect(trail).toHaveTextContent('unsorted')
     expect(screen.getByRole('button', { name: 'unsorted' })).toHaveAttribute(
@@ -381,10 +381,10 @@ describe('CblBrowserPage catalog', () => {
       'page',
     )
 
-    await user.click(screen.getByRole('button', { name: 'All CBLs' }))
+    await user.click(screen.getByRole('button', { name: 'All shared reading lists' }))
     await waitFor(() => {
       expect(screen.getByTestId('location-search')).toBeEmptyDOMElement()
-      expect(screen.getByRole('button', { name: 'All CBLs' })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: 'All shared reading lists' })).toHaveAttribute(
         'aria-current',
         'page',
       )
@@ -511,19 +511,19 @@ describe('CblBrowserPage catalog', () => {
       browsePage({
         folder: 'Empty',
         breadcrumbs: [
-          { name: 'All CBLs', path: '' },
+          { name: 'All shared reading lists', path: '' },
           { name: 'Empty', path: 'Empty' },
         ],
       }),
     )
     renderPage('/cbl-sources?folder=Empty')
-    expect(await screen.findByText('No CBL sources in this folder.')).toBeInTheDocument()
+    expect(await screen.findByText('No shared reading lists in this folder.')).toBeInTheDocument()
   })
 
   it('shows an empty state for an empty shared catalog', async () => {
     renderPage()
     expect(
-      await screen.findByText('No shared CBL sources are available yet.'),
+      await screen.findByText('No shared reading lists are available yet.'),
     ).toBeInTheDocument()
   })
 
@@ -539,9 +539,9 @@ describe('CblBrowserPage catalog', () => {
     renderPage('/cbl-sources?folder=Gone')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This folder is no longer in the shared CBL catalog.',
+      'This folder is no longer in the shared reading lists catalog.',
     )
-    await user.click(screen.getByRole('button', { name: 'Browse all CBLs' }))
+    await user.click(screen.getByRole('button', { name: 'Browse all shared reading lists' }))
     await waitFor(() => {
       expect(lastBrowseCall()).toEqual({
         folder: '',
@@ -572,7 +572,7 @@ describe('CblBrowserPage catalog', () => {
     renderPage('/cbl-sources?page=2')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The shared CBL catalog is temporarily unavailable. Try again in a moment.',
+      'The shared reading lists catalog is temporarily unavailable. Try again in a moment.',
     )
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('button', { name: /Ultimate Universe/ })).toBeInTheDocument()

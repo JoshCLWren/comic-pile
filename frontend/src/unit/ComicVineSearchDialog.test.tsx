@@ -193,9 +193,9 @@ describe('ComicVineSearchDialog mode branching', () => {
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(identityCalledWith(confirmCalls(), 36956)).toBe(true))
     expect(replaceCalls()).toEqual([])
@@ -207,9 +207,9 @@ describe('ComicVineSearchDialog mode branching', () => {
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(identityCalledWith(replaceCalls(), 36956)).toBe(true))
     expect(confirmCalls()).toEqual([])
@@ -398,7 +398,7 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
 
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     expect(screen.queryByTestId('rematch-issue-context')).not.toBeInTheDocument()
-    expect(screen.queryByText('Confirm Identity')).not.toBeInTheDocument()
+    expect(screen.queryByText('Confirm Match')).not.toBeInTheDocument()
   })
   it('shows "No issues found" when issueNumber is null and results are empty', async () => {
     issuesResponder = () => ({ data: {
@@ -530,7 +530,7 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
       expect(resolveCalls().some((c) => c.query.input?.[0] === ISSUE_URL)).toBe(true),
     )
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
     expect(screen.getByText('Superman')).toBeInTheDocument()
     expect(screen.getByText(/I, Superman/)).toBeInTheDocument()
@@ -538,7 +538,7 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     expect(searchCalls().slice(searchBaseline)).toEqual([])
     expect(issuesCalls()).toEqual([])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(identityCalledWith(confirmCalls(), 1154070)).toBe(true))
     expect(replaceCalls()).toEqual([])
@@ -552,10 +552,10 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     fireEvent.change(input, { target: { value: ISSUE_URL } })
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(identityCalledWith(replaceCalls(), 1154070)).toBe(true))
     expect(confirmCalls()).toEqual([])
@@ -577,12 +577,12 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     fireEvent.change(input, { target: { value: 'https://comicvine.gamespot.com/superman/4050-148476/' } })
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
     expect(screen.getByText(/I, Superman/)).toBeInTheDocument()
     expect(issuesCalls()).toEqual([])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(identityCalledWith(confirmCalls(), 1002)).toBe(true))
   })
@@ -603,7 +603,7 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
 
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     expect(screen.getByTestId('rematch-issue-context')).toHaveTextContent('#99')
-    expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm Match' })).not.toBeInTheDocument()
   })
   it('shows a clear inline validation error for an unsupported URL without mutating identity', async () => {
     resolveResponder = () => ({ data: {
@@ -657,7 +657,7 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
 
     await waitFor(() => expect(screen.getByText('#34')).toBeInTheDocument())
     expect(screen.getByTestId('rematch-issue-context')).toHaveTextContent('#34')
-    expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm Match' })).not.toBeInTheDocument()
   })
   it('handles volume resolution with null issue data', async () => {
     resolveResponder = () => ({ data: {
@@ -875,7 +875,7 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#1'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: '← Back to issues' }))
     await waitFor(() => expect(screen.getByText('← Back to search')).toBeInTheDocument())
@@ -891,7 +891,7 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.change(input, { target: { value: ISSUE_URL } })
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
 
     fireEvent.click(screen.getByRole('button', { name: '← Back to search' }))
@@ -908,10 +908,10 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.change(input, { target: { value: ISSUE_URL } })
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
     await waitFor(() => {
       expect(confirmCalls()).toEqual([])
       expect(replaceCalls()).toEqual([])
@@ -979,7 +979,7 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.change(input, { target: { value: ISSUE_URL } })
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
     const images = screen.getByRole('dialog').querySelectorAll('img')
     expect(images.length).toBeGreaterThanOrEqual(1)
@@ -1037,9 +1037,9 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#1'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
-    await waitFor(() => expect(screen.getByText('Failed to confirm identity. Please try again.')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
+    await waitFor(() => expect(screen.getByText('Failed to confirm the ComicVine match. Please try again.')).toBeInTheDocument())
   })
   it('shows issue list without auto-selecting when volume URL has no issueNumber match', async () => {
     resolveResponder = () => ({ data: {
@@ -1057,7 +1057,7 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.change(input, { target: { value: 'https://comicvine.gamespot.com/superman/4050-148476/' } })
 
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm Match' })).not.toBeInTheDocument()
   })
   it('volume resolution without issueNumber leaves user on select-issue step', async () => {
     resolveResponder = () => ({ data: {
@@ -1075,7 +1075,7 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.change(input, { target: { value: 'https://comicvine.gamespot.com/superman/4050-148476/' } })
 
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm Match' })).not.toBeInTheDocument()
   })
   it('handles clear query to reset pagination and search state', async () => {
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
@@ -1098,8 +1098,8 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
   }
   it('completes the selected issue with an explicit map-this-comic-only action, with no sibling preview', async () => {
     const onClose = vi.fn()
@@ -1108,7 +1108,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     await confirmStormwatchIssue()
     await waitFor(() => expect(identityCalledWith(confirmCalls(), 36956)).toBe(true))
     expect(onConfirmed).toHaveBeenCalledTimes(1)
-    expect(await screen.findByTestId('comicvine-map-only')).toHaveTextContent('Map this comic only')
+    expect(await screen.findByTestId('comicvine-map-only')).toHaveTextContent('Match this comic only')
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -1126,9 +1126,9 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: ISSUE_URL } })
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(identityCalledWith(confirmCalls(), 1154070)).toBe(true))
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
@@ -1159,7 +1159,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(commitCalls()).toEqual([])
     fireEvent.click(screen.getByTestId('comicvine-review-siblings'))
     await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'Map Sibling Issues' })).toBeInTheDocument(),
+      expect(screen.getByRole('heading', { name: 'Match Sibling Issues' })).toBeInTheDocument(),
     )
     expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument()
     expect(jsonBody(previewCalls().at(-1)!)).toEqual({ origin_issue_id: 43, provider: 'comicvine', provider_series_external_id: '42' })
@@ -1173,7 +1173,7 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
     await confirmStormwatchIssue()
     await waitFor(() => expect(identityCalledWith(confirmCalls(), 36956)).toBe(true))
-    expect(screen.queryByText('Failed to confirm identity. Please try again.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Failed to confirm the ComicVine match. Please try again.')).not.toBeInTheDocument()
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -1278,7 +1278,7 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     fireEvent.click(screen.getByTestId('comicvine-retry'))
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
     expect(issuesCalls().at(-1)?.path).toBe('/api/v2/comicvine/series/42/issues')
     expect(issuesCalls().at(-1)?.query.series_name?.[0]).toBe('Stormwatch')
@@ -1468,7 +1468,7 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     expect(
       screen.getByPlaceholderText('Search series title or paste a ComicVine URL'),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm Match' })).not.toBeInTheDocument()
   })
   it('ignores a late issue failure after the reader returns to search', async () => {
     const issues = deferred<{
