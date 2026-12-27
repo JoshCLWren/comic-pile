@@ -108,7 +108,7 @@ async fn origin_thread_fk_sets_null_and_keeps_exclusion() {
 }
 
 #[tokio::test]
-async fn existing_orphan_origin_thread_refuses_and_rolls_back() {
+async fn existing_orphan_origin_thread_is_nullled_and_migration_succeeds() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
     seed(&client).await;
@@ -127,20 +127,26 @@ async fn existing_orphan_origin_thread_refuses_and_rolls_back() {
         .get(0);
 
     let tx = client.transaction().await.unwrap();
-    let err = tx.batch_execute(MIGRATION).await.unwrap_err();
-    assert!(err
-        .as_db_error()
+    tx.batch_execute(MIGRATION).await.unwrap();
+    tx.commit().await.unwrap();
+
+    // The orphan link is nulled and the exclusion row is kept.
+    let origin_thread_id: Option<i32> = client
+        .query_one(
+            "SELECT origin_thread_id FROM public.collection_exclusions WHERE id = 4",
+            &[],
+        )
+        .await
         .unwrap()
-        .message()
-        .contains("1 origin_thread_id; no rows changed"));
-    tx.rollback().await.unwrap();
+        .get(0);
+    assert_eq!(origin_thread_id, None);
 
     let after: i64 = client
         .query_one("SELECT count(*) FROM public.collection_exclusions", &[])
         .await
         .unwrap()
         .get(0);
-    assert_eq!(after, before, "no rows changed on failed migration");
+    assert_eq!(after, before, "exclusion row kept, link nulled");
 
     let installed: i64 = client
         .query_one(
@@ -152,7 +158,7 @@ async fn existing_orphan_origin_thread_refuses_and_rolls_back() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(installed, 0, "FK not installed after refused migration");
+    assert_eq!(installed, 1, "FK installed after migration");
 
     drop(client);
     db.drop_database().await;

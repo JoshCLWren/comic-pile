@@ -3,23 +3,22 @@
 -- exclusion. The exclusion row itself must survive thread deletion, but the
 -- provenance link must not dangle; ON DELETE SET NULL keeps the exclusion and
 -- drops only that provenance reference (the row then looks preexisting, which
--- is the safe/conservative default for resume). Never erase or reinterpret
--- existing orphans: if any origin_thread_id names no thread, stop and report
--- the count with no rows changed.
+-- is the safe/conservative default for resume). Existing orphan links are
+-- expected: threads can be removed without purging history. NULL those links
+-- and report the count instead of aborting the deployment.
 LOCK TABLE public.collection_exclusions IN SHARE ROW EXCLUSIVE MODE;
 
 DO $$
 DECLARE
-    missing_threads bigint;
+    nullified_threads bigint;
 BEGIN
-    SELECT count(*) INTO missing_threads
-    FROM public.collection_exclusions ce
+    UPDATE public.collection_exclusions ce
+    SET origin_thread_id = NULL
     WHERE ce.origin_thread_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = ce.origin_thread_id);
-    IF missing_threads <> 0 THEN
-        RAISE EXCEPTION 'collection_exclusions orphan origin threads: % origin_thread_id; no rows changed',
-            missing_threads;
-    END IF;
+    GET DIAGNOSTICS nullified_threads = ROW_COUNT;
+    RAISE NOTICE 'collection_exclusions nullified % orphan origin_thread_id links; exclusion rows kept',
+        nullified_threads;
 END
 $$;
 

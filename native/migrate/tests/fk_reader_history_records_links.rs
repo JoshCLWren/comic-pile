@@ -167,10 +167,11 @@ async fn link_fks_set_null_and_preserve_rows() {
 }
 
 #[tokio::test]
-async fn orphan_links_refuse_and_roll_back() {
+async fn orphan_links_are_nullled_and_migration_succeeds() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
     seed(&client).await;
+    // No FK yet, so a dangling user_id is accepted.
     client
         .batch_execute(
             "INSERT INTO public.reader_history_records
@@ -186,18 +187,55 @@ async fn orphan_links_refuse_and_roll_back() {
         .get(0);
 
     let tx = client.transaction().await.unwrap();
-    let err = tx.batch_execute(MIGRATION).await.unwrap_err();
-    let msg = err.as_db_error().unwrap().message();
-    assert!(msg.contains("1 user_id"));
-    assert!(msg.contains("no rows changed"));
-    tx.rollback().await.unwrap();
+    tx.batch_execute(MIGRATION).await.unwrap();
+    tx.commit().await.unwrap();
+
+    // The orphan link is nulled and the audit row is kept.
+    let user_id: Option<i32> = client
+        .query_one(
+            "SELECT user_id FROM public.reader_history_records WHERE source_id = 2",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(user_id, None);
 
     let after: i64 = client
         .query_one("SELECT count(*) FROM public.reader_history_records", &[])
         .await
         .unwrap()
         .get(0);
-    assert_eq!(after, before);
+    assert_eq!(after, before, "audit row kept, link nulled");
+
+    drop(client);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn direct_link_nulling_matches_recorded_contract() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    seed(&client).await;
+    let tx = client.transaction().await.unwrap();
+    tx.batch_execute(MIGRATION).await.unwrap();
+    tx.commit().await.unwrap();
+
+    // Direct link-column nulling is permitted by the trigger: ON DELETE SET NULL
+    // foreign keys perform exactly such updates when a subject is deleted, and
+    // the trigger cannot tell them apart from ordinary DML. This is the recorded
+    // contract (see the migration comment); production protection comes from the
+    // revoked journal write privileges, not from the trigger alone.
+    let result = client
+        .execute(
+            "UPDATE public.reader_history_records SET thread_id = NULL WHERE id = 1",
+            &[],
+        )
+        .await;
+    assert!(
+        result.is_ok(),
+        "direct link-column nulling must not be rejected: {result:?}"
+    );
 
     drop(client);
     db.drop_database().await;

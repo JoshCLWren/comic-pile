@@ -5,33 +5,35 @@
 --
 -- The immutable trigger (V24) blocks all UPDATEs except maintenance mode.
 -- ON DELETE SET NULL is an UPDATE performed by the FK action, so the trigger
--- must permit only the narrow case where every non-link column is unchanged
--- and link columns only move from a value to NULL.
+-- must permit link columns to move from a value to NULL when every other
+-- column is unchanged. The trigger cannot tell an FK-driven nullification
+-- apart from ordinary DML, so direct link-column nulling is not separately
+-- rejected; in production it is blocked because INSERT/UPDATE/DELETE on this
+-- journal are revoked from PUBLIC (see the function comment below).
 --
 -- source_id remains a polymorphic reference (source_table + source_id) and is
 -- tracked separately; this migration does not claim that column.
 LOCK TABLE public.reader_history_records IN SHARE ROW EXCLUSIVE MODE;
 
--- An account that left without a purge is unexpected, so it stops the
--- migration. A thread or comic that the reader removed is expected: the archive
--- exists for those rows. Their links become NULL, which is what ON DELETE SET
--- NULL does from now on. source_id and row_data keep the old ids.
+-- Subjects removed without a purge are expected: the archive holds those rows
+-- by design. Their links become NULL, which is what ON DELETE SET NULL does
+-- from now on, and the deployment reports how many links were nullified.
+-- source_id and row_data keep the old ids.
 DO $$
 DECLARE
-    missing_users bigint;
+    unlinked_users bigint;
     unlinked_threads bigint;
     unlinked_issues bigint;
 BEGIN
-    SELECT count(*) INTO missing_users
-    FROM public.reader_history_records r
+    -- Null dangling links and keep the audit rows, matching ON DELETE SET NULL.
+    -- All three link columns are nulled inside maintenance mode so the
+    -- immutable trigger permits it.
+    PERFORM set_config('comic_pile.reader_history_maintenance', 'on', true);
+    UPDATE public.reader_history_records r
+    SET user_id = NULL
     WHERE r.user_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = r.user_id);
-    IF missing_users <> 0 THEN
-        RAISE EXCEPTION 'reader_history_records orphan links: % user_id; no rows changed',
-            missing_users;
-    END IF;
-
-    PERFORM set_config('comic_pile.reader_history_maintenance', 'on', true);
+    GET DIAGNOSTICS unlinked_users = ROW_COUNT;
     UPDATE public.reader_history_records r
     SET thread_id = NULL
     WHERE r.thread_id IS NOT NULL
@@ -44,8 +46,8 @@ BEGIN
     GET DIAGNOSTICS unlinked_issues = ROW_COUNT;
     PERFORM set_config('comic_pile.reader_history_maintenance', '', true);
 
-    RAISE NOTICE 'reader_history_records unlinked: % thread_id, % issue_id',
-        unlinked_threads, unlinked_issues;
+    RAISE NOTICE 'reader_history_records unlinked: % user_id, % thread_id, % issue_id',
+        unlinked_users, unlinked_threads, unlinked_issues;
 END
 $$;
 
@@ -66,8 +68,16 @@ BEGIN
         END IF;
     END IF;
 
-    -- Allow only FK-driven SET NULL on link columns: every other column must be
-    -- identical and each link column may only change from a value to NULL.
+    -- Link columns may only move from a value to NULL, and only when every
+    -- other column is unchanged. This narrow allowance is required: ON DELETE
+    -- SET NULL foreign keys on user_id/thread_id/issue_id perform exactly such
+    -- updates when a referenced subject is deleted, and the trigger cannot tell
+    -- an FK-driven nullification apart from ordinary DML. Direct link-column
+    -- nulling is therefore not separately rejected by the trigger; in production
+    -- it is blocked because INSERT/UPDATE/DELETE on this journal are revoked
+    -- from PUBLIC (the SECURITY DEFINER archive triggers and purge_account are
+    -- the only writers). The maintenance setting still permits intentional
+    -- retention migrations.
     IF TG_OP = 'UPDATE'
        AND NEW.id = OLD.id
        AND NEW.source_table = OLD.source_table

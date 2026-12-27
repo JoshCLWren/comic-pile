@@ -122,7 +122,7 @@ async fn backfills_join_table_and_cascades() {
 }
 
 #[tokio::test]
-async fn orphan_issue_refuses_and_rolls_back() {
+async fn orphan_issue_elements_are_skipped_and_migration_succeeds() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
     seed(&client).await;
@@ -144,13 +144,28 @@ async fn orphan_issue_refuses_and_rolls_back() {
         .get(0);
 
     let tx = client.transaction().await.unwrap();
-    let err = tx.batch_execute(MIGRATION).await.unwrap_err();
-    assert!(err
-        .as_db_error()
+    tx.batch_execute(MIGRATION).await.unwrap();
+    tx.commit().await.unwrap();
+
+    // Reconciliation 1 (seed) has valid elements 101/102 which are backfilled;
+    // reconciliation 2's only element (999) is an orphan and is skipped.
+    assert_eq!(join_rows(&client).await, vec![(1, 101), (1, 102)]);
+
+    let fk: i64 = client
+        .query_one(
+            "SELECT count(*) FROM pg_constraint c
+              WHERE c.conrelid = 'public.issue_duplicate_reconciliation_duplicate_issues'::regclass
+                AND c.conname IN (
+                    'issue_duplicate_reconciliation_duplicate_issues_reconciliation_fkey',
+                    'issue_duplicate_reconciliation_duplicate_issues_issue_fkey'
+                )
+                AND c.convalidated AND c.confdeltype = 'c'",
+            &[],
+        )
+        .await
         .unwrap()
-        .message()
-        .contains("1 issue_id; no rows changed"));
-    tx.rollback().await.unwrap();
+        .get(0);
+    assert_eq!(fk, 2, "FKs installed after migration");
 
     let after: i64 = client
         .query_one(
@@ -160,30 +175,33 @@ async fn orphan_issue_refuses_and_rolls_back() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(after, before);
+    assert_eq!(after, before, "reconciliation rows kept");
 
-    let exists: i64 = client
-        .query_one(
-            "SELECT count(*) FROM pg_class WHERE relname = 'issue_duplicate_reconciliation_duplicate_issues'",
-            &[],
+    drop(client);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn valid_elements_backfilled_orphan_elements_skipped() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    seed(&client).await;
+    // Reconciliation 2 mixes a valid element (101), an orphan (999) and a NULL.
+    client
+        .batch_execute(
+            "INSERT INTO public.issue_duplicate_reconciliations
+                (id, user_id, canonical_issue_id, duplicate_issue_ids, preview_token)
+             VALUES (2, 1, 100, ARRAY[101, 999, NULL]::integer[], 'tok2')",
         )
         .await
-        .unwrap()
-        .get(0);
-    // table may exist because CREATE TABLE IF NOT EXISTS ran before DO block? In our migration
-    // CREATE TABLE runs before DO $$, so it would exist but be empty; the INSERT never ran.
-    // Assert no rows copied.
-    if exists == 1 {
-        let copied: i64 = client
-            .query_one(
-                "SELECT count(*) FROM public.issue_duplicate_reconciliation_duplicate_issues",
-                &[],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        assert_eq!(copied, 0, "no rows copied on failed migration");
-    }
+        .unwrap();
+
+    let tx = client.transaction().await.unwrap();
+    tx.batch_execute(MIGRATION).await.unwrap();
+    tx.commit().await.unwrap();
+
+    // Valid elements are backfilled; orphan and NULL elements are skipped.
+    assert_eq!(join_rows(&client).await, vec![(1, 101), (1, 102), (2, 101)]);
 
     drop(client);
     db.drop_database().await;

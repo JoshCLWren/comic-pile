@@ -30,14 +30,14 @@ DECLARE
     null_elements bigint;
     missing_issues bigint;
 BEGIN
+    -- Orphan array elements (NULL or referencing a missing issue) are expected:
+    -- the array had no per-element FK and issue deletion paths existed. Skip
+    -- them when backfilling the join table and report the counts instead of
+    -- aborting the deployment.
     SELECT count(*) INTO null_elements
     FROM public.issue_duplicate_reconciliations r
     CROSS JOIN LATERAL unnest(r.duplicate_issue_ids) AS d(issue_id)
     WHERE d.issue_id IS NULL;
-    IF null_elements <> 0 THEN
-        RAISE EXCEPTION 'issue_duplicate_reconciliation_duplicate_issues null elements: %; no rows changed',
-            null_elements;
-    END IF;
 
     SELECT count(*) INTO missing_issues
     FROM (
@@ -46,10 +46,9 @@ BEGIN
         CROSS JOIN LATERAL unnest(r.duplicate_issue_ids) AS d(issue_id)
     ) d
     WHERE NOT EXISTS (SELECT 1 FROM public.issues i WHERE i.id = d.issue_id);
-    IF missing_issues <> 0 THEN
-        RAISE EXCEPTION 'issue_duplicate_reconciliation_duplicate_issues orphan issues: % issue_id; no rows changed',
-            missing_issues;
-    END IF;
+
+    RAISE NOTICE 'issue_duplicate_reconciliation_duplicate_issues: skipped % null elements and % orphan issue_id elements when backfilling the join table',
+        null_elements, missing_issues;
 END
 $$;
 
@@ -57,4 +56,6 @@ INSERT INTO public.issue_duplicate_reconciliation_duplicate_issues (reconciliati
 SELECT r.id, d.issue_id
 FROM public.issue_duplicate_reconciliations r
 CROSS JOIN LATERAL unnest(r.duplicate_issue_ids) AS d(issue_id)
+WHERE d.issue_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM public.issues i WHERE i.id = d.issue_id)
 ON CONFLICT DO NOTHING;
