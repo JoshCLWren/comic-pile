@@ -59,3 +59,7 @@ CROSS JOIN LATERAL unnest(r.duplicate_issue_ids) AS d(issue_id)
 WHERE d.issue_id IS NOT NULL
   AND EXISTS (SELECT 1 FROM public.issues i WHERE i.id = d.issue_id)
 ON CONFLICT DO NOTHING;
+
+-- Remove the legacy marker: the array column's elements are now backed by FKs
+-- via the join table; a later drop migration removes the array column.
+COMMENT ON COLUMN public.issue_duplicate_reconciliations.duplicate_issue_ids IS NULL;
