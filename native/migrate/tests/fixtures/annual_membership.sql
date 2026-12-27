@@ -14,8 +14,8 @@ VALUES (8000101,'comicvine','series','3623','{}',now(),now()),
        (8000202,'comicvine','issue','170912','{"volume":{"id":62790},"issue_number":"½"}',now(),now());
 INSERT INTO thread_external_series_mappings(thread_id,external_identity_id,status,created_at,updated_at)
 VALUES (1021194,8000101,'confirmed',now(),now());
-INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,created_at,updated_at,evidence_json)
-VALUES (22873,8000201,'confirmed',now(),now(),'{}'),(100546,8000202,'confirmed',now(),now(),'{}');
+INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,created_at,updated_at)
+VALUES (22873,8000201,'confirmed',now(),now()),(100546,8000202,'confirmed',now(),now());
 INSERT INTO events(id,type,thread_id,issue_id,issue_number,rating,user_id,timestamp)
 VALUES (77,'rate',185,22873,'Annual 1',4.5,1,'2022-02-02T12:00:00Z');
 
@@ -32,8 +32,8 @@ VALUES (8000102,'comicvine','series','5765','{}',now(),now()),
        (8000203,'comicvine','issue','78395','{"volume_id":"5765","issue_number":"2"}',now(),now());
 INSERT INTO thread_external_series_mappings(thread_id,external_identity_id,status,created_at,updated_at)
 VALUES (1021198,8000102,'confirmed',now(),now());
-INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,created_at,updated_at,evidence_json)
-VALUES (101797,8000203,'confirmed',now(),now(),'{}'),(1999990,8000203,'confirmed',now(),now(),'{}');
+INSERT INTO issue_external_identity_mappings(issue_id,external_identity_id,status,created_at,updated_at)
+VALUES (101797,8000203,'confirmed',now(),now()),(1999990,8000203,'confirmed',now(),now());
 INSERT INTO events(id,type,thread_id,issue_id,issue_number,rating,user_id,timestamp)
 VALUES (78,'rate',180,101797,'Annual 2',4,1,'2022-02-02T12:00:00Z'),
        (79,'rate',1021198,1999990,'2',5,1,'2022-02-03T12:00:00Z');

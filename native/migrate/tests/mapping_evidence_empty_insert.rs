@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #7940: the cheaper empty initial evidence write preserves typed parity.
+//! #7940 / #7658: typed evidence sync preserves parity for empty inserts and
+//! later writes after the legacy `evidence_json` column is dropped.
 #[path = "support/comicvine.rs"]
 mod comicvine;
 
