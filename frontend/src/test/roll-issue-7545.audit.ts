@@ -22,10 +22,10 @@
  *   height (and the Read it button's position) moves by at most 4 px
  *   between skeleton and loaded content for this fixture.
  * - "390 px and 1440 px with 2 s injected on roll/offer" -> the audit
- *   projects supply both viewports; delayOffer holds the offer for 2 s.
+ *   projects supply both viewports; the test holds the offer while the fake page clock moves 2 s.
  */
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import { expect, test } from './fixtures'
+import { gateRollOffers, rollThroughHeldOffer } from './gatedRollOffers'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 import type { EffectiveTagsResponse, Tag } from '../services/api-tags'
 
@@ -127,17 +127,6 @@ async function installTimeline(page: import('@playwright/test').Page): Promise<v
   })
 }
 
-/** Hold every POST offer for 2 s, then answer from the shared fixtures. */
-async function delayOffer(page: import('@playwright/test').Page): Promise<void> {
-  await page.route('**/api/v2/roll/offer', async (route) => {
-    if (route.request().method() === 'POST') {
-      // Simulate service latency on this mocked response only.
-      await delayResponse(OFFER_DELAY_MS)
-    }
-    return route.fallback()
-  })
-}
-
 test('#7545 result sections reserve fixed skeleton slots at this viewport', async ({ page }, info) => {
   const viewport = page.viewportSize()
   if (!viewport) throw new Error('Audit requires a viewport')
@@ -149,6 +138,7 @@ test('#7545 result sections reserve fixed skeleton slots at this viewport', asyn
   const tagsGate = new Promise<void>((resolve) => { releaseTags = resolve })
   const affinityGate = new Promise<void>((resolve) => { releaseAffinity = resolve })
 
+  await page.clock.install()
   await installTimeline(page)
   await openRollPage(page, viewport, { value: 6 }, {
     coverUrl: FIXTURE_COVER_URL,
@@ -157,7 +147,7 @@ test('#7545 result sections reserve fixed skeleton slots at this viewport', asyn
       explanation: 'Next unread issue in your queue.',
     }],
   })
-  await delayOffer(page)
+  const offers = await gateRollOffers(page)
   await page.route(`**/api/v2/issues/${FIXTURE_ISSUE_ID}/comicvine**`, async (route) => {
     await metadataGate
     return route.fulfill({ json: METADATA })
@@ -173,7 +163,9 @@ test('#7545 result sections reserve fixed skeleton slots at this viewport', asyn
 
   const die = page.getByTestId('main-die-3d')
   await expect(die).toBeEnabled({ timeout: 15_000 })
-  await die.click()
+  await rollThroughHeldOffer(page, offers[0], OFFER_DELAY_MS, () => die.click(), async () => {
+    await expect(page.getByRole('region', { name: 'Your next comic' }).getByRole('button', { name: 'Read it' })).toHaveCount(0)
+  })
 
   const offer = page.getByRole('region', { name: 'Your next comic' })
   await expect(offer.getByRole('button', { name: 'Read it' })).toBeVisible({ timeout: OFFER_DELAY_MS + 20_000 })
