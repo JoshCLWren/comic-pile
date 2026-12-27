@@ -17,7 +17,10 @@ static NEXT_KEY: AtomicUsize = AtomicUsize::new(1);
 
 fn key(prefix: &str) -> String {
     let serial = NEXT_KEY.fetch_add(1, Ordering::Relaxed) as u128;
-    format!("{prefix}{:032x}", ((std::process::id() as u128) << 64) | serial)
+    format!(
+        "{prefix}{:032x}",
+        ((std::process::id() as u128) << 64) | serial
+    )
 }
 
 struct Reader {
@@ -161,7 +164,11 @@ async fn offer_response_carries_active_non_expired_snoozes_ascending() {
     // Insert an active row for the other non-offered thread (not `second`) to
     // prove ascending order and that expired rows disappear. Use t2/t1 pair
     // deterministically by inserting whichever of t1/t2 is not `second` and not `first`.
-    let other = threads.iter().copied().find(|id| *id != first && *id != second).unwrap();
+    let other = threads
+        .iter()
+        .copied()
+        .find(|id| *id != first && *id != second)
+        .unwrap();
     // Insert `second`'s future row and `other` as well? Keep it simple: insert
     // an active row for `other` (if different) and ensure `first` expired.
     client
@@ -181,7 +188,10 @@ async fn offer_response_carries_active_non_expired_snoozes_ascending() {
     let (status, body) = reader.offer(None).await;
     assert_eq!(status, StatusCode::OK, "offer after expiry: {body}");
     let ids = snoozed_ids(&body);
-    assert!(!ids.contains(&first), "expired snooze must disappear: {ids:?}");
+    assert!(
+        !ids.contains(&first),
+        "expired snooze must disappear: {ids:?}"
+    );
     assert!(ids.contains(&other), "active snooze must remain: {ids:?}");
     let mut sorted = ids.clone();
     sorted.sort();
