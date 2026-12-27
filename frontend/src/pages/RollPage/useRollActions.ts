@@ -24,6 +24,8 @@ import {
   type RollLandingAnnouncement,
 } from './rollLandingTypes'
 
+import { chooseSelectionAnimation, isDieSelectionAnimation, type SelectionAnimationChoice } from './selectionAnimations'
+
 export { ROLL_ACTION_ANNOUNCE_MS, ROLL_SETTLE_TIMEOUT_MS, type RollLandingAnnouncement } from './rollLandingTypes'
 
 /**
@@ -44,6 +46,9 @@ export function useRollActions({
   onSeriesSnoozed,
   getFaceArt = () => null,
   getDieSides = () => 6,
+  getPoolSize,
+  getSelectionAnimationPreference,
+  getSelectionAnimationUnlock,
   reducedMotion = false,
 }: UseRollActionsParams) {
   const {
@@ -96,6 +101,9 @@ export function useRollActions({
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
 
   const sequenceRef = useRef<(PendingRollSequence & { passedComic: string }) | null>(null)
+  const [selectionAnimation, setSelectionAnimation] = useState<SelectionAnimationChoice | null>(null)
+  const nonDieRevealRef = useRef<{ token: number; response: PendingRollSequence['response']; passedComic: string } | null>(null)
+  const nonDieRevealTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const clearSettleTimeout = useCallback(() => {
     if (settleTimeoutRef.current) {
@@ -110,26 +118,39 @@ export function useRollActions({
       announceTimeoutRef.current = null
     }
   }, [])
+  const clearNonDieReveal = useCallback(() => {
+    if (nonDieRevealTimeoutRef.current) {
+      clearTimeout(nonDieRevealTimeoutRef.current)
+      nonDieRevealTimeoutRef.current = null
+    }
+    // A committed non-die reveal dropped before its handoff still reads the pool once (#7511).
+    if (nonDieRevealRef.current != null) refreshPool?.()
+    nonDieRevealRef.current = null
+  }, [refreshPool])
   const clearSequence = useCallback(() => {
     // A committed landing dropped before its reveal still reads the pool once (#7511).
     if (sequenceRef.current != null) refreshPool?.()
     sequenceRef.current = null
+    clearNonDieReveal()
     clearSettleTimeout()
     clearAnnounceTimeout()
     setLandingAnnouncement(null)
-  }, [clearSettleTimeout, clearAnnounceTimeout, refreshPool])
+  }, [clearSettleTimeout, clearAnnounceTimeout, clearNonDieReveal, refreshPool])
 
   // A rating view opened by another path (pending recovery, Rate, Roll Again)
   // supersedes any sequence still waiting for a renderer settle. Leaving Rate
   // does the same: an old offer must never reopen after its view was dismissed.
   useEffect(() => {
     const seq = sequenceRef.current
+    const nonDie = nonDieRevealRef.current
     // Roll Again deliberately keeps the previous rating selection mounted
     // while its new offer is animating above it. The response has a different
     // thread id by design, so the normal stale-sequence guard must not cancel
     // this in-flight reroll (#7435).
     if (rerollInFlightRef.current) return
-    if (seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id) {
+    const staleDie = seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id
+    const staleNonDie = nonDie != null && selectedThreadId != null && selectedThreadId !== nonDie.response.thread_id
+    if (staleDie || staleNonDie) {
       clearSequence()
       clearRerollPresentation()
       setIsRolling(false)
@@ -341,6 +362,53 @@ export function useRollActions({
         ? await rollMutation.mutate()
         : await rerollMutation.mutate(passedThreadId)
       if (attemptRef.current !== attempt) return
+
+      const poolSize = getPoolSize?.() ?? getDieSides()
+      const choice = chooseSelectionAnimation({
+        poolSize,
+        preference: getSelectionAnimationPreference?.() ?? 'auto',
+        unlock: getSelectionAnimationUnlock?.() ?? null,
+      })
+      setSelectionAnimation(choice)
+
+      // Non-die selection animations play the pre-decided server result without
+      // waiting on the network (the response is already in hand). The die path
+      // remains the signature/default for die-matching pools and rerolls.
+      if (!isReroll && !isDieSelectionAnimation(choice)) {
+        pendingSelection?.seedFromOffer(response)
+        nonDieRevealRef.current = { token: ++spinTokenRef.current, response, passedComic }
+        setRolledResult(response.result ?? null)
+        // A non-die animation owns playback; no die launch/spin is commanded.
+        launchRef.current = null
+        setLaunch(null)
+        setSpin(null)
+        // Reveal after a short, non-network pause; reduced motion reveals immediately.
+        const revealDelayMs = reducedMotion ? 0 : 900
+        if (revealDelayMs === 0) {
+          const pending = nonDieRevealRef.current
+          if (pending) {
+            nonDieRevealRef.current = null
+            setIsRolling(false)
+            void enterRatingView(pending.response.thread_id, pending.response.result, pending.response)
+            if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
+            requestAnimationFrame(() => refreshPool?.())
+          }
+        } else {
+          const token = nonDieRevealRef.current.token
+          nonDieRevealTimeoutRef.current = setTimeout(() => {
+            const pending = nonDieRevealRef.current
+            if (pending == null || pending.token !== token) return
+            nonDieRevealRef.current = null
+            nonDieRevealTimeoutRef.current = null
+            setIsRolling(false)
+            void enterRatingView(pending.response.thread_id, pending.response.result, pending.response)
+            if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
+            requestAnimationFrame(() => refreshPool?.())
+          }, revealDelayMs)
+        }
+        return
+      }
+
       // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
         ? { faceArt: withoutSnoozedSeries(getFaceArt(), response.snoozed_thread_id), sides: response.die_size }
@@ -474,6 +542,7 @@ export function useRollActions({
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
       if (settleTimeoutRef.current) clearTimeout(settleTimeoutRef.current)
       if (announceTimeoutRef.current) clearTimeout(announceTimeoutRef.current)
+      if (nonDieRevealTimeoutRef.current) clearTimeout(nonDieRevealTimeoutRef.current)
     }
   }, [rollIntervalRef, rollTimeoutRef])
 
@@ -496,5 +565,6 @@ export function useRollActions({
     revealResolvedSettle,
     isResolvingSettle,
     landingAnnouncement,
+    selectionAnimation,
   }
 }
