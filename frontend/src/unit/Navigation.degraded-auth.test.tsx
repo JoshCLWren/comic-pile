@@ -42,7 +42,7 @@ function renderNavigation(initialEntry = '/') {
           <ToastProvider>
             <NavCollapseProvider>
               <ServiceUnavailableWrapper>
-                <Navigation onBugReportSubmit={vi.fn()} />
+                <Navigation onBugReportSubmit={vi.fn()} preserveDegradedShell />
               </ServiceUnavailableWrapper>
             </NavCollapseProvider>
           </ToastProvider>
@@ -112,7 +112,7 @@ describe('Navigation under degraded auth (#7944)', () => {
     const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
     expect(desktopNav).toBeInTheDocument()
     expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
-    expect(within(desktopNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
+    expect(within(desktopNav).getByRole('link', { name: /my comics page/i })).toBeInTheDocument()
   })
 
   it('keeps the mobile sidebar mounted during a service_unavailable outage', async () => {
