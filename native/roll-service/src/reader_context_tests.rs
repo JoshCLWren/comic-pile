@@ -107,3 +107,38 @@ fn explanations_match_python_copy() {
         "B #2 waits on a continuity checkpoint before it can be read"
     );
 }
+
+/// An undone rate event (marked via the typed column) is excluded from the
+/// effective rating, the same rows the JSON filter once excluded.
+#[tokio::test]
+async fn undone_rate_event_is_excluded_from_effective_ratings() {
+    let state = crate::test_support::test_state(1)
+        .await
+        .expect("test database");
+    let _guard = crate::test_support::reset_for_test(&state).await;
+    let conn = crate::db::checkout(&state).await.expect("connection");
+    conn.batch_execute(
+        "INSERT INTO users (id, username) VALUES (1, 'reader');
+         INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id)
+              VALUES (1, 'Series', 1, 1, 'active', 1);
+         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+              VALUES (10, 1, '1', 'unread', now(), 1);
+         INSERT INTO events (user_id, type, timestamp, issue_id, rating)
+              VALUES (1, 'rate', now(), 10, 4.0);",
+    )
+    .await
+    .expect("seed");
+    // A newer rating is undone via the typed column; the effective rating must
+    // stay at 4.0, not 1.0.
+    conn.execute(
+        "INSERT INTO events (user_id, type, timestamp, issue_id, rating, undone_by_snapshot_id)
+         VALUES (1, 'rate', now() + interval '1 second', 10, 1.0, 999)",
+        &[],
+    )
+    .await
+    .expect("insert undone rating");
+    let ids = std::collections::BTreeSet::from([10]);
+    let effective = effective_ratings(&conn, &ids).await.expect("ratings");
+    let (rating, _) = effective.get(&10).expect("rating present");
+    assert_eq!(*rating, 4.0);
+}
