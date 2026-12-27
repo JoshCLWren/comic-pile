@@ -1,10 +1,11 @@
 import { beforeEach, expect, it } from 'vitest'
 import { createRollApi, readRollSnoozes } from '../services/api-roll'
 import { createHttpClientStub } from './httpClientStub'
+import type { RollResponse } from '../types'
 
 const client = createHttpClientStub()
 
-function rollResponse(overrides: Record<string, unknown> = {}) {
+function rollResponse(overrides: Partial<RollResponse> = {}): RollResponse {
   return {
     thread_id: 1,
     title: 'Series',
@@ -26,6 +27,7 @@ function rollResponse(overrides: Record<string, unknown> = {}) {
     explanation: null,
     last_rolled_result: 1,
     snoozed_thread_id: null,
+    snoozed_thread_ids: null,
     result_view: null,
     ...overrides,
   }
@@ -64,7 +66,8 @@ it('falls back to appending snoozed_thread_id when the field is absent', async (
   globalThis.document.cookie = `comicpile_roll_snoozes=${encodeURIComponent('[5]')}; path=/`
   // Older response shape: no snoozed_thread_ids field.
   const legacy = rollResponse({ snoozed_thread_id: 7 })
-  delete (legacy as Record<string, unknown>).snoozed_thread_ids
+  // SAFETY: test simulates a pre-#7907 response that omits the new field.
+  delete (legacy as { snoozed_thread_ids?: number[] | null }).snoozed_thread_ids
   client.post.mockResolvedValueOnce(legacy)
 
   const api = createRollApi(client)
