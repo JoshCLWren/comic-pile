@@ -169,6 +169,10 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   })
   // The test holds the offer and moves the fake page clock 2 s.
   const offers = await gateRollOffers(page)
+  // Frozen clock during boot can stall the lazy 3D die mount on slow phone
+  // viewports; advance once so the suspended chunk/effects settle before the
+  // interaction (main Rendered UI Audit race).
+  await page.clock.runFor(500)
   await page.route(`**/api/v2/issues/${FIXTURE_ISSUE_ID}/comicvine**`, route =>
     route.fulfill({ json: METADATA }))
 
@@ -188,6 +192,7 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   // The 3D faces can still settle after the button is enabled; clicking before
   // the idle model is stable makes Playwright fail the actionability check on a
   // slow phone viewport (main Rendered UI Audit race).
+  await expect(page.getByTestId('lazy-dice-fallback')).toHaveCount(0, { timeout: 15_000 })
   await expect(dieModel).toHaveAttribute('data-motion', 'idle', { timeout: 15_000 })
   await expect(dieModel.locator('img[data-die-face="1"][data-state="loaded"]')).toHaveCount(1, { timeout: 15_000 })
   const dieBox = await die.boundingBox()
