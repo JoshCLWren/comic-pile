@@ -217,12 +217,12 @@ pub async fn rate(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rati
 }
 
 /// A rating already undone by a snapshot (#7223 acceptance): the event
-/// carries `undone_by_snapshot_id` in its context, so no effective rating
-/// survives for the issue and a stale rate can never re-enter a population.
+/// carries `undone_by_snapshot_id` in the typed column and context, so no
+/// effective rating survives and a stale rate can never re-enter a population.
 pub async fn rate_undone(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rating: f64) {
     conn.execute(
-        "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id, context) \
-         VALUES ('rate', NOW(), $1, $2, $3, $4, $5::text::json)",
+        "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id, context, \
+         undone_by_snapshot_id) VALUES ('rate', NOW(), $1, $2, $3, $4, $5::text::json, 1)",
         &[
             &thread_id,
             &issue_id,
