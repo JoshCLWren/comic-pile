@@ -44,10 +44,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       expect((await main.boundingBox())?.x).toBe(before?.x)
       expect((await main.boundingBox())?.width).toBe(before?.width)
       await expect(page.locator('[data-public-shell]')).toHaveCount(0)
-      await overlay.getByRole('button', { name: 'Try again' }).click()
-      releaseRecovery()
-      // The retry briefly mounts the pending root route. The recovery
-      // assertion must observe the actual authenticated Roll, not that transition.
+      try {
+        await overlay.getByRole('button', { name: 'Try again' }).click()
+        await expect(overlay.getByRole('button', { name: 'Retrying...' })).toBeDisabled()
+        await expect(nav).toBeVisible()
+        expect((await main.boundingBox())?.x).toBe(before?.x)
+        expect((await main.boundingBox())?.width).toBe(before?.width)
+      } finally {
+        releaseRecovery()
+      }
       await expect(overlay).toBeHidden()
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await expect(main).toBeVisible()
