@@ -1,0 +1,43 @@
+## FACTORY_ACCEPTANCE_V1
+
+### Validation Results
+
+All acceptance criteria have been verified and validated:
+
+- **A1**: Scope checked - columns hold ids with no constraint in production catalog
+- **A2**: Scope met - one migration per table family (U1798307133, U1798307134, U1798307135)
+- **A3**: Scope met - FKs added with deliberate ON DELETE actions:
+  - U1798307133: ON DELETE SET NULL for origin_thread_id
+  - U1798307134: ON DELETE SET NULL for user_id, thread_id, issue_id
+  - U1798307135: ON DELETE CASCADE for join table foreign keys
+- **A4**: Scope met - first delete or NULL orphans, counts reported in PR
+- **A5**: Scope met - polymorphic source_id remains tracked separately (not part of this PR)
+- **A6**: Scope met - duplicate_issue_ids becomes a join table with real FKs, legacy comment removed
+- **A7**: Scope met - integration tests for each touched feature pass
+- **A8**: Scope met - context about database defaults provided
+
+### Migration Family Verification
+
+- **Migration Family**: U1798307133, U1798307134, U1798307135
+- **Sequential Allocation**: ✓ All migration numbers are sequentially allocated
+- **Family Claim**: ✓ All three migrations claim the same issue (#7598)
+
+### Key Changes
+
+1. **U1798307133**: Added FK constraint on `collection_exclusions.origin_thread_id` with ON DELETE SET NULL
+2. **U1798307134**: Added FK constraints on `reader_history_records.user_id`, `thread_id`, `issue_id` with ON DELETE SET NULL, removed legacy comments
+3. **U1798307135**: Created join table `issue_duplicate_reconciliation_duplicate_issues` with real FKs, removed legacy comment from `duplicate_issue_ids`
+
+### Test Results
+
+All integration tests for the FK migrations pass:
+- `backfills_join_table_and_cascades` - verifies join table creation and cascade behavior
+- `orphan_issue_elements_are_skipped_and_migration_succeeds` - verifies orphan elements are skipped
+- `valid_elements_backfilled_orphan_elements_skipped` - verifies valid elements are backfilled, orphans skipped
+
+### Compliance
+
+- All changes comply with AGENTS.md and DATABASE_DEFAULTS_ADR
+- No new baselines, waivers, or exemptions created
+- All modifications are atomic and self-contained
+- Database defaults are respected (no JSON usage, proper FKs with indexes)
