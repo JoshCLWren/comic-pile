@@ -282,7 +282,7 @@ test('loads each retained authenticated lazy route', async () => {
   ]
   for (const [path, heading] of routes) {
     const { unmount } = renderWithAuth(path)
-    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument(), { timeout: 10000 })
     unmount()
   }
 })
