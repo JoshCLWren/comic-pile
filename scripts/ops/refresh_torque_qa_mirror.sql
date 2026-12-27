@@ -109,7 +109,9 @@ BEGIN
  RETURN doc;
 END $rewrite$
 -- NEXT_STATEMENT
-INSERT INTO threads (id,title,format,issues_remaining,queue_position,status,last_rating,last_activity_at,created_at,user_id,notes,is_test,is_blocked,total_issues,next_unread_issue_id,reading_progress,manual_creator_credits,catalog_series_id,queue_order_key,queue_position_is_manual) SELECT id+10000000,title,format,issues_remaining,queue_position,status,last_rating,last_activity_at,created_at,23199,notes,is_test,is_blocked,total_issues,NULL,reading_progress,manual_creator_credits,catalog_series_id,queue_order_key,queue_position_is_manual FROM threads WHERE user_id=1
+INSERT INTO threads (id,title,format,issues_remaining,queue_position,status,last_rating,last_activity_at,created_at,user_id,notes,is_test,is_blocked,total_issues,next_unread_issue_id,reading_progress,catalog_series_id,queue_order_key,queue_position_is_manual) SELECT id+10000000,title,format,issues_remaining,queue_position,status,last_rating,last_activity_at,created_at,23199,notes,is_test,is_blocked,total_issues,NULL,reading_progress,catalog_series_id,queue_order_key,queue_position_is_manual FROM threads WHERE user_id=1
+-- NEXT_STATEMENT
+INSERT INTO thread_manual_credits (thread_id,name,role,person_comicvine_id,"position") SELECT mc.thread_id+10000000,mc.name,mc.role,mc.person_comicvine_id,mc."position" FROM thread_manual_credits mc JOIN threads t ON t.id=mc.thread_id WHERE t.user_id=1
 -- NEXT_STATEMENT
 INSERT INTO issues (id,thread_id,issue_number,status,read_at,created_at,position,catalog_issue_id) SELECT i.id+10000000,i.thread_id+10000000,i.issue_number,i.status,i.read_at,i.created_at,i.position,i.catalog_issue_id FROM issues i JOIN threads t ON t.id=i.thread_id WHERE t.user_id=1
 -- NEXT_STATEMENT

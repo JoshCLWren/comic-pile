@@ -51,8 +51,8 @@ async fn send(state: &Arc<AppState>, path: &str, token: &str, csrf: &str) -> (St
 
 async fn thread(conn: &Conn, user_id: i32, title: &str) -> i32 {
     conn.query_one(
-        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, \
-         manual_creator_credits) VALUES ($1, 0, 1, 'active', $2, '[]'::jsonb) RETURNING id",
+        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+         VALUES ($1, 0, 1, 'active', $2) RETURNING id",
         &[&title, &user_id],
     )
     .await
