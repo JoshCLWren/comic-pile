@@ -1,5 +1,4 @@
-//! #7895: the route reads tag ids from `roll_tag_filter_tags`, not from the
-//! legacy array columns.
+//! #7895/#7899: the route reads tag ids from `roll_tag_filter_tags`.
 
 use super::{load_selection, ANY};
 use crate::db;
@@ -19,19 +18,24 @@ async fn selection_comes_from_the_join_table_in_ascending_order() {
         VALUES (98951, 'b', 'b', 'global', NULL, 'red', NOW(), NOW()),
                (98952, 'a', 'a', 'global', NULL, 'red', NOW(), NOW()),
                (98953, 'c', 'c', 'global', NULL, 'red', NOW(), NOW());
-        INSERT INTO roll_tag_filters (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
-        VALUES (9895, 'any', ARRAY[98951, 98952], ARRAY[98953, 98952], NOW());
+        INSERT INTO roll_tag_filters (user_id, include_mode, updated_at)
+        VALUES (9895, 'any', NOW());
+        INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode)
+        VALUES (9895, 98951, 'include'),
+               (9895, 98952, 'include'),
+               (9895, 98952, 'exclude'),
+               (9895, 98953, 'exclude');
         "#,
     )
     .await
     .expect("seed filter");
-    let synced = load_selection(&conn, 9895).await.expect("synced selection");
-    assert_eq!(synced.include_mode, ANY);
-    assert_eq!(synced.include_tag_ids, vec![98951, 98952]);
+    let selection = load_selection(&conn, 9895).await.expect("selection");
+    assert_eq!(selection.include_mode, ANY);
+    assert_eq!(selection.include_tag_ids, vec![98951, 98952]);
     // A tag in both modes stays in both; exclusion wins later in evaluation.
-    assert_eq!(synced.exclude_tag_ids, vec![98952, 98953]);
+    assert_eq!(selection.exclude_tag_ids, vec![98952, 98953]);
 
-    // Change the join table only. The arrays still name every tag.
+    // Replacing the join rows replaces the selection.
     conn.batch_execute(
         "DELETE FROM roll_tag_filter_tags WHERE user_id = 9895 AND tag_id = 98951;
          INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode) VALUES (9895, 98953, 'include');",
