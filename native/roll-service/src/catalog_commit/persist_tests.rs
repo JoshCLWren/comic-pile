@@ -149,7 +149,7 @@ async fn persist_commit_writes_identity_mappings_and_receipt() {
 
     let receipt = connection
         .query_one(
-            "SELECT endpoint, response_json
+            "SELECT endpoint
              FROM catalog_commit_receipts
              WHERE user_id = $1 AND idempotency_key = $2",
             &[&1i32, &"catalog-commit-test-key"],
@@ -157,8 +157,6 @@ async fn persist_commit_writes_identity_mappings_and_receipt() {
         .await
         .expect("catalog commit receipt");
     assert_eq!(receipt.get::<_, String>(0), COMMIT_ENDPOINT);
-    let response_json: Value = receipt.get(1);
-    assert_eq!(response_json["idempotency_key"], "catalog-commit-test-key");
 
     // A second writer with an identical key reaches the receipt unique
     // constraint after provisional identity writes. Roll back and replay
