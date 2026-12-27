@@ -57,16 +57,16 @@ export default function ReadingListSeriesSkipControls({
       <p className="text-xs text-[var(--theme-text-muted)]">
         Skipping is list-local: it does not remove issues from your collection, other lists, or My Comics, and it never touches reading history or ratings.
       </p>
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {groups.map((group) => (
           <li
             key={group.threadId}
-            className="flex flex-col gap-1 rounded-lg border border-[var(--theme-border)] p-2"
+            className="flex min-w-0 flex-col gap-1 rounded-lg border border-[var(--theme-border)] p-2"
             data-testid="series-skip-group"
             data-thread-id={group.threadId}
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <div className="flex min-w-0 shrink grow basis-full items-center gap-2 sm:basis-0">
                 <TriStateCheckbox
                   checked={group.skippedCount === group.entryCount}
                   indeterminate={group.skippedCount > 0 && group.skippedCount < group.entryCount}
@@ -74,11 +74,11 @@ export default function ReadingListSeriesSkipControls({
                   label={`Skip ${group.label} series in this list`}
                   onChange={(skip) => onSeriesSkipChange(group.threadId, skip)}
                 />
-                <span className="min-w-0 truncate text-sm font-semibold text-[var(--theme-text-primary)]">
+                <span className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]">
                   {group.label}
                 </span>
               </div>
-              <span className="shrink-0 text-xs text-[var(--theme-text-muted)]">
+              <span className="min-w-0 break-words text-xs text-[var(--theme-text-muted)]">
                 {group.skippedCount} of {group.entryCount} skipped in this list
               </span>
             </div>
