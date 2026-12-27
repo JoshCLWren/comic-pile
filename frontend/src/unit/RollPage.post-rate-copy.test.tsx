@@ -262,7 +262,7 @@ describe('RollPage post-rate copy prompt', () => {
     expect(screen.getByTestId('post-rate-cover').querySelector('img')).toHaveAttribute('src', coverUrl)
   })
 
-  it('shows the seeded last-read strip instead of the fallback prompt', async () => {
+  it('shows the post-rate undo prompt over a seeded last-read strip (#7544)', async () => {
     const user = userEvent.setup()
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
 
@@ -272,9 +272,10 @@ describe('RollPage post-rate copy prompt', () => {
     pickRating()
     await user.click(screen.getByTestId('save-and-continue'))
 
-    await waitFor(() => expect(screen.getByTestId('last-read-strip')).toBeInTheDocument())
-    expect(screen.getByTestId('last-read-strip')).toHaveTextContent('Saga 4')
-    expect(screen.queryByTestId('post-rate-copy-prompt')).not.toBeInTheDocument()
+    // #7544: a fresh rating must surface the undo affordance even when the
+    // last-read cache is already populated.
+    await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
+    expect(screen.queryByTestId('last-read-strip')).not.toBeInTheDocument()
   })
 
   it('keeps die and roll flow reachable while the prompt is visible', async () => {
