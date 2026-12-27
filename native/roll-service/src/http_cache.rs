@@ -55,7 +55,7 @@ fn policy(method: &Method, path: &str) -> Policy {
         // #7623: recovery reads recorded source identities (including hidden
         // rows) without a DB-waking check on every no-op pass. Short edge TTL
         // so a publish moments before is visible quickly.
-        ["api", "v2", "releases", "sourceIdentities"] => Policy::PublicShort,
+        ["api", "v2", "releases", "sourceIdentities"] => Policy::Public,
         ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
             Policy::Revalidate
         }
