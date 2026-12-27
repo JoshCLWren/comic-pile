@@ -128,7 +128,6 @@ pub struct ThreadProgress {
     pub status: String,
     pub issues_remaining: i32,
     pub next_unread_issue_id: Option<i32>,
-    pub next_unread_issue_number: Option<String>,
     pub reading_progress: Option<String>,
     pub last_rating: Option<f64>,
 }
@@ -335,9 +334,8 @@ pub(crate) use crate::blocked_state::{refresh_blocked_from, refresh_blocked_thre
 async fn progress(tx: &Transaction<'_>, thread_id: i32) -> Result<ThreadProgress, ApiError> {
     let row = tx
         .query_one(
-            "SELECT t.id,t.status,t.issues_remaining,t.next_unread_issue_id,i.issue_number,t.reading_progress,t.last_rating
-         FROM threads t LEFT JOIN issues i ON i.id=t.next_unread_issue_id
-         WHERE t.id=$1",
+            "SELECT id,status,issues_remaining,next_unread_issue_id,reading_progress,last_rating
+         FROM threads WHERE id=$1",
             &[&thread_id],
         )
         .await
@@ -347,9 +345,8 @@ async fn progress(tx: &Transaction<'_>, thread_id: i32) -> Result<ThreadProgress
         status: row.get(1),
         issues_remaining: row.get(2),
         next_unread_issue_id: row.get(3),
-        next_unread_issue_number: row.get(4),
-        reading_progress: row.get(5),
-        last_rating: row.get(6),
+        reading_progress: row.get(4),
+        last_rating: row.get(5),
     })
 }
 

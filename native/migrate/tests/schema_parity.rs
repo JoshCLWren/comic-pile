@@ -315,28 +315,24 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
 
     // (2) Intended schema + behavior, per recent migration.
 
-    // V22 created roll_tag_filters; head keeps owner row+mode while U1797996003
-    // drops legacy array columns after roll_tag_filter_tags became canonical.
+    // V22: roll_tag_filters table with bounded-array defaults and the
+    // users FK. Inserting only the key must yield the neutral state.
     assert!(
         has_object(&client, "public.roll_tag_filters").await,
-        "roll_tag_filters must exist at head"
+        "V22 must create roll_tag_filters"
     );
-    for column in ["user_id", "include_mode", "updated_at"] {
+    for column in [
+        "user_id",
+        "include_mode",
+        "include_tag_ids",
+        "exclude_tag_ids",
+        "updated_at",
+    ] {
         assert!(
             has_column(&client, "roll_tag_filters", column).await,
-            "head roll_tag_filters must have column {column}"
+            "V22 roll_tag_filters must have column {column}"
         );
     }
-    for removed in ["include_tag_ids", "exclude_tag_ids"] {
-        assert!(
-            !has_column(&client, "roll_tag_filters", removed).await,
-            "legacy {removed} column must be dropped at head"
-        );
-    }
-    assert!(
-        has_object(&client, "public.roll_tag_filter_tags").await,
-        "roll_tag_filter_tags join table must exist at head"
-    );
     client
         .execute(
             "INSERT INTO public.roll_tag_filters (user_id) VALUES (9101)",
@@ -344,33 +340,31 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
         )
         .await
         .unwrap();
-    let mode: String = client
+    let filter_row = client
         .query_one(
-            "SELECT include_mode FROM public.roll_tag_filters WHERE user_id = 9101",
+            "SELECT include_mode, include_tag_ids::text, exclude_tag_ids::text \
+             FROM public.roll_tag_filters WHERE user_id = 9101",
             &[],
         )
         .await
-        .unwrap()
-        .get(0);
-    assert_eq!(mode, "any", "default include_mode must remain neutral");
-    let join_rows: i64 = client
-        .query_one(
-            "SELECT count(*) FROM public.roll_tag_filter_tags WHERE user_id = 9101",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(join_rows, 0, "a default filter row has no join-table tags");
+        .unwrap();
+    let mode: String = filter_row.get(0);
+    let include_ids: String = filter_row.get(1);
+    let exclude_ids: String = filter_row.get(2);
+    assert_eq!(
+        (mode.as_str(), include_ids.as_str(), exclude_ids.as_str()),
+        ("any", "{}", "{}"),
+        "V22 defaults must be the neutral no-constraint state"
+    );
     assert!(
         client
             .execute(
                 "INSERT INTO public.roll_tag_filters (user_id) VALUES (999999)",
-                &[]
+                &[],
             )
             .await
             .is_err(),
-        "roll_tag_filters.user_id must reference users(id)"
+        "V22 roll_tag_filters.user_id must reference users(id)"
     );
 
     // V23: issues.on_sale_date is a real date column; pre-existing rows
