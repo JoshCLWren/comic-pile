@@ -146,10 +146,6 @@ mod tests {
         let doc = serde_json::to_value(same_path_openapi()).expect("same-path OpenAPI document");
         let paths = doc["paths"].as_object().expect("paths");
         assert!(
-            paths.contains_key("/api/v1/issue-identity/cbl-sources/folders"),
-            "cbl_catalog same-path family registered"
-        );
-        assert!(
             paths.contains_key("/api/v1/threads/{thread_id}:migrateToIssues"),
             "thread_issues same-path family registered"
         );
@@ -229,31 +225,27 @@ mod tests {
         }
     }
 
-    /// Every issue-identity / CBL-adoption operation routed to native Rust
-    /// must keep its wire contract in the same-path document so the generated
-    /// TypeScript client does not lose those methods when the Python handlers
-    /// retire (#4843).
+    /// #6766: the v1 CBL source reads are retired. Their wire contracts must be
+    /// gone from the same-path document so the generated TypeScript client
+    /// cannot call a removed operation; canonical discovery lives under the v2
+    /// CBL routes.
     #[test]
-    fn same_path_contract_documents_all_issue_identity_operations() {
+    fn same_path_contract_drops_retired_cbl_source_reads() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
         for (path, method) in [
             ("/api/v1/issue-identity/cbl-sources", "get"),
+            ("/api/v1/issue-identity/cbl-sources/browse", "get"),
+            ("/api/v1/issue-identity/cbl-sources/folders", "get"),
             ("/api/v1/issue-identity/cbl-sources/{list_id}", "get"),
             (
                 "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
                 "get",
             ),
         ] {
-            let operation = &paths[path][method];
             assert!(
-                operation.is_object(),
-                "missing {method} {path} in same-path contract"
-            );
-            assert!(
-                operation["responses"]["200"].is_object()
-                    || operation["responses"]["201"].is_object(),
-                "{method} {path} has no success response"
+                paths.get(path).is_none(),
+                "retired {method} {path} must not remain in the same-path contract"
             );
         }
     }

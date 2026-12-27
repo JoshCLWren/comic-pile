@@ -2069,13 +2069,8 @@ mod tests {
     fn retired_v1_thread_issue_routes_stay_out_of_the_published_contract() {
         let same_path =
             serde_json::to_value(crate::same_path_openapi::same_path_openapi()).unwrap();
-        // The creators read also lived in the frozen Python compatibility contract,
-        // so check it directly: a silent re-add there would otherwise only surface
-        // as a regenerated snapshot.
-        let legacy: serde_json::Value =
-            serde_json::from_str(include_str!("../../contracts/python-legacy.openapi.json"))
-                .unwrap();
-        for document in [&same_path, &legacy] {
+        let canonical = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
+        for document in [&same_path, &canonical] {
             let paths = &document["paths"];
             for (retired, method) in [
                 ("/api/v1/threads/{thread_id}/issues", "post"),
@@ -2083,7 +2078,7 @@ mod tests {
                 ("/api/v1/threads/{thread_id}/issues:reorder", "post"),
             ] {
                 assert!(
-                    paths[retired].get(method).is_none(),
+                    paths.get(retired).and_then(|p| p.get(method)).is_none(),
                     "{method} {retired} is still published"
                 );
             }

@@ -7,7 +7,7 @@
 //! `build.rs`), so adding or changing an API slice touches only that slice's
 //! own file — no central path/schema/merge list.
 //!
-//! The artifact `native/contracts/v2-runtime.openapi.json` is generated from this module and is not committed (see `native/contracts/README.md`); `scripts/export_openapi_schema.mjs` merges this runtime contract into the single generated frontend client.
+//! The canonical committed snapshot `frontend/src/generated/openapi.json` is exported from this router by `pnpm run generate:api-contract` (see `native/contracts/README.md`).
 
 use utoipa::OpenApi;
 

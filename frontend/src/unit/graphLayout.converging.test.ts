@@ -18,6 +18,7 @@ function thread(id: number): Thread {
     last_rating: null,
     notes: null,
     is_test: false,
+    manual_creator_credits: [],
     created_at: '2026-08-12T00:00:00Z',
   }
 }
