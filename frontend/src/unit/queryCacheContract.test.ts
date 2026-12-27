@@ -611,7 +611,6 @@ describe('targeted cache effects', () => {
   })
 
 
-
   it('refreshes Roll, Reading List, and issue-card views after a thread rename without resetting queue pages (#5264)', async () => {
     const { client, invalidateQueries, resetQueries, setQueryData } = createSpiedClient()
 

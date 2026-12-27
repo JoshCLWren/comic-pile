@@ -7,7 +7,7 @@ import {test} from 'node:test';
 import {pathToFileURL} from 'node:url';
 
 import {stageTypesRepo} from './api_artifacts_test_support.mjs';
-import {CONTRACTS, REGENERATE_COMMAND, SNAPSHOT, STAMP} from './generate_api_artifacts.mjs';
+import {CONTRACTS, FRONTEND_OUTPUTS, REGENERATE_COMMAND, ROOT, SNAPSHOT, STAMP} from './generate_api_artifacts.mjs';
 
 // #6751/#6766: one committed snapshot from the canonical Rust exporter, a
 // Node-only type step, and a current-commit drift guard that prints the exact
@@ -160,4 +160,14 @@ test('--types fails with a clear message when the snapshot is missing', (t) => {
   const result = run('--types');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Missing API snapshot/);
+});
+
+// Pull request checks do not run the production deploy, so a file that the
+// generator no longer writes must not stay in the deploy's required list.
+test('the production deploy requires only files that the generator provides', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-production.yml'), 'utf8');
+  const required = workflow.match(/frontend\/src\/generated\/[\w.-]+\.(?:json|ts)\b/g) ?? [];
+  assert.notEqual(required.length, 0);
+  const provided = new Set([SNAPSHOT, ...FRONTEND_OUTPUTS]);
+  assert.deepEqual(required.filter((file) => !provided.has(file)), []);
 });
