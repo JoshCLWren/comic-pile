@@ -184,8 +184,9 @@ export default function Navigation({ onBugReportSubmit, preserveDegradedShell = 
     navigate('/login')
   }, [logout, navigate])
 
-  if (!authState || (authState.status === 'unauthenticated' && !preserveDegradedShell)) return null
-  // Preserve the navigation element in degraded state to avoid layout shifts
+  if (!authState || authState.status === 'unauthenticated') return null
+  const degraded = authState.status === 'service_unavailable' || authState.status === 'network_error'
+  if (degraded && !authState.user && !preserveDegradedShell) return null
 
   const effectiveCollapsed = isTablet ? true : collapsed
 
