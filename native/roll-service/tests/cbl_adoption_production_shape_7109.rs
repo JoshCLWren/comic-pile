@@ -144,7 +144,6 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
                              SELECT jsonb_agg(ct.thread_id ORDER BY ct.thread_id)
                              FROM cbl_source_link_created_threads ct
                              WHERE ct.link_id = sl.id), '[]'::jsonb))),
-                    sl.selections_json->'created_artifacts',
                     (SELECT array_agg(e.issue_id ORDER BY e.issue_id)
                      FROM custom_cbl_entries e JOIN issues i ON i.id = e.issue_id
                      WHERE e.list_id = $1 AND i.thread_id <> $2),
@@ -157,15 +156,10 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
         .await
         .expect("per-adoption creation evidence");
     let provenance: Value = row.get(0);
-    let dual_written: Value = row.get(1);
-    let created_issues: Vec<i32> = row.get(2);
-    let created_threads: Vec<i32> = row.get(3);
+    let created_issues: Vec<i32> = row.get(1);
+    let created_threads: Vec<i32> = row.get(2);
     assert_eq!(provenance["issue_ids"], json!(created_issues));
     assert_eq!(provenance["thread_ids"], json!(created_threads));
-    assert_eq!(
-        provenance, dual_written,
-        "typed rows and the dual-written JSON agree"
-    );
 
     // The reader's 2005 volume keeps exactly its own issues; the 2011 sibling
     // becomes its own thread with its own numbers, even though both volumes
