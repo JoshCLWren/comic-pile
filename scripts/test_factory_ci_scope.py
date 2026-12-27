@@ -275,7 +275,7 @@ class ScopedSummaryTests(unittest.TestCase):
               "test-determinism-guard", "docs-code-paths")
     SERVER = ("native-rust-roll", "production-runtime-migrations")
     WEBSITE = ("frontend-typecheck", "python-lint", "python-typecheck",
-               "frontend-unit-test-shards", "frontend-unit-tests", "ui-audit")
+               "frontend-unit-test-shards", "frontend-unit-tests")
     SHARED = ("build", "rust-ingress")
     FACTORY = ("factory-fast-contracts",)
 
