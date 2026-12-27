@@ -676,7 +676,7 @@ export default function RollPage() {
               </div>
             ) : null}
 
-            {!rateWorkspaceOpen && lastRead != null && showLastRead && (
+            {!rateWorkspaceOpen && lastRead != null && showLastRead && rating.lastRated == null && (
               <FloatingPanel
                 isOpen={showLastRead}
                 title="Last read"
@@ -691,7 +691,7 @@ export default function RollPage() {
                 />
               </FloatingPanel>
             )}
-            {!rateWorkspaceOpen && lastRead == null && rating.lastRated != null && (
+            {!rateWorkspaceOpen && rating.lastRated != null && (
               <FloatingPanel
                 isOpen={rating.lastRated != null}
                 title="Just rated"
