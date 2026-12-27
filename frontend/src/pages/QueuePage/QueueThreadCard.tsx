@@ -199,7 +199,7 @@ export default function QueueThreadCard({
         data-scroll-anchor={`thread-${thread.id}`}
         data-issue-card-open={issueCardOpen ? '' : undefined}
         data-details-expanded={expanded ? '' : undefined}
-        className="queue-thread-card group relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)]"
+        className="queue-thread-card group relative flex min-w-0 flex-col rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)]"
         onDragOver={onDragOver}
         onDrop={onDrop}
       >
