@@ -734,12 +734,9 @@ def main() -> int:
                 published_keys = None
                 if public_url:
                     window_since = (
-                        anchor.astimezone(UTC)
-                        if anchor is not None
-                        else (datetime.now(UTC) - timedelta(hours=args.lookback_hours)).replace(
-                            minute=0, second=0, microsecond=0
-                        )
-                    )
+                        anchor or datetime.now(UTC) - timedelta(hours=args.lookback_hours)
+                    ).astimezone(UTC)
+                    window_since = window_since.replace(minute=0, second=0, microsecond=0)
                     published_keys = fetch_public_release_keys(
                         public_url,
                         repository=args.repository,
