@@ -14,7 +14,7 @@ CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 RUST_WORKFLOW = ROOT / ".github" / "workflows" / "rust-roll.yml"
 
 # Jobs that genuinely consume the CI image build: the container's
-# image-ref and the /opt/ci-assets payload inside it. ui-audit, the
+# image-ref and the /opt/ci-assets payload inside it. The
 # Python lint/type jobs, and the vitest aggregator (frontend-unit-tests)
 # install their own toolchains and are decoupled from the build (see
 # test_decoupled_jobs_need_only_factory_scope and
@@ -39,7 +39,6 @@ FULL_PATH_REQUIRED_JOBS = (
     "python-typecheck",
     "frontend-unit-test-shards",
     "frontend-unit-tests",
-    "ui-audit",
     "production-runtime-migrations",
 )
 
@@ -231,31 +230,17 @@ def test_vitest_aggregator_runs_without_the_ci_image() -> None:
         assert "needs.build.outputs.image-ref ||" in str(jobs[name]["container"]["image"]), name
 
 
-def test_fork_ui_audit_runs_on_an_unprivileged_runner() -> None:
-    """The rendered UI audit installs its own dependencies without registry access."""
-    job = _workflow(CI_WORKFLOW)["jobs"]["ui-audit"]
-    assert job["runs-on"] == "ubuntu-24.04"
-    serialized = str(job)
-    assert "secrets." not in serialized
-    assert "ghcr.io" not in serialized
-    commands = _run_commands(job)
-    assert "pnpm install --frozen-lockfile" in commands
-    assert "playwright install chromium" in commands
-    assert "pnpm run audit:ui" in commands
-
-
 def test_decoupled_jobs_need_only_factory_scope() -> None:
-    """ui-audit and the Python lint/type jobs consume no upstream output.
+    """The Python lint/type jobs consume no upstream output.
 
-    They install their own toolchains (pnpm/Playwright/compose for the audit,
-    astral-sh/setup-uv plus the locked environment for ruff/ty), so waiting
+    They install their own toolchains (astral-sh/setup-uv plus the locked environment for ruff/ty), so waiting
     on the Docker image build or rust-ingress was pure serialization. CI
     Summary still requires their success on the full path, and the
     factory-scope gate still skips them on the factory-only fast path and
     runs them for fork pull requests.
     """
     jobs = _workflow(CI_WORKFLOW)["jobs"]
-    for name in ("ui-audit", "python-lint", "python-typecheck"):
+    for name in ("python-lint", "python-typecheck"):
         job = jobs[name]
         assert job["needs"] == ["factory-scope"], name
         assert "needs.factory-scope.outputs.fast_only != 'true'" in str(job["if"]), name
@@ -420,7 +405,7 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
     archive_command = str(archive_step["run"])
     assert re.search(r"^\s*cargo nextest archive [^\n]* --zstd-long(?:\s|$)", archive_command, re.M)
     assert "DISCOVERED_TEST_NAMES" in build_commands
-    # Picker (#8022): policy from the trusted base, full suite on any doubt,
+    # Picker (#8022): policy from the trusted base, full suite if the picker fails,
     # and a literal diff proving shards cover the picked list exactly once.
     assert "trusted-picker.py" in build_commands
     assert "running the full server suite" in build_commands
@@ -443,10 +428,13 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
     shard_job = jobs["rust-test"]
     assert shard_job["needs"] == ["rust-build-test-archive"]
     commands = _run_commands(shard_job)
-    shard_count_match = re.search(r"--shard-count\s+(\d+)", commands)
-    assert shard_count_match is not None
-    shard_count = int(shard_count_match.group(1))
-    assert shard_job["strategy"]["matrix"]["shard"] == list(range(1, shard_count + 1))
+    # The build job sizes the matrix; each shard derives its count from it.
+    assert "--shard-count ${{ strategy.job-total }}" in commands
+    assert shard_job["strategy"]["matrix"]["shard"] == (
+        "${{ fromJSON(needs.rust-build-test-archive.outputs.shards) }}"
+    )
+    assert 'echo "shards=' in build_commands
+    assert '--shard-count "$count"' in build_commands
     assert "cargo nextest list" not in commands
     assert "--workspace" not in commands
     assert "cargo nextest run --archive-file" in commands
