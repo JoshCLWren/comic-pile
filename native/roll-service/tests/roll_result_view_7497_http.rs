@@ -158,8 +158,11 @@ async fn tag(conn: &Client, name: &str, owner: Option<i32>, target: (&str, i32))
     )
     .await;
     conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         VALUES ($1, $2, $3, now())",
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+         VALUES ($1, now(),
+           CASE WHEN $2 = 'Issue' THEN $3::int4 END,
+           CASE WHEN $2 = 'Thread' THEN $3::int4 END,
+           CASE WHEN $2 = 'ReadingList' THEN $3::int4 END)",
         &[&tag_id, &target.0, &target.1],
     )
     .await

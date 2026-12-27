@@ -100,16 +100,7 @@ async fn reading_list_tag_inherits_to_member_issues_6509() {
     .expect("bulk unassign issue");
     assert_eq!(removed.still_inherited_ids, vec![100]);
 
-    // Legacy Plan membership alone never inherits the list's tag.
-    client
-        .execute(
-            "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at) \
-             VALUES ($1, 'ContinuityPlan', 60, NOW()) \
-             ON CONFLICT (tag_id, target_type, target_id) DO NOTHING",
-            &[&tag_id],
-        )
-        .await
-        .expect("seed legacy assignment");
+    // Legacy Plan membership never inherits the list's tag.
     let Json(thread_issues) = thread_issues_effective(
         State(state.clone()),
         AuthenticatedUser::for_test(1),
@@ -133,8 +124,9 @@ async fn reading_list_tag_inherits_to_member_issues_6509() {
         "legacy plan source must not appear: {second:?}"
     );
 
-    // #6509: new assignments cannot target a retired legacy Plan on either
-    // the single or the bulk path, while a historical row stays removable.
+    // #6509/#7900: new assignments cannot target a retired legacy Plan on
+    // either path, while the removal endpoint still accepts the historical
+    // wire type and reports the row as absent after legacy storage was dropped.
     let legacy_assign = assign_tag(
         State(state.clone()),
         AuthenticatedUser::for_test(1),
@@ -163,12 +155,14 @@ async fn reading_list_tag_inherits_to_member_issues_6509() {
         ApiError::status(&legacy_bulk.expect_err("legacy Plan bulk assign must be refused")),
         axum::http::StatusCode::BAD_REQUEST
     );
-    let Json(removed_legacy) = unassign_tag(
+    let missing_legacy = unassign_tag(
         State(state.clone()),
         AuthenticatedUser::for_test(1),
         Path((tag_id, "ContinuityPlan".to_string(), 60)),
     )
-    .await
-    .expect("historical legacy assignment stays removable");
-    assert_eq!(removed_legacy.target_type, "ContinuityPlan");
+    .await;
+    assert_eq!(
+        ApiError::status(&missing_legacy.expect_err("legacy Plan unassign keeps wire type but row is gone")),
+        axum::http::StatusCode::NOT_FOUND
+    );
 }

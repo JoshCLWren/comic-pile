@@ -270,16 +270,16 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     // Private tags stay with their owner and combine with metadata facets.
     let tag_id = tag(&conn, "Favourite", "private", Some(owner)).await;
     conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         VALUES ($1, 'Issue', $2, now())",
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+         VALUES ($1, now(), $2, NULL, NULL)",
         &[&tag_id, &ids[0]],
     )
     .await
     .unwrap();
     let foreign_tag_id = tag(&conn, "Favourite", "private", Some(stranger)).await;
     conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         VALUES ($1, 'Issue', $2, now())",
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+         VALUES ($1, now(), $2, NULL, NULL)",
         &[&foreign_tag_id, &foreign_issue],
     )
     .await
@@ -307,8 +307,8 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     // A global tag is visible to every reader and still combines with facets.
     let global_tag_id = tag(&conn, "Classic", "global", None).await;
     conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         VALUES ($1, 'Issue', $2, now())",
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+         VALUES ($1, now(), $2, NULL, NULL)",
         &[&global_tag_id, &ids[1]],
     )
     .await

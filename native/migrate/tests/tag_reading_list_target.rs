@@ -191,8 +191,10 @@ async fn legacy_plan_tags_move_to_the_one_bridged_reading_list() {
     // ContinuityPlan assignments, and the thread assignment is untouched.
     let rows = client
         .query(
-            "SELECT target_type, target_id, created_at::text \
-             FROM tag_assignments WHERE tag_id = 650920 ORDER BY created_at, target_id",
+            "SELECT CASE WHEN issue_id IS NOT NULL THEN 'Issue'
+                        WHEN thread_id IS NOT NULL THEN 'Thread'
+                        ELSE 'ReadingList' END AS target_type,                     COALESCE(issue_id, thread_id, custom_cbl_list_id) AS target_id,                     created_at::text \
+             FROM tag_assignments_arc WHERE tag_id = 650920 ORDER BY created_at, target_id",
             &[],
         )
         .await
@@ -212,8 +214,13 @@ async fn legacy_plan_tags_move_to_the_one_bridged_reading_list() {
     // Preserve the canonical row's identity but keep the earliest assignment date.
     let canonical = client
         .query_one(
-            "SELECT id, target_type, target_id, created_at = '2026-01-01T00:00:00Z'::timestamptz
-             FROM tag_assignments WHERE tag_id = 650921",
+            "SELECT id,
+                    CASE WHEN issue_id IS NOT NULL THEN 'Issue'
+                         WHEN thread_id IS NOT NULL THEN 'Thread'
+                         ELSE 'ReadingList' END AS target_type,
+                    COALESCE(issue_id, thread_id, custom_cbl_list_id) AS target_id,
+                    created_at = '2026-01-01T00:00:00Z'::timestamptz
+             FROM tag_assignments_arc WHERE tag_id = 650921",
             &[],
         )
         .await

@@ -120,7 +120,7 @@ async fn assignment_count(state: &Arc<AppState>, tag_id: i32) -> i64 {
         .await
         .unwrap()
         .query_one(
-            "SELECT COUNT(*)::bigint FROM tag_assignments WHERE tag_id = $1",
+            "SELECT COUNT(*)::bigint FROM tag_assignments_arc WHERE tag_id = $1",
             &[&tag_id],
         )
         .await

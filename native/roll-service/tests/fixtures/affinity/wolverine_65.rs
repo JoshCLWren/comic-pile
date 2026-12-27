@@ -247,8 +247,11 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
     for (tag_id, target_type, assignment_target) in &assignments {
         let tag_id = i32::try_from(*tag_id).unwrap();
         conn.execute(
-            "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-             VALUES ($1, $2, $3, NOW())",
+            "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+             VALUES ($1, NOW(),
+               CASE WHEN $2 = 'Issue' THEN $3::int4 END,
+               CASE WHEN $2 = 'Thread' THEN $3::int4 END,
+               CASE WHEN $2 = 'ReadingList' THEN $3::int4 END)",
             &[&tag_id, &target_type.as_str(), assignment_target],
         )
         .await

@@ -42,8 +42,11 @@ async fn assign(
     target: i32,
 ) -> chrono::DateTime<chrono::Utc> {
     conn.query_one(
-        "INSERT INTO tag_assignments(tag_id,target_type,target_id,created_at)
-         VALUES ($1,$2,$3,'2026-01-02T12:34:56Z'::timestamptz) RETURNING created_at",
+        "INSERT INTO tag_assignments_arc(tag_id,created_at,issue_id,thread_id,custom_cbl_list_id)
+         VALUES ($1,'2026-01-02T12:34:56Z'::timestamptz,
+           CASE WHEN $2 = 'Issue' THEN $3::int4 END,
+           CASE WHEN $2 = 'Thread' THEN $3::int4 END,
+           CASE WHEN $2 = 'ReadingList' THEN $3::int4 END) RETURNING created_at",
         &[&tag_id, &kind, &target],
     )
     .await

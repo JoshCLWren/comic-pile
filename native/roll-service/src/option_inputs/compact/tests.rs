@@ -296,8 +296,8 @@ async fn both_snapshots_refuse_the_same_number_of_tag_matches() {
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             SELECT u * 100000 + n, u, n::text, 'unread', NOW(), n
             FROM generate_series(1, 2) u, generate_series(1, {at_cap} + u - 1) n;
-            INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-            SELECT t, 'Thread', u, NOW() FROM generate_series(1, 2) u, generate_series(1, 2) t;
+            INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+            SELECT t, NOW(), NULL, u, NULL FROM generate_series(1, 2) u, generate_series(1, 2) t;
             INSERT INTO roll_tag_filters (user_id, include_mode, updated_at)
             SELECT u, 'any', NOW() FROM generate_series(1, 2) u;
             INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode)

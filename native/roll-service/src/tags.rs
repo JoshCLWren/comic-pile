@@ -872,7 +872,7 @@ pub async fn delete_tag(
         .await
         .map_err(db::query_error)?;
     let del_assign = tx
-        .execute("DELETE FROM tag_assignments WHERE tag_id = $1", &[&tag_id])
+        .execute("DELETE FROM tag_assignments_arc WHERE tag_id = $1", &[&tag_id])
         .await
         .map_err(db::query_error)?;
     let del_tag = tx
@@ -1020,7 +1020,12 @@ pub async fn assign_tag(
     } else {
         match tx
             .query_one(
-                "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at) VALUES ($1,$2,$3,NOW()) RETURNING id, created_at::text",
+                "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+                 VALUES ($1, NOW(),
+                   CASE WHEN $2 = 'Issue' THEN $3::int4 END,
+                   CASE WHEN $2 = 'Thread' THEN $3::int4 END,
+                   CASE WHEN $2 = 'ReadingList' THEN $3::int4 END)
+                 RETURNING id, created_at::text",
                 &[&tag_id, &req.target_type, &req.target_id],
             )
             .await
@@ -1098,12 +1103,15 @@ pub async fn unassign_tag(
         .start()
         .await
         .map_err(db::query_error)?;
-    // Historical ContinuityPlan rows have no arc entry. The legacy delete
-    // returns the actual assignment and its trigger removes any mirrored row.
+    // Historical ContinuityPlan rows have no arc entry, so this returns
+    // not-found for them while preserving the removal-only wire contract.
     let row = tx
         .query_opt(
-            "DELETE FROM tag_assignments
-             WHERE tag_id = $1 AND target_type = $2 AND target_id = $3
+            "DELETE FROM tag_assignments_arc
+             WHERE tag_id = $1
+               AND (($2 = 'Issue' AND issue_id = $3)
+                 OR ($2 = 'Thread' AND thread_id = $3)
+                 OR ($2 = 'ReadingList' AND custom_cbl_list_id = $3))
              RETURNING id, created_at::text",
             &[&tag_id, &req.target_type, &req.target_id],
         )
@@ -1222,7 +1230,11 @@ pub async fn bulk_assign_tag(
         }
         match tx
             .execute(
-                "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at) VALUES ($1,$2,$3,NOW())",
+                "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+                 VALUES ($1, NOW(),
+                   CASE WHEN $2 = 'Issue' THEN $3::int4 END,
+                   CASE WHEN $2 = 'Thread' THEN $3::int4 END,
+                   CASE WHEN $2 = 'ReadingList' THEN $3::int4 END)",
                 &[&tag_id, &req.target_type, tid],
             )
             .await
@@ -1313,9 +1325,12 @@ pub async fn bulk_unassign_tag(
         .map_err(db::query_error)?;
     let deleted = tx
         .query(
-            "DELETE FROM tag_assignments
-             WHERE tag_id = $1 AND target_type = $2 AND target_id = ANY($3)
-             RETURNING target_id",
+            "DELETE FROM tag_assignments_arc
+             WHERE tag_id = $1
+               AND (($2 = 'Issue' AND issue_id = ANY($3))
+                 OR ($2 = 'Thread' AND thread_id = ANY($3))
+                 OR ($2 = 'ReadingList' AND custom_cbl_list_id = ANY($3)))
+             RETURNING COALESCE(issue_id, thread_id, custom_cbl_list_id) AS target_id",
             &[&tag_id, &req.target_type, &requested_ids],
         )
         .await
