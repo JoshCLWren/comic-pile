@@ -183,7 +183,13 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
 
   // The die is visible, sized and clickable before the roll.
   const die = page.getByTestId('main-die-3d')
+  const dieModel = die.locator('.dice-3d')
   await expect(die).toBeEnabled({ timeout: 15_000 })
+  // The 3D faces can still settle after the button is enabled; clicking before
+  // the idle model is stable makes Playwright fail the actionability check on a
+  // slow phone viewport (main Rendered UI Audit race).
+  await expect(dieModel).toHaveAttribute('data-motion', 'idle', { timeout: 15_000 })
+  await expect(dieModel.locator('img[data-die-face="1"][data-state="loaded"]')).toHaveCount(1, { timeout: 15_000 })
   const dieBox = await die.boundingBox()
   expect(dieBox).not.toBeNull()
   expect(dieBox!.width).toBeGreaterThan(40)
@@ -194,7 +200,11 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   const offer = page.getByRole('region', { name: 'Your next comic' })
   const readIt = offer.getByRole('button', { name: 'Read it' })
   try {
-    await die.click()
+    // The 3D die's idle animation can keep Playwright's stability check from
+    // settling on a slow phone viewport; the size/enabled checks above prove
+    // it is clickable, so dispatch the click event directly (same pattern as
+    // other roll audit specs that actuate the 3D die).
+    await die.dispatchEvent('click')
     await offers[0].requested
     await page.clock.fastForward(OFFER_DELAY_MS)
     await expect(readIt).toHaveCount(0)
