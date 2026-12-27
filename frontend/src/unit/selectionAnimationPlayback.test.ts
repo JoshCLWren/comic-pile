@@ -141,4 +141,80 @@ describe('useRollActions selection animation playback', () => {
     expect(result.current.actions.spin).not.toBeNull()
     expect(enterRatingView).not.toHaveBeenCalled()
   })
+
+  it('clears stale non-die choice when a second roll is pending', async () => {
+    const first = rollResponse(2, 3)
+    const second = rollResponse(1, 2)
+    let resolveSecond!: (value: ReturnType<typeof rollResponse>) => void
+    const secondPromise = new Promise<ReturnType<typeof rollResponse>>((resolve) => { resolveSecond = resolve })
+    const rollMutation = { mutate: vi.fn().mockResolvedValueOnce(first).mockReturnValueOnce(secondPromise), isPending: false, refreshPoolAfterResult: vi.fn() }
+    const enterRatingView = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    let poolSize = 7
+
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      const pendingSelection = useRollPendingSelectionController(1)
+      const actions = useRollActions({
+        state,
+        pendingSelection,
+        // SAFETY: routing is never invoked by the activation paths exercised here.
+        navigate: vi.fn() as NavigateFunction,
+        mutations: {
+          rollMutation,
+          rerollMutation: { mutate: vi.fn(), isPending: false },
+          setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          snoozeMutation: { mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })), isPending: false },
+          moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          unsnoozeMutation: { mutate: vi.fn(() => Promise.resolve({ ...first, restored: true })), isPending: false },
+        },
+        refetchRollPool: vi.fn(() => Promise.resolve()),
+        enterRatingView,
+        getFaceArt: () => faceArt,
+        getDieSides: () => 6,
+        getPoolSize: () => poolSize,
+        getSelectionAnimationPreference: () => 'auto',
+        getSelectionAnimationUnlock: () => null,
+        reducedMotion: false,
+      })
+      return { state, actions }
+    })
+
+    // First roll: 7-item pool chooses the wheel.
+    await act(async () => {
+      result.current.actions.handleRoll()
+      await Promise.resolve()
+    })
+    expect(result.current.actions.selectionAnimation).toEqual({ id: 'wheel', reason: 'rotation' })
+
+    await act(async () => {
+      vi.advanceTimersByTime(900)
+    })
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(result.current.state.isRolling).toBe(false)
+
+    // Return from the rating view so the roll guard resets like the real page.
+    act(() => { result.current.state.setIsRatingView(true) })
+    act(() => { result.current.state.setIsRatingView(false) })
+
+    // Second roll: pool is now a die-matching size, but the offer is held.
+    poolSize = 6
+    await act(async () => {
+      result.current.actions.handleRoll()
+      await Promise.resolve()
+    })
+
+    // While waiting for the fresh response, no stale wheel should be shown.
+    expect(result.current.state.isRolling).toBe(true)
+    expect(result.current.actions.selectionAnimation).toBeNull()
+
+    await act(async () => {
+      resolveSecond(second)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(result.current.actions.selectionAnimation).toEqual({ id: 'die', reason: 'die-matching-pool' })
+  })
 })

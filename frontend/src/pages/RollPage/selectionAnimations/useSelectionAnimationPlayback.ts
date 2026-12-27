@@ -16,6 +16,7 @@ export function useSelectionAnimationPlayback(refreshPool: (() => void) | undefi
     if (timeoutRef.current) { clearTimeout(timeoutRef.current); timeoutRef.current = null }
     if (revealRef.current != null) refreshPool?.()
     revealRef.current = null
+    setSelectionAnimation(null)
   }, [refreshPool])
   return { selectionAnimation, setSelectionAnimation, revealRef, timeoutRef, clearNonDieReveal: clear }
 }

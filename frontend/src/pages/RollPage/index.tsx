@@ -356,6 +356,7 @@ export default function RollPage() {
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
+    getPoolSize: () => committedPool.pool.length,
     reducedMotion,
   })
 
