@@ -212,19 +212,12 @@ async fn unsnooze_and_reset_clear_only_the_authenticated_readers_snoozes() {
 
 /// Rating a comic after an unsnooze must not bring the deleted snooze row
 /// back: the tester saw the snoozed count go 14, 13 after an unsnooze, then 14
-/// again after a rating with no new snooze.
+/// again after a rating with no new snooze. The reported flow rated the Roll
+/// offer, so this rolls after the unsnooze and rates with `source: "roll_offer"`.
 #[tokio::test]
 async fn rating_after_unsnooze_keeps_the_snooze_removed() {
     let (reader, threads) = reader_with_series(2).await;
     let client = reader.state.pool.get().await.unwrap();
-    let issue_id: i32 = client
-        .query_one(
-            "SELECT id FROM issues WHERE thread_id = $1 AND position = 1",
-            &[&threads[0]],
-        )
-        .await
-        .unwrap()
-        .get(0);
     for thread in &threads {
         client
             .execute(
@@ -248,6 +241,23 @@ async fn rating_after_unsnooze_keeps_the_snooze_removed() {
     assert_eq!(status, StatusCode::OK, "unsnooze: {body}");
     assert_eq!(snoozed_threads(&reader, reader.user_id).await, threads[1..]);
 
+    let (status, offer) = send(
+        &reader.state,
+        &reader.token,
+        &reader.csrf,
+        "/api/v2/roll/offer",
+        json!({
+            "timezone": "America/Chicago",
+            "snoozed_thread_ids": [],
+            "idempotency_key": "snooze-clear-roll-0123456789",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "roll offer: {offer}");
+    let issue_id = offer["issue_id"]
+        .as_i64()
+        .expect("roll offer should name an issue") as i32;
+
     let rate_request = Request::builder()
         .method("PATCH")
         .uri(format!("/api/v2/issues/{issue_id}"))
@@ -259,6 +269,7 @@ async fn rating_after_unsnooze_keeps_the_snooze_removed() {
             json!({
                 "status": "read",
                 "rating": 4.0,
+                "source": "roll_offer",
                 "idempotency_key": "snooze-clear-rate-0123456789",
             })
             .to_string(),
@@ -279,7 +290,7 @@ async fn rating_after_unsnooze_keeps_the_snooze_removed() {
     assert_eq!(
         snoozed_threads(&reader, reader.user_id).await,
         threads[1..],
-        "a rating leaves the unsnoozed row deleted and keeps the other snooze"
+        "a roll-offer rating leaves the unsnoozed row deleted and keeps the other snooze"
     );
 }
 
