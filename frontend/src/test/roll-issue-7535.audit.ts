@@ -58,15 +58,15 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
   try {
     await die.click()
     await offerRequested
-    await page.clock.runFor(2000)
+    await page.clock.fastForward(2000)
     const elapsed = await page.evaluate(() => performance.now() - Number(document.documentElement.dataset.auditRollClick))
     expect(elapsed).toBeGreaterThanOrEqual(2000)
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
-    await page.clock.resume()
   }
   expect((await response).ok()).toBe(true)
+  await page.clock.runFor(5_000)
   await expect(title).toContainText('Stage Comic 1')
   expect(offers).toBe(1)
 })

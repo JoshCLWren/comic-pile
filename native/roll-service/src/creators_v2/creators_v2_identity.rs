@@ -246,7 +246,7 @@ pub(super) fn coverage_sql() -> String {
               SELECT DISTINCT g.grp
               FROM events ev JOIN groups g ON g.id = ev.issue_id
               WHERE ev.type = 'rate' AND ev.rating IS NOT NULL
-                    AND ev.context->>'undone_by_snapshot_id' IS NULL),
+                    AND ev.undone_by_snapshot_id IS NULL),
           -- #7579: the reader's own confirmed identities first, then their
           -- typed ComicVine creator credits. No provider JSON is parsed.
           reader_identities AS MATERIALIZED (
