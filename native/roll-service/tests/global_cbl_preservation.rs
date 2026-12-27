@@ -6,6 +6,9 @@ use comicpile_roll_service::{config::Config, test_support, AppState};
 use std::sync::Arc;
 
 async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    // Replay immutable V13 with the legacy column and typed-copy trigger still
+    // present. The separate #7658 tests exercise the current dropped schema.
+    test_support::canonical_schema::pin_before_migration(1_798_344_370);
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
