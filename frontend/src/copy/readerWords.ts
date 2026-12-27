@@ -28,4 +28,5 @@ export const READER_WORDS: readonly ReaderWord[] = [
   { avoid: ['CBL'], use: 'shared reading lists (keep ".cbl" only for the file)' },
   { avoid: ['metadata'], use: 'creator info, or comic details' },
   { avoid: ['lower bound', 'lower bounds', 'exhaustive'], use: 'the real number may be higher' },
+  { avoid: ['queue'], use: 'my comics' },
 ]
