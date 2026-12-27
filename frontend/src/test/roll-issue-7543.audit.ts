@@ -51,10 +51,9 @@ async function rollOnce(page: Page, offer: Awaited<ReturnType<typeof gateRollOff
     await offer.requested
     // The fixture cannot answer until the test has observed the pending state.
     await expect(page.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
-    await page.clock.fastForward(OFFER_DELAY_MS)
+    await page.clock.runFor(OFFER_DELAY_MS)
   } finally {
     offer.release()
-    await page.clock.fastForward(5_000)
   }
   await page.getByRole('button', { name: 'Read it' }).click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 30_000 })

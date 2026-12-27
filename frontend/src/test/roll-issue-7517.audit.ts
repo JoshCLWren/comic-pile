@@ -71,7 +71,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     // The offer is still held: the credit must remain on Creator C while roll is pending.
     await expect(credit).toContainText('Creator C')
     offerGate.release()
-    await page.clock.fastForward(5_000)
     expect((await offer).ok()).toBe(true)
     await expect(page.getByTestId('read-offer')).toBeVisible()
     expect(offerGates.posts()).toBe(1)

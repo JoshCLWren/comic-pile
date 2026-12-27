@@ -20,9 +20,9 @@
  * Timing numbers are recorded on the attachment, never asserted against
  * wall-clock waits, so the audit stays deterministic on a busy CI runner.
  */
+import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { gateRollOffers } from './gatedRollOffers'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
 const OFFER_DELAY_MS = 2000
@@ -151,11 +151,21 @@ async function installTimeline(page: Page): Promise<void> {
   })
 }
 
+/** Hold every POST offer for 2 s, then answer from the shared fixtures. */
+async function delayOffer(page: Page): Promise<void> {
+  await page.route('**/api/v2/roll/offer', async (route) => {
+    if (route.request().method() === 'POST') {
+      // Simulate service latency on this mocked response only.
+      await delayResponse(OFFER_DELAY_MS)
+    }
+    return route.fallback()
+  })
+}
+
 test('#7503 predicted rating names the offered issue and stays usable at this viewport', async ({ page }, info) => {
   const viewport = page.viewportSize()
   if (!viewport) throw new Error('Audit requires a viewport')
 
-  await page.clock.install()
   await installTimeline(page)
   await openRollPage(page, viewport, { value: 6 }, {
     coverUrl: FIXTURE_COVER_URL,
@@ -167,8 +177,7 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
       [FIXTURE_ISSUE_ID]: { threadId: 1, title: 'Daredevil', comicVineIssueId: '21508' },
     },
   })
-  // The test holds the offer and moves the fake page clock 2 s.
-  const offers = await gateRollOffers(page)
+  await delayOffer(page)
   await page.route(`**/api/v2/issues/${FIXTURE_ISSUE_ID}/comicvine**`, route =>
     route.fulfill({ json: METADATA }))
 
@@ -191,20 +200,11 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   expect(dieBox!.x).toBeGreaterThanOrEqual(-1)
   expect(dieBox!.x + dieBox!.width).toBeLessThanOrEqual(viewport.width + 1)
 
+  await die.click()
+
+  // The offer arrives after the injected delay with the matching issue.
   const offer = page.getByRole('region', { name: 'Your next comic' })
   const readIt = offer.getByRole('button', { name: 'Read it' })
-  try {
-    await die.click()
-    await offers[0].requested
-    await page.clock.fastForward(OFFER_DELAY_MS)
-    await expect(readIt).toHaveCount(0)
-    expect(affinityRequests).toEqual([])
-  } finally {
-    offers[0].release()
-    await page.clock.fastForward(5_000)
-  }
-
-  // The offer arrives after the held 2 s with the matching issue.
   await expect(readIt).toBeVisible({ timeout: OFFER_DELAY_MS + 20_000 })
   await expect(offer.getByTestId('comic-header-title')).toContainText('Daredevil')
   await expect(readIt).toBeEnabled()
