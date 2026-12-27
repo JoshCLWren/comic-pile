@@ -16,11 +16,11 @@
  * - "average mean and max ratings" -> Average rating, Median, Highest, Lowest.
  * - "all useful data" -> direct assignment counts and the comic count range.
  * - "390 px and 1440 px with 2 s injected on roll/offer" -> VIEWPORTS and
- *   delayOffer, with the dialog kept inside the viewport at each width.
+ *   a held offer on the fake page clock, with the dialog kept inside the viewport at each width.
  */
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { gateRollOffers, rollThroughHeldOffer } from './gatedRollOffers'
 import { openRollPage } from './rollStageFixtures'
 import type {
   EffectiveTagsResponse,
@@ -142,20 +142,6 @@ function inheritedInsights(): TagInsights {
   }
 }
 
-/** Hold every POST offer for 2 s, then answer from the shared fixtures. */
-async function delayOffer(page: Page): Promise<{ offers: number }> {
-  const state = { offers: 0 }
-  await page.route('**/api/v2/roll/offer', async (route) => {
-    if (route.request().method() === 'POST') {
-      state.offers += 1
-      // Simulate service latency on this mocked response only.
-      await delayResponse(OFFER_DELAY_MS)
-    }
-    return route.fallback()
-  })
-  return state
-}
-
 /** Answer the rolled issue's tags and both tag insights reads. */
 async function installTagFixtures(page: Page): Promise<void> {
   await page.route(`**/api/v2/tags/effective/issues/${FIXTURE_ISSUE_ID}`, (route) =>
@@ -171,13 +157,16 @@ async function installTagFixtures(page: Page): Promise<void> {
 
 for (const viewport of VIEWPORTS) {
   test(`#7753 tag chip opens the tag metadata dialog at ${viewport.name}`, async ({ page }, info) => {
+    await page.clock.install()
     await openRollPage(page, viewport)
     await installTagFixtures(page)
-    const offer = await delayOffer(page)
+    const offers = await gateRollOffers(page)
 
     const die = page.locator('#main-die-3d')
     await expect(die).toBeEnabled({ timeout: 15_000 })
-    await die.click()
+    await rollThroughHeldOffer(page, offers[0], OFFER_DELAY_MS, () => die.click(), async () => {
+      await expect(page.getByTestId('rolled-issue-tags')).toHaveCount(0)
+    })
 
     const tags = page.getByTestId('rolled-issue-tags')
     await expect(tags).toBeVisible({ timeout: OFFER_DELAY_MS + 20_000 })
@@ -247,6 +236,6 @@ for (const viewport of VIEWPORTS) {
     await expect(dialog.getByText('Cable #6', { exact: true })).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Next' })).toHaveCount(0)
 
-    expect(offer.offers).toBe(1)
+    expect(offers.posts()).toBe(1)
   })
 }
