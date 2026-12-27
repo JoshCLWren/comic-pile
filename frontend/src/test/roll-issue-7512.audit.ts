@@ -134,11 +134,11 @@ for (const viewport of VIEWPORTS) {
         if (phone) await die.tap()
         else await die.click()
         await offers[0].requested
-        await page.clock.runFor(OFFER_DELAY_MS)
+        await page.clock.fastForward(OFFER_DELAY_MS)
         await expect(die).toHaveAttribute('aria-busy', 'true')
       } finally {
         offers[0].release()
-        await page.clock.fastForward(5_000)
+        await page.clock.runFor(5_000)
       }
 
       await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {

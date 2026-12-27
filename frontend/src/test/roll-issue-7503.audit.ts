@@ -196,7 +196,7 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   try {
     await die.click()
     await offers[0].requested
-    await page.clock.runFor(OFFER_DELAY_MS)
+    await page.clock.fastForward(OFFER_DELAY_MS)
     await expect(readIt).toHaveCount(0)
     expect(affinityRequests).toEqual([])
   } finally {

@@ -80,7 +80,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         }
 
         await offers[0].requested
-        await page.clock.runFor(OFFER_DELAY_MS)
+        await page.clock.fastForward(OFFER_DELAY_MS)
         await expect(hint).toBeHidden()
         await expect(die).toHaveAttribute('aria-busy', 'true')
         await expect(die).toBeDisabled()

@@ -118,7 +118,7 @@ for (const viewport of VIEWPORTS) {
     try {
       await page.getByTestId('main-die-3d').click()
       await offer.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
     } finally {
       offer.release()
       await page.clock.fastForward(5_000)

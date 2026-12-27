@@ -171,7 +171,7 @@ for (const viewport of viewports) {
       await startPageTimerOnClick(die, 'activation')
       await die.click()
       await offers[0].requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
       await expect(wall).toBeVisible()
       await expect(showMyCovers).toBeVisible()
       await expect(page.getByTestId('read-offer')).toBeHidden()

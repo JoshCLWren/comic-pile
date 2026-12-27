@@ -89,12 +89,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         if (phone) await die.tap()
         else await die.click()
         await offers[0].requested
-        await page.clock.runFor(OFFER_DELAY_MS)
+        await page.clock.fastForward(OFFER_DELAY_MS)
         await expect(die).toHaveAttribute('aria-busy', 'true')
         await expect(page.getByTestId('read-offer')).toHaveCount(0)
       } finally {
         offers[0].release()
-        await page.clock.fastForward(5_000)
+        await page.clock.runFor(5_000)
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
       const elapsed = await msSincePageTimer(page, 'activation')
