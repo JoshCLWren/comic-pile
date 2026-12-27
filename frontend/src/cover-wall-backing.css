@@ -11,7 +11,7 @@
 }
 
 .cover-wall-backing {
-  background: color-mix(in srgb, var(--theme-bg-page) 90%, transparent);
+  background: color-mix(in srgb, var(--theme-bg-page) 94%, transparent);
   border-radius: 0.5rem;
 }
 
