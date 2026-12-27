@@ -19,6 +19,6 @@
    Same semantic page colour as cover-wall-backing, with enough opacity for AA
    contrast over bright, dark and busy covers while keeping the art visible. */
 .reading-surface {
-  background: color-mix(in srgb, var(--theme-bg-page) 92%, transparent);
+  background: color-mix(in srgb, var(--theme-bg-page) 96%, transparent);
   border-radius: 0.5rem;
 }
