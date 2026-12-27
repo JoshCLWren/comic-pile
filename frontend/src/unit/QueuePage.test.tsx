@@ -550,7 +550,7 @@ it('uses canonical boundary blockers for queue rows instead of legacy dependenci
 
   const readButton = await screen.findByLabelText('Read & Rate')
   expect(readButton).toBeEnabled()
-  expect(readButton).not.toHaveAttribute('title')
+  expect(readButton).not.toHaveAttribute('title'); fireEvent.click(await screen.findByRole('button', { name: /^Show details for / }))
   expect(await screen.findByTestId('canonical-reading-boundary')).toBeInTheDocument()
   // A canonical answer suppresses the legacy batch read, so rows never pay for
   // two sources of blocking truth.
