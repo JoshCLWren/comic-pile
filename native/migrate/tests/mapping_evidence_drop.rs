@@ -77,7 +77,8 @@ async fn seed_before_drop(client: &Client) {
                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES (976499, 'comicvine', 'issue', '5000-499', '{}'::json, NOW(), NOW()),
                     (976498, 'comicvine', 'series', '5000-498', '{}'::json, NOW(), NOW()),
-                    (976497, 'comicvine', 'issue', '5000-497', '{}'::json, NOW(), NOW());",
+                    (976497, 'comicvine', 'issue', '5000-497', '{}'::json, NOW(), NOW()),
+                    (976496, 'comicvine', 'issue', '5000-496', '{}'::json, NOW(), NOW());",
         )
         .await
         .unwrap();
@@ -91,8 +92,8 @@ async fn seed_before_drop(client: &Client) {
         .execute(
             "INSERT INTO public.issue_external_identity_mappings
                (id, issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-             VALUES ($1, 76431, 976441, 'confirmed', $2::text::json, NOW(), NOW()),
-                    ($3, 76432, 976442, 'confirmed', 'null'::json, NOW(), NOW())",
+             VALUES ($1, 76431, 976497, 'confirmed', $2::text::json, NOW(), NOW()),
+                    ($3, 76432, 976496, 'confirmed', 'null'::json, NOW(), NOW())",
             &[
                 &ISSUE_MAPPING,
                 &issue_doc.to_string(),
