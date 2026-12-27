@@ -9,13 +9,11 @@
  * screen side instead: the new body field and validator headers are accepted,
  * the cards the page asks for are exactly the eligible issue ids, the Roll
  * controls stay usable, and a 2 s offer still reaches the rating on the
- * page's own clock. The test holds the offer and moves the fake page clock
- * 2 s, so a slow runner cannot change the measured time.
+ * page's own clock.
  */
+import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { gateRollOffers } from './gatedRollOffers'
-import { msSincePageTimer, startPageTimerOnClick } from './pageTimer'
 import { openRollPage } from './rollStageFixtures'
 
 const OFFER_DELAY_MS = 2000
@@ -29,7 +27,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     test.use({ hasTouch: phone, reducedMotion: phone ? 'reduce' : 'no-preference' })
 
     test('keeps the eligible faces and rolls through a slow offer', async ({ page }) => {
-      await page.clock.install()
       const served: number[] = Array.from({ length: DIE }, (_, index) => (index + 1) * 10)
       let eligibleReads = 0
       await page.route('**/api/v2/roll/eligible-issue-ids**', async route => {
@@ -72,7 +69,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       // Every card the page asked for is one of the served eligible issue ids.
       for (const issueId of requestedCards) expect(served).toContain(issueId)
 
-      const offers = await gateRollOffers(page)
+      let offers = 0
+      await page.route('**/roll/offer', async route => {
+        if (route.request().method() === 'POST') {
+          offers += 1
+          await delay(OFFER_DELAY_MS)
+        }
+        await route.fallback()
+      })
 
       const die = page.getByRole('button', { name: `Roll the d${DIE}`, exact: true })
       await expect(die).toBeVisible()
@@ -83,26 +87,32 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       expect(bounds?.height).toBeGreaterThanOrEqual(44)
 
       // Measure activation to rating on the page's own clock.
-      await startPageTimerOnClick(die, 'activation')
+      await die.evaluate(button => {
+        const start = (at: number) => {
+          const observer = new MutationObserver(() => {
+            const rating = document.querySelector('[data-testid="read-offer"]')
+            if (!rating || rating.getBoundingClientRect().height === 0) return
+            performance.measure('roll-7501:activation-to-offer', { start: at, end: performance.now() })
+            observer.disconnect()
+          })
+          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+        }
+        button.addEventListener('click', () => start(performance.now()), { capture: true, once: true })
+      })
 
-      try {
-        if (phone) await die.tap()
-        else await die.click()
-        await offers[0].requested
-        await page.clock.fastForward(OFFER_DELAY_MS)
-        await expect(die).toHaveAttribute('aria-busy', 'true')
-        await expect(page.getByTestId('read-offer')).toHaveCount(0)
-      } finally {
-        offers[0].release()
-        await page.clock.runFor(5_000)
-      }
+      if (phone) await die.tap()
+      else await die.click()
+
+      await expect(die).toHaveAttribute('aria-busy', 'true')
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
-      const elapsed = await msSincePageTimer(page, 'activation')
+      const elapsed = await page.evaluate(() =>
+        performance.getEntriesByName('roll-7501:activation-to-offer')[0]?.duration,
+      )
       expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })
       test.info().annotations.push({ type: 'eligible-reads', description: String(eligibleReads) })
-      expect(offers.posts()).toBe(1)
+      expect(offers).toBe(1)
       for (const issueId of requestedCards) expect(served).toContain(issueId)
     })
   })

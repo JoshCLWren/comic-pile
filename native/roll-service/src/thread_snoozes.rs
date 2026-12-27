@@ -4,7 +4,7 @@
 //! lives here; `roll_offer` adds only the read/write call sites. Browser
 //! ids remain exclusion hints alongside the active durable rows.
 
-use crate::{db, roll_pool::MAX_TEMPORARY_SNOOZES, ApiError};
+use crate::{db, ApiError};
 use std::collections::HashSet;
 
 /// Exclude only this reader's unexpired snoozes in the current eligible frontier.
@@ -25,29 +25,6 @@ pub(crate) async fn active_exclusions(
         .map(|row| row.get::<_, i32>(0))
         .filter(|id| eligible.contains(id))
         .collect())
-}
-
-/// Union this reader's active snoozes into the parsed exclusion set.
-///
-/// One indexed statement: the reader's username resolves to `users.id`, then
-/// the `(user_id, snoozed_until)` index returns their unexpired rows.
-pub(crate) async fn include_active(
-    conn: &impl deadpool_postgres::GenericClient,
-    username: &str,
-    snoozed: &mut HashSet<i32>,
-) -> Result<(), ApiError> {
-    let rows = conn
-        .query(
-            "SELECT s.thread_id
-             FROM users u
-             JOIN thread_snoozes s ON s.user_id = u.id
-             WHERE u.username = $1 AND s.snoozed_until > now()",
-            &[&username],
-        )
-        .await
-        .map_err(db::query_error)?;
-    snoozed.extend(rows.iter().map(|row| row.get::<_, i32>(0)));
-    Ok(())
 }
 
 /// Remove one snooze in the caller's unsnooze transaction.
@@ -74,47 +51,6 @@ pub(crate) async fn clear_snoozes(
         .await
         .map_err(db::query_error)?;
     Ok(())
-}
-
-/// Parse the browser's temporary snooze hints.
-///
-/// The hints are exclusion hints only: they can remove a thread from the
-/// reported pool and can never add one, grant an issue, or change an
-/// owner-scoped reading constraint.
-pub(crate) fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
-    let Some(raw) = raw else {
-        return Ok(HashSet::new());
-    };
-    let mut snoozed = HashSet::new();
-    let mut count = 0usize;
-    for part in raw.split(',') {
-        let part = part.trim();
-        if part.is_empty() {
-            continue;
-        }
-        let thread_id: i32 = part.parse().map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            invalid_snoozes()
-        })?;
-        if thread_id <= 0 {
-            return Err(invalid_snoozes());
-        }
-        count += 1;
-        if count > MAX_TEMPORARY_SNOOZES {
-            return Err(ApiError::Unprocessable(
-                "Too many temporary snoozes".to_string(),
-            ));
-        }
-        snoozed.insert(thread_id);
-    }
-    Ok(snoozed)
-}
-
-fn invalid_snoozes() -> ApiError {
-    ApiError::Unprocessable("Invalid temporary snooze identifiers".to_string())
 }
 
 /// Record one snooze inside the caller's offer transaction, purging the
@@ -166,41 +102,4 @@ pub(crate) async fn record_snooze(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::http::StatusCode;
-
-    #[test]
-    fn snooze_hints_are_bounded_positive_and_never_invent_a_thread() {
-        assert!(parse_snoozed(None).unwrap().is_empty());
-        assert!(parse_snoozed(Some("")).unwrap().is_empty());
-        assert_eq!(
-            parse_snoozed(Some("2, 7,2")).unwrap(),
-            HashSet::from([2, 7]),
-            "duplicate hints collapse into one exclusion"
-        );
-        for invalid in ["0", "-1", "abc", "1,x", "1.5"] {
-            assert!(
-                parse_snoozed(Some(invalid)).is_err(),
-                "{invalid} must not become a thread exclusion"
-            );
-        }
-        // Literal bounds pin the contract value itself, not the constant.
-        let at_bound = (1..=200)
-            .map(|id| id.to_string())
-            .collect::<Vec<_>>()
-            .join(",");
-        assert_eq!(parse_snoozed(Some(&at_bound)).expect("at bound").len(), 200);
-        let too_many = (1..=201)
-            .map(|id| id.to_string())
-            .collect::<Vec<_>>()
-            .join(",");
-        assert_eq!(
-            parse_snoozed(Some(&too_many)).unwrap_err().status(),
-            StatusCode::UNPROCESSABLE_ENTITY
-        );
-    }
 }

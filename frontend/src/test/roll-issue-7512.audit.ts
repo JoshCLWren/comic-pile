@@ -4,14 +4,12 @@
  * or issue cards. The pool version rises in a real save, so the one pool GET
  * that follows is allowed and expected.
  *
- * Runs at phone and desktop widths on deterministic fixtures. The test holds
- * the offer and moves the fake page clock 2 s, element sizes and clickability
- * are read from the real DOM, and timings come from `performance.now()` inside
- * the page.
+ * Runs at phone and desktop widths on deterministic fixtures. The offer is
+ * held for 2 s through `page.route`, element sizes and clickability are read
+ * from the real DOM, and timings come from `performance.now()` inside the page.
  */
+import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test } from './fixtures'
-import { gateRollOffers } from './gatedRollOffers'
-import { msSincePageTimer, startPageTimerOnClick } from './pageTimer'
 import { installFixtures } from './rollStageFixtures'
 import { waitForQuietState } from './waitForState'
 
@@ -114,9 +112,15 @@ for (const viewport of VIEWPORTS) {
         await route.fulfill({ json: RATE_RESPONSE })
       })
 
-      const offers = await gateRollOffers(page)
+      let offers = 0
+      await page.route('**/api/v2/roll/offer', async route => {
+        if (route.request().method() === 'POST') {
+          offers += 1
+          await delay(OFFER_DELAY_MS)
+        }
+        await route.fallback()
+      })
 
-      await page.clock.install()
       await page.goto('/', { waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('roll-stage')).toBeVisible()
 
@@ -128,26 +132,31 @@ for (const viewport of VIEWPORTS) {
       expect(dieBox?.height ?? 0).toBeGreaterThanOrEqual(44)
 
       // Measure activation to the offered result on the page's own clock.
-      await startPageTimerOnClick(die, 'activation')
+      await die.evaluate(button => {
+        button.addEventListener('click', () => {
+          const start = performance.now()
+          const observer = new MutationObserver(() => {
+            const title = document.querySelector('[data-testid="comic-header-title"]')
+            if (!title || title.getBoundingClientRect().height === 0) return
+            performance.measure('roll-7512:activation-to-offer', { start, end: performance.now() })
+            observer.disconnect()
+          })
+          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+        }, { capture: true, once: true })
+      })
 
-      try {
-        if (phone) await die.tap()
-        else await die.click()
-        await offers[0].requested
-        await page.clock.fastForward(OFFER_DELAY_MS)
-        await expect(die).toHaveAttribute('aria-busy', 'true')
-      } finally {
-        offers[0].release()
-        await page.clock.runFor(5_000)
-      }
+      if (phone) await die.tap()
+      else await die.click()
 
       await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
         timeout: OFFER_DELAY_MS + 15_000,
       })
-      const elapsed = await msSincePageTimer(page, 'activation')
+      const elapsed = await page.evaluate(() =>
+        performance.getEntriesByName('roll-7512:activation-to-offer')[0]?.duration,
+      )
       expect(elapsed, 'page-measured activation includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
-      expect(offers.posts()).toBe(1)
+      expect(offers).toBe(1)
 
       // Enter the rating stage for the offered issue and check the controls.
       await page.getByRole('button', { name: 'Read it', exact: true }).click()
@@ -193,7 +202,11 @@ for (const viewport of VIEWPORTS) {
         response.request().method() === 'PATCH'
         && new URL(response.url()).pathname.endsWith(`/issues/${ISSUE_ID}`))
 
-      await startPageTimerOnClick(save, 'save')
+      await save.evaluate(element => {
+        element.addEventListener('click', () => {
+          performance.mark('roll-7512:save-click')
+        }, { capture: true, once: true })
+      })
       saving = true
       if (phone) await save.tap()
       else await save.click()
@@ -234,8 +247,8 @@ for (const viewport of VIEWPORTS) {
       // The rated issue's card in the pool reflects the saved read.
       await expect(page.getByTestId(`issue-card-trigger-${ISSUE_ID}`)).toBeVisible()
 
-      const sinceSave = await msSincePageTimer(page, 'save')
-      expect(sinceSave, 'the page saw the save click').toBeGreaterThan(0)
+      const savedAt = await page.evaluate(() => performance.getEntriesByName('roll-7512:save-click')[0]?.startTime)
+      expect(savedAt).toBeGreaterThan(0)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })
       test.info().annotations.push({ type: 'follow-up-reads', description: String(followUps.length) })
     })

@@ -124,19 +124,6 @@ impl Library {
         library
     }
 
-    /// Save a one-hour snooze for one of the reader's series.
-    pub async fn snooze(&self, thread_id: i32) {
-        let client = self.state.pool.get().await.expect("fixture connection");
-        client
-            .execute(
-                "INSERT INTO thread_snoozes (user_id, thread_id, snoozed_until)
-                 VALUES ($1, $2, now() + interval '1 hour')",
-                &[&self.user_id, &thread_id],
-            )
-            .await
-            .expect("save the snooze");
-    }
-
     /// The reader seeded into the fixture.
     pub fn user_id(&self) -> i32 {
         self.user_id

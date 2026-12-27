@@ -11797,37 +11797,30 @@
         "type": "object"
       },
       "QueueEntryResponse": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/QueueWriteThrough"
+        "description": "Queue entry resource returned by GET and PATCH.",
+        "properties": {
+          "ordering_version": {
+            "description": "Content revision of the reader's current queue order.\n\nDerived from the durable ordering state on every read, so it changes\nwhenever any writer changes the order and stays equal while the order is\nunchanged. It is a change-detection token, not a persisted per-entry\ncounter and not the #3227 sparse order key.",
+            "format": "int64",
+            "type": "integer"
           },
-          {
-            "properties": {
-              "ordering_version": {
-                "description": "Content revision of the reader's current queue order.\n\nDerived from the durable ordering state on every read, so it changes\nwhenever any writer changes the order and stays equal while the order is\nunchanged. It is a change-detection token, not a persisted per-entry\ncounter and not the #3227 sparse order key.",
-                "format": "int64",
-                "type": "integer"
-              },
-              "position": {
-                "description": "One-based dense reader-visible Queue ordinal.",
-                "format": "int32",
-                "type": "integer"
-              },
-              "thread_id": {
-                "description": "Canonical queue-entry identity: the owned Thread id.",
-                "format": "int32",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "thread_id",
-              "position",
-              "ordering_version"
-            ],
-            "type": "object"
+          "position": {
+            "description": "One-based dense reader-visible Queue ordinal.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "thread_id": {
+            "description": "Canonical queue-entry identity: the owned Thread id.",
+            "format": "int32",
+            "type": "integer"
           }
+        },
+        "required": [
+          "thread_id",
+          "position",
+          "ordering_version"
         ],
-        "description": "Queue entry resource returned by GET and PATCH."
+        "type": "object"
       },
       "QueueExclusionGroup": {
         "description": "Persisted exclusion group returned after a bulk removal.",
@@ -11922,36 +11915,29 @@
         "type": "object"
       },
       "QueueOrderResponse": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/QueueWriteThrough"
+        "description": "Durable queue-order revision.",
+        "properties": {
+          "event_id": {
+            "description": "Persisted `events.id` of this queue-order revision.",
+            "format": "int32",
+            "type": "integer"
           },
-          {
-            "properties": {
-              "event_id": {
-                "description": "Persisted `events.id` of this queue-order revision.",
-                "format": "int32",
-                "type": "integer"
-              },
-              "replayed": {
-                "description": "True when an identical `idempotency_key` was already committed.",
-                "type": "boolean"
-              },
-              "shuffled": {
-                "description": "Number of entries whose position this revision wrote.",
-                "format": "int32",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "event_id",
-              "replayed",
-              "shuffled"
-            ],
-            "type": "object"
+          "replayed": {
+            "description": "True when an identical `idempotency_key` was already committed.",
+            "type": "boolean"
+          },
+          "shuffled": {
+            "description": "Number of entries whose position this revision wrote.",
+            "format": "int32",
+            "type": "integer"
           }
+        },
+        "required": [
+          "event_id",
+          "replayed",
+          "shuffled"
         ],
-        "description": "Durable queue-order revision."
+        "type": "object"
       },
       "QueueSeriesMetadata": {
         "description": "Confirmed provider series metadata projected for one Queue row.\n\nValues come only from the reader-owned Thread's own confirmed provider\nseries identity. A value that is not stored stays ``None`` instead of being\ninferred from the display title or a provider numeric id.",
@@ -12185,30 +12171,6 @@
         ],
         "title": "QueueThreadListResponse",
         "type": "object"
-      },
-      "QueueWriteThrough": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/RollWriteThrough"
-          },
-          {
-            "properties": {
-              "queue_page": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ThreadListResponse",
-                    "description": "First Queue page in queue order, as\n`GET /api/v2/threads?sort=position&page_size=50` returns it."
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "type": "object"
-          }
-        ],
-        "description": "Resources a queue move or shuffle changed. Every field is absent on a read,\nor when that part could not be loaded."
       },
       "ReactivateRequest": {
         "description": "Schema for reactivating a completed thread.",
@@ -19107,12 +19069,6 @@
             "format": "int32",
             "type": [
               "integer",
-              "null"
-            ]
-          },
-          "next_unread_issue_number": {
-            "type": [
-              "string",
               "null"
             ]
           },
@@ -26176,15 +26132,6 @@
               "format": "int32",
               "type": "integer"
             }
-          },
-          {
-            "description": "Browser-owned temporary snoozed thread identifiers, comma separated.",
-            "in": "query",
-            "name": "snoozed",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -26206,7 +26153,7 @@
                 }
               }
             },
-            "description": "Updated queue entry with the Roll pool and first Queue page it changed"
+            "description": "Updated queue entry"
           },
           "400": {
             "content": {
@@ -26260,7 +26207,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Move one owned queue entry, then return what the move changed.",
+        "summary": "Move one owned queue entry to the requested reader-visible ordinal.",
         "tags": [
           "queue-entries"
         ],
@@ -26681,17 +26628,6 @@
     "/api/v2/queue-orders": {
       "post": {
         "operationId": "create_queue_order",
-        "parameters": [
-          {
-            "description": "Browser-owned temporary snoozed thread identifiers, comma separated.",
-            "in": "query",
-            "name": "snoozed",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -26711,7 +26647,7 @@
                 }
               }
             },
-            "description": "Idempotent replay of the recorded revision, with the current Roll pool and first Queue page"
+            "description": "Idempotent replay of the recorded revision"
           },
           "201": {
             "content": {
@@ -26721,7 +26657,7 @@
                 }
               }
             },
-            "description": "Queue-order revision created, with the Roll pool and first Queue page it changed"
+            "description": "Queue-order revision created"
           },
           "400": {
             "content": {
@@ -26765,7 +26701,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Shuffle the reader's queue, then return what the shuffle changed.",
+        "summary": "Create one durable queue-order revision by shuffling the reader's queue.",
         "tags": [
           "queue-orders"
         ],

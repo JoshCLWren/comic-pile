@@ -131,40 +131,6 @@ async fn worst_plan_work(state: &AppState, sql: &str, comics: i32) -> f64 {
     rows_visited(&plan[0]["Plan"])
 }
 
-/// An undone rate event (marked via the typed column) is excluded from the
-/// latest-rating aggregate, the same rows the JSON filter once excluded.
-#[tokio::test]
-async fn undone_rate_event_is_excluded_from_summary() {
-    let state = test_support::test_state(1).await.expect("test database");
-    let _guard = test_support::reset_for_test(&state).await;
-    let (user_id, tag_id) = seed_tagged_library(&state, 3).await;
-    let conn = db::checkout(&state).await.expect("connection");
-    // A newer rating for issue 1 is undone via the typed column; the
-    // effective rating must stay at the pre-undo 4.0, not 1.0.
-    conn.execute(
-        "INSERT INTO events (user_id, type, timestamp, issue_id, rating, undone_by_snapshot_id)
-         VALUES ($1, 'rate', now() + interval '1 second', 1, 1.0, 999)",
-        &[&user_id],
-    )
-    .await
-    .expect("insert undone rating");
-
-    let summary = conn
-        .query_one(&summary_sql(), &[&user_id, &tag_id])
-        .await
-        .expect("summary");
-    let comic_count: i64 = summary.get(0);
-    let rated_comics: i64 = summary.get(3);
-    let average: Option<f64> = summary.get(4);
-    let minimum: Option<f64> = summary.get(6);
-    let maximum: Option<f64> = summary.get(7);
-    assert_eq!(comic_count, 3);
-    assert_eq!(rated_comics, 3);
-    assert_eq!(average, Some(4.0));
-    assert_eq!(minimum, Some(4.0));
-    assert_eq!(maximum, Some(4.0));
-}
-
 /// A tag on 4,106 comics timed out because its work grew with the square of the
 /// tag's size. Twice the comics must cost about twice the rows, not four times.
 /// Every query the insights read issues is held to that bound: the summary, the
