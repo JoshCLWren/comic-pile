@@ -672,7 +672,7 @@ pub(crate) async fn persist(
     let existing = tx
         .query_opt(
             "SELECT context::text FROM events
-         WHERE user_id=$1 AND context->>'issue_command_key'=$2
+         WHERE user_id=$1 AND COALESCE(issue_command_key, context->>'issue_command_key')=$2
          ORDER BY id DESC LIMIT 1",
             &[&user.id(), &request.idempotency_key],
         )
@@ -743,7 +743,7 @@ pub(crate) async fn persist(
         .query_opt(
             "SELECT rating FROM events
          WHERE user_id=$1 AND issue_id=$2 AND type='rate' AND rating IS NOT NULL
-           AND context->>'undone_by_snapshot_id' IS NULL
+           AND undone_by_snapshot_id IS NULL
          ORDER BY timestamp DESC,id DESC LIMIT 1",
             &[&user.id(), &issue_id],
         )
@@ -924,8 +924,9 @@ pub(crate) async fn persist(
         .query_one(
             "INSERT INTO events
             (user_id,type,timestamp,thread_id,issue_id,issue_number,
-             rating,issues_read,die_after,source_roll_event_id,rating_dice_event_id,context)
-         VALUES ($1,$2,NOW(),$3,$4,$5,$6,$7,$8,$9,$10,$11::text::json) RETURNING id",
+             rating,issues_read,die_after,source_roll_event_id,rating_dice_event_id,context,
+             issue_command_key,event_source)
+         VALUES ($1,$2,NOW(),$3,$4,$5,$6,$7,$8,$9,$10,$11::text::json,$12,$13) RETURNING id",
             &[
                 &user.id(),
                 &event_type,
@@ -938,6 +939,8 @@ pub(crate) async fn persist(
                 &source_roll_event_id,
                 &rating_dice_event_id,
                 &context.to_string(),
+                &request.idempotency_key.as_str(),
+                &source,
             ],
         )
         .await
@@ -1067,6 +1070,7 @@ fn issue_cards_documentation() {}
 #[cfg(test)]
 mod tests {
     mod card_plan;
+    mod event_context_backfill_tests;
 
     use super::*;
     use axum::http::StatusCode;
