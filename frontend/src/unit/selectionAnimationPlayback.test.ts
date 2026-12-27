@@ -1,175 +1,144 @@
 import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('../pages/RollPage/useRollThreadActions', () => ({
-  useRollThreadActions: () => ({
-    handleThreadClick: vi.fn(),
-    handleShufflePool: vi.fn(),
-    performShuffle: vi.fn(),
-    handleAction: vi.fn(),
-    handleSetDie: vi.fn(),
-  }),
-}))
-
-vi.mock('../pages/RollPage/rollOfferRecovery', () => ({
-  recoverCommittedReroll: vi.fn(),
-  recoverPendingRollOffer: vi.fn(),
-}))
-
-vi.mock('../pages/RollPage/useUnseenLanding', () => ({
-  useUnseenLanding: () => {},
-}))
-
+import type { NavigateFunction } from 'react-router-dom'
 import { useRollActions } from '../pages/RollPage/useRollActions'
+import { useRollPageState } from '../pages/RollPage/useRollPageState'
+import { useRollPendingSelectionController } from '../state/rollPendingSelection'
+import type { DiceFaceArt } from '../components/diceTypes'
+import type { RollResponse } from '../types'
 
-function makeState(overrides: Record<string, unknown> = {}) {
+const faceArt: DiceFaceArt[] = Array.from({ length: 6 }, (_, index) => ({
+  face: index + 1,
+  issueId: index === 0 ? 0 : 100 + index,
+  threadId: 900 + index,
+  coverUrl: null,
+  identityLabel: `Fixture ${index + 1}`,
+}))
+
+function rollResponse(threadOffset: number, result: number): RollResponse {
   return {
-    isRolling: false,
-    rolledResult: null,
-    selectedThreadId: null,
-    isOverrideOpen: false,
-    overrideThreadId: '',
-    overrideErrorMessage: '',
-    snoozedExpanded: false,
-    isDieModalOpen: false,
-    isSetCurrentIssueOpen: false,
-    selectedThread: null,
-    isActionSheetOpen: false,
-    isDirectReadOpen: false,
-    openLayers: [],
-    activeRatingThread: null,
-    showMigrationDialog: false,
-    threadToMigrate: null,
-    showSimpleMigration: false,
-    isRatingView: false,
-    isShuffleOpen: false,
-    shuffleError: '',
-    rating: null,
-    errorMessage: '',
-    suppressPendingAutoOpenRef: { current: false },
-    rollIntervalRef: { current: null },
-    rollTimeoutRef: { current: null },
-    setIsRolling: vi.fn(),
-    setRolledResult: vi.fn(),
-    setSelectedThreadId: vi.fn(),
-    setIsOverrideOpen: vi.fn(),
-    setOverrideThreadId: vi.fn(),
-    setOverrideErrorMessage: vi.fn(),
-    setSnoozedExpanded: vi.fn(),
-    setIsDieModalOpen: vi.fn(),
-    setIsSetCurrentIssueOpen: vi.fn(),
-    setSelectedThread: vi.fn(),
-    setIsActionSheetOpen: vi.fn(),
-    setIsDirectReadOpen: vi.fn(),
-    openLayer: vi.fn(),
-    closeLayer: vi.fn(),
-    setActiveRatingThread: vi.fn(),
-    setShowMigrationDialog: vi.fn(),
-    setThreadToMigrate: vi.fn(),
-    setShowSimpleMigration: vi.fn(),
-    setIsRatingView: vi.fn(),
-    setIsShuffleOpen: vi.fn(),
-    setShuffleError: vi.fn(),
-    setRating: vi.fn(),
-    setErrorMessage: vi.fn(),
-    ...overrides,
-  } as any
+    thread_id: 900 + threadOffset,
+    title: 'Fixture series',
+    issues_remaining: 1,
+    queue_position: 1,
+    die_size: 6,
+    result,
+    offset: 0,
+    snoozed_count: 0,
+    issue_id: threadOffset === 0 ? 0 : 100 + threadOffset,
+    issue_number: '1',
+    next_issue_id: null,
+    next_issue_number: null,
+    total_issues: 1,
+    reading_progress: null,
+  }
 }
 
 describe('useRollActions selection animation playback', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    localStorage.clear()
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
   })
 
   it('plays a pre-decided non-die result without waiting for a die settle', async () => {
-    const response = { thread_id: 42, issue_id: 99, result: 3, die_size: 6 } as any
-    const rollMutation = { mutate: vi.fn().mockResolvedValue(response), refreshPoolAfterResult: vi.fn() }
-    const enterRatingView = vi.fn().mockResolvedValue(undefined)
-    const pendingSelection = { read: () => null, selection: null, seedFromOffer: vi.fn() }
-    const state = makeState()
+    const response = rollResponse(2, 3)
+    const rollMutation = { mutate: vi.fn().mockResolvedValue(response), isPending: false, refreshPoolAfterResult: vi.fn() }
+    const enterRatingView = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
 
-    const { result } = renderHook(() =>
-      useRollActions({
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      const pendingSelection = useRollPendingSelectionController(1)
+      const actions = useRollActions({
         state,
-        pendingSelection: pendingSelection as any,
-        navigate: vi.fn() as any,
-        mutations: { rollMutation, rerollMutation: { mutate: vi.fn() } } as any,
-        refetchRollPool: vi.fn().mockResolvedValue(undefined),
+        pendingSelection,
+        // SAFETY: routing is never invoked by the activation paths exercised here.
+        navigate: vi.fn() as NavigateFunction,
+        mutations: {
+          rollMutation,
+          rerollMutation: { mutate: vi.fn(), isPending: false },
+          setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          snoozeMutation: { mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })), isPending: false },
+          moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          unsnoozeMutation: { mutate: vi.fn(() => Promise.resolve({ ...response, restored: true })), isPending: false },
+        },
+        refetchRollPool: vi.fn(() => Promise.resolve()),
         enterRatingView,
         getFaceArt: () => null,
         getDieSides: () => 6,
-        getPoolSize: () => 7, // non-die pool size
+        getPoolSize: () => 7,
         getSelectionAnimationPreference: () => 'auto',
         getSelectionAnimationUnlock: () => null,
         reducedMotion: false,
-      }),
-    )
+      })
+      return { state, actions }
+    })
 
     await act(async () => {
-      result.current.handleRoll()
+      result.current.actions.handleRoll()
       await Promise.resolve()
     })
 
-    // Result was decided by the server response before playback reveal.
     expect(rollMutation.mutate).toHaveBeenCalledTimes(1)
-    expect(pendingSelection.seedFromOffer).toHaveBeenCalledWith(response)
-    expect(result.current.selectionAnimation).toEqual({ id: 'wheel', reason: 'rotation' })
-    // No die spin is commanded for the non-die placeholder playback.
-    expect(result.current.spin).toBeNull()
-    // Playback has not revealed yet (timer-driven placeholder).
+    expect(result.current.actions.selectionAnimation).toEqual({ id: 'wheel', reason: 'rotation' })
+    expect(result.current.actions.spin).toBeNull()
     expect(enterRatingView).not.toHaveBeenCalled()
 
     await act(async () => {
       vi.advanceTimersByTime(900)
     })
 
-    expect(enterRatingView).toHaveBeenCalledWith(42, 3, response)
+    expect(enterRatingView).toHaveBeenCalledWith(902, 3, response)
   })
 
   it('keeps the existing die path for supported die-matching pool sizes', async () => {
-    const response = { thread_id: 7, issue_id: 11, result: 2, die_size: 6 } as any
-    const rollMutation = { mutate: vi.fn().mockResolvedValue(response), refreshPoolAfterResult: vi.fn() }
-    const enterRatingView = vi.fn().mockResolvedValue(undefined)
-    const pendingSelection = { read: () => null, selection: null, seedFromOffer: vi.fn() }
-    const state = makeState()
+    const response = rollResponse(2, 3)
+    const rollMutation = { mutate: vi.fn().mockResolvedValue(response), isPending: false, refreshPoolAfterResult: vi.fn() }
+    const enterRatingView = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
 
-    const { result } = renderHook(() =>
-      useRollActions({
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      const pendingSelection = useRollPendingSelectionController(1)
+      const actions = useRollActions({
         state,
-        pendingSelection: pendingSelection as any,
-        navigate: vi.fn() as any,
-        mutations: { rollMutation, rerollMutation: { mutate: vi.fn() } } as any,
-        refetchRollPool: vi.fn().mockResolvedValue(undefined),
+        pendingSelection,
+        // SAFETY: routing is never invoked by the activation paths exercised here.
+        navigate: vi.fn() as NavigateFunction,
+        mutations: {
+          rollMutation,
+          rerollMutation: { mutate: vi.fn(), isPending: false },
+          setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          snoozeMutation: { mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })), isPending: false },
+          moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
+          unsnoozeMutation: { mutate: vi.fn(() => Promise.resolve({ ...response, restored: true })), isPending: false },
+        },
+        refetchRollPool: vi.fn(() => Promise.resolve()),
         enterRatingView,
-        getFaceArt: () => [
-          { face: 1, issueId: 10, threadId: 6 },
-          { face: 2, issueId: 11, threadId: 7 },
-          { face: 3, issueId: 12, threadId: 8 },
-          { face: 4, issueId: 13, threadId: 9 },
-          { face: 5, issueId: 14, threadId: 10 },
-          { face: 6, issueId: 15, threadId: 11 },
-        ] as any,
+        getFaceArt: () => faceArt,
         getDieSides: () => 6,
-        getPoolSize: () => 6, // die-matching pool
+        getPoolSize: () => 6,
         getSelectionAnimationPreference: () => 'auto',
         getSelectionAnimationUnlock: () => null,
         reducedMotion: false,
-      }),
-    )
+      })
+      return { state, actions }
+    })
 
     await act(async () => {
-      result.current.handleRoll()
+      result.current.actions.handleRoll()
+      await Promise.resolve()
       await Promise.resolve()
     })
 
-    expect(result.current.selectionAnimation).toEqual({ id: 'die', reason: 'die-matching-pool' })
-    // Die path commands a spin and waits for renderer settle; it does NOT auto-reveal.
-    expect(result.current.spin).not.toBeNull()
+    expect(result.current.actions.selectionAnimation).toEqual({ id: 'die', reason: 'die-matching-pool' })
+    expect(result.current.actions.spin).not.toBeNull()
     expect(enterRatingView).not.toHaveBeenCalled()
   })
 })

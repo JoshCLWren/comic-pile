@@ -1,5 +1,5 @@
 /** Supported physical die sizes. A pool whose count matches one uses the die. */
-export const SUPPORTED_DIE_SIZES = [4, 6, 8, 10, 12, 20] as const
+export const SUPPORTED_DIE_SIZES = [2, 4, 6, 8, 10, 12, 20] as const
 
 export type SupportedDieSize = (typeof SUPPORTED_DIE_SIZES)[number]
 

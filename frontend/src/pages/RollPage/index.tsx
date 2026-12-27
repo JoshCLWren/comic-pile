@@ -356,7 +356,6 @@ export default function RollPage() {
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
-    getPoolSize: () => pool.length,
     reducedMotion,
   })
 
@@ -742,18 +741,7 @@ export default function RollPage() {
               resetDiceError={resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
-                dieSlot: (() => {
-                  const anim = actions.selectionAnimation
-                  const nonDieAnim = state.isRolling && anim != null && anim.id !== 'die' ? anim.id : null
-                  if (nonDieAnim) {
-                    return (
-                      <SelectionAnimationPlaceholder
-                        animation={nonDieAnim}
-                        isRolling={state.isRolling}
-                      />
-                    )
-                  }
-                  return (
+                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} /> : (
                     <RollDiceButton
                       // A count that is still loading is not a reason to disable
                       // the one Roll action (#7626): the offer is authoritative,
@@ -790,8 +778,7 @@ export default function RollPage() {
                         actions.handleRoll(launch)
                       }}
                     />
-                  )
-                })(),
+                  ),
               }}
             />}
           </div>

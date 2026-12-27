@@ -3,7 +3,7 @@ import { chooseSelectionAnimation } from '../pages/RollPage/selectionAnimations'
 
 describe('chooseSelectionAnimation', () => {
   it('uses the die for supported die-matching pool sizes', () => {
-    for (const poolSize of [4, 6, 8, 10, 12, 20]) {
+    for (const poolSize of [2, 4, 6, 8, 10, 12, 20]) {
       expect(chooseSelectionAnimation({ poolSize })).toEqual({
         id: 'die',
         reason: 'die-matching-pool',
@@ -19,7 +19,7 @@ describe('chooseSelectionAnimation', () => {
   })
 
   it('uses a non-die alternative for non-die pool sizes', () => {
-    for (const poolSize of [1, 2, 3, 5, 7, 9, 11, 13, 21, 100]) {
+    for (const poolSize of [1, 3, 5, 7, 9, 11, 13, 21, 100]) {
       const choice = chooseSelectionAnimation({ poolSize })
       expect(choice.id).not.toBe('die')
       expect(['wheel', 'longbox', 'deck', 'grid']).toContain(choice.id)

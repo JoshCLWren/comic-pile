@@ -61,7 +61,7 @@ export function chooseSelectionAnimation(options: {
 
   const eligible = unlockedNonDieAnimations(unlock)
   const isNonDiePreference = (value: SelectionAnimationPreference): value is NonDieSelectionAnimation =>
-    (NON_DIE_SELECTION_ANIMATIONS as readonly string[]).includes(value)
+    NON_DIE_SELECTION_ANIMATIONS.some((candidate) => candidate === value)
 
   if (isNonDiePreference(preference) && eligible.includes(preference)) {
     return { id: preference, reason: 'preferred' }
