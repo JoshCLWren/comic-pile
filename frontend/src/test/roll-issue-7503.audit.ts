@@ -188,6 +188,9 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   // The 3D faces can still settle after the button is enabled; clicking before
   // the idle model is stable makes Playwright fail the actionability check on a
   // slow phone viewport (main Rendered UI Audit race).
+  // The fake clock freezes rAF; advance it so the die's animation loop can paint
+  // its initial idle frame before we assert on it.
+  await page.clock.runFor(200)
   await expect(dieModel).toHaveAttribute('data-motion', 'idle', { timeout: 15_000 })
   await expect(dieModel.locator('img[data-die-face="1"][data-state="loaded"]')).toHaveCount(1, { timeout: 15_000 })
   const dieBox = await die.boundingBox()
