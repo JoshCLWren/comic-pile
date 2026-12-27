@@ -3,9 +3,8 @@
  * header, so the edge CDN can store them, while reader reads keep it.
  *
  * The real app opens the CBL Sources page against a mocked API. Every request
- * is recorded with its Authorization header. The roll offer is held until the
- * test ends, so a slow roll never hides a catalog request. The hold is a gate,
- * not a timer (#7759).
+ * is recorded with its Authorization header. The roll offer gets the 2 s delay
+ * that the roll audits share, so a slow roll never hides a catalog request.
  */
 import type { Page, Request } from '@playwright/test'
 import { expect, test } from './fixtures'
@@ -46,7 +45,7 @@ const catalogPage = {
 
 type SeenRequest = { path: string; authorized: boolean }
 
-async function installMockApi(page: Page, seen: SeenRequest[], offerHeld: Promise<void>): Promise<void> {
+async function installMockApi(page: Page, seen: SeenRequest[]): Promise<void> {
   await page.addInitScript(() => {
     localStorage.setItem('auth_token', 'mock-access-token')
     Object.assign(window, { __COMIC_PILE_ACCESS_TOKEN: 'mock-access-token' })
@@ -57,7 +56,7 @@ async function installMockApi(page: Page, seen: SeenRequest[], offerHeld: Promis
     const key = `${request.method()} ${path}`
     seen.push({ path, authorized: request.headers().authorization !== undefined })
     if (key === 'POST /api/v2/roll/offer') {
-      await offerHeld
+      await new Promise((resolve) => setTimeout(resolve, 2000))
       await route.fulfill({ status: 500, json: { detail: 'not part of this audit' } })
       return
     }
@@ -77,10 +76,7 @@ test.describe('#7518 shared catalog reads are public', () => {
     test(`catalog reads carry no session header at ${layout.name} width`, async ({ page }) => {
       await page.setViewportSize({ width: layout.width, height: layout.height })
       const seen: SeenRequest[] = []
-      let releaseOffer = () => {}
-      const offerHeld = new Promise<void>((resolve) => { releaseOffer = resolve })
-      await installMockApi(page, seen, offerHeld)
-      try {
+      await installMockApi(page, seen)
 
       await page.goto('/cbl-sources', { waitUntil: 'domcontentloaded' })
       await expect(page.getByRole('heading', { name: 'CBL Sources' })).toBeVisible()
@@ -95,9 +91,6 @@ test.describe('#7518 shared catalog reads are public', () => {
       expect(publicReads.filter(({ authorized }) => authorized)).toEqual([])
       // The reader's own reads still carry the session header.
       expect(seen.some(({ path, authorized }) => !PUBLIC_READ.test(path) && authorized)).toBe(true)
-      } finally {
-        releaseOffer()
-      }
     })
   }
 })

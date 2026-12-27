@@ -78,16 +78,18 @@ export function ServiceUnavailableShell({
   onRetry,
   isRetrying = false,
 }: ServiceUnavailableShellProps) {
-  return (
-    <>
-      {children}
-      {(serviceUnavailable || networkError) && (
+  if (serviceUnavailable || networkError) {
+    return (
+      <>
+        {children}
         <DegradedServiceState
           type={serviceUnavailable ? 'service_unavailable' : 'network_error'}
           onRetry={onRetry}
           isRetrying={isRetrying}
         />
-      )}
-    </>
-  )
+      </>
+    )
+  }
+
+  return <>{children}</>
 }

@@ -163,13 +163,9 @@ issue_volume_rows AS (
     LIMIT 32769
 ),
 roll_tag_filter_row AS (
-    SELECT f.include_mode,
-        ARRAY(SELECT tag_id FROM roll_tag_filter_tags
-              WHERE user_id = f.user_id AND mode = 'include' ORDER BY tag_id) AS include_tag_ids,
-        ARRAY(SELECT tag_id FROM roll_tag_filter_tags
-              WHERE user_id = f.user_id AND mode = 'exclude' ORDER BY tag_id) AS exclude_tag_ids
-    FROM roll_tag_filters f
-    WHERE f.user_id = (SELECT user_id FROM me)
+    SELECT include_mode, include_tag_ids, exclude_tag_ids
+    FROM roll_tag_filters
+    WHERE user_id = (SELECT user_id FROM me)
 ),
 roll_filter_tag_ids AS (
     SELECT DISTINCT tag_id

@@ -115,7 +115,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(result).toBeHidden()
         expect(await poolReadsByAction(page, index + 1)).toEqual([])
         offerGates[index].release()
-        await page.clock.fastForward(5_000)
         const heading = result.getByTestId('comic-header-title').first()
         await expect(heading).toBeVisible({ timeout: 15000 })
         await expect(heading).toContainText(offer.title, { timeout: 15000 })

@@ -151,9 +151,7 @@ async fn every_pool_writer_rotates_the_validator() {
         ),
         (
             "filter tag change",
-            "INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode) VALUES (1, 901, 'include') \
-             ON CONFLICT DO NOTHING; \
-             UPDATE roll_tag_filters SET updated_at = now() WHERE user_id = 1",
+            "UPDATE roll_tag_filters SET include_tag_ids = ARRAY[901] WHERE user_id = 1",
         ),
         (
             "reading-list change",

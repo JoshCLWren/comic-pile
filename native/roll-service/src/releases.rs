@@ -23,7 +23,6 @@ use utoipa::ToSchema;
 
 mod provenance;
 mod provenance_sql;
-mod source_identities;
 
 use provenance::{parse_provenance, provenance_from_row, write_typed_provenance, TypedProvenance};
 use provenance_sql::{
@@ -99,8 +98,6 @@ pub struct ReleaseResponse {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PublicReleaseResponse {
     pub id: i32,
-    pub source_pr_number: Option<i32>,
-    pub source_merge_sha: Option<String>,
     #[schema(value_type = String, format = "date-time")]
     pub released_at: String,
     pub category: String,
@@ -1238,8 +1235,6 @@ fn public_from_full(release: &FullRelease) -> PublicReleaseResponse {
     );
     PublicReleaseResponse {
         id: release.id,
-        source_pr_number: release.source_pr_number,
-        source_merge_sha: release.source_merge_sha.clone(),
         released_at: release.released_at.clone(),
         category: decode_release_escapes(&release.category),
         title: decode_release_escapes(&repaired_title),
@@ -1853,18 +1848,11 @@ pub async fn retract(
 /// Register the live public releases read from its handler (#6765). The
 /// v1 release-writer operations are retired (#5958) and stay unpublished.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(list))
-        .routes(utoipa_axum::routes!(
-            crate::releases::source_identities::list_recorded_sources
-        ))
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(list))
 }
 
 #[cfg(test)]
 mod contract_tests;
-
-#[cfg(test)]
-mod source_identities_tests;
 
 #[cfg(test)]
 mod tests;
