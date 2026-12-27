@@ -142,4 +142,14 @@ for (const look of LOOKS) {
       expect(hardToRead(back), `${cover}: way back`).toEqual([])
     }
   })
-}
+})
+
+test('#8015 measuring a surface does not fade its text for the next reading', async ({ page }) => {
+  // A long CSS transition makes an accidentally started fade observable without waiting for it.
+  await page.setContent('<style>button { color: #222; background: white; transition: color 60s linear }</style><button>Go to My Comics</button>')
+  const before = await measureTextContrast(page, 'button')
+  const after = await measureTextContrast(page, 'button')
+  expect(before).toHaveLength(1)
+  expect(hardToRead(before)).toEqual([])
+  expect(after).toEqual(before)
+})
