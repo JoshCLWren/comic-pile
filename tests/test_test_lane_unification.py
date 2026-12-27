@@ -227,10 +227,10 @@ def test_regression_lane_does_not_exclude_playground_specs() -> None:
         assert spec not in config
 
 
-def test_ci_ui_audit_job_provisions_python_and_uploads_p0_evidence() -> None:
-    """The PR ui-audit job provisions the selector python and uploads evidence."""
-    workflow = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
-    job = workflow["jobs"]["ui-audit"]
+def test_nightly_ui_audit_job_provisions_python_and_uploads_p0_evidence() -> None:
+    """The nightly audit job provisions the selector python and uploads evidence."""
+    workflow = yaml.safe_load(REGRESSION_WORKFLOW.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["rendered-audit"]
     assert job["steps"][-1] == {"uses": "./.github/actions/ui-audit"}
     action = (
         ROOT / ".github" / "actions" / "ui-audit" / "action.yml"
@@ -243,17 +243,3 @@ def test_ci_ui_audit_job_provisions_python_and_uploads_p0_evidence() -> None:
     # Absolute path: the runner spawns with cwd=frontend/, where a relative
     # ".venv/bin/python" would ENOENT.
     assert "E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python" in action
-
-
-def test_screen_audit_runs_nightly_and_not_on_pull_requests() -> None:
-    """CI keeps the action's P0 default; the scheduled workflow asks for the audit."""
-    action = yaml.safe_load(
-        (ROOT / ".github" / "actions" / "ui-audit" / "action.yml").read_text(encoding="utf-8")
-    )
-    assert action["inputs"]["suites"]["default"] == "p0"
-    ci = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
-    assert "with" not in ci["jobs"]["ui-audit"]["steps"][-1]
-    nightly = yaml.safe_load(
-        (ROOT / ".github" / "workflows" / "e2e-chromium-regression.yml").read_text(encoding="utf-8")
-    )
-    assert nightly["jobs"]["rendered-audit"]["steps"][-1]["with"] == {"suites": "rendered"}

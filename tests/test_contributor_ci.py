@@ -39,7 +39,6 @@ FULL_PATH_REQUIRED_JOBS = (
     "python-typecheck",
     "frontend-unit-test-shards",
     "frontend-unit-tests",
-    "ui-audit",
     "production-runtime-migrations",
 )
 
@@ -231,31 +230,24 @@ def test_vitest_aggregator_runs_without_the_ci_image() -> None:
         assert "needs.build.outputs.image-ref ||" in str(jobs[name]["container"]["image"]), name
 
 
-def test_fork_ui_audit_runs_on_an_unprivileged_runner() -> None:
-    """The rendered UI audit installs its own dependencies without registry access."""
-    job = _workflow(CI_WORKFLOW)["jobs"]["ui-audit"]
-    assert job["runs-on"] == "ubuntu-24.04"
-    serialized = str(job)
-    assert "secrets." not in serialized
-    assert "ghcr.io" not in serialized
-    commands = _run_commands(job)
-    assert "pnpm install --frozen-lockfile" in commands
-    assert "playwright install chromium" in commands
-    assert "pnpm run audit:ui" in commands
+def test_ci_runs_no_playwright() -> None:
+    """Browser tests run nightly only, never in pull request or main CI."""
+    text = CI_WORKFLOW.read_text(encoding="utf-8")
+    for marker in ("actions/ui-audit", "audit:ui", "playwright test", "playwright install chromium"):
+        assert not any(marker in line for line in text.splitlines() if "#" not in line), marker
 
 
 def test_decoupled_jobs_need_only_factory_scope() -> None:
-    """ui-audit and the Python lint/type jobs consume no upstream output.
+    """The Python lint/type jobs consume no upstream output.
 
-    They install their own toolchains (pnpm/Playwright/compose for the audit,
-    astral-sh/setup-uv plus the locked environment for ruff/ty), so waiting
+    They install their own toolchains (astral-sh/setup-uv plus the locked environment for ruff/ty), so waiting
     on the Docker image build or rust-ingress was pure serialization. CI
     Summary still requires their success on the full path, and the
     factory-scope gate still skips them on the factory-only fast path and
     runs them for fork pull requests.
     """
     jobs = _workflow(CI_WORKFLOW)["jobs"]
-    for name in ("ui-audit", "python-lint", "python-typecheck"):
+    for name in ("python-lint", "python-typecheck"):
         job = jobs[name]
         assert job["needs"] == ["factory-scope"], name
         assert "needs.factory-scope.outputs.fast_only != 'true'" in str(job["if"]), name

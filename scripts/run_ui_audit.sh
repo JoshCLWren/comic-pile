@@ -173,23 +173,10 @@ rendered_command=(env BASE_URL="$AUDIT_BASE_URL" "UI_AUDIT_PLAYWRIGHT_OUTPUT_DIR
 regression_command=(env BASE_URL="$AUDIT_BASE_URL" "E2E_SELECTOR_PYTHON=$SELECTOR_PYTHON"
   node "$ROOT_DIR/frontend/scripts/e2e-regression.mjs" --scope p0 --skip-build)
 
-# Which suites to run: `p0` on every PR, `rendered` nightly, `all` by default.
-AUDIT_SUITES="${UI_AUDIT_SUITES:-all}"
-case "$AUDIT_SUITES" in
-  all|p0|rendered) ;;
-  *) echo "UI_AUDIT_SUITES must be all, p0 or rendered; got '$AUDIT_SUITES'." >&2; exit 2 ;;
-esac
-
 browser_started=$SECONDS
 rendered_status=0
 regression_status=0
-if [[ "$AUDIT_SUITES" == "p0" ]]; then
-  echo "Running inventory P0 regression specs against the audit stack..."
-  "${regression_command[@]}" || regression_status=$?
-elif [[ "$AUDIT_SUITES" == "rendered" ]]; then
-  echo "Running rendered Chromium UI audit..."
-  "${rendered_command[@]}" || rendered_status=$?
-elif [[ "${GITHUB_ACTIONS:-}" == "true" && "${REGRESSION_WORKERS:-}" == "4" ]] \
+if [[ "${GITHUB_ACTIONS:-}" == "true" && "${REGRESSION_WORKERS:-}" == "4" ]] \
   && command -v setsid >/dev/null 2>&1; then
   echo "Running rendered and inventory P0 Chromium suites together (2+2 of 4 workers)."
   setsid "${rendered_command[@]}" --workers 2 &
