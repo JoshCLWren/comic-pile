@@ -141,7 +141,7 @@ describe('History exact-issue actions (#4445)', () => {
 
     renderHistory()
 
-    const trigger = await screen.findByRole('button', { name: 'Reading and mapping actions for Saga #4' })
+    const trigger = await screen.findByRole('button', { name: 'Reading and ComicVine match actions for Saga #4' })
     await userEvent.click(trigger)
     const card = screen.getByTestId('comic-issue-card')
     expect(card).toHaveAttribute('aria-label', 'Issue Saga #4')
