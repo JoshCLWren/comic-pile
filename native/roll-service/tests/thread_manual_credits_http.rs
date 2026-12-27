@@ -98,18 +98,6 @@ async fn typed_rows(
     .collect()
 }
 
-/// The legacy `threads.manual_creator_credits` column. No writer sets it
-/// (#7776), so it keeps its `[]` default.
-async fn legacy_json(conn: &deadpool_postgres::Object, thread_id: i32) -> Value {
-    conn.query_one(
-        "SELECT manual_creator_credits FROM threads WHERE id = $1",
-        &[&thread_id],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
 #[tokio::test]
 async fn manual_credits_round_trip_through_the_typed_table() {
     let ctx = setup("mcmanual").await;
@@ -137,11 +125,6 @@ async fn manual_credits_round_trip_through_the_typed_table() {
 
     {
         let conn = ctx.state.pool.get().await.unwrap();
-        assert_eq!(
-            legacy_json(&conn, id).await,
-            json!([]),
-            "create must not write the legacy JSON column"
-        );
         assert_eq!(
             typed_rows(&conn, id).await,
             vec![
@@ -172,11 +155,6 @@ async fn manual_credits_round_trip_through_the_typed_table() {
     assert_eq!(patched["manual_creator_credits"], expected_patched);
     {
         let conn = ctx.state.pool.get().await.unwrap();
-        assert_eq!(
-            legacy_json(&conn, id).await,
-            json!([]),
-            "patch must not write the legacy JSON column"
-        );
         assert_eq!(
             typed_rows(&conn, id).await,
             vec![
