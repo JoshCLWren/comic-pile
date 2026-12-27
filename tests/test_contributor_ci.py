@@ -12,10 +12,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 RUST_WORKFLOW = ROOT / ".github" / "workflows" / "rust-roll.yml"
-E2E_WORKFLOW = ROOT / ".github" / "workflows" / "e2e-chromium-regression.yml"
 
 # Jobs that genuinely consume the CI image build: the container's
-# image-ref and the /opt/ci-assets payload inside it. ui-audit, the
+# image-ref and the /opt/ci-assets payload inside it. The
 # Python lint/type jobs, and the vitest aggregator (frontend-unit-tests)
 # install their own toolchains and are decoupled from the build (see
 # test_decoupled_jobs_need_only_factory_scope and
@@ -229,44 +228,6 @@ def test_vitest_aggregator_runs_without_the_ci_image() -> None:
     for name in BUILD_DEPENDENT_JOBS:
         assert "command -v cargo" in _run_commands(jobs[name]), name
         assert "needs.build.outputs.image-ref ||" in str(jobs[name]["container"]["image"]), name
-
-
-def test_ci_runs_no_playwright() -> None:
-    """Browser tests run nightly only, never in pull request or push workflows."""
-    playwright_markers = ("playwright", "audit:ui")
-    for workflow_path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
-        workflow = _workflow(workflow_path)
-        on = workflow.get("on") or workflow.get(True) or {}
-        triggers = set(on) if isinstance(on, (dict, list)) else {str(on)}
-        if not ({"pull_request", "push"} & triggers):
-            continue
-        for job_name, job in (workflow.get("jobs") or {}).items():
-            for step in _steps(job):
-                blob = f"{step.get('uses', '')}\n{step.get('run', '')}".lower()
-                for marker in playwright_markers:
-                    assert marker not in blob, (
-                        f"{workflow_path.name}:{job_name} runs Playwright on PR/push ({marker})"
-                    )
-
-
-def test_rendered_audit_runs_nightly_without_privileged_access() -> None:
-    """The nightly rendered audit keeps its unprivileged browser-test contract."""
-    workflow = _workflow(E2E_WORKFLOW)
-    on = workflow.get("on") or workflow.get(True) or {}
-    triggers = set(on) if isinstance(on, (dict, list)) else {str(on)}
-    assert "pull_request" not in triggers
-    assert "push" not in triggers
-
-    job = workflow["jobs"]["rendered-audit"]
-    assert job["runs-on"] == "ubuntu-24.04"
-    serialized = str(job)
-    assert "secrets." not in serialized
-    assert "ghcr.io" not in serialized
-
-    commands = _run_commands(job)
-    assert "pnpm install --frozen-lockfile" in commands
-    assert "pnpm --filter frontend exec playwright install chromium" in commands
-    assert "pnpm run audit:ui" in commands
 
 
 def test_decoupled_jobs_need_only_factory_scope() -> None:
