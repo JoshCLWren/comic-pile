@@ -300,6 +300,51 @@ describe('authoritative Roll spin target (#6046)', () => {
     expect(noDirect?.directFace).toBeNull()
   })
 
+  it('lands once when a snoozed series ahead of the winner shifts the resolving face (#8167)', () => {
+    // Server numbered the new die without the snoozed series, so the winner is
+    // at resolving_face 2. The client snapshot still shows the old die with the
+    // snoozed series removed, leaving the winner one face later at face 3.
+    const faces: DiceFaceArt[] = [
+      { face: 1, issueId: 1001, threadId: 9001, coverUrl: 'a.jpg', identityLabel: 'A #1' },
+      { face: 2, issueId: 1002, threadId: 9002, coverUrl: 'b.jpg', identityLabel: 'B #1' },
+      { face: 3, issueId: 1003, threadId: 9003, coverUrl: 'c.jpg', identityLabel: 'C #1' },
+    ]
+    const snapshot = snapshotRollFaces(faces, 3)
+    const sequence = resolveRollLandingSequence(snapshot, {
+      thread_id: 9003,
+      issue_id: 1003,
+      result: 3,
+      face_landings: [2], // ends with server resolving_face
+      resolving_face: 2,  // server new-die numbering
+      direct_face: 2,
+    })
+    // Single landing: the server's final landing must not survive as an extra
+    // intermediate step when it differs from the identity-resolved face.
+    expect(sequence?.steps.map((step) => [step.face, step.isResolving])).toEqual([[3, true]])
+    expect(sequence?.resolvingFace).toBe(3)
+  })
+
+  it('keeps intermediate landings that differ from resolving_face (#8167)', () => {
+    const faces: DiceFaceArt[] = [
+      { face: 1, issueId: 1001, threadId: 9001, coverUrl: 'a.jpg', identityLabel: 'A #1' },
+      { face: 2, issueId: 1002, threadId: 9002, coverUrl: 'b.jpg', identityLabel: 'B #1' },
+      { face: 3, issueId: 1003, threadId: 9003, coverUrl: 'c.jpg', identityLabel: 'C #1' },
+    ]
+    const snapshot = snapshotRollFaces(faces, 3)
+    const sequence = resolveRollLandingSequence(snapshot, {
+      thread_id: 9003,
+      issue_id: 1003,
+      result: 3,
+      face_landings: [1, 2], // 1 is a real intermediate; 2 is server resolving_face
+      resolving_face: 2,
+      direct_face: 2,
+    })
+    expect(sequence?.steps.map((step) => [step.face, step.isResolving])).toEqual([
+      [1, false],
+      [3, true],
+    ])
+  })
+
   it('returns a fully empty identity for a face that is not in the snapshot', () => {
     // SAFETY: a manually sparse snapshot is intentional here: the real resolver pads every
     // face, so this is the only way to exercise the defensive unmapped-face path.
