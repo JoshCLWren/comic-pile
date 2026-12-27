@@ -387,7 +387,7 @@ export function useQueueThreadActions(
           await invalidateAfterQueueMovement(queryClient).catch(() => undefined)
         }
         showToast(
-          `Failed to ${isSnoozed ? 'unsnooze' : 'snooze'} thread: ${getApiErrorDetail(error)}`,
+          `Failed to ${isSnoozed ? 'unsnooze' : 'snooze'} series: ${getApiErrorDetail(error)}`,
           'error',
         )
       }

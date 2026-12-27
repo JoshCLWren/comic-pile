@@ -419,7 +419,7 @@ describe('ComicIssueMappingAction', () => {
     fireEvent.click(await screen.findByText('Remove match'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not remove the ComicVine mapping.',
+      'Could not remove the ComicVine match.',
     )
   })
 

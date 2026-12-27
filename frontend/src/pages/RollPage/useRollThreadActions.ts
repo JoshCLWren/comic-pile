@@ -269,7 +269,7 @@ export function useRollThreadActions({
       setIsShuffleOpen(false)
     } catch (error) {
       console.error('Shuffle failed:', error)
-      setShuffleError(`Failed to shuffle pool: ${getApiErrorDetail(error)}`)
+      setShuffleError(`Failed to shuffle comics in this roll: ${getApiErrorDetail(error)}`)
     }
   }
 
