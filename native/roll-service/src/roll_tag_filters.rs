@@ -125,8 +125,8 @@ async fn load_selection(
 ) -> Result<FilterSelection, ApiError> {
     let row = conn
         .query_opt(
-            // #7895: tag ids come from the join table, in canonical
-            // ascending order. The legacy arrays stay written for rollback.
+            // #7895/#7899: tag ids come from the join table, in canonical
+            // ascending order.
             "SELECT f.include_mode,
                     ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
                           WHERE t.user_id = f.user_id AND t.mode = 'include'
@@ -300,27 +300,39 @@ pub async fn put_tag_filters(
     require_visible_tags(&conn, user_id, &selection).await?;
     let tx = conn.transaction().await.map_err(db::query_error)?;
     tx.execute(
-        "INSERT INTO roll_tag_filters
-             (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
-         VALUES ($1, $2, $3, $4, now())
+        "INSERT INTO roll_tag_filters (user_id, include_mode, updated_at)
+         VALUES ($1, $2, now())
          ON CONFLICT (user_id) DO UPDATE
          SET include_mode = EXCLUDED.include_mode,
-             include_tag_ids = EXCLUDED.include_tag_ids,
-             exclude_tag_ids = EXCLUDED.exclude_tag_ids,
              updated_at = now()",
+        &[&user_id, &selection.include_mode],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "DELETE FROM roll_tag_filter_tags WHERE user_id = $1",
+        &[&user_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode)
+         SELECT $1::int4, tag_id, 'include' FROM unnest($2::int[]) AS tag_id
+         UNION ALL
+         SELECT $1::int4, tag_id, 'exclude' FROM unnest($3::int[]) AS tag_id
+         ON CONFLICT DO NOTHING",
         &[
             &user_id,
-            &selection.include_mode,
             &selection.include_tag_ids,
             &selection.exclude_tag_ids,
         ],
     )
     .await
     .map_err(db::query_error)?;
-    // The trigger increments the version while the user's filter row is
-    // locked. Do not attach another concurrent write's projection to ours.
+    // The roll_tag_filters update increments the pool version while the
+    // user's filter row is locked. Do not attach another concurrent write's
+    // projection to ours.
     let committed_version = crate::roll_resources::pool_version::roll_pool_version(&tx, user_id).await?;
-    // #7895: answer with what the join table now holds, as GET does.
     let stored = load_selection(&tx, user_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     let mut response = response_for(&conn, user_id, stored).await?;
