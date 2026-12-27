@@ -249,7 +249,7 @@ describe('SharedDefinitions result actions (#7356)', () => {
     expect(await within(preview).findByText('Strict order · 2 issues')).toBeInTheDocument()
     expect(within(preview).getByText('1 unresolved item')).toBeInTheDocument()
     expect(
-      within(preview).getByText('Issue 2: Lost #8 could not be mapped yet.'),
+      within(preview).getByText('Issue 2: Lost #8 could not be matched yet.'),
     ).toBeInTheDocument()
     expect(within(preview).getByText('Unresolved: Lost #8 · Hold')).toBeInTheDocument()
 

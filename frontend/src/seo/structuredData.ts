@@ -40,7 +40,7 @@ export const SITE_DESCRIPTION =
 export const LANDING_FEATURES: readonly string[] = [
   'Weighted by your history',
   'Reading-order aware',
-  'No external dependencies',
+  'Self-hosted by design',
   'Built for the long stack',
 ]
 
