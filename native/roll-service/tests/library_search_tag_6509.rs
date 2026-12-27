@@ -165,19 +165,14 @@ async fn reading_list_tag_inherits_in_library_search_6509() {
     .await
     .unwrap();
     conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         VALUES ($1, 'ReadingList', $2, now())",
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+         VALUES ($1, now(), NULL, NULL, $2)",
         &[&tag_id, &list_id],
     )
     .await
     .unwrap();
-    conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         VALUES ($1, 'ContinuityPlan', $2, now())",
-        &[&tag_id, &legacy_issue],
-    )
-    .await
-    .unwrap();
+    // Legacy Plan assignments cannot exist after #7900 dropped tag_assignments;
+    // no ContinuityPlan source can inherit in search.
     drop(conn);
 
     let (status, body) = get(
@@ -238,10 +233,10 @@ async fn historical_plan_batches_are_removal_only_for_the_tag_owner_6509() {
         .await
         .unwrap()
         .get(0);
-    // Same numeric id across target types must not widen the delete.
+    // Same numeric id across historical target types must not widen a delete.
     conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         VALUES ($1, 'ContinuityPlan', $2, now()), ($1, 'ReadingList', $2, now())",
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+         VALUES ($1, now(), NULL, NULL, $2)",
         &[&tag, &id],
     )
     .await
@@ -272,18 +267,21 @@ async fn historical_plan_batches_are_removal_only_for_the_tag_owner_6509() {
     assert_eq!(response.status(), StatusCode::OK);
     let body: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
-    assert_eq!(body["affected_ids"], json!([id]));
+    // No ContinuityPlan arc row exists after #7900; the endpoint still accepts
+    // the historical wire type and reports nothing removed.
+    assert_eq!(body["affected_ids"], json!([]));
+    assert_eq!(body["already_ids"], json!([id]));
     assert_eq!(
         batch(&token, &csrf, "assignment").await.unwrap().status(),
         StatusCode::BAD_REQUEST
     );
-    let survivor = conn
+    let survivor: i64 = conn
         .query_one(
-            "SELECT target_type, target_id FROM tag_assignments WHERE tag_id=$1",
-            &[&tag],
+            "SELECT COUNT(*) FROM tag_assignments_arc WHERE tag_id=$1 AND custom_cbl_list_id=$2",
+            &[&tag, &id],
         )
         .await
-        .unwrap();
-    assert_eq!(survivor.get::<_, String>(0), "ReadingList");
-    assert_eq!(survivor.get::<_, i32>(1), id);
+        .unwrap()
+        .get(0);
+    assert_eq!(survivor, 1, "ReadingList arc assignment must remain");
 }

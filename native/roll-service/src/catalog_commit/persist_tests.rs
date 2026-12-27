@@ -15,10 +15,9 @@ async fn persist_commit_writes_identity_mappings_and_receipt() {
              VALUES (1, 'catalog-commit-test', now(), false);
              INSERT INTO threads
                  (id, user_id, title, issues_remaining, queue_position, status,
-                  total_issues, created_at, is_blocked, is_test, manual_creator_credits,
+                  total_issues, created_at, is_blocked, is_test,
                   queue_position_is_manual)
-             VALUES (10, 1, 'Test Series', 1, 1, 'active', 1, now(), false, false,
-                     '[]', false);
+             VALUES (10, 1, 'Test Series', 1, 1, 'active', 1, now(), false, false, false);
              INSERT INTO issues
                  (id, thread_id, issue_number, status, created_at, position)
              VALUES (100, 10, '1', 'unread', now(), 1);
@@ -230,9 +229,9 @@ async fn concurrent_partial_commit_fills_missing_identity_metadata() {
          VALUES (1, 'catalog-concurrent-test', now(), false);
          INSERT INTO threads (id, user_id, title, issues_remaining,
            queue_position, status, total_issues, created_at, is_blocked,
-           is_test, manual_creator_credits, queue_position_is_manual)
+           is_test, queue_position_is_manual)
          VALUES (10, 1, 'Test Series', 1, 1, 'active', 1,
-           now(), false, false, '[]', false);
+           now(), false, false, false);
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES (100, 10, '1', 'unread', now(), 1);",
         )
