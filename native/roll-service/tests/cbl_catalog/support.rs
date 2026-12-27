@@ -1,7 +1,14 @@
 //! Fixture setup for `cbl_catalog`, split out so the suite stays under its
 //! file-size cap with its #7090-pattern register budget in place.
 
-use super::*;
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{router, AppState};
+use serde_json::Value;
+use std::sync::Arc;
+use tower::ServiceExt;
 
 pub(super) async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
