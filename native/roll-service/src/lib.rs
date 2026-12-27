@@ -120,7 +120,7 @@ impl AppState {
         request_cancel::install_tls(MakeTlsConnector::new(tls.clone()));
         let manager = Manager::from_config(
             config.database,
-            MakeTlsConnector::new(tls),
+            db::transfer::Counting(MakeTlsConnector::new(tls)),
             ManagerConfig { recycling_method },
         );
         let pool = Pool::builder(manager)
