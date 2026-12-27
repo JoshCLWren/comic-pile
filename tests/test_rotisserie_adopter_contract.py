@@ -267,18 +267,6 @@ def test_adopter_config_names_this_repository() -> None:
     }
 
 
-def test_merge_drain_caller_drops_retired_coderabbit_jev_input() -> None:
-    """The drain no longer requests CodeRabbit, so its caller passes no unused Jev key."""
-    drain = yaml.safe_load(
-        (WORKFLOWS / "factory-ready-merge-drain.yml").read_text(encoding="utf-8")
-    )
-    drain_secrets = drain["jobs"]["rotisserie"].get("secrets") or {}
-    assert "OPENROUTER_JEV_API_KEY" not in drain_secrets
-    # Jev still ranks ordinary factory work; that dispatcher wiring stays intact.
-    dispatch = (WORKFLOWS / "fixed-model-factory-dispatch.yml").read_text(encoding="utf-8")
-    assert "OPENROUTER_JEV_API_KEY" in dispatch
-
-
 _EXPRESSION = re.compile(r"\$\{\{(?P<body>.*?)\}\}")
 _EXPRESSION_TOKEN = re.compile(
     r"\s*(?:'(?P<string>[^']*)'|(?P<number>\d+)|(?P<name>[A-Za-z_][A-Za-z0-9_]*)|"

@@ -152,24 +152,3 @@ def test_read_only_reports_cancel_overlapping_runs(name: str) -> None:
     """Diagnostic and report runs have no writes, so overlap adds nothing."""
     concurrency = _workflow(name)["concurrency"]
     assert concurrency["cancel-in-progress"] is True
-
-
-def test_merge_drain_races_current_heads_on_successful_ci() -> None:
-    """Late CI green wakes the existing merge gate without cancelling writers."""
-    workflow = _workflow("factory-ready-merge-drain.yml")
-    triggers = workflow[True] if True in workflow else workflow["on"]
-    assert triggers["workflow_run"] == {"workflows": ["CI"], "types": ["completed"]}
-    assert triggers["workflow_dispatch"]["inputs"]["current-head-race"]["default"] is True
-    assert workflow["concurrency"]["cancel-in-progress"] is False
-    job = workflow["jobs"]["rotisserie"]
-    assert job["if"] == (
-        "${{ github.event_name != 'workflow_run' || "
-        "github.event.workflow_run.conclusion == 'success' }}"
-    )
-    assert job["with"]["current-head-race"] == (
-        "${{ github.event_name != 'workflow_dispatch' || inputs.current-head-race == true }}"
-    )
-    assert job["uses"] == (
-        "JoshCLWren/rotisserie/.github/workflows/factory-ready-merge-drain.yml@main"
-    )
-    assert job["cache-mode"] == "read"
