@@ -53,7 +53,7 @@ def missing_sources_from_keys(sources: Sequence[object], published_keys: set[tup
 
 
 def fetch_public_release_keys(
-    base_url: str = "https://comic-pile.vercel.app/api/v2/releases/source-identities",
+    base_url: str = "https://comic-pile.vercel.app/api/v2/releases/sourceIdentities",
     *,
     repository: str,
     since: str,
