@@ -1,11 +1,26 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/migration_files.rs"]
+mod migration_files;
 #[path = "support/comicvine.rs"]
 mod support;
 
+use migration_files::all_migrations;
+use refinery::Runner;
+
 #[tokio::test]
 async fn annual_and_fractional_issue_moves_keep_history_and_unread_progress() {
-    let db = support::Scratch::create_migrated().await;
-    let client = db.client().await;
+    // Replaying V16/V18/V20 reads and writes the legacy evidence_json column,
+    // so pin this historical fixture to the schema just before the #7658 drop.
+    let db = support::Scratch::create().await;
+    let mut client = db.client().await;
+    let before_drop: Vec<_> = all_migrations()
+        .into_iter()
+        .filter(|migration| migration.version() < 1798344370)
+        .collect();
+    let mut runner = Runner::new(&before_drop);
+    runner.set_migration_table_name("public.refinery_schema_history");
+    runner.run_async(&mut client).await.unwrap();
+    client.batch_execute("RESET ALL").await.unwrap();
     // The migrated template may seed the shared CBL catalog, including rows for these
     // real ComicVine identities. Remove seeded copies so the fixture owns
     // them (`cbl_source_entries` FKs SET NULL); fixture ids are 8000xxx.
