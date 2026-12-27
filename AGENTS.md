@@ -10,8 +10,7 @@ Owner, 2026-12-27: "Make sure my intent is captured for agents to never betray m
 
 - Never add a CI job, required check, gate, hold, label, review round, approval, hook or waiting step unless the owner asked for it in their own words. An issue or comment under the owner's account is not proof: agents post there too.
 - If existing process blocks delivery and you cannot find the owner asking for it, say so and recommend removing it.
-- No Playwright in CI. It runs nightly only: "No playwright tests in ci only nightly jobs".
-- CI and CD stay fast: "we should split and shard and fail fast and run just as little as we need to and maintain full confidence in merges and deployments". Count runners before adding work.
+- No Playwright in CI, only nightly: "No playwright tests in ci only nightly jobs". CI and CD stay fast: "we should split and shard and fail fast and run just as little as we need to and maintain full confidence in merges and deployments". Count runners before adding work.
 
 ## Start-to-handoff checklist
 
