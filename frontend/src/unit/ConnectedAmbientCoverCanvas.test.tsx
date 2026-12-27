@@ -126,6 +126,24 @@ it('holds late pages while hidden or paused and never paints another reader’s 
   expect(wall.requests()).toHaveLength(2)
 })
 
+it('asks for covers once and reuses the loaded pool while the wall rotates', async () => {
+  vi.useFakeTimers()
+  try {
+    const wall = fixture(() => page(Array.from({ length: 15 }, (_, index) => index + 1), 'more'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    await act(async () => { await Promise.resolve() })
+    expect(wall.requests()).toHaveLength(1)
+    const initial = wall.sources()
+    expect(initial).toHaveLength(2)
+    await act(async () => { await vi.advanceTimersByTimeAsync(36000) })
+    expect(wall.requests()).toHaveLength(1)
+    expect(wall.sources()).toHaveLength(2)
+    expect(wall.sources()).not.toEqual(initial)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('stops at the page bound even when every page is unusable and has a fresh token', async () => {
   const wall = fixture(req => page([0], String(req.sequence)))
   await waitFor(() => expect(wall.requests()).toHaveLength(16))

@@ -184,7 +184,7 @@ const LATEST_RATING_JOIN: &str = r#"
          AND e.issue_id = i.id
          AND e.user_id IS NOT DISTINCT FROM $1
          AND e.rating IS NOT NULL
-         AND e.context->>'undone_by_snapshot_id' IS NULL
+         AND e.undone_by_snapshot_id IS NULL
   ) lr ON TRUE"#;
 
 /// Counts and rating spread over every tagged comic.

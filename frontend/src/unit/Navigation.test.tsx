@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import type { AxiosAdapter } from 'axios'
 import { AuthProvider } from '../App'
 import Navigation from '../components/Navigation'
+import { AuthContext } from '../contexts/AuthContext'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { cast } from '../utils/cast'
@@ -382,5 +383,88 @@ test('keeps What’s New directly reachable from the desktop toolbar', async () 
   expect(whatsNewLink).toHaveAttribute('aria-current', 'page')
   expect(whatsNewLink).toHaveTextContent("What's New")
   expect(desktopNav.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+})
+
+test('keeps navigation mounted during transient auth degradation when the session user is not yet known (#7944)', () => {
+  setDesktopViewport()
+  for (const status of ['service_unavailable', 'network_error'] as const) {
+    const { wrapper: RouterWrapper } = createRouterHarness(['/'])
+    const { unmount } = renderWithToast(
+      <RouterWrapper>
+        <AuthContext.Provider
+          value={{
+            authState: {
+              status,
+              isLoading: false,
+              user: null,
+              error: { type: status === 'network_error' ? 'network' : 'service_unavailable', message: 'temporary' },
+              retryCount: 1,
+              lastRetryAt: 1_700_000_000_000,
+            },
+            isAuthenticated: false,
+            isLoading: false,
+            user: null,
+            login: vi.fn(),
+            logout: vi.fn(),
+            revalidateSession: vi.fn(),
+            recoverSession: vi.fn(),
+            retryAuth: vi.fn(),
+            clearAuthError: vi.fn(),
+          }}
+        >
+          <BugReportRestoreProvider>
+            <NavCollapseProvider>
+              <Navigation onBugReportSubmit={vi.fn()} preserveDegradedShell />
+            </NavCollapseProvider>
+          </BugReportRestoreProvider>
+        </AuthContext.Provider>
+      </RouterWrapper>,
+    )
+
+    const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
+    expect(desktopNav).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: /mobile navigation/i })).toBeInTheDocument()
+    expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
+    unmount()
+  }
+})
+
+test('hides navigation only for a definitively unauthenticated session (#7944)', () => {
+  setDesktopViewport()
+  const { wrapper: RouterWrapper } = createRouterHarness(['/'])
+  renderWithToast(
+    <RouterWrapper>
+      <AuthContext.Provider
+        value={{
+          authState: {
+            status: 'unauthenticated',
+            isLoading: false,
+            user: null,
+            error: null,
+            retryCount: 0,
+            lastRetryAt: null,
+          },
+          isAuthenticated: false,
+          isLoading: false,
+          user: null,
+          login: vi.fn(),
+          logout: vi.fn(),
+          revalidateSession: vi.fn(),
+          recoverSession: vi.fn(),
+          retryAuth: vi.fn(),
+          clearAuthError: vi.fn(),
+        }}
+      >
+        <BugReportRestoreProvider>
+          <NavCollapseProvider>
+            <Navigation onBugReportSubmit={vi.fn()} />
+          </NavCollapseProvider>
+        </BugReportRestoreProvider>
+      </AuthContext.Provider>
+    </RouterWrapper>,
+  )
+
+  expect(screen.queryByRole('navigation', { name: /desktop navigation/i })).not.toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: /mobile navigation/i })).not.toBeInTheDocument()
 })
 
