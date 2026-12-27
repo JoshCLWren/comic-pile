@@ -2,48 +2,23 @@
 //! #6289: deterministic DB-backed fixture suite for the V13 shared-definition
 //! backfill, retry, and rollback/recovery path.
 
-use comicpile_roll_service::{config::Config, test_support, AppState};
-use std::sync::Arc;
+#[path = "support/pre_drop_migration_db.rs"]
+mod pre_drop_migration_db;
 
-async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let url = test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = test_support::reset_for_test(&state).await;
-    (state, guard)
-}
+/// #7661 drops `snapshot_json`, which V13 writes. Replay V13 on the pre-drop schema.
+const DROP_JSON: i32 = 1798317672;
 
-/// Admin connection used only to re-run the idempotent backfill SQL.
-/// The DML-only test role deliberately cannot issue schema DDL.
-async fn admin_connection() -> deadpool_postgres::Object {
-    let url = test_support::process_admin_url();
-    let state = AppState::new(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
-            _ => None,
-        })
-        .unwrap(),
-    )
-    .unwrap();
-    state.pool.get().await.unwrap()
+async fn setup() -> pre_drop_migration_db::ScratchDb {
+    pre_drop_migration_db::ScratchDb::migrated_before(DROP_JSON).await
 }
 
 async fn run_global_cbl_fixture(
-    state: &AppState,
+    db: &pre_drop_migration_db::ScratchDb,
     fixture: &str,
 ) -> Result<(), tokio_postgres::Error> {
-    let conn = state.pool.get().await.unwrap();
+    let conn = db.client().await;
     conn.batch_execute(fixture).await?;
-    let admin = admin_connection().await;
+    let admin = db.admin_client().await;
     let migration_sql =
         include_str!("../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql");
     admin.batch_execute(migration_sql).await?;
@@ -62,11 +37,11 @@ fn global_cbl_fixture(name: &str) -> &'static str {
 #[tokio::test]
 async fn upgraded_adoption_keeps_its_personal_mode_and_identity_after_preflight() {
     use comicpile_roll_service::global_cbl::cutover::preflight;
-    let (state, _guard) = setup().await;
-    run_global_cbl_fixture(&state, global_cbl_fixture("equivalent_user2_first"))
+    let db = setup().await;
+    run_global_cbl_fixture(&db, global_cbl_fixture("equivalent_user2_first"))
         .await
         .unwrap();
-    let mut conn = state.pool.get().await.unwrap();
+    let mut conn = db.client().await;
     assert!(preflight(&mut conn).await.unwrap().is_empty());
     conn.execute(
         "UPDATE custom_cbl_lists SET mode = 'strict' WHERE id = 629002",
@@ -86,15 +61,16 @@ async fn upgraded_adoption_keeps_its_personal_mode_and_identity_after_preflight(
     assert_eq!(result[0].differences[0].template, "loose");
     let after: String = conn.query_one(source, &[]).await.unwrap().get(0);
     assert_eq!(before, after);
+    db.drop_database().await;
 }
 
 #[tokio::test]
 async fn migration_fixture_preserves_identity_order_customizations_and_source_revision() {
-    let (state, _guard) = setup().await;
-    run_global_cbl_fixture(&state, global_cbl_fixture("equivalent_user2_first"))
+    let db = setup().await;
+    run_global_cbl_fixture(&db, global_cbl_fixture("equivalent_user2_first"))
         .await
         .unwrap();
-    let conn = state.pool.get().await.unwrap();
+    let conn = db.client().await;
 
     let source_definitions: i64 = conn
         .query_one(
@@ -274,15 +250,16 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
         "fixture-request-fingerprint",
         "shared-definition backfill keeps the source adoption receipt"
     );
+    db.drop_database().await;
 }
 
 #[tokio::test]
 async fn migration_fixture_retries_changed_source_revision_without_changing_stable_references() {
-    let (state, _guard) = setup().await;
-    run_global_cbl_fixture(&state, global_cbl_fixture("equivalent_user2_first"))
+    let db = setup().await;
+    run_global_cbl_fixture(&db, global_cbl_fixture("equivalent_user2_first"))
         .await
         .unwrap();
-    let conn = state.pool.get().await.unwrap();
+    let conn = db.client().await;
     let before = conn
         .query_one(
             "SELECT d.id, d.definition_key, a.definition_id, a.user_id, \
@@ -325,7 +302,7 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
     )
     .await
     .unwrap();
-    let admin = admin_connection().await;
+    let admin = db.admin_client().await;
     admin
         .batch_execute(include_str!(
             "../../migrate/migrations/V13__global_cbl_backfill_identity_keys.sql"
@@ -386,18 +363,19 @@ async fn migration_fixture_retries_changed_source_revision_without_changing_stab
         unresolved_count, 1,
         "retry cannot erase unresolved evidence"
     );
+    db.drop_database().await;
 }
 
 #[tokio::test]
 async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_source_rows() {
-    let (state, _guard) = setup().await;
+    let db = setup().await;
     let fixture = global_cbl_fixture("equivalent_user2_first");
-    let conn = state.pool.get().await.unwrap();
+    let conn = db.client().await;
     conn.batch_execute(fixture).await.unwrap();
 
     // An invalid mode makes the corrected backfill fail partway through. The
     // explicit transaction models refinery's per-migration atomic boundary.
-    let admin = admin_connection().await;
+    let admin = db.admin_client().await;
     let error = admin
         .batch_execute(&format!(
             "BEGIN; ALTER TABLE public.custom_cbl_lists DROP CONSTRAINT ck_custom_cbl_lists_mode; \
@@ -473,4 +451,5 @@ async fn failed_migration_backfill_rolls_back_partial_definitions_and_keeps_sour
         evidence, 5,
         "successful recovery records every list snapshot"
     );
+    db.drop_database().await;
 }
