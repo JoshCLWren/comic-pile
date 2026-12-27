@@ -111,6 +111,9 @@ export async function applyIssueCardMutation(
       last_rating: progress.last_rating !== undefined ? progress.last_rating : cached.last_rating ?? null,
       reading_progress: progress.reading_progress !== undefined ? progress.reading_progress : cached.reading_progress ?? null,
       next_unread_issue_id: progress.next_unread_issue_id ?? null,
+      next_unread_issue_number: progress.next_unread_issue_number !== undefined
+        ? progress.next_unread_issue_number
+        : cached.next_unread_issue_number ?? null,
     }
   }
   const cachedDetail = client.getQueryData<Thread>(queryKeys.thread.detail(progress.thread_id))
