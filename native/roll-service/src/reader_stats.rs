@@ -13,18 +13,16 @@
 //!   rating-only correction writes `issues_read=0`, and a no-op receipt writes
 //!   `type='issue_command'`; neither is a read.
 //! * bulk Mark Read writes `type='issue_read'` for each affected owned issue.
-//! * the Roll dice companion of a rating carries the typed `dice_command_key`
-//!   and is the *same* logical action as its issue row, so it is not a second
-//!   read.
+//! * the Roll dice companion of a rating carries the typed `dice_command_key`:
+//!   it is the same logical action as its issue row, so not a second read.
 //!
 //! A snapshot undo marks the undone `rate` rows with the typed
 //! `undone_by_snapshot_id` column; those rows are excluded entirely. A
 //! mark-unread writes a compensating `issue_unread` row: while the issue
 //! remains unread, the earlier read no longer contributes to totals or streaks;
 //! a legitimate later re-read restores the chain and stays a separate event.
-//! Repeated idempotent
-//! rows are collapsed by `issue_command_key` (or by instant for legacy bulk
-//! rows) while genuine later re-reads remain separate actions.
+//! Repeated idempotent rows are collapsed by `issue_command_key` (or by instant
+//! for legacy bulk rows); genuine later re-reads remain separate actions.
 //!
 //! Undoing a bulk operation writes a compensating row tagged by the typed
 //! `undo_of_issue_read_operation` column. Reversing an unread restores the
