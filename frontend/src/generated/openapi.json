@@ -9518,6 +9518,14 @@
           },
           "thread": {
             "$ref": "#/components/schemas/ThreadProgress"
+          },
+          "undo_snapshot_id": {
+            "description": "Exact pre-action undo snapshot for this rating (#7544). Restoring it\nreturns rating/read state, die and queue position to before this save.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
