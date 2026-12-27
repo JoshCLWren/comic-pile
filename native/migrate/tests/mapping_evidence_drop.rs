@@ -309,8 +309,7 @@ async fn drop_refuses_missing_or_mismatched_typed_values_on_every_table() {
         (
             "global_comicvine_series_mappings",
             "DELETE FROM public.mapping_evidence_series_confirmations \
-             WHERE global_series_mapping_id = 96432 \
-               AND evidence_id = (SELECT id FROM public.mapping_evidence \
+             WHERE evidence_id = (SELECT id FROM public.mapping_evidence \
                                   WHERE global_series_mapping_id = 96498)",
         ),
         (
@@ -329,7 +328,7 @@ async fn drop_refuses_missing_or_mismatched_typed_values_on_every_table() {
         client.batch_execute(mutation).await.unwrap();
         let error = try_run(&mut client, &all_migrations())
             .await
-            .expect_err("the drop must refuse");
+            .unwrap_err_or_else(|| panic!("the drop must refuse ({table})"));
         assert!(
             error.contains("#7658 drop refused")
                 && error.contains(table)
