@@ -194,6 +194,12 @@ function signIn() {
   window.__COMIC_PILE_ACCESS_TOKEN = 'fake-token'
 }
 
+async function settleAuthenticatedRoute() {
+  await waitFor(() => expect(authContextValue?.isAuthenticated).toBe(true))
+  // Authentication starts the real route import; settle it before inspecting Suspense's output.
+  await act(async () => { await vi.dynamicImportSettled() })
+}
+
 test('renders retained navigation labels', async () => {
   signIn()
   // #7685 paints the signed-in frame while the session probe is pending, so a
@@ -202,6 +208,7 @@ test('renders retained navigation labels', async () => {
   // lightweight authenticated route instead of the heavyweight Roll stage
   // (the re-query pattern in Navigation.test.tsx).
   renderWithAuth('/history')
+  await settleAuthenticatedRoute()
   await screen.findByRole('heading', { name: /^history$/i })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
@@ -282,7 +289,8 @@ test('loads each retained authenticated lazy route', async () => {
   ]
   for (const [path, heading] of routes) {
     const { unmount } = renderWithAuth(path)
-    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument(), { timeout: 10000 })
+    await settleAuthenticatedRoute()
+    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
     unmount()
   }
 })
@@ -293,7 +301,8 @@ test.each([
 ])('routes %s to the %s at %s', async (entry, location, heading) => {
   signIn()
   renderWithAuth(entry)
-  await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument(), { timeout: 10000 })
+  await settleAuthenticatedRoute()
+  await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent(location)
 })
 
