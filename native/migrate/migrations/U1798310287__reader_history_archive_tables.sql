@@ -292,6 +292,62 @@ BEGIN
 END;
 $$;
 
+-- The credit parser this file owns. It is a copy of thread_manual_credits_parse
+-- (U1797936400): #8149 drops that function together with the live column, and
+-- the backfill and the archive writer must work before and after that drop.
+CREATE FUNCTION public.reader_history_manual_credits_parse(p_credits json)
+RETURNS TABLE (name text, role text, "position" integer)
+LANGUAGE sql IMMUTABLE AS $$
+    WITH doc AS (
+        SELECT CASE WHEN jsonb_typeof(p_credits::jsonb) = 'array'
+                    THEN p_credits::jsonb
+                    ELSE '[]'::jsonb END AS credits
+    ),
+    valid_credits AS (
+        SELECT c.ord AS credit_ord, c.value AS item
+        FROM doc,
+             jsonb_array_elements(doc.credits) WITH ORDINALITY AS c(value, ord)
+        WHERE jsonb_typeof(c.value) = 'object'
+          AND jsonb_typeof(c.value -> 'name') = 'string'
+          AND btrim(c.value ->> 'name', E' \t\r\n') <> ''
+    ),
+    credit_roles AS (
+        SELECT v.credit_ord, v.item, r.role_ord,
+               btrim(r.role, E' \t\r\n') AS role
+        FROM valid_credits v
+        JOIN LATERAL (
+            SELECT e.ord AS role_ord, e.value #>> '{}' AS role
+            FROM jsonb_array_elements(
+                     CASE WHEN jsonb_typeof(v.item -> 'roles') = 'array'
+                          THEN v.item -> 'roles'
+                          ELSE '[]'::jsonb END
+                 ) WITH ORDINALITY AS e(value, ord)
+            WHERE jsonb_typeof(e.value) = 'string'
+            UNION ALL
+            SELECT p.ord, p.value
+            FROM unnest(string_to_array(v.item ->> 'roles', ','))
+                 WITH ORDINALITY AS p(value, ord)
+            WHERE jsonb_typeof(v.item -> 'roles') = 'string'
+        ) r ON TRUE
+        WHERE r.role IS NOT NULL
+          AND btrim(r.role, E' \t\r\n') <> ''
+    ),
+    rows_in_order AS (
+        SELECT cr.credit_ord, cr.item, cr.role_ord, cr.role
+        FROM credit_roles cr
+        UNION ALL
+        SELECT v.credit_ord, v.item, 0, NULL::text
+        FROM valid_credits v
+        WHERE NOT EXISTS (
+            SELECT 1 FROM credit_roles cr WHERE cr.credit_ord = v.credit_ord
+        )
+    )
+    SELECT r.item ->> 'name' AS name,
+           r.role,
+           (row_number() OVER (ORDER BY r.credit_ord, r.role_ord))::integer - 1 AS "position"
+    FROM rows_in_order r;
+$$;
+
 CREATE TABLE public.reader_history_issues (
     history_record_id bigint PRIMARY KEY
         REFERENCES public.reader_history_records (id) ON DELETE CASCADE,
@@ -551,6 +607,10 @@ BEGIN
     IF current_setting('comic_pile.reader_history_maintenance', true) = 'on' THEN
         RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
     END IF;
+    -- purge_account deletes the journal rows; the cascade must pass here too.
+    IF TG_OP = 'DELETE' AND public.account_purge_active() THEN
+        RETURN OLD;
+    END IF;
     RAISE EXCEPTION
         'reader history archive rows are insert-only; set comic_pile.reader_history_maintenance=on only for an intentional retention migration'
         USING ERRCODE = 'restrict_violation';
@@ -697,7 +757,7 @@ INSERT INTO public.reader_history_manual_credits (
 SELECT
     r.id, parsed."position", parsed.name, parsed.role, NULL
 FROM public.reader_history_records AS r
-CROSS JOIN LATERAL public.thread_manual_credits_parse(
+CROSS JOIN LATERAL public.reader_history_manual_credits_parse(
     COALESCE(r.row_data -> 'manual_creator_credits', '[]'::jsonb)::json
 ) AS parsed
 WHERE r.source_table = 'threads'
@@ -922,7 +982,7 @@ BEGIN
             history_record_id, "position", name, role, person_comicvine_id
         )
         SELECT p_history_id, parsed."position", parsed.name, parsed.role, NULL
-        FROM public.thread_manual_credits_parse(
+        FROM public.reader_history_manual_credits_parse(
             COALESCE(p_row -> 'manual_creator_credits', '[]'::jsonb)::json
         ) AS parsed
         ON CONFLICT (history_record_id, "position") DO NOTHING;
@@ -1050,6 +1110,11 @@ DECLARE
     v_occurred_at timestamp with time zone;
     v_history_id bigint;
 BEGIN
+    -- A sanctioned account purge removes the account's rows without a copy.
+    IF public.account_purge_active() THEN
+        RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    END IF;
+
     IF TG_OP = 'UPDATE' THEN
         new_data := to_jsonb(NEW);
     END IF;

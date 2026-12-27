@@ -164,6 +164,106 @@ async fn count(client: &Client, table: &str) -> i64 {
         .get(0)
 }
 
+/// Each typed row, with its child rows, holds what the journal JSON held.
+async fn assert_typed_rows_equal_journal(client: &Client) {
+    const CHILDREN: &str = "jsonb_build_object( \
+        'blocked_by_thread_ids', (SELECT jsonb_agg(c.blocked_thread_id ORDER BY c.position) \
+            FROM public.reader_history_blocked_thread_ids c \
+            WHERE c.history_record_id = t.history_record_id), \
+        'blocked_by_issue_ids', (SELECT jsonb_agg(c.blocked_issue_id ORDER BY c.position) \
+            FROM public.reader_history_blocked_issue_ids c \
+            WHERE c.history_record_id = t.history_record_id), \
+        'manual_creator_credits', (SELECT jsonb_agg(jsonb_build_array(c.name, c.role) \
+            ORDER BY c.position) FROM public.reader_history_manual_credits c \
+            WHERE c.history_record_id = t.history_record_id))";
+    for (source, table) in [
+        ("issues", "reader_history_issues"),
+        ("threads", "reader_history_threads"),
+        ("events", "reader_history_events_archive"),
+        (
+            "issue_external_identity_mappings",
+            "reader_history_issue_mappings",
+        ),
+        (
+            "thread_external_series_mappings",
+            "reader_history_series_mappings",
+        ),
+        (
+            "issue_metadata_corrections",
+            "reader_history_metadata_corrections",
+        ),
+        (
+            "issue_read_operation_items",
+            "reader_history_read_operation_items",
+        ),
+    ] {
+        let children = if source == "threads" {
+            CHILDREN
+        } else {
+            "'{}'::jsonb"
+        };
+        let row = client
+            .query_one(
+                &format!(
+                    "SELECT r.row_data::text, \
+                     ((to_jsonb(t) - ARRAY['history_record_id', 'reason', 'archived_at']) \
+                      || {children})::text \
+                     FROM public.reader_history_records r \
+                     JOIN public.{table} t ON t.history_record_id = r.id \
+                     WHERE r.source_table = '{source}'"
+                ),
+                &[],
+            )
+            .await
+            .unwrap();
+        let mut journal: serde_json::Value = row.get::<_, String>(0).parse().unwrap();
+        let typed: serde_json::Value = row.get::<_, String>(1).parse().unwrap();
+        if source == "threads" {
+            // Credits are stored as one (name, role) row per role.
+            journal["manual_creator_credits"] = serde_json::json!([
+                ["Alan Moore", "Writer"],
+                ["Alan Moore", "Artist"],
+                ["Dave Gibbons", null]
+            ]);
+        }
+        assert_eq!(typed, journal, "{table} holds the journal row");
+    }
+}
+
+/// A new live column must join the pinned key list, or its rows are skipped.
+#[tokio::test]
+async fn every_live_column_is_accepted_by_the_typed_archive() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    run_before_target(&mut client, &real_migrations(), i32::MAX).await;
+
+    for source in [
+        "issues",
+        "threads",
+        "events",
+        "issue_external_identity_mappings",
+        "thread_external_series_mappings",
+        "issue_metadata_corrections",
+        "issue_read_operation_items",
+    ] {
+        let accepted: bool = client
+            .query_one(
+                "SELECT public.reader_history_row_valid($1::text, \
+                     (SELECT jsonb_object_agg(column_name, NULL::text) \
+                      FROM information_schema.columns \
+                      WHERE table_schema = 'public' AND table_name = $1::text))",
+                &[&source],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert!(accepted, "{source} has a column the typed archive skips");
+    }
+
+    drop(client);
+    db.drop_database().await;
+}
+
 #[tokio::test]
 async fn backfills_every_source_type_and_serves_the_event_view() {
     let db = Scratch::create().await;
@@ -172,6 +272,11 @@ async fn backfills_every_source_type_and_serves_the_event_view() {
     let (target, sql) = target_sql(&migrations);
     run_before_target(&mut client, &migrations, target).await;
     client.batch_execute(FIXTURE).await.unwrap();
+    // #8149 drops the live-column parser. This migration must not need it.
+    client
+        .batch_execute("DROP FUNCTION public.thread_manual_credits_parse(json)")
+        .await
+        .unwrap();
 
     client.batch_execute(&sql).await.unwrap();
 
@@ -224,6 +329,23 @@ async fn backfills_every_source_type_and_serves_the_event_view() {
         )
     };
     assert_eq!(view_row, journal_row, "event view rebuilds the exact row");
+    assert_typed_rows_equal_journal(&client).await;
+
+    // The trigger writer needs no dropped function either.
+    client
+        .batch_execute(
+            "INSERT INTO public.reader_history_records \
+                 (source_table, source_id, operation, reason, row_data) \
+             SELECT source_table, 202, operation, reason, row_data \
+             FROM public.reader_history_records WHERE source_table = 'threads'; \
+             SELECT public.reader_history_archive_typed( \
+                 id, source_table, reason, recorded_at, row_data) \
+             FROM public.reader_history_records WHERE source_id = 202",
+        )
+        .await
+        .unwrap();
+    assert_eq!(count(&client, "reader_history_threads").await, 2);
+    assert_eq!(count(&client, "reader_history_manual_credits").await, 6);
 
     assert_eq!(
         client
