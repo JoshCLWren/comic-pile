@@ -154,6 +154,24 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
         )
         self.assertEqual(self.hits(source), [])
 
+    def test_flags_retired_cbl_json_columns_7661(self) -> None:
+        """Each retired CBL snapshot, receipt and source-link column is caught."""
+        cases = {
+            "custom_cbl_replacement_snapshots": "before_state_json",
+            "catalog_commit_receipts": "response_json",
+            "cbl_adoption_receipts": "response_json",
+            "custom_cbl_source_links": "selections_json",
+            "global_cbl_personal_state_snapshots": "personal_state_json",
+            "global_cbl_migration_snapshots": "snapshot_json",
+        }
+        for table, column in cases.items():
+            with self.subTest(table=table, column=column):
+                hits = self.hits(
+                    f'let sql = "SELECT {column}::text FROM {table} WHERE id = $1";'
+                )
+                self.assertEqual(len(hits), 1)
+                self.assertIn(f"{table}.{column}", hits[0])
+
 
     def test_flags_snapshot_json_columns_7656(self) -> None:
         """Reading or naming a retired snapshot document is a legacy reference."""
