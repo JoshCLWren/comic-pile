@@ -66,6 +66,7 @@ export async function applyRatedThreadCache(
       last_rating: thread.last_rating,
       reading_progress: thread.reading_progress,
       next_unread_issue_id: thread.next_unread_issue_id,
+      next_unread_issue_number: thread.next_unread_issue_number ?? cached.next_unread_issue_number ?? null,
     }
   }
   client.setQueryData<Thread>(queryKeys.thread.detail(thread.id), mergeProgress)
