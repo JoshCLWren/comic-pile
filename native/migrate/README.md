@@ -43,6 +43,17 @@ collide or need renumbering. Rules:
 
 The runner adopts supported Alembic-managed databases by recording V1/V2 as already applied without executing them, guarded by `alembic_version`. The historical heads `c44050000002` and `i5378deferred01` adopt V1 and run V2; `m54i537800001` adopts both. Any other revision, or a non-empty schema without `alembic_version`, is refused. An empty database is initialized by running all migrations and stamping the historical Alembic head. A session advisory lock serializes concurrent migration runs.
 
+## Structure here, data moves in scripts
+
+A migration changes structure and runs on every database, forever. Do not add
+a test for one: the migration job passes or fails, and the tests of code that
+uses the changed tables cover the rest.
+
+A one-off data move is not a migration. Run it once against production as a
+script, then delete the script. Add the new structure in one migration, run the
+script, and remove the old structure in a later one. Never edit a migration
+that has already been applied.
+
 ## Schema determinism check
 
 There is no committed schema fixture — the expectation is derived at test
