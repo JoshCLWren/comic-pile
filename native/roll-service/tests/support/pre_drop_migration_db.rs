@@ -82,6 +82,16 @@ impl ScratchDb {
         for (_, sql) in migrations_before(before) {
             client.batch_execute(&sql).await.unwrap();
         }
+        // U1798310288 dropped row_data but left reader_history triggers referencing
+        // it; U1798416100 restores archive_reader_history() with row_data later on
+        // the full migration path. Apply the post-drop trigger repair when the
+        // pre-target window includes the broken state.
+        if before > 1798310288 {
+            let repair = include_str!(
+                "../../../migrate/migrations/U1798451800__fix_reader_history_triggers_after_row_data_drop.sql"
+            );
+            client.batch_execute(repair).await.unwrap();
+        }
         // Migrations may seed reference rows; tests expect a clean slate like reset_for_test.
         client
             .batch_execute(
