@@ -246,7 +246,7 @@ async fn typed_read_parity_for_key_variant_fixture() {
     let identity_id: i32 = conn
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at, provider_updated_at) \
-             VALUES ('comicvine', 'issue', '29319', 'https://comicvine.example/issue/29319/', $1, NOW(), NOW(), NOW()) RETURNING id",
+             VALUES ('comicvine', 'issue', '29319', 'https://comicvine.example/issue/29319/', $1, NOW(), NOW(), '2026-01-01 00:00:00+00'::timestamptz) RETURNING id",
             &[&metadata],
         )
         .await

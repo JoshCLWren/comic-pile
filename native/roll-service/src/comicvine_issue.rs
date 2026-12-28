@@ -713,6 +713,15 @@ fn plain_text_str(source: &str) -> Option<String> {
         .replace("&quot;", "\"")
         .replace("&#39;", "'");
     let normalized = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Tag stripping inserts spaces at tag boundaries; collapse the ones that
+    // landed before punctuation so HTML like "<b>danger</b>." reads cleanly.
+    let normalized = normalized
+        .replace(" .", ".")
+        .replace(" ,", ",")
+        .replace(" !", "!")
+        .replace(" ?", "?")
+        .replace(" :", ":")
+        .replace(" ;", ";");
     if normalized.is_empty() {
         None
     } else {
