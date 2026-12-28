@@ -451,10 +451,8 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
           </button>
         </div>
       )}
-      {showPrediction && <IssueAffinityPanel issueId={issueId} rollPending={rollPending} />}
-      {/* #7545: reserve the Summary slot while metadata loads. */}
-      {isLoading && !metadata && !isError && <ComicSummarySkeleton isDesktop={isDesktop} />}
-      <MetronPublishingFacts facts={metadata?.metron ?? null} />
+      {showPrediction && <IssueAffinityPanel issueId={issueId} rollPending={rollPending} />}{/* #7545: reserve the Summary slot while metadata loads. */}
+      {isLoading && !metadata && !isError && <ComicSummarySkeleton isDesktop={isDesktop} />}<MetronPublishingFacts facts={metadata?.metron ?? null} />
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>
