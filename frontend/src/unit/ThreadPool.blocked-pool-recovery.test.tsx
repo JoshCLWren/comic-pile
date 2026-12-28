@@ -153,6 +153,14 @@ describe('useBlockedPoolRecovery', () => {
     )
   }
 
+  it('does not read anything while the pool is not all-blocked', () => {
+    const list = vi.spyOn(threadsApi, 'list')
+    const batch = vi.spyOn(readingBoundariesApi, 'batch')
+    mount(false)
+    expect(list).not.toHaveBeenCalled()
+    expect(batch).not.toHaveBeenCalled()
+  })
+
   it('uses one bounded queue page and one boundary batch, picking the first blocked series', async () => {
     const list = vi.spyOn(threadsApi, 'list').mockResolvedValue({
       active_count: 2,

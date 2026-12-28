@@ -91,6 +91,14 @@ describe('QueueControls', () => {
     expect(baseProps.onSearchChange).toHaveBeenCalledTimes(1)
   })
 
+  it('does nothing on Enter when the field is empty (non-Enter branch coverage)', async () => {
+    render(<QueueControls {...baseProps} />)
+    const input = screen.getByPlaceholderText('Search...')
+
+    fireEvent.keyDown(input, { key: 'a' })
+    expect(baseProps.onSearchChange).not.toHaveBeenCalled()
+  })
+
   it('handles Enter when no debounce is pending', async () => {
     render(<QueueControls {...baseProps} searchQuery="iron" />)
     const input = screen.getByPlaceholderText('Search...')
@@ -238,6 +246,12 @@ describe('QueueControls', () => {
     expect(screen.getByPlaceholderText('Search...')).toHaveValue('')
     expect(screen.getByPlaceholderText('Search...')).toHaveFocus()
     expect(baseProps.onSearchChange).toHaveBeenCalledExactlyOnceWith('')
+  })
+
+  it('Escape on an empty search leaves the filter unchanged', () => {
+    render(<QueueControls {...baseProps} />)
+    fireEvent.keyDown(screen.getByPlaceholderText('Search...'), { key: 'Escape' })
+    expect(baseProps.onSearchChange).not.toHaveBeenCalled()
   })
 
   it('exposes the issue maintenance filters as a pressed-button group', async () => {

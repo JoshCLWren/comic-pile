@@ -46,6 +46,19 @@ describe('PostRateCopyPrompt', () => {
     expect(screen.getByText('Copies “B.P.R.D.: War on Frogs 4”')).toBeInTheDocument()
   })
 
+  it('drops its own card chrome when embedded in the floating summary shell', () => {
+    renderPrompt({ embedded: true })
+
+    const prompt = screen.getByTestId('post-rate-copy-prompt')
+    // Inside FloatingPanel the shell's surface-floating is the single
+    // translucent surface; the prompt adds no border, background or padding.
+    expect(prompt).toHaveClass('w-full', 'min-w-0')
+    expect(prompt).not.toHaveClass('rounded-2xl')
+    expect(prompt).not.toHaveClass('border')
+    expect(prompt).not.toHaveClass('shadow-lg')
+    expect(prompt).not.toHaveClass('bg-[var(--theme-bg-panel)]')
+  })
+
   it('shows the retained card cover at compact size without changing its URL', () => {
     const coverUrl = 'https://images.example.test/bprd-4.jpg'
 

@@ -281,6 +281,15 @@ describe('ReadingContextPillar roll stats layout', () => {
     },
   }
 
+  it('collapses Roll Result and Series Progress into one column below the mobile breakpoint', () => {
+    renderPillar(namedContext)
+
+    const section = screen.getByTestId('roll-stats-section')
+    expect(section).toHaveClass('grid-cols-1')
+    expect(section).toHaveClass('md:grid-cols-2')
+    expect(section).not.toHaveClass('grid-cols-2')
+  })
+
   it('keeps Roll Result above Series Progress in the collapsed mobile column', () => {
     renderPillar(namedContext)
 

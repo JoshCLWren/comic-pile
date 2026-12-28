@@ -150,6 +150,15 @@ describe('IssueToggleList', () => {
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: original })
   })
 
+  it('keeps boundary move controls in place and ignores an empty add request', async () => {
+    await renderIssueToggleList()
+    fireEvent.click(screen.getByTestId('issue-move-up-1'))
+    fireEvent.click(screen.getByTestId('issue-move-down-3'))
+    fireEvent.keyDown(screen.getByTestId('issue-add-input'), { key: 'Enter' })
+    expect(mockedIssuesApi.reorder).not.toHaveBeenCalled()
+    expect(mockedIssuesApi.create).not.toHaveBeenCalled()
+  })
+
   it('surfaces add-issue failures submitted with Enter', async () => {
     mockedIssuesApi.create.mockRejectedValueOnce(new Error('add failed'))
     await renderIssueToggleList()

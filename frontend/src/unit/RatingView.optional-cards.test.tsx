@@ -346,6 +346,19 @@ describe('Roll optional reading cards interaction (#2764)', () => {
       screen.getByText('No live reading requirements block this series.'),
     ).toBeInTheDocument()
   })
+
+  it('never scrolls the viewport when opening optional content', async () => {
+    const user = userEvent.setup()
+    const scrollIntoView = vi.fn()
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView
+    try {
+      render(ratingView())
+      await user.click(screen.getByRole('button', { name: 'Reading order' }))
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
 })
 
 describe('Roll optional reading cards responsive containment (#2764)', () => {

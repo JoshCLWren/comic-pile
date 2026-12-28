@@ -270,6 +270,28 @@ describe('glossary deep-link highlight (issue #3681)', () => {
       expect(card).not.toHaveAttribute('aria-current')
     }
   })
+
+  it('does not highlight any card when the fragment matches no definition', () => {
+    renderGlossary('/glossary#not-a-definition')
+    // SAFETY: every rendered glossary definition sits inside a card container that owns an id.
+    const cards = screen.getAllByTestId('glossary-definition').map(
+      (def) => def.closest('[id]') as HTMLElement,
+    )
+    for (const card of cards) {
+      expect(card).not.toHaveClass('ring-2')
+    }
+  })
+
+  it('moves the highlight when the reader follows another glossary deep link', async () => {
+    const user = userEvent.setup()
+    renderGlossary('/glossary#die-size')
+    expect(document.getElementById('die-size')).toHaveClass('ring-2')
+
+    await user.click(screen.getByRole('link', { name: 'Copy link to Auto definition' }))
+
+    expect(document.getElementById('auto')).toHaveClass('ring-2')
+    expect(document.getElementById('die-size')).not.toHaveClass('ring-2')
+  })
 })
 
 describe('glossary presentation (issue #6403)', () => {

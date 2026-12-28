@@ -110,9 +110,27 @@ describe('scheduleRoutePrefetch scoping', () => {
 
     expect(routeLoaders.queue).toHaveBeenCalledTimes(1)
   })
+
+  it('does not prefetch anything from retained low-frequency screens', () => {
+    for (const path of ['/crossovers', '/whats-new', '/glossary', '/history']) {
+      scheduleRoutePrefetch(path, deps)
+      flushIdleWork()
+    }
+
+    for (const key of routeLoaderKeys) {
+      expect(routeLoaders[key]).not.toHaveBeenCalled()
+    }
+  })
 })
 
 describe('bounded data prefetching', () => {
+  it('does not warm the queue first page from the Roll screen (speculative prefetch removed #6685)', () => {
+    scheduleRoutePrefetch('/', deps)
+    flushIdleWork()
+
+    // Data prefetch should NOT happen from Roll screen
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
+  })
 
   it('warms the queue first page from a thread detail back-navigation path', () => {
     scheduleRoutePrefetch('/thread/42', deps)
@@ -127,6 +145,30 @@ describe('bounded data prefetching', () => {
         getNextPageParam: expect.any(Function),
       }),
     )
+  })
+
+  it('does not warm data from screens without a cache-backed consumer', () => {
+    for (const path of ['/queue', '/history']) {
+      scheduleRoutePrefetch(path, deps)
+      flushIdleWork()
+    }
+
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
+  })
+
+  it('does not warm data from non-retained routes', () => {
+    scheduleRoutePrefetch('/crossovers', deps)
+    flushIdleWork()
+
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
+  })
+
+  it('cancels pending data warm-ups before they flush', () => {
+    const cancel = scheduleRoutePrefetch('/', deps)
+    cancel()
+    flushIdleWork()
+
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('warms each bounded key at most once per client lifetime', () => {
@@ -149,9 +191,22 @@ describe('bounded data prefetching', () => {
     prefetchQueueFirstPage(deps)
     expect(prefetchInfiniteQuery).toHaveBeenCalledTimes(1)
   })
+
+  it('never fetches data before idle work flushes', () => {
+    scheduleRoutePrefetch('/', deps)
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
+  })
 })
 
 describe('scheduleRoutePrefetch cancellation and stale behavior', () => {
+  it('cancels pending prefetch work before it flushes', () => {
+    const cancel = scheduleRoutePrefetch('/', deps)
+    cancel()
+    flushIdleWork()
+
+    expect(routeLoaders.queue).not.toHaveBeenCalled()
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
+  })
 
   it('does not re-prefetch chunks already warmed by an earlier schedule', () => {
     scheduleRoutePrefetch('/', deps)
@@ -163,6 +218,11 @@ describe('scheduleRoutePrefetch cancellation and stale behavior', () => {
     expect(routeLoaders.roll).toHaveBeenCalledTimes(1)
     expect(routeLoaders.threadDetail).toHaveBeenCalledTimes(1)
     expect(routeLoaders.queue).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not invoke loaders before idle work flushes', () => {
+    scheduleRoutePrefetch('/', deps)
+    expect(routeLoaders.queue).not.toHaveBeenCalled()
   })
 })
 

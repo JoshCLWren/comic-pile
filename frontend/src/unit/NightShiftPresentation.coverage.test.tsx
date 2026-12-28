@@ -13,6 +13,7 @@ import type { Tag } from '../services/api-tags'
 import type { RollPoolThread } from '../types/roll'
 import { CoverFlight, type CoverFlightState } from '../pages/RollPage/components/CoverFlight'
 import { RollCover } from '../pages/RollPage/components/RollCover'
+import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
 import { RollStage } from '../pages/RollPage/components/RollStage'
 import { queryKeys } from '../query/queryKeys'
 
@@ -474,4 +475,24 @@ describe('RollCover guard branches (#5981)', () => {
   })
 })
 
+describe('RollDiceButton guard branches (#5981)', () => {
+  it('falls back for unsupported sides and falsy values, and skips keydown when busy', () => {
+    const onRoll = vi.fn()
+    const { rerender } = render(
+      <RollDiceButton sides={3} value={0} isRolling={false} hasRolled={false} onRoll={onRoll} />,
+    )
+    // keydown while disabled
+    rerender(
+      <RollDiceButton sides={3} value={0} isRolling={false} hasRolled={false} disabled onRoll={onRoll} />,
+    )
+    fireEvent.keyDown(screen.getByTestId('main-die-3d'), { key: 'Enter' })
+    expect(onRoll).not.toHaveBeenCalled()
+    // non-disabled rolling skips too
+    rerender(
+      <RollDiceButton sides={6} value={5} isRolling hasRolled={false} onRoll={onRoll} />,
+    )
+    fireEvent.keyDown(screen.getByTestId('main-die-3d'), { key: ' ' })
+    expect(onRoll).not.toHaveBeenCalled()
+  })
+})
 

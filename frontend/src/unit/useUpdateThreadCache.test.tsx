@@ -79,3 +79,18 @@ it('does not touch targeted cache state when the update request fails', async ()
   await waitFor(() => expect(result.current.isError).toBe(true))
   expect(result.current.isPending).toBe(false)
 })
+
+it('leaves creator analytics untouched when an update does not change creator credits', async () => {
+  // SAFETY: the updated thread supplies only the fields the cache write asserts
+  const updatedThread = { id: 7, title: 'Updated title' } as Thread
+  spyThreadsApiUpdate.mockResolvedValue(updatedThread)
+
+  const { wrapper } = createTestWrapper()
+  const { result } = renderHook(() => useUpdateThread(), { wrapper })
+
+  await act(async () => {
+    await result.current.mutate({ id: 7, data: { title: 'Updated title' } })
+  })
+
+  expect(spyInvalidateAfterCreatorCreditChange).not.toHaveBeenCalled()
+})

@@ -116,6 +116,40 @@ it('reconciles Roll, Queue, list reader and History after another tab commits pr
   expect(keys.every((key) => key === undefined || key.length <= 2)).toBe(true)
 })
 
+it('ignores its own broadcast and unrelated changes', async () => {
+  const client = new QueryClient()
+  const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+  vi.spyOn(client, 'cancelQueries').mockResolvedValue()
+  renderHook(() => useReaderProgressCrossTabSync(), { wrapper: wrapper(client) })
+
+  await act(async () => {
+    // Same-tab announcement: the sender id must be filtered out.
+    notifyReaderProgressChanged()
+    const otherTab = new BroadcastChannel('comic-pile-data')
+    otherTab.postMessage({ type: 'reading-plans-changed', senderId: 'other-tab' })
+    otherTab.close()
+    await Promise.resolve()
+  })
+
+  expect(invalidateQueries).not.toHaveBeenCalled()
+})
+
+it('does not subscribe while disabled', async () => {
+  const client = new QueryClient()
+  const invalidateQueries = vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+  vi.spyOn(client, 'cancelQueries').mockResolvedValue()
+  renderHook(() => useReaderProgressCrossTabSync(false), { wrapper: wrapper(client) })
+
+  await act(async () => {
+    const otherTab = new BroadcastChannel('comic-pile-data')
+    otherTab.postMessage({ type: 'reader-progress-changed', senderId: 'other-tab' })
+    otherTab.close()
+    await Promise.resolve()
+  })
+
+  expect(invalidateQueries).not.toHaveBeenCalled()
+})
+
 it('announces committed reader progress on the shared data channel', () => {
   const observed: unknown[] = []
   const observer = new BroadcastChannel('comic-pile-data')

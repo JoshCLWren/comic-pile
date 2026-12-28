@@ -220,6 +220,17 @@ describe('QueueThreadCard', () => {
       expect(onCardClick).not.toHaveBeenCalled()
     })
 
+  it('does not treat shared action-menu keyboard activation as card activation', () => {
+    const onCardClick = vi.fn()
+    renderCard(createMockThread(), { onCardClick })
+
+    const actionMenu = screen.getByRole('button', { name: 'Series actions' })
+    fireEvent.keyDown(actionMenu, { key: 'Enter' })
+    fireEvent.keyDown(actionMenu, { key: ' ' })
+
+    expect(onCardClick).not.toHaveBeenCalled()
+  })
+
   it('renders blocked thread explanation button when thread is blocked', () => {
     const thread = createMockThread()
     renderCard(thread, {
@@ -599,6 +610,24 @@ describe('QueueThreadCard', () => {
     const thread = createMockThread({ title: 'Amazing Spider-Man' })
     renderCard(thread)
     expect(screen.getAllByText('Amazing Spider-Man').length).toBeGreaterThan(0)
+  })
+
+  it('keeps the title button from collapsing in the cover-first tile', () => {
+    const thread = createMockThread({ title: 'Very Long Thread Title That Would Previously Collapse' })
+    const { unmount } = renderCard(thread)
+
+    const titleButton = screen.getByRole('button', { name: `Open ${thread.title}` })
+    expect(titleButton).toHaveClass('min-w-0', 'flex-1')
+
+    // The card owns one column (short row plus optional details below). It must
+    // not switch to the retired horizontal row from the list container (#2284).
+    const card = screen.getByTestId('queue-thread-item')
+    expect(card).toHaveClass('flex-col')
+    expect(card).not.toHaveClass('h-full')
+    expect(card).not.toHaveClass('md:flex-row')
+    expect(card).not.toHaveClass('@2xl:flex-row')
+
+    unmount()
   })
 
   it('does not render the retired thread format label', () => {

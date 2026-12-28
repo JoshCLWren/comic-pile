@@ -14,4 +14,30 @@ describe('useInfiniteScroll', () => {
 
     expect(result.current.sentinelRef).toBeDefined()
   })
+
+  it('does not call onLoadMore when hasMore is false', () => {
+    const onLoadMore = vi.fn()
+    renderHook(() =>
+      useInfiniteScroll({
+        onLoadMore,
+        hasMore: false,
+        isLoading: false,
+      }),
+    )
+
+    expect(onLoadMore).not.toHaveBeenCalled()
+  })
+
+  it('does not call onLoadMore when isLoading is true', () => {
+    const onLoadMore = vi.fn()
+    renderHook(() =>
+      useInfiniteScroll({
+        onLoadMore,
+        hasMore: true,
+        isLoading: true,
+      }),
+    )
+
+    expect(onLoadMore).not.toHaveBeenCalled()
+  })
 })

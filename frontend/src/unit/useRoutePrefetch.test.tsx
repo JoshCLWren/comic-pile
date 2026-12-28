@@ -73,6 +73,39 @@ describe('useRoutePrefetch', () => {
     expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
+  it('does nothing for non-retained routes', () => {
+    // Using a non-retained route such as '/crossovers' with prefetch enabled
+    renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper('/crossovers') })
+    flushIdleWork()
+
+    for (const key of routeLoaderKeys) {
+      expect(routeLoaders[key]).not.toHaveBeenCalled()
+    }
+  })
+
+  it('does nothing when prefetching is disabled', () => {
+    renderHook(() => useRoutePrefetch(false, deps), { wrapper: wrapper('/') })
+    flushIdleWork()
+
+    for (const key of routeLoaderKeys) {
+      expect(routeLoaders[key]).not.toHaveBeenCalled()
+    }
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
+  })
+
+  it('cancels pending work when the screen unmounts before idle flush', () => {
+    const { unmount } = renderHook(() => useRoutePrefetch(true, deps), {
+      wrapper: wrapper('/'),
+    })
+    unmount()
+    flushIdleWork()
+
+    for (const key of routeLoaderKeys) {
+      expect(routeLoaders[key]).not.toHaveBeenCalled()
+    }
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
+  })
+
   it('deduplicates across route changes while the screen is mounted', () => {
     const { rerender } = renderHook(({ enabled }) => useRoutePrefetch(enabled, deps), {
       initialProps: { enabled: true },
@@ -90,6 +123,13 @@ describe('useRoutePrefetch', () => {
     expect(routeLoaders.threadDetail).toHaveBeenCalledTimes(1)
   })
 
+  it('does not warm data from the Roll screen (speculative prefetch removed #6685)', () => {
+    renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper('/') })
+    flushIdleWork()
+
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
+  })
+
   it('warms the bounded queue first page from a thread detail path', () => {
     renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper('/thread/123') })
     flushIdleWork()
@@ -103,6 +143,15 @@ describe('useRoutePrefetch', () => {
         getNextPageParam: expect.any(Function),
       }),
     )
+  })
+
+  it('does not warm data from screens whose reads bypass the query cache', () => {
+    for (const path of ['/queue', '/history']) {
+      renderHook(() => useRoutePrefetch(true, deps), { wrapper: wrapper(path) })
+      flushIdleWork()
+    }
+
+    expect(prefetchInfiniteQuery).not.toHaveBeenCalled()
   })
 
   it('deduplicates data warming across route changes while the screen is mounted', () => {

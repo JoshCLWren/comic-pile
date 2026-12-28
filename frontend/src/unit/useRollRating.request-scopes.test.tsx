@@ -249,6 +249,14 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
 })
 
 describe('rating submission guards', () => {
+  it('never submits while no rating is picked', async () => {
+    mockRateMutation.mutate.mockClear()
+    const { result } = renderUseRollRating({ rating: null })
+
+    await act(async () => { await result.current.handleSubmitRating(false) })
+
+    expect(mockRateMutation.mutate).not.toHaveBeenCalled()
+  })
 
   it('submits exactly the picked value', async () => {
     mockRateMutation.mutate.mockClear()
@@ -258,6 +266,15 @@ describe('rating submission guards', () => {
 
     expect(mockRateMutation.mutate).toHaveBeenCalledTimes(1)
     expect(mockRateMutation.mutate).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5 }))
+  })
+
+  it('a migration completion cannot submit an unpicked rating', async () => {
+    mockRateMutation.mutate.mockClear()
+    const { result } = renderUseRollRating({ rating: null })
+
+    await act(async () => { await result.current.handleSimpleMigrationComplete('7') })
+
+    expect(mockRateMutation.mutate).not.toHaveBeenCalled()
   })
 })
 

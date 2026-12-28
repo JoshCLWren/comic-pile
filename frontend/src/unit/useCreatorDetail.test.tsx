@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '../test/renderWithQueryClient'
+import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
 import type { PropsWithChildren } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,14 @@ function createWrapper() {
   }
 }
 
+/** Drain promise continuations instead of sleeping (#7152); a disabled query never schedules work. */
+async function drainSettledWork(rounds = 10): Promise<void> {
+  for (let round = 0; round < rounds; round += 1) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+}
 
 function makePage(overrides: Partial<CreatorDetailResponse> = {}): CreatorDetailResponse {
   return {
@@ -130,6 +138,14 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     await result.current.loadMore()
     await waitFor(() => expect(result.current.hasMore).toBe(false))
     expect(result.current.seriesGroups.map((group) => group.series_key)).toEqual(['thread:1'])
+  })
+
+  it('does not fetch for a missing creator key', async () => {
+    const wrapper = createWrapper()
+    renderHook(() => useCreatorDetail(null, 50, detailApi), { wrapper })
+
+    await drainSettledWork()
+    expect(getDetail).not.toHaveBeenCalled()
   })
 
   it('appends later pages without erasing already rendered rows', async () => {
