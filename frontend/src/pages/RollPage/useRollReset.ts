@@ -2,11 +2,15 @@ import { useCallback, useState } from 'react'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatingExitIntent } from './rateTransition'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
+import type { RollApi } from '../../services/apiTypes'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 
 interface UseRollResetParams {
   state: RollPageState & RollPageStateSetters
-  resetDiceMutation: { mutate: () => Promise<void>; isPending: boolean }
+  resetDiceMutation: {
+    mutate: () => Promise<Awaited<ReturnType<RollApi['reset']>>>
+    isPending: boolean
+  }
   /** Browser-owned pending selection (#6493); only a committed reset clears it. */
   pendingSelection: RollPendingSelectionController
   /**
