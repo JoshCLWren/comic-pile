@@ -190,3 +190,125 @@ async fn thread_series_matching_the_issue_volume_supplies_publisher() {
         "the matching confirmed series publisher stays canonical"
     );
 }
+
+#[tokio::test]
+async fn typed_read_parity_for_key_variant_fixture() {
+    let (session, _guard) = setup("cvi-parity").await;
+    let conn = connection(&session).await;
+    let thread_id = thread(&conn, session.user_id, "Parity Run").await;
+    let issue_id = issue(&conn, thread_id, "6", 1).await;
+
+    // Seed a confirmed series (publisher comes from typed series when volume matches).
+    let series = series_identity(&conn, 4050, "DC Comics").await;
+    map_thread_series(&conn, thread_id, series).await;
+
+    // Fixture with key variants: volume object, publisher object, person_credits merge,
+    // story_arc_credits/character_credits/team_credits, and rich metadata fields.
+    let metadata = json!({
+        "name": "Going For It",
+        "issue_number": "6",
+        "cover_date": "1988-03-01",
+        "store_date": "1988-03-24",
+        "description": "<p>John faces <b>danger</b>.</p>",
+        "image_url": "https://img.example/cover.jpg",
+        "site_detail_url": "https://comicvine.example/issue/29319/",
+        "volume": {"id": 4050, "name": "Hellblazer"},
+        "publisher": {"id": 10, "name": "Issue Publisher"},
+        "person_credits": [
+            {"id": 1, "name": "Jamie Delano", "role": "writer"},
+            {"id": 2, "name": "John Ridgway", "role": "artist, cover"},
+            {"id": 1, "name": "Jamie Delano", "role": "plotter"}
+        ],
+        "story_arc_credits": [{"id": 77, "name": "Arc One", "site_detail_url": "https://comicvine.example/arc/77/"}],
+        "character_credits": [{"id": 88, "name": "John Constantine", "site_detail_url": "https://comicvine.example/char/88/"}],
+        "team_credits": [{"id": 99, "name": "Team X", "site_detail_url": "https://comicvine.example/team/99/"}],
+        "raw_provider_payload": {
+            "id": 29319,
+            "name": "Going For It",
+            "issue_number": "6",
+            "cover_date": "1988-03-01",
+            "store_date": "1988-03-24",
+            "image": {"original_url": "https://img.example/cover.jpg"},
+            "volume": {"id": 4050, "name": "Hellblazer"},
+            "person_credits": [
+                {"id": 1, "name": "Jamie Delano", "role": "writer"},
+                {"id": 2, "name": "John Ridgway", "role": "artist, cover"},
+                {"id": 1, "name": "Jamie Delano", "role": "plotter"}
+            ],
+            "character_credits": [{"id": 88, "name": "John Constantine", "site_detail_url": "https://comicvine.example/char/88/"}],
+            "team_credits": [{"id": 99, "name": "Team X", "site_detail_url": "https://comicvine.example/team/99/"}],
+            "story_arc_credits": [{"id": 77, "name": "Arc One", "site_detail_url": "https://comicvine.example/arc/77/"}],
+            "date_last_updated": "2026-01-01 00:00:00"
+        },
+        "deep_metadata_refreshed_at": "2026-12-01T00:00:00+00:00"
+    });
+
+    let identity_id: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at, provider_updated_at) \
+             VALUES ('comicvine', 'issue', '29319', 'https://comicvine.example/issue/29319/', $1, NOW(), NOW(), NOW()) RETURNING id",
+            &[&metadata],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    // Normalize into typed tables (the source of truth for the new read path).
+    conn.execute(
+        "SELECT public.comicvine_normalize($1)",
+        &[&i64::from(identity_id)],
+    )
+    .await
+    .unwrap();
+    map_issue(&conn, issue_id, identity_id).await;
+
+    let (status, body) = send(
+        &session.state,
+        call(
+            "GET",
+            &format!("/api/v2/issues/{issue_id}/comicvine?include_related=true"),
+            &session.token,
+            &session.csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    // Parity: same output shape/values the JSON-backed reader produced.
+    assert_eq!(body["comicvine_issue_id"], "29319");
+    assert_eq!(
+        body["comicvine_url"],
+        "https://comicvine.example/issue/29319/"
+    );
+    assert_eq!(body["series_name"], "Hellblazer");
+    assert_eq!(body["series_id"], 4050);
+    assert_eq!(body["publisher"], "DC Comics"); // confirmed series wins (volume matches)
+    assert_eq!(body["issue_number"], "6");
+    assert_eq!(body["name"], "Going For It");
+    assert_eq!(body["description"], "John faces danger.");
+    assert_eq!(body["image_url"], "https://img.example/cover.jpg");
+    assert_eq!(body["cover_date"], "1988-03-01");
+    assert_eq!(body["store_date"], "1988-03-24");
+    // Creator merge + roles preserved.
+    let creators = body["creators"].as_array().unwrap();
+    assert_eq!(creators.len(), 2);
+    assert_eq!(creators[0]["name"], "Jamie Delano");
+    assert_eq!(creators[0]["creator_id"], 1);
+    assert!(creators[0]["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r == "writer"));
+    assert!(creators[0]["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r == "plotter"));
+    assert_eq!(creators[1]["name"], "John Ridgway");
+    // Related discovery groups from typed tables.
+    assert_eq!(body["story_arcs"][0]["name"], "Arc One");
+    assert_eq!(body["related_characters"][0]["name"], "John Constantine");
+    assert_eq!(body["related_teams"][0]["name"], "Team X");
+    assert_eq!(body["related_creators"][0]["name"], "Jamie Delano");
+    assert_eq!(body["metadata_status"], "complete");
+}

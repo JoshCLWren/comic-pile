@@ -21,112 +21,105 @@ WITH auth AS (
   SELECT i.id, i.thread_id FROM issues i JOIN threads t ON t.id=i.thread_id
   JOIN me ON me.user_id=t.user_id WHERE i.id=$4 LIMIT 1
 ), mapped AS MATERIALIZED (
-  SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json::jsonb AS metadata,
+  SELECT ei.id, ei.external_id, ei.external_url,
          ei.provider_updated_at, ei.updated_at,
+         -- metadata-json-archive-read: raw-payload freshness checks (deep fetch completeness, date_last_updated, deep_metadata_refreshed_at)
+         ei.metadata_json::jsonb AS archive_metadata,
+         ci.volume_comicvine_id, ci.issue_number, ci.name,
+         ci.cover_date::text AS cover_date, ci.store_date::text AS store_date,
+         ci.cover_image_url, ci.site_url, ci.description,
+         ci.volume_name, ci.publisher_name AS issue_publisher_name,
          -- Canonical publisher comes from the owned thread's confirmed series
          -- identity, but only when that series is the exact issue's provider
          -- volume: a corrected issue from another run keeps its own series
          -- name and must not inherit an unrelated thread publisher. The issue
-         -- metadata fallback is a sibling of that lookup, not nested inside
+         -- publisher fallback is a sibling of that lookup, not nested inside
          -- it, so an issue-only mapping still resolves a publisher.
          COALESCE(
            (
-             SELECT NULLIF(CASE WHEN jsonb_typeof(series.metadata_json::jsonb->'publisher')='object'
-               THEN series.metadata_json::jsonb->'publisher'->>'name'
-               ELSE series.metadata_json::jsonb->>'publisher' END, '')
+             SELECT NULLIF(cv.publisher_name, '')
              FROM thread_external_series_mappings sm
              JOIN external_identities series ON series.id=sm.external_identity_id
+             JOIN comicvine_volumes cv ON cv.external_identity_id = series.id
              WHERE sm.thread_id=(SELECT thread_id FROM owned)
                AND sm.status='confirmed'
                AND series.provider='comicvine' AND series.entity_type='series'
-               AND series.external_id=(
-                 CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'volume')='object'
-                   THEN ei.metadata_json::jsonb->'volume'->>'id' END)
+               AND cv.comicvine_id = ci.volume_comicvine_id
              ORDER BY sm.confidence DESC NULLS LAST, series.id
              LIMIT 1
            ),
-           NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')='object'
-             THEN ei.metadata_json::jsonb->'publisher'->>'name'
-             ELSE ei.metadata_json::jsonb->>'publisher' END, '')
+           NULLIF(ci.publisher_name, '')
          ) AS publisher
   FROM issue_external_identity_mappings iem
   JOIN external_identities ei ON ei.id=iem.external_identity_id
+  JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
   JOIN owned ON owned.id=iem.issue_id
   WHERE iem.status='confirmed' AND ei.provider='comicvine' AND ei.entity_type='issue'
   ORDER BY iem.confidence DESC NULLS LAST, ei.id LIMIT 1
+), has_person_credits AS (
+  SELECT m.id, EXISTS (
+    SELECT 1 FROM comicvine_issue_entities cie
+    WHERE cie.issue_external_identity_id = m.id AND cie.kind = 'person'
+  ) AS has_credits
+  FROM mapped m
 ), freshness AS (
   SELECT m.*,
     CASE
+      -- metadata-json-archive-read: raw-payload completeness check (deep fetch required keys)
       WHEN NOT COALESCE(
-          (m.metadata->'raw_provider_payload') ?& ARRAY[
+          (m.archive_metadata->'raw_provider_payload') ?& ARRAY[
             'id', 'name', 'issue_number', 'cover_date', 'store_date', 'image',
             'volume', 'person_credits', 'character_credits', 'team_credits',
             'story_arc_credits', 'date_last_updated'
           ], false) THEN TRUE
-      -- Provider revision newer than our deep fetch: always stale.
-      WHEN m.metadata->>'deep_metadata_refreshed_at' IS NOT NULL
-        AND m.metadata->'raw_provider_payload'->>'date_last_updated' IS NOT NULL
+      -- metadata-json-archive-read: provider revision newer than our deep fetch (date_last_updated / deep_metadata_refreshed_at)
+      WHEN m.archive_metadata->>'deep_metadata_refreshed_at' IS NOT NULL
+        AND m.archive_metadata->'raw_provider_payload'->>'date_last_updated' IS NOT NULL
         AND LEFT(replace(
-          m.metadata->'raw_provider_payload'->>'date_last_updated', ' ', 'T'), 19) >
-          LEFT(m.metadata->>'deep_metadata_refreshed_at', 19)
+          m.archive_metadata->'raw_provider_payload'->>'date_last_updated', ' ', 'T'), 19) >
+          LEFT(m.archive_metadata->>'deep_metadata_refreshed_at', 19)
       THEN TRUE
       -- A deep response with empty creator_credits / person_credits is a
       -- genuine fetch but is not permanently healthy: recheck after 7 days,
       -- materially sooner than the 30-day window for complete rows, so a
       -- late-arriving or repaired provider roster is picked up without a
-      -- hot loop. Malformed/absent credit arrays count as empty (safe: a
-      -- repair is enqueued rather than suppressing it). Mirrors
-      -- comicvine_provider::needs_provider_fetch exactly.
+      -- hot loop. Mirrors comicvine_provider::needs_provider_fetch exactly.
       WHEN m.provider_updated_at IS NOT NULL THEN
-        (m.metadata->'raw_provider_payload'->>'date_last_updated' IS NOT NULL
+        -- metadata-json-archive-read: provider revision freshness (date_last_updated)
+        (m.archive_metadata->'raw_provider_payload'->>'date_last_updated' IS NOT NULL
           AND LEFT(replace(
-            m.metadata->'raw_provider_payload'->>'date_last_updated', ' ', 'T'), 19) <
+            m.archive_metadata->'raw_provider_payload'->>'date_last_updated', ' ', 'T'), 19) <
           to_char(m.provider_updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS'))
         OR (
-          NOT (
-            (jsonb_typeof(COALESCE(m.metadata->'creator_credits', '[]'::jsonb)) = 'array'
-              AND jsonb_array_length(CASE WHEN jsonb_typeof(m.metadata->'creator_credits') = 'array' THEN m.metadata->'creator_credits' ELSE '[]'::jsonb END) > 0)
-            OR (jsonb_typeof(m.metadata->'raw_provider_payload'->'person_credits') = 'array'
-              AND jsonb_array_length(CASE WHEN jsonb_typeof(m.metadata->'raw_provider_payload'->'person_credits') = 'array' THEN m.metadata->'raw_provider_payload'->'person_credits' ELSE '[]'::jsonb END) > 0)
-          )
-          AND m.metadata->>'deep_metadata_refreshed_at' IS NOT NULL
-          AND LEFT(m.metadata->>'deep_metadata_refreshed_at', 19) <= to_char((now() AT TIME ZONE 'UTC') - interval '7 days', 'YYYY-MM-DD"T"HH24:MI:SS')
+          NOT COALESCE((SELECT has_credits FROM has_person_credits hpc WHERE hpc.id = m.id), false)
+          -- metadata-json-archive-read: deep fetch freshness timestamp
+          AND m.archive_metadata->>'deep_metadata_refreshed_at' IS NOT NULL
+          AND LEFT(m.archive_metadata->>'deep_metadata_refreshed_at', 19) <= to_char((now() AT TIME ZONE 'UTC') - interval '7 days', 'YYYY-MM-DD"T"HH24:MI:SS')
         )
         OR (
-          NOT (
-            (jsonb_typeof(COALESCE(m.metadata->'creator_credits', '[]'::jsonb)) = 'array'
-              AND jsonb_array_length(CASE WHEN jsonb_typeof(m.metadata->'creator_credits') = 'array' THEN m.metadata->'creator_credits' ELSE '[]'::jsonb END) > 0)
-            OR (jsonb_typeof(m.metadata->'raw_provider_payload'->'person_credits') = 'array'
-              AND jsonb_array_length(CASE WHEN jsonb_typeof(m.metadata->'raw_provider_payload'->'person_credits') = 'array' THEN m.metadata->'raw_provider_payload'->'person_credits' ELSE '[]'::jsonb END) > 0)
-          )
-          AND m.metadata->>'deep_metadata_refreshed_at' IS NULL
+          NOT COALESCE((SELECT has_credits FROM has_person_credits hpc WHERE hpc.id = m.id), false)
+          -- metadata-json-archive-read: deep fetch freshness timestamp
+          AND m.archive_metadata->>'deep_metadata_refreshed_at' IS NULL
         )
         OR (
-          m.metadata->>'deep_metadata_refreshed_at' IS NOT NULL
-          AND LEFT(m.metadata->>'deep_metadata_refreshed_at', 19) <= to_char((now() AT TIME ZONE 'UTC') - interval '30 days', 'YYYY-MM-DD"T"HH24:MI:SS')
+          -- metadata-json-archive-read: deep fetch freshness timestamp
+          m.archive_metadata->>'deep_metadata_refreshed_at' IS NOT NULL
+          AND LEFT(m.archive_metadata->>'deep_metadata_refreshed_at', 19) <= to_char((now() AT TIME ZONE 'UTC') - interval '30 days', 'YYYY-MM-DD"T"HH24:MI:SS')
         )
       ELSE
         (
-          NOT (
-            (jsonb_typeof(COALESCE(m.metadata->'creator_credits', '[]'::jsonb)) = 'array'
-              AND jsonb_array_length(CASE WHEN jsonb_typeof(m.metadata->'creator_credits') = 'array' THEN m.metadata->'creator_credits' ELSE '[]'::jsonb END) > 0)
-            OR (jsonb_typeof(m.metadata->'raw_provider_payload'->'person_credits') = 'array'
-              AND jsonb_array_length(CASE WHEN jsonb_typeof(m.metadata->'raw_provider_payload'->'person_credits') = 'array' THEN m.metadata->'raw_provider_payload'->'person_credits' ELSE '[]'::jsonb END) > 0)
-          )
+          NOT COALESCE((SELECT has_credits FROM has_person_credits hpc WHERE hpc.id = m.id), false)
           AND m.updated_at <= now()-interval '7 days'
         )
         OR (
-          m.metadata->>'deep_metadata_refreshed_at' IS NOT NULL
-          AND LEFT(m.metadata->>'deep_metadata_refreshed_at', 19) <= to_char((now() AT TIME ZONE 'UTC') - interval '30 days', 'YYYY-MM-DD"T"HH24:MI:SS')
+          -- metadata-json-archive-read: deep fetch freshness timestamp
+          m.archive_metadata->>'deep_metadata_refreshed_at' IS NOT NULL
+          AND LEFT(m.archive_metadata->>'deep_metadata_refreshed_at', 19) <= to_char((now() AT TIME ZONE 'UTC') - interval '30 days', 'YYYY-MM-DD"T"HH24:MI:SS')
         )
         OR (
-          NOT (
-            (jsonb_typeof(COALESCE(m.metadata->'creator_credits', '[]'::jsonb)) = 'array'
-              AND jsonb_array_length(CASE WHEN jsonb_typeof(m.metadata->'creator_credits') = 'array' THEN m.metadata->'creator_credits' ELSE '[]'::jsonb END) > 0)
-            OR (jsonb_typeof(m.metadata->'raw_provider_payload'->'person_credits') = 'array'
-              AND jsonb_array_length(CASE WHEN jsonb_typeof(m.metadata->'raw_provider_payload'->'person_credits') = 'array' THEN m.metadata->'raw_provider_payload'->'person_credits' ELSE '[]'::jsonb END) > 0)
-          )
-          AND m.metadata->>'deep_metadata_refreshed_at' IS NULL
+          NOT COALESCE((SELECT has_credits FROM has_person_credits hpc WHERE hpc.id = m.id), false)
+          -- metadata-json-archive-read: deep fetch freshness timestamp
+          AND m.archive_metadata->>'deep_metadata_refreshed_at' IS NULL
         )
     END AS needs_repair
   FROM mapped m
@@ -136,53 +129,90 @@ WITH auth AS (
 const CORE_READ_SQL: &str = concat!(
     metadata_ctes!(),
     r#"
+, mapped_creators AS (
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'creator_id', p.comicvine_id, 'name', p.name, 'roles', p.roles)
+    ORDER BY p.ordinal), '[]'::jsonb) AS creators
+  FROM (
+    SELECT e.comicvine_id, e.name, MIN(ie.ordinal) AS ordinal,
+           COALESCE(array_agg(ie.role ORDER BY ie.role) FILTER (WHERE ie.role IS NOT NULL), ARRAY[]::text[]) AS roles
+    FROM comicvine_issue_entities ie
+    JOIN comicvine_entities e ON e.kind=ie.kind AND e.comicvine_id=ie.comicvine_id
+    WHERE ie.issue_external_identity_id = (SELECT id FROM freshness)
+      AND ie.kind='person'
+    GROUP BY e.comicvine_id, e.name
+  ) p
+)
 SELECT jsonb_build_object(
  'auth', (SELECT jsonb_build_object('password_epoch',password_epoch,'revoked',revoked) FROM auth),
  'owned', EXISTS(SELECT 1 FROM owned),
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
-   'metadata',metadata, 'needs_repair',needs_repair,
-   'publisher',publisher) FROM freshness)
+   'site_url',site_url,'publisher',publisher,'needs_repair',needs_repair,
+   'series_id',volume_comicvine_id,'series_name',volume_name,
+   'issue_number',issue_number,'name',name,'description',description,
+   'image_url',cover_image_url,'cover_date',cover_date,'store_date',store_date,
+   'creators',(SELECT creators FROM mapped_creators),
+   'metadata_status', CASE
+     WHEN needs_repair THEN 'needs_hydration'
+     -- metadata-json-archive-read: raw-payload completeness check for status label
+     WHEN NOT COALESCE((archive_metadata->'raw_provider_payload') ?& ARRAY[
+       'id','name','issue_number','cover_date','store_date','image','volume',
+       'person_credits','character_credits','team_credits','story_arc_credits','date_last_updated'
+     ], false) THEN 'not_deep_fetched'
+     WHEN NOT COALESCE((SELECT has_credits FROM has_person_credits hpc WHERE hpc.id = freshness.id), false)
+       THEN 'deep_fetched_no_credits'
+     ELSE 'complete'
+   END
+ ) FROM freshness)
 )::text
 "#
 );
 
 const READ_SQL: &str = concat!(
     metadata_ctes!(),
-    r#", arc_refs AS (
-  SELECT arc_id, reference, ordinality FROM (
-    SELECT DISTINCT ON ((arc.value->>'id')::int)
-           (arc.value->>'id')::int AS arc_id,
-           arc.value AS reference, arc.ordinality
-    FROM mapped m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'story_arc_credits',m.metadata->'story_arcs'))='array'
-      THEN COALESCE(m.metadata->'story_arc_credits',m.metadata->'story_arcs')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS arc(value, ordinality)
-    WHERE (arc.value->>'id') ~ '^[0-9]{1,9}$'
-    ORDER BY (arc.value->>'id')::int, arc.ordinality
-  ) distinct_arcs
-  ORDER BY ordinality LIMIT 10
+    r#"
+, mapped_creators AS (
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'creator_id', p.comicvine_id, 'name', p.name, 'roles', p.roles)
+    ORDER BY p.ordinal), '[]'::jsonb) AS creators
+  FROM (
+    SELECT e.comicvine_id, e.name, MIN(ie.ordinal) AS ordinal,
+           COALESCE(array_agg(ie.role ORDER BY ie.role) FILTER (WHERE ie.role IS NOT NULL), ARRAY[]::text[]) AS roles
+    FROM comicvine_issue_entities ie
+    JOIN comicvine_entities e ON e.kind=ie.kind AND e.comicvine_id=ie.comicvine_id
+    WHERE ie.issue_external_identity_id = (SELECT id FROM freshness)
+      AND ie.kind='person'
+    GROUP BY e.comicvine_id, e.name
+  ) p
+), arc_refs AS (
+  SELECT ie.comicvine_id::int AS arc_id, ie.ordinal,
+         jsonb_build_object('id', ie.comicvine_id, 'name', e.name, 'site_detail_url', e.site_url) AS reference
+  FROM comicvine_issue_entities ie
+  JOIN comicvine_entities e ON e.kind=ie.kind AND e.comicvine_id=ie.comicvine_id
+  WHERE ie.issue_external_identity_id = (SELECT id FROM freshness)
+    AND ie.kind='story_arc'
+  GROUP BY ie.comicvine_id, ie.ordinal, e.name, e.site_url
+  ORDER BY ie.ordinal, ie.comicvine_id
+  LIMIT 10
 ), related AS (
-  SELECT a.arc_id, e.id AS identity_id, e.external_id, e.external_url,
-         e.metadata_json::jsonb AS metadata
+  SELECT a.arc_id, e2.id AS identity_id, e2.external_id, e2.external_url,
+         ci2.volume_name, ci2.issue_number, ci2.name, ci2.cover_date::text AS cover_date, ci2.site_url
   FROM arc_refs a
   CROSS JOIN mapped m
   JOIN LATERAL (
-    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND ei.external_id<>m.external_id AND (
-        ei.metadata_json::jsonb @> jsonb_build_object('story_arc_credits',
-          jsonb_build_array(jsonb_build_object('id',a.arc_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('story_arcs',
-          jsonb_build_array(jsonb_build_object('id',a.arc_id)))
-      )
+    SELECT ei.id, ei.external_id, ei.external_url
+    FROM comicvine_issue_entities cie
+    JOIN external_identities ei ON ei.id = cie.issue_external_identity_id
+    WHERE cie.kind='story_arc' AND cie.comicvine_id = a.arc_id
+      AND ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id <> m.external_id
+    GROUP BY ei.id, ei.external_id, ei.external_url
     ORDER BY ei.external_id, ei.id LIMIT 60
-  ) e ON true
+  ) e2 ON true
+  JOIN comicvine_issues ci2 ON ci2.external_identity_id = e2.id
 ), related_projected AS (
-  SELECT r.arc_id, r.external_id, r.external_url, r.metadata,
+  SELECT r.arc_id, r.external_id, r.external_url, r.volume_name, r.issue_number, r.name, r.cover_date, r.site_url,
     COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
         'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
@@ -198,50 +228,41 @@ const READ_SQL: &str = concat!(
 ), arc_totals AS (
   SELECT a.arc_id,
     (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
+     FROM comicvine_issue_entities cie
+     JOIN external_identities ei ON ei.id = cie.issue_external_identity_id
      CROSS JOIN mapped m
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND ei.external_id<>m.external_id AND (
-         ei.metadata_json::jsonb @> jsonb_build_object('story_arc_credits',
-           jsonb_build_array(jsonb_build_object('id',a.arc_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('story_arcs',
-           jsonb_build_array(jsonb_build_object('id',a.arc_id)))
-       )) AS total
+     WHERE cie.kind='story_arc' AND cie.comicvine_id = a.arc_id
+       AND ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id <> m.external_id) AS total
   FROM arc_refs a
 ), character_refs AS (
-  SELECT entity_id, reference, ordinality FROM (
-    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
-           (ref.value->>'id')::bigint AS entity_id,
-           ref.value AS reference, ref.ordinality
-    FROM mapped m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'character_credits',m.metadata->'characters'))='array'
-      THEN COALESCE(m.metadata->'character_credits',m.metadata->'characters')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS ref(value, ordinality)
-    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
-    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
-  ) distinct_refs
-  ORDER BY ordinality LIMIT 10
+  SELECT ie.comicvine_id::bigint AS entity_id, ie.ordinal,
+         jsonb_build_object('id', ie.comicvine_id, 'name', e.name, 'site_detail_url', e.site_url) AS reference
+  FROM comicvine_issue_entities ie
+  JOIN comicvine_entities e ON e.kind=ie.kind AND e.comicvine_id=ie.comicvine_id
+  WHERE ie.issue_external_identity_id = (SELECT id FROM freshness)
+    AND ie.kind='character'
+  GROUP BY ie.comicvine_id, ie.ordinal, e.name, e.site_url
+  ORDER BY ie.ordinal, ie.comicvine_id
+  LIMIT 10
 ), character_related AS (
-  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
-         e.metadata_json::jsonb AS metadata
+  SELECT a.entity_id, e2.id AS identity_id, e2.external_id, e2.external_url,
+         ci2.volume_name, ci2.issue_number, ci2.name, ci2.cover_date::text AS cover_date, ci2.site_url
   FROM character_refs a
   CROSS JOIN mapped m
   JOIN LATERAL (
-    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND ei.external_id<>m.external_id AND (
-        ei.metadata_json::jsonb @> jsonb_build_object('character_credits',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('characters',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-      )
+    SELECT ei.id, ei.external_id, ei.external_url
+    FROM comicvine_issue_entities cie
+    JOIN external_identities ei ON ei.id = cie.issue_external_identity_id
+    WHERE cie.kind='character' AND cie.comicvine_id = a.entity_id
+      AND ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id <> m.external_id
+    GROUP BY ei.id, ei.external_id, ei.external_url
     ORDER BY ei.external_id, ei.id LIMIT 60
-  ) e ON true
+  ) e2 ON true
+  JOIN comicvine_issues ci2 ON ci2.external_identity_id = e2.id
 ), character_related_projected AS (
-  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+  SELECT r.entity_id, r.external_id, r.external_url, r.volume_name, r.issue_number, r.name, r.cover_date, r.site_url,
     COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
         'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
@@ -257,50 +278,41 @@ const READ_SQL: &str = concat!(
 ), character_totals AS (
   SELECT a.entity_id,
     (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
+     FROM comicvine_issue_entities cie
+     JOIN external_identities ei ON ei.id = cie.issue_external_identity_id
      CROSS JOIN mapped m
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND ei.external_id<>m.external_id AND (
-         ei.metadata_json::jsonb @> jsonb_build_object('character_credits',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('characters',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-       )) AS total
+     WHERE cie.kind='character' AND cie.comicvine_id = a.entity_id
+       AND ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id <> m.external_id) AS total
   FROM character_refs a
 ), team_refs AS (
-  SELECT entity_id, reference, ordinality FROM (
-    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
-           (ref.value->>'id')::bigint AS entity_id,
-           ref.value AS reference, ref.ordinality
-    FROM mapped m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'team_credits',m.metadata->'teams'))='array'
-      THEN COALESCE(m.metadata->'team_credits',m.metadata->'teams')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS ref(value, ordinality)
-    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
-    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
-  ) distinct_refs
-  ORDER BY ordinality LIMIT 10
+  SELECT ie.comicvine_id::bigint AS entity_id, ie.ordinal,
+         jsonb_build_object('id', ie.comicvine_id, 'name', e.name, 'site_detail_url', e.site_url) AS reference
+  FROM comicvine_issue_entities ie
+  JOIN comicvine_entities e ON e.kind=ie.kind AND e.comicvine_id=ie.comicvine_id
+  WHERE ie.issue_external_identity_id = (SELECT id FROM freshness)
+    AND ie.kind='team'
+  GROUP BY ie.comicvine_id, ie.ordinal, e.name, e.site_url
+  ORDER BY ie.ordinal, ie.comicvine_id
+  LIMIT 10
 ), team_related AS (
-  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
-         e.metadata_json::jsonb AS metadata
+  SELECT a.entity_id, e2.id AS identity_id, e2.external_id, e2.external_url,
+         ci2.volume_name, ci2.issue_number, ci2.name, ci2.cover_date::text AS cover_date, ci2.site_url
   FROM team_refs a
   CROSS JOIN mapped m
   JOIN LATERAL (
-    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND ei.external_id<>m.external_id AND (
-        ei.metadata_json::jsonb @> jsonb_build_object('team_credits',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('teams',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-      )
+    SELECT ei.id, ei.external_id, ei.external_url
+    FROM comicvine_issue_entities cie
+    JOIN external_identities ei ON ei.id = cie.issue_external_identity_id
+    WHERE cie.kind='team' AND cie.comicvine_id = a.entity_id
+      AND ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id <> m.external_id
+    GROUP BY ei.id, ei.external_id, ei.external_url
     ORDER BY ei.external_id, ei.id LIMIT 60
-  ) e ON true
+  ) e2 ON true
+  JOIN comicvine_issues ci2 ON ci2.external_identity_id = e2.id
 ), team_related_projected AS (
-  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+  SELECT r.entity_id, r.external_id, r.external_url, r.volume_name, r.issue_number, r.name, r.cover_date, r.site_url,
     COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
         'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
@@ -316,50 +328,41 @@ const READ_SQL: &str = concat!(
 ), team_totals AS (
   SELECT a.entity_id,
     (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
+     FROM comicvine_issue_entities cie
+     JOIN external_identities ei ON ei.id = cie.issue_external_identity_id
      CROSS JOIN mapped m
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND ei.external_id<>m.external_id AND (
-         ei.metadata_json::jsonb @> jsonb_build_object('team_credits',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('teams',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-       )) AS total
+     WHERE cie.kind='team' AND cie.comicvine_id = a.entity_id
+       AND ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id <> m.external_id) AS total
   FROM team_refs a
 ), creator_refs AS (
-  SELECT entity_id, reference, ordinality FROM (
-    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
-           (ref.value->>'id')::bigint AS entity_id,
-           ref.value AS reference, ref.ordinality
-    FROM mapped m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'creator_credits',m.metadata->'person_credits'))='array'
-      THEN COALESCE(m.metadata->'creator_credits',m.metadata->'person_credits')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS ref(value, ordinality)
-    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
-    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
-  ) distinct_refs
-  ORDER BY ordinality LIMIT 10
+  SELECT ie.comicvine_id::bigint AS entity_id, ie.ordinal,
+         jsonb_build_object('id', ie.comicvine_id, 'name', e.name, 'site_detail_url', e.site_url) AS reference
+  FROM comicvine_issue_entities ie
+  JOIN comicvine_entities e ON e.kind=ie.kind AND e.comicvine_id=ie.comicvine_id
+  WHERE ie.issue_external_identity_id = (SELECT id FROM freshness)
+    AND ie.kind='person'
+  GROUP BY ie.comicvine_id, ie.ordinal, e.name, e.site_url
+  ORDER BY ie.ordinal, ie.comicvine_id
+  LIMIT 10
 ), creator_related AS (
-  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
-         e.metadata_json::jsonb AS metadata
+  SELECT a.entity_id, e2.id AS identity_id, e2.external_id, e2.external_url,
+         ci2.volume_name, ci2.issue_number, ci2.name, ci2.cover_date::text AS cover_date, ci2.site_url
   FROM creator_refs a
   CROSS JOIN mapped m
   JOIN LATERAL (
-    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND ei.external_id<>m.external_id AND (
-        ei.metadata_json::jsonb @> jsonb_build_object('creator_credits',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('person_credits',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-      )
+    SELECT ei.id, ei.external_id, ei.external_url
+    FROM comicvine_issue_entities cie
+    JOIN external_identities ei ON ei.id = cie.issue_external_identity_id
+    WHERE cie.kind='person' AND cie.comicvine_id = a.entity_id
+      AND ei.provider='comicvine' AND ei.entity_type='issue'
+      AND ei.external_id <> m.external_id
+    GROUP BY ei.id, ei.external_id, ei.external_url
     ORDER BY ei.external_id, ei.id LIMIT 60
-  ) e ON true
+  ) e2 ON true
+  JOIN comicvine_issues ci2 ON ci2.external_identity_id = e2.id
 ), creator_related_projected AS (
-  SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
+  SELECT r.entity_id, r.external_id, r.external_url, r.volume_name, r.issue_number, r.name, r.cover_date, r.site_url,
     COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
         'issue_id', i.id, 'thread_id', t.id, 'thread_title', t.title,
@@ -375,15 +378,12 @@ const READ_SQL: &str = concat!(
 ), creator_totals AS (
   SELECT a.entity_id,
     (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
+     FROM comicvine_issue_entities cie
+     JOIN external_identities ei ON ei.id = cie.issue_external_identity_id
      CROSS JOIN mapped m
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND ei.external_id<>m.external_id AND (
-         ei.metadata_json::jsonb @> jsonb_build_object('creator_credits',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('person_credits',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-       )) AS total
+     WHERE cie.kind='person' AND cie.comicvine_id = a.entity_id
+       AND ei.provider='comicvine' AND ei.entity_type='issue'
+       AND ei.external_id <> m.external_id) AS total
   FROM creator_refs a
 )
 SELECT jsonb_build_object(
@@ -391,35 +391,54 @@ SELECT jsonb_build_object(
  'owned', EXISTS(SELECT 1 FROM owned),
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
-   'metadata',metadata, 'needs_repair',needs_repair,
-   'publisher',publisher) FROM freshness),
+   'site_url',site_url,'publisher',publisher,'needs_repair',needs_repair,
+   'series_id',volume_comicvine_id,'series_name',volume_name,
+   'issue_number',issue_number,'name',name,'description',description,
+   'image_url',cover_image_url,'cover_date',cover_date,'store_date',store_date,
+   'creators',(SELECT creators FROM mapped_creators),
+   'metadata_status', CASE
+     WHEN needs_repair THEN 'needs_hydration'
+     -- metadata-json-archive-read: raw-payload completeness check for status label
+     WHEN NOT COALESCE((archive_metadata->'raw_provider_payload') ?& ARRAY[
+       'id','name','issue_number','cover_date','store_date','image','volume',
+       'person_credits','character_credits','team_credits','story_arc_credits','date_last_updated'
+     ], false) THEN 'not_deep_fetched'
+     WHEN NOT COALESCE((SELECT has_credits FROM has_person_credits hpc WHERE hpc.id = freshness.id), false)
+       THEN 'deep_fetched_no_credits'
+     ELSE 'complete'
+   END
+ ) FROM freshness),
  'arcs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'id',arc_id,'reference',reference,'total',(SELECT total FROM arc_totals t WHERE t.arc_id=a.arc_id))
-   ORDER BY ordinality) FROM arc_refs a),'[]'::jsonb),
+   ORDER BY ordinal) FROM arc_refs a),'[]'::jsonb),
  'related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'arc_id',arc_id,'external_id',external_id,'external_url',external_url,
-   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   'volume_name',volume_name,'issue_number',issue_number,'name',name,'cover_date',cover_date,'site_url',site_url,
+   'comicpile_matches',comicpile_matches))
    FROM related_projected),'[]'::jsonb),
  'character_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'id',entity_id,'reference',reference,'total',(SELECT total FROM character_totals t WHERE t.entity_id=a.entity_id))
-   ORDER BY ordinality) FROM character_refs a),'[]'::jsonb),
+   ORDER BY ordinal) FROM character_refs a),'[]'::jsonb),
  'character_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
-   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   'volume_name',volume_name,'issue_number',issue_number,'name',name,'cover_date',cover_date,'site_url',site_url,
+   'comicpile_matches',comicpile_matches))
    FROM character_related_projected),'[]'::jsonb),
  'team_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'id',entity_id,'reference',reference,'total',(SELECT total FROM team_totals t WHERE t.entity_id=a.entity_id))
-   ORDER BY ordinality) FROM team_refs a),'[]'::jsonb),
+   ORDER BY ordinal) FROM team_refs a),'[]'::jsonb),
  'team_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
-   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   'volume_name',volume_name,'issue_number',issue_number,'name',name,'cover_date',cover_date,'site_url',site_url,
+   'comicpile_matches',comicpile_matches))
    FROM team_related_projected),'[]'::jsonb),
  'creator_refs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'id',entity_id,'reference',reference,'total',(SELECT total FROM creator_totals t WHERE t.entity_id=a.entity_id))
-   ORDER BY ordinality) FROM creator_refs a),'[]'::jsonb),
+   ORDER BY ordinal) FROM creator_refs a),'[]'::jsonb),
  'creator_related', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'entity_id',entity_id,'external_id',external_id,'external_url',external_url,
-   'metadata',metadata,'comicpile_matches',comicpile_matches))
+   'volume_name',volume_name,'issue_number',issue_number,'name',name,'cover_date',cover_date,'site_url',site_url,
+   'comicpile_matches',comicpile_matches))
    FROM creator_related_projected),'[]'::jsonb)
 )::text
 "#
@@ -458,13 +477,20 @@ struct Snapshot {
 struct Mapped {
     external_id: String,
     external_url: Option<String>,
-    metadata: Value,
-    /// Canonical publisher from the owned thread's confirmed series identity.
+    site_url: Option<String>,
     #[serde(default)]
     publisher: Option<String>,
-    /// Derived from metadata freshness only. No ledger row is read or written
-    /// by this path: hydration is request-driven (explicit Retry), never queued.
-    needs_repair: bool,
+    series_id: Option<i64>,
+    series_name: Option<String>,
+    issue_number: Option<String>,
+    name: Option<String>,
+    description: Option<String>,
+    image_url: Option<String>,
+    cover_date: Option<String>,
+    store_date: Option<String>,
+    #[serde(default)]
+    creators: Vec<Creator>,
+    metadata_status: String,
 }
 
 #[derive(Deserialize)]
@@ -486,7 +512,11 @@ struct Related {
     arc_id: i32,
     external_id: String,
     external_url: Option<String>,
-    metadata: Value,
+    volume_name: Option<String>,
+    issue_number: Option<String>,
+    name: Option<String>,
+    cover_date: Option<String>,
+    site_url: Option<String>,
     comicpile_matches: Vec<ComicPileMatch>,
 }
 
@@ -495,29 +525,14 @@ struct EntityRelated {
     entity_id: i64,
     external_id: String,
     external_url: Option<String>,
-    metadata: Value,
+    volume_name: Option<String>,
+    issue_number: Option<String>,
+    name: Option<String>,
+    cover_date: Option<String>,
+    site_url: Option<String>,
     comicpile_matches: Vec<ComicPileMatch>,
 }
 
-/// An issue's credited creator with stable provider identity and merged roles.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct Creator {
-    creator_id: Option<i64>,
-    name: String,
-    roles: Vec<String>,
-}
-
-impl Creator {
-    /// Credited display name.
-    pub(crate) fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Merged provider roles, in provider order.
-    pub(crate) fn roles(&self) -> &[String] {
-        &self.roles
-    }
-}
 
 /// Owner-scoped local representations of a related ComicVine issue.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -588,7 +603,25 @@ pub struct IssueIntelligence {
     metadata_status: String,
     refresh_retry_after_seconds: Option<i64>,
 }
+/// An issue's credited creator with stable provider identity and merged roles.
+#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+pub struct Creator {
+    creator_id: Option<i64>,
+    name: String,
+    roles: Vec<String>,
+}
 
+impl Creator {
+    /// Credited display name.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Merged provider roles, in provider order.
+    pub(crate) fn roles(&self) -> &[String] {
+        &self.roles
+    }
+}
 /// Convert a JSON value to a string if it's non-empty.
 pub(crate) fn as_string(value: &Value) -> Option<String> {
     match value {
@@ -654,61 +687,9 @@ pub(crate) fn creators(metadata: &Value) -> Vec<Creator> {
     result
 }
 
-/// Extract series ID and name from metadata.
-///
-/// Handles both modern volume object format and legacy volume_id fields.
-fn series(metadata: &Value) -> (Option<i64>, Option<String>) {
-    if metadata["volume"].is_object() {
-        (
-            as_id(&metadata["volume"]["id"]),
-            as_string(&metadata["volume"]["name"]),
-        )
-    } else {
-        (
-            as_id(&metadata["volume_id"]),
-            as_string(&metadata["volume_name"]),
-        )
-    }
-}
 
-/// Extract the best available image URL from metadata.
-///
-/// Tries image_url, primary_image, then various image sizes in order of preference.
-fn image(metadata: &Value) -> Option<String> {
-    let image_keys = [
-        "original_url",
-        "super_url",
-        "screen_large_url",
-        "medium_url",
-        "screen_url",
-        "small_url",
-        "thumb_url",
-        "tiny_url",
-        "icon_url",
-    ];
-    as_string(&metadata["image_url"])
-        .or_else(|| as_string(&metadata["primary_image"]))
-        .or_else(|| {
-            image_keys
-                .iter()
-                .find_map(|key| as_string(&metadata["image"][*key]))
-        })
-        .or_else(|| {
-            let raw = &metadata["raw_provider_payload"];
-            image_keys
-                .iter()
-                .find_map(|key| as_string(&raw["image"][*key]))
-                .or_else(|| as_string(&raw["image_url"]))
-                .or_else(|| as_string(&raw["primary_image"]))
-        })
-}
-
-/// Convert HTML text to plain text by removing tags and decoding entities.
-///
-/// Strips HTML tags, decodes HTML entities, and normalizes whitespace.
-/// Returns None if the result is empty.
-fn plain_text(value: &Value) -> Option<String> {
-    let source = value.as_str()?.trim();
+fn plain_text_str(source: &str) -> Option<String> {
+    let source = source.trim();
     if source.is_empty() {
         return None;
     }
@@ -739,45 +720,9 @@ fn plain_text(value: &Value) -> Option<String> {
     }
 }
 
-/// Determine the metadata status from freshness and content only.
-///
-/// There is no queue state to report: a confirmed issue whose stored metadata
-/// is stale is `needs_hydration`, which permits a bounded exact-issue hydration.
-/// No retry delay is emitted by a stored read.
-fn status(mapped: &Mapped) -> (String, Option<i64>) {
-    if mapped.needs_repair {
-        return ("needs_hydration".into(), None);
-    }
-    let raw = &mapped.metadata["raw_provider_payload"];
-    let deep = [
-        "id",
-        "name",
-        "issue_number",
-        "cover_date",
-        "store_date",
-        "image",
-        "volume",
-        "person_credits",
-        "character_credits",
-        "team_credits",
-        "story_arc_credits",
-        "date_last_updated",
-    ]
-    .iter()
-    .all(|key| raw.get(*key).is_some());
-    if !deep {
-        ("not_deep_fetched".into(), None)
-    } else if creators(&mapped.metadata).is_empty() {
-        ("deep_fetched_no_credits".into(), None)
-    } else {
-        ("complete".into(), None)
-    }
-}
+
 
 /// Build the complete issue intelligence response from mapped data.
-///
-/// Constructs the IssueIntelligence struct by processing metadata,
-/// story arcs, and related issues. Sorts and limits related issues.
 fn build_entity_groups(
     kind: &str,
     refs: Vec<EntityReference>,
@@ -791,21 +736,18 @@ fn build_entity_groups(
         let mut issues: Vec<RelatedIssue> = related
             .iter()
             .filter(|item| item.entity_id == entity.id)
-            .map(|item| {
-                let (_, series_name) = series(&item.metadata);
-                RelatedIssue {
-                    comicvine_issue_id: item.external_id.clone(),
-                    series_name,
-                    issue_number: as_string(&item.metadata["issue_number"]),
-                    name: as_string(&item.metadata["name"]),
-                    cover_date: as_string(&item.metadata["cover_date"]),
-                    comicvine_url: item
-                        .external_url
-                        .clone()
-                        .or_else(|| as_string(&item.metadata["site_detail_url"]))
-                        .filter(|url| crate::issue_cover::is_safe_external_link(url)),
-                    comicpile_matches: item.comicpile_matches.clone(),
-                }
+            .map(|item| RelatedIssue {
+                comicvine_issue_id: item.external_id.clone(),
+                series_name: item.volume_name.clone(),
+                issue_number: item.issue_number.clone(),
+                name: item.name.clone(),
+                cover_date: item.cover_date.clone(),
+                comicvine_url: item
+                    .external_url
+                    .clone()
+                    .or_else(|| item.site_url.clone())
+                    .filter(|url| crate::issue_cover::is_safe_external_link(url)),
+                comicpile_matches: item.comicpile_matches.clone(),
             })
             .collect();
         issues.sort_by(|left, right| {
@@ -859,21 +801,18 @@ fn response(
         let mut issues: Vec<RelatedIssue> = related
             .iter()
             .filter(|item| item.arc_id == arc.id)
-            .map(|item| {
-                let (_, series_name) = series(&item.metadata);
-                RelatedIssue {
-                    comicvine_issue_id: item.external_id.clone(),
-                    series_name,
-                    issue_number: as_string(&item.metadata["issue_number"]),
-                    name: as_string(&item.metadata["name"]),
-                    cover_date: as_string(&item.metadata["cover_date"]),
-                    comicvine_url: item
-                        .external_url
-                        .clone()
-                        .or_else(|| as_string(&item.metadata["site_detail_url"]))
-                        .filter(|url| crate::issue_cover::is_safe_external_link(url)),
-                    comicpile_matches: item.comicpile_matches.clone(),
-                }
+            .map(|item| RelatedIssue {
+                comicvine_issue_id: item.external_id.clone(),
+                series_name: item.volume_name.clone(),
+                issue_number: item.issue_number.clone(),
+                name: item.name.clone(),
+                cover_date: item.cover_date.clone(),
+                comicvine_url: item
+                    .external_url
+                    .clone()
+                    .or_else(|| item.site_url.clone())
+                    .filter(|url| crate::issue_cover::is_safe_external_link(url)),
+                comicpile_matches: item.comicpile_matches.clone(),
             })
             .collect();
         issues.sort_by(|left, right| {
@@ -906,31 +845,29 @@ fn response(
     let related_characters = build_entity_groups("character", character_refs, character_related);
     let related_teams = build_entity_groups("team", team_refs, team_related);
     let related_creators = build_entity_groups("creator", creator_refs, creator_related);
-    let (series_id, series_name) = series(&mapped.metadata);
-    let (metadata_status, refresh_retry_after_seconds) = status(&mapped);
     IssueIntelligence {
         comicvine_issue_id: mapped.external_id,
         comicvine_url: mapped
             .external_url
             .clone()
-            .or_else(|| as_string(&mapped.metadata["site_detail_url"]))
+            .or_else(|| mapped.site_url.clone())
             .filter(|url| crate::issue_cover::is_safe_external_link(url)),
-        series_id,
-        series_name,
+        series_id: mapped.series_id,
+        series_name: mapped.series_name,
         publisher: mapped.publisher,
-        issue_number: as_string(&mapped.metadata["issue_number"]),
-        name: as_string(&mapped.metadata["name"]),
-        description: plain_text(&mapped.metadata["description"]),
-        image_url: image(&mapped.metadata),
-        cover_date: as_string(&mapped.metadata["cover_date"]),
-        store_date: as_string(&mapped.metadata["store_date"]),
-        creators: creators(&mapped.metadata),
+        issue_number: mapped.issue_number,
+        name: mapped.name,
+        description: mapped.description.as_deref().and_then(plain_text_str),
+        image_url: mapped.image_url,
+        cover_date: mapped.cover_date,
+        store_date: mapped.store_date,
+        creators: mapped.creators,
         story_arcs,
         related_characters,
         related_teams,
         related_creators,
-        metadata_status,
-        refresh_retry_after_seconds,
+        metadata_status: mapped.metadata_status,
+        refresh_retry_after_seconds: None,
     }
 }
 
