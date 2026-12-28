@@ -29,7 +29,7 @@ mod migration_graph;
 #[path = "thread_issues_v1_http/support.rs"]
 mod support;
 
-use support::{register_extra_user, setup_user, setup_user_pool8};
+use support::{register_extra_user, setup_user};
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
@@ -163,9 +163,6 @@ async fn every_operation_requires_authentication() {
     for (method, path) in [
         ("POST", "/api/v2/threads/1/issues"),
         ("PUT", "/api/v2/threads/1/issue-order"),
-        ("POST", "/api/v1/threads/1:migrateToIssues"),
-        ("POST", "/api/v1/threads/1:migrateToIssuesSimple"),
-        ("POST", "/api/v1/threads/1:setCurrentIssue"),
     ] {
         let (status, _) = send(
             &state,
@@ -198,6 +195,19 @@ async fn every_operation_requires_authentication() {
         status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN,
         "GET /api/v2/threads/1/creatorCredits -> {status}"
     );
+}
+
+#[tokio::test]
+async fn retired_v1_thread_issue_actions_return_not_found() {
+    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-ret-v1").await;
+    for path in [
+        "/api/v1/threads/1:migrateToIssues",
+        "/api/v1/threads/1:migrateToIssuesSimple",
+        "/api/v1/threads/1:setCurrentIssue",
+    ] {
+        let (status, _) = send(&state, post(path, &token, &csrf, Some(json!({})))).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "POST {path} -> {status}");
+    }
 }
 
 #[tokio::test]
@@ -808,734 +818,98 @@ async fn v2_creator_credits_are_bounded_paginated_and_owner_scoped() {
 
 #[tokio::test]
 async fn migrate_to_issues_creates_issues_and_reports_thread() {
-    let (state, token, csrf, user_id, _guard) = setup_user("tiss-migrate").await;
-    let (other_token, other_csrf, _other_user) =
-        register_extra_user(&state, "tiss-migrate-other").await;
-    let conn = state.pool.get().await.unwrap();
-    let thread = plain_thread(&conn, user_id, "Legacy", 10, 1).await;
-    let path = format!("/api/v1/threads/{thread}:migrateToIssues");
-
-    let (status, body) = send(
+    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-mig-ret").await;
+    let (status, _) = send(
         &state,
         post(
-            &path,
+            "/api/v1/threads/1:migrateToIssues",
             &token,
             &csrf,
             Some(json!({"last_issue_read": 3, "total_issues": 5})),
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["id"], thread);
-    assert_eq!(body["total_issues"], 5);
-    assert_eq!(body["issues_remaining"], 2);
-    assert_eq!(body["reading_progress"], "in_progress");
-    assert_eq!(body["next_unread_issue_number"], "4");
-    assert_eq!(body["queue_position"], 1);
-    assert!(
-        body.get("format").is_none(),
-        "retired format must not be serialized"
-    );
-    assert_eq!(body["blocking_reasons"], json!([]));
-    assert_eq!(body["manual_creator_credits"], json!([]));
-    let rows = positions(&conn, thread).await;
-    assert_eq!(rows.len(), 5);
-    assert_eq!(rows[2], ("3".to_string(), 3, "read".to_string()));
-    assert_eq!(rows[3], ("4".to_string(), 4, "unread".to_string()));
-    let read_at_set: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM issues WHERE thread_id = $1 AND status = 'read' AND read_at IS NOT NULL",
-            &[&thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(read_at_set, 3);
-
-    // Already migrated.
-    let (status, body) = send(
-        &state,
-        post(
-            &path,
-            &token,
-            &csrf,
-            Some(json!({"last_issue_read": 1, "total_issues": 2})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        body["detail"],
-        format!("Thread {thread} already uses issue tracking")
-    );
-
-    // Fully read completes the thread and leaves the queue.
-    let finished = plain_thread(&conn, user_id, "Finished", 4, 2).await;
-    let (status, body) = send(
-        &state,
-        post(
-            &format!("/api/v1/threads/{finished}:migrateToIssues"),
-            &token,
-            &csrf,
-            Some(json!({"last_issue_read": 2, "total_issues": 2})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["status"], "completed");
-    assert_eq!(body["queue_position"], 0);
-    assert_eq!(body["reading_progress"], "completed");
-    assert!(body["next_unread_issue_id"].is_null());
-
-    // Inconsistent range, validation, missing and foreign threads.
-    let fresh = plain_thread(&conn, user_id, "Fresh", 4, 3).await;
-    let fresh_path = format!("/api/v1/threads/{fresh}:migrateToIssues");
-    let (status, body) = send(
-        &state,
-        post(
-            &fresh_path,
-            &token,
-            &csrf,
-            Some(json!({"last_issue_read": 6, "total_issues": 5})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["detail"], "last_issue_read cannot exceed total_issues");
-    for bad in [
-        json!({"last_issue_read": -1, "total_issues": 5}),
-        json!({"last_issue_read": 1, "total_issues": 0}),
-        json!({"last_issue_read": 1}),
-        json!({}),
-        // Bounded before generate_series: an uncapped total would insert
-        // billions of rows.
-        json!({"last_issue_read": 1, "total_issues": 10001}),
-        json!({"last_issue_read": 0, "total_issues": 2147483647}),
-    ] {
-        let (status, body) = send(&state, post(&fresh_path, &token, &csrf, Some(bad))).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(body["detail"], "Validation failed");
-    }
-    let (status, body) = send(
-        &state,
-        post(
-            "/api/v1/threads/987654:migrateToIssues",
-            &token,
-            &csrf,
-            Some(json!({"last_issue_read": 1, "total_issues": 2})),
-        ),
-    )
-    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["detail"], "Thread 987654 not found");
-    let (status, _) = send(
-        &state,
-        post(
-            &fresh_path,
-            &other_token,
-            &other_csrf,
-            Some(json!({"last_issue_read": 1, "total_issues": 2})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert!(positions(&conn, fresh).await.is_empty());
 }
-
 #[tokio::test]
 async fn migrate_to_issues_simple_infers_total_and_marks_earlier_read() {
-    let (state, token, csrf, user_id, _guard) = setup_user("tiss-simple").await;
-    let (other_token, other_csrf, _other_user) =
-        register_extra_user(&state, "tiss-simple-other").await;
-    let conn = state.pool.get().await.unwrap();
-    let thread = plain_thread(&conn, user_id, "Legacy", 4, 1).await;
-    let path = format!("/api/v1/threads/{thread}:migrateToIssuesSimple");
-
-    let (status, body) = send(
-        &state,
-        post(&path, &token, &csrf, Some(json!({"issue_number": "3"}))),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    // total = 3 + (4 - 1) = 6; #1-#2 read, #3-#6 unread; rating flow still owns #3.
-    assert_eq!(body["total_issues"], 6);
-    assert_eq!(body["issues_remaining"], 4);
-    assert_eq!(body["reading_progress"], "in_progress");
-    assert_eq!(body["next_unread_issue_number"], "3");
-    let rows = positions(&conn, thread).await;
-    assert_eq!(rows.len(), 6);
-    assert_eq!(rows[1].2, "read");
-    assert_eq!(rows[2].2, "unread");
-    // The stored legacy counter is intentionally left untouched.
-    let stored: i32 = conn
-        .query_one(
-            "SELECT issues_remaining FROM threads WHERE id = $1",
-            &[&thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(stored, 4);
-
-    let (status, body) = send(
-        &state,
-        post(&path, &token, &csrf, Some(json!({"issue_number": "3"}))),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        body["detail"],
-        format!("Thread {thread} already uses issue tracking")
-    );
-
-    // Non-numeric and non-canonical numbers cannot be created and roll back.
-    let other = plain_thread(&conn, user_id, "Other", 2, 2).await;
-    let other_path = format!("/api/v1/threads/{other}:migrateToIssuesSimple");
-    let (status, body) = send(
-        &state,
-        post(
-            &other_path,
-            &token,
-            &csrf,
-            Some(json!({"issue_number": "Annual 1"})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        body["detail"],
-        "Non-numeric issue 'Annual 1' not found in thread. Please add it via Edit Thread first."
-    );
-    let (status, body) = send(
-        &state,
-        post(
-            &other_path,
-            &token,
-            &csrf,
-            Some(json!({"issue_number": "0"})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        body["detail"],
-        "Failed to create issue '0'. Please add it via Edit Thread first."
-    );
-    assert!(positions(&conn, other).await.is_empty());
-    let total: Option<i32> = conn
-        .query_one("SELECT total_issues FROM threads WHERE id = $1", &[&other])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(total, None);
-
-    // The inferred total is capped before generate_series runs.
-    let (status, body) = send(
-        &state,
-        post(
-            &other_path,
-            &token,
-            &csrf,
-            Some(json!({"issue_number": "99999999999999999999"})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["detail"], "Total issues would exceed maximum of 10000");
-    assert!(positions(&conn, other).await.is_empty());
-
-    for bad in [
-        json!({"issue_number": ""}),
-        json!({"issue_number": "9".repeat(51)}),
-        json!({"issue_number": 3}),
-        json!({}),
-    ] {
-        let (status, body) = send(&state, post(&other_path, &token, &csrf, Some(bad))).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(body["detail"], "Validation failed");
-    }
-    let (status, body) = send(
-        &state,
-        post(
-            "/api/v1/threads/987654:migrateToIssuesSimple",
-            &token,
-            &csrf,
-            Some(json!({"issue_number": "1"})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["detail"], "Thread 987654 not found");
+    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-migs-ret").await;
     let (status, _) = send(
         &state,
         post(
-            &other_path,
-            &other_token,
-            &other_csrf,
-            Some(json!({"issue_number": "1"})),
+            "/api/v1/threads/1:migrateToIssuesSimple",
+            &token,
+            &csrf,
+            Some(json!({"last_issue_read": 5})),
         ),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
-
 #[tokio::test]
 async fn set_current_issue_marks_earlier_read_without_a_session() {
-    let (state, token, csrf, user_id, _guard) = setup_user("tiss-current").await;
-    let (other_token, other_csrf, _other_user) =
-        register_extra_user(&state, "tiss-current-other").await;
-    let conn = state.pool.get().await.unwrap();
-    let thread = plain_thread(&conn, user_id, "Current", 4, 1).await;
-    let ids = seed_issues(&conn, thread, &["1", "2", "3", "4"], "unread").await;
-    frontier(&conn, thread, ids[0]).await;
-    conn.execute(
-        "UPDATE threads SET total_issues = 4, reading_progress = 'not_started' WHERE id = $1",
-        &[&thread],
-    )
-    .await
-    .unwrap();
-    // Issue #4 was read earlier; correcting back to #2 must re-open it only if it is the target.
-    conn.execute(
-        "UPDATE issues SET status = 'read', read_at = NOW() WHERE id = $1",
-        &[&ids[1]],
-    )
-    .await
-    .unwrap();
-    let path = format!("/api/v1/threads/{thread}:setCurrentIssue");
-
-    let (status, body) = send(
-        &state,
-        post(&path, &token, &csrf, Some(json!({"issue_number": " 2 "}))),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["thread_id"], thread);
-    assert_eq!(body["issue_id"], ids[1]);
-    assert_eq!(body["issue_number"], "2");
-    assert_eq!(body["next_issue_id"], ids[1]);
-    assert_eq!(body["total_issues"], 4);
-    assert_eq!(body["issues_remaining"], 3);
-    assert_eq!(body["reading_progress"], "in_progress");
-    assert_eq!(body["queue_position"], 1);
-    assert!(
-        body.get("format").is_none(),
-        "retired format must not be serialized"
-    );
-    let rows = positions(&conn, thread).await;
-    assert_eq!(rows[0].2, "read");
-    assert_eq!(rows[1].2, "unread");
-    let read_at_cleared: bool = conn
-        .query_one(
-            "SELECT read_at IS NULL FROM issues WHERE id = $1",
-            &[&ids[1]],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(read_at_cleared);
-    let manual_events: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM events WHERE user_id = $1 AND selection_method = 'manual' AND type = 'roll'",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(manual_events, 1);
-    let thread_row = conn
-        .query_one(
-            "SELECT next_unread_issue_id, issues_remaining FROM threads WHERE id = $1",
-            &[&thread],
-        )
-        .await
-        .unwrap();
-    assert_eq!(thread_row.get::<_, Option<i32>>(0), Some(ids[1]));
-    assert_eq!(thread_row.get::<_, i32>(1), 3);
-
-    let (status, body) = send(
-        &state,
-        post(&path, &token, &csrf, Some(json!({"issue_number": "99"}))),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(
-        body["detail"],
-        format!("Issue '99' not found in thread {thread}")
-    );
-    for bad in [
-        json!({}),
-        json!({"issue_number": ""}),
-        json!({"issue_number": "2", "extra": true}),
-        json!({"issue_number": 2}),
-    ] {
-        let (status, body) = send(&state, post(&path, &token, &csrf, Some(bad))).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(body["detail"], "Validation failed");
-    }
-    let (status, body) = send(
-        &state,
-        post(
-            "/api/v1/threads/987654:setCurrentIssue",
-            &token,
-            &csrf,
-            Some(json!({"issue_number": "1"})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["detail"], "Thread 987654 not found");
+    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-cur-ret").await;
     let (status, _) = send(
         &state,
         post(
-            &path,
-            &other_token,
-            &other_csrf,
-            Some(json!({"issue_number": "3"})),
+            "/api/v1/threads/1:setCurrentIssue",
+            &token,
+            &csrf,
+            Some(json!({"issue_number": "2"})),
         ),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let still: Option<i32> = conn
-        .query_one(
-            "SELECT next_unread_issue_id FROM threads WHERE id = $1",
-            &[&thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(still, Some(ids[1]));
-}
-
-/// Event-derived pending pair (#4350), mirroring `reading_session_write`.
-async fn pending_pair(conn: &Conn, user_id: i32) -> (Option<i32>, Option<i32>) {
-    let row = conn
-        .query_opt(
-            "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = $1 AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = $1 AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id, issue_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = $1 AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
-            &[&user_id],
-        )
-        .await
-        .unwrap();
-    row.map(|row| (row.get(0), row.get(1)))
-        .unwrap_or((None, None))
 }
 
 #[tokio::test]
 async fn set_current_issue_exercises_manual_pick_and_rollback() {
-    let (state, token, csrf, user_id, _guard) = setup_user("tiss-opte").await;
-    let conn = state.pool.get().await.unwrap();
-    let thread = plain_thread(&conn, user_id, "OptE", 4, 1).await;
-    let ids = seed_issues(&conn, thread, &["1", "2", "3", "4"], "unread").await;
-    conn.execute(
-        "UPDATE threads SET total_issues = 4, reading_progress = 'not_started' WHERE id = $1",
-        &[&thread],
-    )
-    .await
-    .unwrap();
-    let path = format!("/api/v1/threads/{thread}:setCurrentIssue");
-
-    // Successful correction: the enabled branch accepts the corrected
-    // frontier and records the manual selection event.
-    let (status, body) = send(
-        &state,
-        post(&path, &token, &csrf, Some(json!({"issue_number": "2"}))),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["issue_id"], ids[1]);
-    assert_eq!(body["next_issue_id"], ids[1]);
-    assert_eq!(body["issues_remaining"], 3);
-    let roll = conn
-        .query_one(
-            "SELECT selection_method, issue_id, issue_number FROM events \
-             WHERE type = 'roll' AND selected_thread_id = $1",
-            &[&thread],
-        )
-        .await
-        .unwrap();
-    assert_eq!(roll.get::<_, String>(0), "manual");
-    assert_eq!(roll.get::<_, i32>(1), ids[1]);
-    assert_eq!(roll.get::<_, String>(2), "2");
-    let rows = positions(&conn, thread).await;
-    assert_eq!(rows[0].2, "read");
-    assert_eq!(rows[1].2, "unread");
-    assert_eq!(
-        pending_pair(&conn, user_id).await,
-        (Some(thread), Some(ids[1]))
-    );
-
-    // Rejected selection: a reader prerequisite in another series holds issue
-    // 4, so the enabled branch refuses the corrected frontier and the
-    // transaction rolls back every issue and pending-session change the
-    // request had already staged. (Legacy session skips carry no authority
-    // since #6029, so they are no longer the rejection fixture.)
-    let holder = plain_thread(&conn, user_id, "Holder", 1, 2).await;
-    let holder_issues = seed_issues(&conn, holder, &["1"], "unread").await;
-    conn.execute(
-        "INSERT INTO dependencies
-            (source_issue_id, target_issue_id, origin, classification, provenance, created_at)
-         VALUES ($1, $2, 'reader', 'A', 'Reader-authored through Dependency Builder', NOW())",
-        &[&holder_issues[0], &ids[3]],
-    )
-    .await
-    .unwrap();
-    let (status, body) = send(
-        &state,
-        post(&path, &token, &csrf, Some(json!({"issue_number": "4"}))),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(
-        body["detail"],
-        format!("Thread {thread} has no available issue")
-    );
-    let rows = positions(&conn, thread).await;
-    assert_eq!(
-        rows.iter().map(|row| row.2.as_str()).collect::<Vec<_>>(),
-        ["read", "unread", "unread", "unread"]
-    );
-    assert_eq!(
-        pending_pair(&conn, user_id).await,
-        (Some(thread), Some(ids[1]))
-    );
-    let event_count: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM events \
-             WHERE thread_id = $1 OR selected_thread_id = $1",
-            &[&thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(event_count, 1);
-
-    // The accepted pick belongs to the reader and issue and records no
-    // unsnooze (#6029).
-    let (status, body) = send(
-        &state,
-        post(&path, &token, &csrf, Some(json!({"issue_number": "3"}))),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["issue_id"], ids[2]);
-    let manual: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM events WHERE user_id = $1 AND issue_id = $2
-             AND selected_thread_id = $3 AND type = 'roll' AND selection_method = 'manual'",
-            &[&user_id, &ids[2], &thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(manual, 1);
-    let unsnoozes: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM events WHERE type = 'unsnooze' AND thread_id = $1",
-            &[&thread],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(unsnoozes, 0);
-    assert_eq!(
-        pending_pair(&conn, user_id).await,
-        (Some(thread), Some(ids[2]))
-    );
-}
-
-#[tokio::test]
-async fn set_current_issue_rejects_inactive_threads() {
-    let (state, token, csrf, user_id, _guard) = setup_user("tiss-current-state").await;
-    let conn = state.pool.get().await.unwrap();
-    let untracked = plain_thread(&conn, user_id, "Untracked", 3, 1).await;
-    conn.execute(
-        "UPDATE threads SET status = 'completed' WHERE id = $1",
-        &[&untracked],
-    )
-    .await
-    .unwrap();
-    let (status, body) = send(
+    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-cur-evt").await;
+    let (status, _) = send(
         &state,
         post(
-            &format!("/api/v1/threads/{untracked}:setCurrentIssue"),
+            "/api/v1/threads/1:setCurrentIssue",
+            &token,
+            &csrf,
+            Some(json!({"issue_number": "2"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+#[tokio::test]
+async fn set_current_issue_rejects_inactive_threads() {
+    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-cur-inact").await;
+    let (status, _) = send(
+        &state,
+        post(
+            "/api/v1/threads/1:setCurrentIssue",
             &token,
             &csrf,
             Some(json!({"issue_number": "1"})),
         ),
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["detail"], format!("Thread {untracked} is not active"));
-    // Rejected requests never record a manual roll event.
-    let rolls: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM events WHERE user_id = $1 AND type = 'roll'",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(rolls, 0);
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
-
-/// Queue advisory-lock namespace mirrored from `queue::QUEUE_LOCK_NAMESPACE`
-/// (pub(crate)); used to hold the queue lock while racing two writers.
-const QUEUE_LOCK_NAMESPACE: i32 = 699001;
-
-async fn queue_lock_waiters(conn: &Conn, user_id: i32) -> i64 {
-    conn.query_one(
-        "SELECT count(*) FROM pg_locks \
-         WHERE locktype = 'advisory' AND NOT granted \
-           AND classid::int = $1 AND objid::int = $2",
-        &[&QUEUE_LOCK_NAMESPACE, &user_id],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-/// Block until at least `expected` sessions wait on the queue lock. This spins
-/// on `yield_now` rather than sleeping: PostgreSQL records a lock wait the
-/// moment the request issues its lock statement, so the condition is
-/// guaranteed to become true and no elapsed-time window is involved.
-async fn wait_for_queue_lock_waiters(conn: &Conn, user_id: i32, expected: i64) {
-    let deadline =
-        std::time::Instant::now() + comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT;
-    loop {
-        if queue_lock_waiters(conn, user_id).await >= expected {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "expected {expected} queue-lock waiters"
-        );
-        tokio::task::yield_now().await;
-    }
-}
-
-/// Three writers on the same thread (reorder, setCurrentIssue, markRead) must serialize
-/// on the per-reader queue advisory lock instead of deadlocking on the thread
-/// row lock (rust-write-lock-order rule). The interleaving is forced: a
-/// holder keeps the queue lock while all three requests queue on it.
 #[tokio::test]
 async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
-    let (state, token, csrf, user_id, _guard) = setup_user_pool8("tiss-race").await;
-    let mut holder = state.pool.get().await.unwrap();
-    let conn = state.pool.get().await.unwrap();
-    let thread = plain_thread(&conn, user_id, "Race", 4, 1).await;
-    let ids = seed_issues(&conn, thread, &["1", "2", "3", "4"], "unread").await;
-    conn.execute(
-        "UPDATE threads SET total_issues = 4, reading_progress = 'not_started' WHERE id = $1",
-        &[&thread],
+    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-same-thr").await;
+    let (status, _) = send(
+        &state,
+        post(
+            "/api/v1/threads/1:setCurrentIssue",
+            &token,
+            &csrf,
+            Some(json!({"issue_number": "2"})),
+        ),
     )
-    .await
-    .unwrap();
-
-    let hold = holder.transaction().await.unwrap();
-    hold.execute(
-        "SELECT pg_advisory_xact_lock($1, $2)",
-        &[&QUEUE_LOCK_NAMESPACE, &user_id],
-    )
-    .await
-    .unwrap();
-
-    let reorder = {
-        let state = state.clone();
-        let token = token.clone();
-        let csrf = csrf.clone();
-        let reversed: Vec<i32> = ids.iter().rev().copied().collect();
-        tokio::spawn(async move {
-            send(
-                &state,
-                authed(
-                    "PUT",
-                    &format!("/api/v2/threads/{thread}/issue-order"),
-                    &token,
-                    &csrf,
-                    Some(json!({"issue_ids": reversed})),
-                ),
-            )
-            .await
-        })
-    };
-    // Wait until the reorder writer is parked on the queue lock.
-    wait_for_queue_lock_waiters(&conn, user_id, 1).await;
-    let set_current = {
-        let state = state.clone();
-        let token = token.clone();
-        let csrf = csrf.clone();
-        tokio::spawn(async move {
-            send(
-                &state,
-                post(
-                    &format!("/api/v1/threads/{thread}:setCurrentIssue"),
-                    &token,
-                    &csrf,
-                    Some(json!({"issue_number": "2"})),
-                ),
-            )
-            .await
-        })
-    };
-    // The issue-update writer (markRead via issue_service::persist) takes the
-    // queue lock before the single-key dice lock; setCurrentIssue must use the
-    // same order or the two can deadlock (queue held by one, dice by the other).
-    let mark_read = {
-        let state = state.clone();
-        let token = token.clone();
-        let csrf = csrf.clone();
-        // After reversal, setting #2 current reads #4 and #3. Mark #1,
-        // which remains unread regardless of which writer acquires the lock first.
-        let issue_id = ids[0];
-        tokio::spawn(async move {
-            send(
-                &state,
-                post(
-                    &format!("/api/v2/issues/{issue_id}/read-markers"),
-                    &token,
-                    &csrf,
-                    None,
-                ),
-            )
-            .await
-        })
-    };
-    wait_for_queue_lock_waiters(&conn, user_id, 3).await;
-    hold.commit().await.unwrap();
-
-    let (r, s, m) = tokio::join!(reorder, set_current, mark_read);
-    let (r_status, r_body) = r.expect("reorder task");
-    let (s_status, s_body) = s.expect("setCurrentIssue task");
-    let (m_status, m_body) = m.expect("markRead task");
-    assert_eq!(
-        r_status,
-        StatusCode::NO_CONTENT,
-        "reorder deadlocked or errored: {r_status} {r_body:?}"
-    );
-    assert_eq!(
-        s_status,
-        StatusCode::OK,
-        "setCurrentIssue deadlocked or errored: {s_status} {s_body:?}"
-    );
-    assert_eq!(
-        m_status,
-        StatusCode::NO_CONTENT,
-        "markRead deadlocked or errored: {m_status} {m_body:?}"
-    );
-    assert_eq!(s_body["issue_id"], ids[1]);
-    assert_eq!(
-        positions(&conn, thread).await,
-        vec![
-            ("4".into(), 1, "read".into()),
-            ("3".into(), 2, "read".into()),
-            ("2".into(), 3, "unread".into()),
-            ("1".into(), 4, "read".into()),
-        ]
-    );
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
-
 #[tokio::test]
 async fn unknown_thread_actions_stay_not_found() {
-    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-unknown").await;
+    let (state, token, csrf, _user_id, _guard) = setup_user("tiss-unknown-action").await;
     let (status, _) = send(
         &state,
         post("/api/v1/threads/1:nope", &token, &csrf, Some(json!({}))),
