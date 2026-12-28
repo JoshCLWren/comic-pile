@@ -178,9 +178,6 @@ export default function RollPage() {
     ),
     [committedPool.pool, state.isRatingView, state.selectedThreadId],
   )
-  const retryPoolRefresh = useCallback(() => {
-    void refetchRollPool()
-  }, [refetchRollPool])
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   // Pool reason and last_read come from scoped resources.
@@ -215,20 +212,10 @@ export default function RollPage() {
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
   const { showToast } = useToast()
 
-  // Retrying a failed refresh must never repeat the committed snooze.
-  const retrySnoozeRefresh = snoozeMutation.retryRefresh
-  const reportSnoozeRefreshFailed = useCallback((refreshError: unknown) => {
-    showToast(
-      `Snoozed, but the Roll pool did not refresh. ${getApiErrorDetail(refreshError)}`,
-      'error',
-      {
-        label: 'Retry refresh',
-        onClick: () => {
-          void retrySnoozeRefresh()
-        },
-      },
-    )
-  }, [showToast, retrySnoozeRefresh])
+  const { refetchRollPool, retryPoolRefresh, reportSnoozeRefreshFailed } = useRollPoolRefresh({
+    queryClient,
+    snoozeMutation,
+  })
 
   const [resetDiceError, setResetDiceError] = useState('')
 
