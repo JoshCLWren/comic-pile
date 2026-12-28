@@ -31,7 +31,8 @@ Start with the Roll snooze shelf's `POST /api/v2/threads:batchGet`:
    Pass raw path values and separate query/header objects where required. The adapter
    handles encoding and delegates to the existing Axios client. Narrow rejected requests
    with Axios and `OperationError<method, path>`. Do not copy wire interfaces or pass a
-   response generic. The old generated SDK remains only for callers not yet migrated.
+   response generic. There is no generated SDK client; every caller uses
+   `typedOperation` / `HttpClient` against the generated OpenAPI types.
 4. Run `cargo test --locked -p comicpile-roll-service --lib thread_summaries` and, with
    `RUST_ROLL_TEST_DATABASE_URL` pointing to a disposable test database,
    `cargo test --locked -p comicpile-roll-service --test thread_summaries_batch_get_http`.
