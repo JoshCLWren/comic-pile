@@ -227,6 +227,7 @@ def default_disposition(path: str) -> tuple[str, str, str, str]:
         "docs/CBL_SERIES_NAMING.md",
         "docs/CBL_SOURCE_LABELS.md",
         "docs/CHATGPT_FACTORY_PROMPT.md",
+        "docs/COMIC_FACTS_DESIGN.md",
         "docs/COMICVINE_RUNTIME_FALLBACK.md",
         "docs/CREATOR_SUMMARY_READ.md",
         "docs/DATABASE_SAVE_LOAD.md",
