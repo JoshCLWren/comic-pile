@@ -183,7 +183,7 @@ async fn persist_matched(
     let transaction = connection
         .transaction()
         .await
-        .map_err(crate::db::mutation_error)?;
+        .map_err(db::query_error)?;
     let fact_params: &[&(dyn tokio_postgres::types::ToSql + Sync)] = &[
         &identity_id,
         &facts.metron_issue_id,
@@ -198,28 +198,28 @@ async fn persist_matched(
     transaction
         .execute(sql::UPSERT_MATCHED_FACT_SQL, fact_params)
         .await
-        .map_err(crate::db::mutation_error)?;
+        .map_err(db::query_error)?;
     transaction
         .execute(sql::DELETE_VARIANTS_SQL, &[&identity_id])
         .await
-        .map_err(crate::db::mutation_error)?;
+        .map_err(db::query_error)?;
     for variant_id in &facts.variant_metron_issue_ids {
         let params: &[&(dyn tokio_postgres::types::ToSql + Sync)] = &[&identity_id, variant_id];
         transaction
             .execute(sql::INSERT_VARIANT_SQL, params)
             .await
-            .map_err(crate::db::mutation_error)?;
+            .map_err(db::query_error)?;
     }
     transaction
         .execute(sql::DELETE_REPRINTS_SQL, &[&identity_id])
         .await
-        .map_err(crate::db::mutation_error)?;
+        .map_err(db::query_error)?;
     for reprint_id in &facts.reprint_metron_issue_ids {
         let params: &[&(dyn tokio_postgres::types::ToSql + Sync)] = &[&identity_id, reprint_id];
         transaction
             .execute(sql::INSERT_REPRINT_SQL, params)
             .await
-            .map_err(crate::db::mutation_error)?;
+            .map_err(db::query_error)?;
     }
     let matched_state: &str = "matched";
     let metron_key: Option<i64> = Some(facts.metron_issue_id);
@@ -228,11 +228,11 @@ async fn persist_matched(
     transaction
         .execute(sql::UPSERT_STATE_SQL, state_params)
         .await
-        .map_err(crate::db::mutation_error)?;
+        .map_err(db::query_error)?;
     transaction
         .commit()
         .await
-        .map_err(crate::db::mutation_error)?;
+        .map_err(db::query_error)?;
     Ok(())
 }
 
@@ -244,7 +244,7 @@ async fn persist_none(state: &Arc<AppState>, identity_id: i32) -> Result<(), Api
     connection
         .execute(sql::UPSERT_STATE_SQL, params)
         .await
-        .map_err(crate::db::mutation_error)?;
+        .map_err(db::query_error)?;
     Ok(())
 }
 
