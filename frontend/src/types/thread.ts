@@ -10,7 +10,7 @@ import type { components, operations } from '../generated/openapi'
 export type Thread = Omit<components['schemas']['ThreadResponse'], 'format'>
 
 /** Thread returned by `POST /api/v2/threads/{thread_id}:reactivate` (#6756). */
-export type ReactivatedThread = components['schemas']['ThreadResponse']
+export type ReactivatedThread = components['schemas']['NativeThreadResponse']
 
 /**
  * `GET /api/v2/threads/{id}` adds the owner's finished-publishing mark (#6795).

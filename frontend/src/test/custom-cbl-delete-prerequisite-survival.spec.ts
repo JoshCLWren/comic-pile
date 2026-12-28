@@ -2,12 +2,13 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { authHeaders, createThread, getFirstIssueId } from './helpers'
 import type { CustomCBL, ReadingListReader } from '../services/api-custom-cbl'
+import type {
+  CreateDependencyResponse,
+  GetIssueDependenciesResponse,
+  IssueCardsResponse,
+  IssueReadRateResponse,
+} from '../generated/nativeV2Client'
 import type { components } from '../generated/openapi'
-
-type CreateDependencyResponse = components['schemas']['DependencyResponse']
-type GetIssueDependenciesResponse = components['schemas']['IssueDependenciesResponse']
-type IssueCardsResponse = components['schemas']['IssueCardsResponse']
-type IssueReadRateResponse = components['schemas']['IssueReadRateResponse']
 
 type ListActivityResponse = components['schemas']['ActivityResponse']
 

@@ -45,7 +45,6 @@ const thread: Thread = {
   notes: null,
   is_test: false,
   created_at: '2026-08-03T00:00:00Z',
-  manual_creator_credits: [],
 }
 
 function createSpiedClient() {
@@ -609,6 +608,7 @@ describe('targeted cache effects', () => {
       queryKey: queryKeys.excluded.memberStatusAll(),
     })
   })
+
 
 
   it('refreshes Roll, Reading List, and issue-card views after a thread rename without resetting queue pages (#5264)', async () => {

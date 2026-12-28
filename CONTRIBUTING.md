@@ -97,7 +97,7 @@ application runtime to install.
   only for a brand-new family or a non-dispatch ingress exception.
 - Request/response types are Rust `serde`/`utoipa` DTOs. Generated native contracts
   (`native/contracts/{v2-runtime,same-path-runtime}.openapi.json`), `frontend/src/generated/openapi.ts`
-  `frontend/src/generated/openapi.ts` is a gitignored build output. The one committed API file is the
+  and `frontend/src/generated/nativeV2Client.ts` are gitignored build outputs. The one committed API file is the
   snapshot `frontend/src/generated/openapi.json`.
 - Database access uses `deadpool-postgres`/`tokio-postgres`; shared pool and SQL
   helpers live in `native/roll-service/src/db.rs`.

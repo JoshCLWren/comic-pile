@@ -24,7 +24,7 @@ runs:
         pnpm install --frozen-lockfile
 
     # The vitest shards invoke vitest directly, so the pnpm pretest hook does
-    # not run; render openapi.ts from the committed
+    # not run; render openapi.ts and nativeV2Client.ts from the committed
     # snapshot here (Node only) before the tests import them.
     - name: Render generated API artifacts from the snapshot
       shell: sh

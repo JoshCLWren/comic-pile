@@ -18,9 +18,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { createThread, gotoRollPage, waitForRollPageReady } from './helpers'
-import type { components } from '../generated/openapi'
-
-type IssueReadRateResponse = components['schemas']['IssueReadRateResponse']
+import type { IssueReadRateResponse } from '../generated/nativeV2Client'
 
 test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => {
   /**

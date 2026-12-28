@@ -1,11 +1,11 @@
 import { describe, expectTypeOf, it } from 'vitest'
 
-import type { components } from '../generated/openapi'
-
-type NativeCreatorsListResponse = components['schemas']['CreatorListResponse']
-type NativeCreatorDetailResponse = components['schemas']['CreatorDetailResponse']
-type NativeCreatorSeriesIssuesResponse = components['schemas']['CreatorSeriesIssueListResponse']
-type NativeCreatorSummariesResponse = components['schemas']['CreatorSummariesResponse']
+import type {
+  CreatorsListResponse as NativeCreatorsListResponse,
+  CreatorsDetailResponse as NativeCreatorDetailResponse,
+  CreatorsSeriesIssuesResponse as NativeCreatorSeriesIssuesResponse,
+  CreatorsSummariesResponse as NativeCreatorSummariesResponse,
+} from '../generated/nativeV2Client'
 import type {
   CreatorSummaryItem,
   CreatorRoleStat,

@@ -1,29 +1,36 @@
 #!/usr/bin/env node
 /**
- * Build the API contract snapshot and frontend API types (#6751, #6766).
+ * Build the API contract snapshot and the frontend API files (#6751).
  *
  * Exactly one generated API file is committed: the canonical OpenAPI snapshot
- * frontend/src/generated/openapi.json, exported from the handler-coupled Rust
- * router. Frontend-only checkouts compile from that snapshot without Rust.
- * openapi.ts stays an untracked build output.
+ * frontend/src/generated/openapi.json. It is the owner's narrow exception to
+ * the 2026-11-29 rule that parallel PRs never share generated files, so that a
+ * frontend-only checkout never compiles Rust. openapi.ts and nativeV2Client.ts
+ * stay untracked build outputs.
  *
  * Modes:
  *   --contract        `pnpm run generate:api-contract` (needs cargo). Runs the
- *                     canonical Rust OpenAPI exporter and writes the snapshot,
- *                     then renders the types.
+ *                     `v2_openapi` and `same_path_openapi` examples of
+ *                     comicpile-roll-service, merges their contracts into the
+ *                     snapshot, then renders the types and client.
  *   --types           `pnpm run generate:api-types` (Node only). Renders
- *                     openapi.ts from the snapshot.
- *   --ensure          Frontend pnpm pre-hook (Node only): --types, skipped when
- *                     a stamp shows the output already matches the snapshot.
+ *                     openapi.ts and nativeV2Client.ts from the snapshot.
+ *   --ensure          What the frontend pnpm pre-hooks run (Node only): the
+ *                     --types step, skipped when a stamp shows the outputs
+ *                     already match the snapshot and generators.
  *   --check-contract  Current-commit drift guard (needs cargo). Regenerates the
- *                     snapshot from Rust into a temporary directory and fails
- *                     unless the committed snapshot matches byte for byte.
- *   --contracts       Writes only the gitignored Rust contract under
- *                     native/contracts/ (needs cargo), for route checks.
+ *                     snapshot from Rust into a temporary directory, without
+ *                     reading the tracked file, and fails unless the committed
+ *                     snapshot matches byte for byte. Kept for deploy/local
+ *                     callers that have no separate generation step.
+ *   --contracts       Writes only the two gitignored Rust contracts under
+ *                     native/contracts/ (needs cargo), for the route checks
+ *                     that read them.
  *   --generate-candidate <path>
  *                     One generation for a whole CI job (needs cargo): runs the
- *                     Rust exporter once, writes the gitignored contract, and
- *                     renders the snapshot candidate to <path>.
+ *                     two Rust examples once, writes the gitignored contracts
+ *                     under native/contracts/, and renders the snapshot
+ *                     candidate to <path>.
  *   --compare-candidate <path>
  *                     Node-only drift guard for a job that already generated:
  *                     fails unless the committed snapshot matches the
@@ -36,6 +43,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {clientOpenapiSchema, renderOpenapiSchema} from './export_openapi_schema.mjs';
+import {CLIENT_OUTPUT} from './generate_native_client.mjs';
 import {GENERATOR_BIN, GENERATOR_PACKAGE, SCHEMA_INPUT, TYPES_OUTPUT, main as generateTypes} from './generate_openapi_types.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,27 +52,18 @@ export const SNAPSHOT = SCHEMA_INPUT;
 export const REGENERATE_COMMAND = 'pnpm run generate:api-contract';
 export const CONTRACTS = [
   {example: 'v2_openapi', output: 'native/contracts/v2-runtime.openapi.json'},
+  {example: 'same_path_openapi', output: 'native/contracts/same-path-runtime.openapi.json'},
 ];
-export const FRONTEND_OUTPUTS = [TYPES_OUTPUT];
+export const FRONTEND_OUTPUTS = [TYPES_OUTPUT, CLIENT_OUTPUT];
 export const STAMP = 'frontend/src/generated/.api-types.stamp';
 const STAMP_INPUTS = [
   SNAPSHOT,
   'scripts/generate_openapi_types.mjs',
+  'scripts/generate_native_client.mjs',
+  'scripts/export_openapi_schema.mjs',
 ];
 
-function sortKeysDeep(value) {
-  if (Array.isArray(value)) return value.map(sortKeysDeep);
-  if (value !== null && Object.prototype.toString.call(value) === '[object Object]') {
-    return Object.fromEntries(Object.keys(value).sort().map((k) => [k, sortKeysDeep(value[k])]));
-  }
-  return value;
-}
-
-export function renderSnapshot(schema) {
-  return `${JSON.stringify(sortKeysDeep(schema), null, 2)}\n`;
-}
-
-/** Run the canonical Rust OpenAPI exporter, writing the contract under `dir`. */
+/** Run the two Rust contract examples, writing each contract under `dir`. */
 export function generateContracts(root = ROOT, dir = root) {
   const written = {};
   for (const {example, output} of CONTRACTS) {
@@ -80,26 +80,26 @@ export function generateContracts(root = ROOT, dir = root) {
     fs.writeFileSync(target, result.stdout, 'utf8');
     written[example] = target;
   }
-  return {canonical: written.v2_openapi};
+  return {nativeRuntime: written.v2_openapi, samePath: written.same_path_openapi};
 }
 
-/** The snapshot text for a contract already written to disk. */
-export function renderSnapshotFromContract(contractPath) {
-  return renderSnapshot(JSON.parse(fs.readFileSync(contractPath, 'utf8')));
+/** The snapshot text for contracts already written to disk. */
+export function renderSnapshot(contracts) {
+  return renderOpenapiSchema(clientOpenapiSchema(contracts));
 }
 
 /** The snapshot text the Rust router describes right now. */
 export function renderSnapshotFromRust(root = ROOT, dir = root) {
-  return renderSnapshotFromContract(generateContracts(root, dir).canonical);
+  return renderSnapshot(generateContracts(root, dir));
 }
 
 /**
- * Run the Rust exporter once, keep its contract for route checks, and write the
- * rendered snapshot to `candidate` for later comparisons.
+ * Run the Rust examples once, keep their contracts for the route checks, and
+ * write the rendered snapshot to `candidate` for later comparisons.
  */
 export function writeSnapshotCandidate(candidate, root = ROOT) {
   const target = path.resolve(candidate);
-  const rendered = renderSnapshotFromRust(root);
+  const rendered = renderSnapshot(generateContracts(root));
   fs.mkdirSync(path.dirname(target), {recursive: true});
   fs.writeFileSync(target, rendered, 'utf8');
   return target;
@@ -134,6 +134,8 @@ const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 
 /** Fingerprint of everything the Node-only type step reads, including the generator binary itself. */
 export function typesFingerprint(root = ROOT) {
+  // A manually replaced generator binary must not keep a stale stamp valid:
+  // hash the binary (the lockfile-pinned .bin shim follows at generation time).
   const binPath = path.join(root, GENERATOR_BIN);
   const binaryHash = fs.existsSync(binPath) ? sha256(fs.readFileSync(binPath)) : 'missing';
   const parts = STAMP_INPUTS.map((rel) => `${rel}:${sha256(fs.readFileSync(path.join(root, rel)))}`);
@@ -166,6 +168,7 @@ export function main(argv = process.argv.slice(2), {root = ROOT} = {}) {
   ];
   const takesCandidate = mode === '--generate-candidate' || mode === '--compare-candidate';
   const expectedArgs = takesCandidate ? 2 : 1;
+  // No arguments at all keeps defaulting to --contract.
   const hasValidArgs = argv.length === expectedArgs || (argv.length === 0 && mode === '--contract');
   if (!modes.includes(mode) || !hasValidArgs) {
     console.error(`usage: generate_api_artifacts.mjs [${modes.join(' | ')}]`);
@@ -175,7 +178,7 @@ export function main(argv = process.argv.slice(2), {root = ROOT} = {}) {
   if (mode === '--generate-candidate') {
     const target = writeSnapshotCandidate(argv[1], root);
     console.log(`Wrote API snapshot candidate from the Rust router: ${target}`);
-    console.log(`Wrote Rust contract: ${CONTRACTS.map(({output}) => output).join(', ')}`);
+    console.log(`Wrote Rust contracts: ${CONTRACTS.map(({output}) => output).join(', ')}`);
     return 0;
   }
   if (mode === '--compare-candidate') {
@@ -191,7 +194,7 @@ export function main(argv = process.argv.slice(2), {root = ROOT} = {}) {
   }
   if (mode === '--contracts') {
     generateContracts(root);
-    console.log(`Wrote Rust contract: ${CONTRACTS.map(({output}) => output).join(', ')}`);
+    console.log(`Wrote Rust contracts: ${CONTRACTS.map(({output}) => output).join(', ')}`);
     return 0;
   }
   if (mode === '--contract') {

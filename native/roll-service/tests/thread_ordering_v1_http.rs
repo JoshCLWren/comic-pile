@@ -122,6 +122,7 @@ fn post(path: &str, token: &str, csrf: &str, body: Option<Value>) -> Request<Bod
 async fn every_operation_requires_authentication() {
     let (state, _token, _csrf, _user_id, _guard) = setup_user("tord-auth").await;
     for (method, path) in [
+        ("GET", "/api/v1/threads/1/dependency-order-check"),
         ("GET", "/api/v2/threads/1/readingOrders"),
         ("GET", "/api/v2/threads/1/connections"),
     ] {
@@ -141,21 +142,6 @@ async fn every_operation_requires_authentication() {
             "{method} {path}: {body:?}"
         );
     }
-
-    let (status, _body) = send(
-        &state,
-        Request::builder()
-            .method("GET")
-            .uri("/api/v1/threads/1/dependency-order-check")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::NOT_FOUND,
-        "retired dependency-order-check must stay unmounted"
-    );
 }
 
 #[tokio::test]
@@ -470,17 +456,64 @@ async fn connected_threads_report_direction_and_issue_level_cycles() {
 
 #[tokio::test]
 async fn order_check_reports_position_conflicts() {
-    let (state, token, csrf, _user_id, _guard) = setup_user("tord-ord-ret").await;
-    let (status, _) = send(
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-order").await;
+    let (token2, csrf2, user2) = register_extra_user(&state, "tord-order2").await;
+    let conn = state.pool.get().await.unwrap();
+    let t = thread(&conn, user_id, "Ordered").await;
+    let i1 = issue(&conn, t, "1", 1, "unread").await;
+    let i2 = issue(&conn, t, "2", 2, "unread").await;
+    let i3 = issue(&conn, t, "3", 3, "unread").await;
+    dependency(&conn, i2, i1, None).await; // conflict: 2 must precede 1
+    dependency(&conn, i1, i3, None).await; // consistent
+    let foreign = thread(&conn, user2, "Foreign").await;
+
+    let (status, body) = send(
         &state,
-        get("/api/v1/threads/1/dependency-order-check", &token, &csrf),
+        get(
+            &format!("/api/v1/threads/{t}/dependency-order-check"),
+            &token,
+            &csrf,
+        ),
     )
     .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(
-        status,
-        StatusCode::NOT_FOUND,
-        "retired dependency-order-check must stay unmounted"
+        body,
+        json!({
+            "thread_id": t,
+            "conflicts": [{
+                "issue_id": i2,
+                "issue_number": "2",
+                "position": 2,
+                "dependency_requires_before": [{"issue_id": i1, "issue_number": "1", "position": 1}],
+                "conflict": "position 2 comes after issue at position 1, but dependency says it must come before"
+            }]
+        })
     );
+
+    // #5958: the v1 `issues:validateOrder` preview was retired without a v2
+    // successor; only the still-owned dependency-order-check remains.
+    for path in ["dependency-order-check"] {
+        for (who, who_csrf, id) in [
+            (&token, &csrf, 999_999),
+            (&token, &csrf, foreign),
+            (&token2, &csrf2, t),
+        ] {
+            let (status, body) = send(
+                &state,
+                get(&format!("/api/v1/threads/{id}/{path}"), who, who_csrf),
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body:?}");
+            assert_eq!(body["detail"], format!("Thread {id} not found"));
+        }
+        let (status, _) = send(
+            &state,
+            get(&format!("/api/v1/threads/nope/{path}"), &token, &csrf),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
 }
 
 #[tokio::test]

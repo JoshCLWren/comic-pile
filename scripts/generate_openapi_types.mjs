@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 /**
- * Generate the frontend API types from the committed OpenAPI snapshot, with
- * Node only (#6751, #6766).
+ * Generate the frontend API types and native client from the committed
+ * OpenAPI snapshot, with Node only (#6751).
  *
  * Input: frontend/src/generated/openapi.json, the one tracked API snapshot that
- * `pnpm run generate:api-contract` derives from the Rust router. Output (never
- * committed): frontend/src/generated/openapi.ts, rendered by the lockfile-pinned
- * openapi-typescript in tools/openapi-types. No cargo, network or running
- * backend is involved. `--check` verifies the output without writing.
+ * `pnpm run generate:api-contract` derives from the Rust router. Outputs (never
+ * committed): frontend/src/generated/openapi.ts, rendered by the
+ * lockfile-pinned openapi-typescript in tools/openapi-types, and
+ * frontend/src/generated/nativeV2Client.ts. No cargo, network or running
+ * backend is involved. `--check` verifies both outputs without writing.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {CLIENT_OUTPUT, generateNativeClient, renderNativeClient} from './generate_native_client.mjs';
+import {parseJsonPreservingFloats} from './export_openapi_schema.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SCHEMA_INPUT = 'frontend/src/generated/openapi.json';
@@ -49,6 +52,7 @@ export function main(argv = process.argv.slice(2), {root = ROOT} = {}) {
       return 2;
     }
   }
+  const defaultOutputs = schema === SCHEMA_INPUT && output === TYPES_OUTPUT;
   const schemaAbs = path.resolve(root, schema);
   const outputAbs = path.resolve(root, output);
   if (!fs.existsSync(schemaAbs)) {
@@ -59,6 +63,10 @@ export function main(argv = process.argv.slice(2), {root = ROOT} = {}) {
   if (!check) {
     generateTypes(schemaAbs, outputAbs, root);
     console.log(`Generated TypeScript API types with ${GENERATOR_PACKAGE}: ${output}`);
+    if (defaultOutputs) {
+      generateNativeClient(schemaAbs, path.resolve(root, CLIENT_OUTPUT));
+      console.log(`Generated native v2 request client: ${CLIENT_OUTPUT}`);
+    }
     return 0;
   }
 
@@ -66,15 +74,23 @@ export function main(argv = process.argv.slice(2), {root = ROOT} = {}) {
   try {
     const generated = path.join(tmp, path.basename(output));
     generateTypes(schemaAbs, generated, root);
-    if (sameBytes(outputAbs, generated)) {
+    const typesCurrent = sameBytes(outputAbs, generated);
+    let clientCurrent = true;
+    if (defaultOutputs) {
+      const rendered = renderNativeClient(parseJsonPreservingFloats(fs.readFileSync(schemaAbs, 'utf8')));
+      const clientAbs = path.resolve(root, CLIENT_OUTPUT);
+      clientCurrent = fs.existsSync(clientAbs) && fs.readFileSync(clientAbs, 'utf8') === rendered;
+    }
+    if (typesCurrent && clientCurrent) {
       console.log(`Verified generated TypeScript API types: ${output}`);
+      if (defaultOutputs) console.log(`Verified generated native v2 client: ${CLIENT_OUTPUT}`);
       return 0;
     }
   } finally {
     fs.rmSync(tmp, {recursive: true, force: true});
   }
   console.log(
-    `Generated TypeScript API types are stale: ${output}\n` +
+    `Generated TypeScript API artifacts are stale:\n  ${output}\n  ${defaultOutputs ? CLIENT_OUTPUT : 'native v2 client skipped'}\n` +
       'Run `pnpm run generate:api-types`.',
   );
   return 1;

@@ -6,6 +6,7 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // The mounted v2 reading-order-group operations come from their handlers
@@ -16,4 +17,10 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     crate::dependency_groups::contract_routes().into_openapi()
+}
+
+/// Same-path registration for the retained v2 reading-order-group contract
+/// (mounted from its handlers). Published from its documented handlers (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    crate::dependency_groups::DependencyGroupsApi::openapi()
 }

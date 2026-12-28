@@ -187,10 +187,14 @@ async fn source_rows_carry_distinct_safe_covers_and_declared_years() {
 #[tokio::test]
 async fn folder_browse_rows_carry_the_same_preview_facts() {
     let (state, token, _guard) = setup().await;
-    let uri = "/api/v2/cblSources?filter=folder:DC&page_size=50";
-    let (status, body) = get(&state, &token, uri).await;
-    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
-    let johns = row(&body, "DC/Green Lantern by Geoff Johns.cbl");
-    assert_eq!(cover_urls(johns).len(), 3, "{uri}");
-    assert_eq!(johns["year_end"], 2013, "{uri}");
+    for uri in [
+        "/api/v2/cblSources?filter=folder:DC&page_size=50",
+        "/api/v1/issue-identity/cbl-sources/browse?folder=DC&page_size=50",
+    ] {
+        let (status, body) = get(&state, &token, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        let johns = row(&body, "DC/Green Lantern by Geoff Johns.cbl");
+        assert_eq!(cover_urls(johns).len(), 3, "{uri}");
+        assert_eq!(johns["year_end"], 2013, "{uri}");
+    }
 }

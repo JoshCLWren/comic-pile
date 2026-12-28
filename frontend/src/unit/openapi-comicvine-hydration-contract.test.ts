@@ -1,12 +1,10 @@
 import { describe, expectTypeOf, it } from 'vitest'
 
-import type { components } from '../generated/openapi'
+import type { RefreshMetadataResponse } from '../generated/nativeV2Client'
 import type {
   ComicVineHydrationOutcome,
   MetadataRefreshResponse,
 } from '../services/api-comicvine'
-
-type RefreshMetadataResponse = components['schemas']['MetadataRefreshResponse']
 
 
 

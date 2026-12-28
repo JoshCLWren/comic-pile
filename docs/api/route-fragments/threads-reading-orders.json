@@ -51,6 +51,17 @@
       "consumers": [
         "frontend/src/services/api-dependencies.ts"
       ]
+    },
+    {
+      "bucket": "v1_operations",
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/dependency-order-check",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v1/threads/[^/]+/dependency\\-order\\-check$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 4832,
+      "exclude_from_inventory": true
     }
   ],
   "aip_shapes_baseline": [
@@ -71,15 +82,6 @@
         "disposition": "GET /api/v2/threads/{thread_id}/readingOrders",
         "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
         "retired_by_issue": 5958
-      },
-      {
-        "issue": 5709,
-        "method": "GET",
-        "path": "/api/v1/threads/{thread_id}/dependency-order-check",
-        "status": "not-live",
-        "disposition": "GET /api/v2/dependencies/blocked",
-        "notes": "#6766: retired the v1 dependency-order-check read with the remaining v1 thread mounts; no v1 shim remains.",
-        "retired_by_issue": 6766
       }
     ]
   }

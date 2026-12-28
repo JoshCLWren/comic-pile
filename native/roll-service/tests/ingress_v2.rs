@@ -367,11 +367,19 @@ async fn retired_v1_cbl_adoption_routes_ingress_return_json_404() {
 
 #[tokio::test]
 async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
-    // Regression for #5484: the v2 adoption-commit path is registered in this
-    // Vercel entry. An unregistered path falls through to native_not_found's
-    // 404; an authenticated-rust path must reach the dispatched handler's
-    // 401/503 (no DB state here), never the Rust JSON 404 fallback.
+    // Regression for #5484: this Vercel entry registers the source-detail
+    // and adoption-commit paths in addition to the
+    // discover/browse/folders siblings. Unregistered paths fall through to
+    // native_not_found's "Unable to load this CBL source" / 404 on source
+    // detail and adoption commit. An authenticated-rust path must reach the
+    // dispatched handler's 401/503 (no DB state here), never the Rust JSON
+    // 404 fallback.
     let cases = [
+        ("GET", "/api/v1/issue-identity/cbl-sources/26"),
+        (
+            "GET",
+            "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
+        ),
         ("POST", "/api/v2/reading-lists/26/adoption-commits"),
         // #5712 and #7518: the public shared-catalog reads are proved at this
         // ingress, with a database, in cbl_sources_v2_http/public_7518.rs.
@@ -411,9 +419,10 @@ async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
 }
 
 #[tokio::test]
-async fn retired_v1_cbl_source_discover_ingress_returns_404() {
-    // #6766: the v1 CBL source discover read is retired. The path reaches Rust
-    // (Vercel catch-all) but is no longer mounted as a live handler.
+async fn cbl_sources_discover_ingress_reaches_rust_and_requires_auth() {
+    // The bare discover path must be registered in this Vercel entry like
+    // its /browse and /folders siblings; an unregistered path falls through
+    // to the Rust JSON 404 that production CBL source search hit (#5449).
     let mut router = app();
     let response = router
         .call(
@@ -425,12 +434,21 @@ async fn retired_v1_cbl_source_discover_ingress_returns_404() {
         )
         .await
         .expect("router response");
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert!(
+        response.status() == StatusCode::UNAUTHORIZED
+            || response.status() == StatusCode::SERVICE_UNAVAILABLE,
+        "cbl-sources discover must reach Rust ingress, not the 404 fallback, got {}",
+        response.status()
+    );
+    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
     let bytes = to_bytes(response.into_body(), 8192)
         .await
         .expect("body bytes");
     let text = String::from_utf8_lossy(&bytes);
-    assert_eq!(text, r#"{"detail":"Not Found"}"#);
+    assert!(
+        text != r#"{"detail":"Not Found"}"#,
+        "cbl-sources discover must not hit the native 404 fallback: {text}"
+    );
 }
 
 #[tokio::test]

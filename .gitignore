@@ -249,8 +249,8 @@ docs/typing/mypy-inventory.json
 # exception (#6751): the canonical OpenAPI snapshot
 # frontend/src/generated/openapi.json is tracked so frontend builds never need
 # Rust. Regenerate it with `pnpm run generate:api-contract` (needs cargo);
-# never hand-merge it. The frontend pnpm pre-hooks render openapi.ts from it
-# with Node only.
+# never hand-merge it. The frontend pnpm pre-hooks render openapi.ts and
+# nativeV2Client.ts from it with Node only.
 /native/contracts/v2-runtime.openapi.json
 /native/contracts/same-path-runtime.openapi.json
 /native/contracts/threads-v2.openapi.json

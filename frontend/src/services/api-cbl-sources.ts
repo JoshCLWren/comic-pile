@@ -16,7 +16,7 @@ import {
  */
 const PUBLIC_READ = { anonymous: true } as const
 
-export type CBLSourceListDiscoveryItem = components['schemas']['CBLCatalogListItem']
+export type CBLSourceListDiscoveryItem = components['schemas']['CblSourceListDiscoveryItem']
 
 /**
  * One source list row inside the shared catalog, as the v2 List collection
@@ -39,7 +39,7 @@ export interface CBLBreadcrumb {
 }
 
 /** One page of folder contents or catalog-wide search results. */
-export type CBLCatalogBrowsePage = components['schemas']['ListCblSourcesResponse']
+export type CBLCatalogBrowsePage = components['schemas']['CBLCatalogBrowseResponse']
 
 /** Immediate subfolders of one catalog folder, with breadcrumbs and counts. */
 export interface CBLFolderListing {
@@ -56,7 +56,7 @@ export type CBLSourceListDetail = components['schemas']['CblSourceListDetail']
 
 export type CBLComicvineOccurrence = components['schemas']['CblComicvineOccurrence']
 
-export type CBLComicvineOccurrencePage = components['schemas']['ListCblOccurrencesResponse']
+export type CBLComicvineOccurrencePage = components['schemas']['CblComicvineOccurrencePage']
 
 /** Optional paging bounds accepted by the shared-occurrence read. */
 interface CblOccurrenceQuery {

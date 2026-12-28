@@ -51,7 +51,6 @@ const EDITING_THREAD: Thread = {
   is_blocked: false,
   is_test: false,
   blocking_reasons: [],
-  manual_creator_credits: [],
 }
 
 function harnessProps(

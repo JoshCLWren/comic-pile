@@ -1,137 +1,27 @@
 {
-  "families": [
-    {
-      "prefix": "/api/v1/threads/{thread_id}/dependency-order-check",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/catalog/series-mappings/preview",
-      "owner_issue": 5716,
-      "replacement": "POST /api/v2/seriesMappings:preview",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/issue-identity/reading-lists",
-      "owner_issue": 4844,
-      "replacement": "GET /api/v2/reading-lists/{list_id}/export",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/issue-identity/cbl-sources",
-      "owner_issue": 5712,
-      "replacement": "GET /api/v2/cblSources",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/v1/issue-identity/cbl/",
-      "owner_issue": 5714,
-      "replacement": "GET /api/v2/cblSources/{source_id}/adoptionPreview | :planAdoption | :previewReadingGraph",
-      "rollout_status": "slice-open",
-      "notes": "AIP-136 stateless previews; durable write stays on the v2 adoption-commit resource."
-    },
-    {
-      "prefix": "/api/v1/continuity-plans/",
-      "owner_issue": 5715,
-      "replacement": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
-      "rollout_status": "slice-open",
-      "notes": "Stateless preview; no server-side projection mutation."
-    },
-    {
-      "prefix": "/api/v1/bug-reports/",
-      "owner_issue": 5718,
-      "replacement": "POST /api/v2/bugReports",
-      "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/bug-reports/",
-      "owner_issue": 5718,
-      "replacement": "POST /api/v2/bugReports",
-      "rollout_status": "compatibility-alias-debt"
-    },
-    {
-      "prefix": "/api/v1/threads",
-      "owner_issue": 4832,
-      "replacement": "GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]",
-      "rollout_status": "slices-5701-5707",
-      "notes": "Thread family umbrella owner; exact overrides above point at the narrow slice. Custom :migrateToIssues/:setCurrentIssue actions belong to #5707."
-    },
-    {
-      "prefix": "/api/metrics",
-      "owner_issue": 4335,
-      "replacement": "retain-infrastructure",
-      "rollout_status": "active-infrastructure",
-      "notes": "Bounded infrastructure route retained by the cutover epic; not a versioned API contract."
-    },
-    {
-      "prefix": "/api/threads",
-      "owner_issue": 5701,
-      "replacement": "GET /api/v2/threads/{thread_id}",
-      "rollout_status": "compatibility-alias-debt"
-    }
-  ],
-  "overrides": {
-    "DELETE /api/v1/threads/{thread_id}": {
-      "owner_issue": 5958,
-      "replacement": "retire-without-replacement",
-      "rollout_status": "pinned-404",
-      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
-    },
-    "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
-      "owner_issue": 6502,
-      "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
-      "rollout_status": "pinned-404",
-      "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
-    },
-    "GET /api/v1/threads/{thread_id}": {
-      "owner_issue": 5972,
-      "replacement": "GET /api/v2/threads/{thread_id}",
-      "rollout_status": "pinned-404",
-      "notes": "#5972: the v1 detail read is retired; the explicit 404 tombstone overlaps the still-owned POST action dispatcher and must not answer 405."
-    },
-    "POST /api/v1/issue-identity/cbl-sources/compare": {
-      "owner_issue": 6502,
-      "replacement": "POST /api/v2/cblSources:compare",
-      "rollout_status": "pinned-404",
-      "notes": "#6502: the v1 compare POST is retired; the canonical AIP-136 custom method is POST /api/v2/cblSources:compare (#6499). The explicit 404 tombstone overlaps the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route and must not answer 405. AIP-136 stateless bulk ranking stays owned by #5713, not the #5712 catalog-list family."
-    },
-    "POST /api/v1/threads/{thread_id}": {
-      "owner_issue": 5707,
-      "replacement": "POST /api/v2/threads/{thread_id}/issues | PATCH /api/v2/issues/{issue_id}",
-      "rollout_status": "slice-open",
-      "notes": "#5958: retained only for the still-open #5707/#5707 custom actions; the closed-owner slices are gone."
-    },
-    "POST /api/v1/threads/{thread_id}:migrateToIssues": {
-      "owner_issue": 5707,
-      "replacement": "POST /api/v2/threads/{thread_id}/issues",
-      "rollout_status": "slice-blocked-on-p0"
-    },
-    "POST /api/v1/threads/{thread_id}:setCurrentIssue": {
-      "owner_issue": 5707,
-      "replacement": "PATCH /api/v2/issues/{issue_id}",
-      "rollout_status": "slice-blocked-on-p0"
-    },
-    "POST /api/v1/threads/check-duplicates": {
-      "owner_issue": 5958,
-      "replacement": "retire-without-replacement",
-      "rollout_status": "pinned-404",
-      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
-    },
-    "POST /api/v1/threads/groups:batch": {
-      "owner_issue": 5958,
-      "replacement": "retire-without-replacement",
-      "rollout_status": "pinned-404",
-      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
-    },
-    "PUT /api/v1/threads/{thread_id}": {
-      "owner_issue": 5958,
-      "replacement": "retire-without-replacement",
-      "rollout_status": "pinned-404",
-      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
-    }
-  },
+  "schema_version": 1,
+  "issue": 5719,
+  "description": "Curated owner/disposition source for the all-version live route census. Family defaults are applied longest-prefix-first; exact overrides win. Every live v1 or bare /api route must resolve to a specific retirement owner issue and a proposed AIP v2 destination or an explicit retire-without-replacement decision. This is the human-owned input; docs/api/v1-retirement-allowlist.json is generated from it (the census itself is built in memory and not committed).",
+  "known_unowned_baseline": [],
   "retired_cross_references": [
+    {
+      "issue": 4340,
+      "method": "POST",
+      "path": "/api/v2/roll/dismiss-pending",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "notes": "#4340: Cancel clears only the browser-owned pending selection (#6541), and a fresh Roll no longer snoozes the stale stored offer. Absent from the Rust router and the ingress, so the fallback answers 404.",
+      "retired_by_issue": 4340
+    },
+    {
+      "issue": 4299,
+      "method": "GET",
+      "path": "/api/v2/roll/bootstrap",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "notes": "#4299: the whole-library Roll bootstrap is deleted after #4350 moved the page to GET /api/v2/roll/die-state, GET /api/v2/roll/eligible-issue-ids and POST /api/v2/issues/cards. Absent from the Rust router and the ingress, so the fallback answers 404.",
+      "retired_by_issue": 4299
+    },
     {
       "issue": 4549,
       "method": "GET",
@@ -197,15 +87,6 @@
       "notes": "#4549: retired bare auth alias; absent from the Rust router and generated ingress."
     },
     {
-      "issue": 5718,
-      "method": "POST",
-      "path": "/api/bug-reports/",
-      "status": "not-live",
-      "disposition": "POST /api/v2/bugReports",
-      "notes": "#5956: retired after the browser moved to the canonical AIP-133 Create (#5954, verified by #5955). The alias is removed from the Rust router and ingress; the canonical create is POST /api/v2/bugReports.",
-      "retired_by_issue": 5956
-    },
-    {
       "issue": 4595,
       "method": "GET",
       "path": "/api/roll/events/{event_id}/recommendation-explanation",
@@ -213,15 +94,6 @@
       "disposition": "retire-without-replacement",
       "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
       "retired_by_issue": 5958
-    },
-    {
-      "issue": 6766,
-      "method": "GET",
-      "path": "/api/threads/{thread_id}",
-      "status": "not-live",
-      "disposition": "GET /api/v2/threads/{thread_id}",
-      "notes": "#6766: retired the unversioned thread detail alias with the remaining v1/unversioned thread mounts; no shim remains.",
-      "retired_by_issue": 6766
     },
     {
       "issue": 4549,
@@ -286,15 +158,6 @@
       "status": "not-live",
       "disposition": "POST /api/v2/auth/reset-password",
       "notes": "#4549: retired v1 auth alias; absent from the Rust router and generated ingress."
-    },
-    {
-      "issue": 5718,
-      "method": "POST",
-      "path": "/api/v1/bug-reports/",
-      "status": "not-live",
-      "disposition": "POST /api/v2/bugReports",
-      "notes": "#5956: retired after the browser moved to the canonical AIP-133 Create (#5954, verified by #5955). The alias is removed from the Rust router and ingress; the canonical create is POST /api/v2/bugReports.",
-      "retired_by_issue": 5956
     },
     {
       "issue": 5716,
@@ -405,96 +268,6 @@
       "retired_by_issue": 5958
     },
     {
-      "issue": 4843,
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources",
-      "status": "not-live",
-      "disposition": "v2 CBL discovery routes",
-      "notes": "#6766: retired the v1 CBL source list read; canonical discovery lives under the v2 CBL routes. No v1 shim remains.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 4843,
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources/{list_id}",
-      "status": "not-live",
-      "disposition": "v2 CBL discovery routes",
-      "notes": "#6766: retired the v1 CBL source detail read; canonical discovery lives under the v2 CBL routes. No v1 shim remains.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 4843,
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources/browse",
-      "status": "not-live",
-      "disposition": "v2 CBL discovery routes",
-      "notes": "#6766: retired the v1 CBL catalog browse read; canonical discovery lives under the v2 CBL routes. No v1 shim remains.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 4843,
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
-      "status": "not-live",
-      "disposition": "v2 CBL discovery routes",
-      "notes": "#6766: retired the v1 CBL source by-comicvine-issue read; canonical discovery lives under the v2 CBL routes. No v1 shim remains.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 5713,
-      "method": "POST",
-      "path": "/api/v1/issue-identity/cbl-sources/compare",
-      "status": "not-live",
-      "disposition": "POST /api/v2/cblSources:compare",
-      "notes": "#6502: retired the v1 CBL comparison POST after the frontend moved to the v2 AIP-136 custom method (#6499, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment; the tombstone is required because the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route would otherwise answer 405.",
-      "retired_by_issue": 6502
-    },
-    {
-      "issue": 4843,
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources/folders",
-      "status": "not-live",
-      "disposition": "v2 CBL discovery routes",
-      "notes": "#6766: retired the v1 CBL catalog folders read; canonical discovery lives under the v2 CBL routes. No v1 shim remains.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 5714,
-      "method": "POST",
-      "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
-      "status": "not-live",
-      "disposition": "POST /api/v2/cblSources/{source_id}:planAdoption",
-      "notes": "#6506: retired the v1 CBL adoption plan after the frontend moved to the v2 AIP-136 custom method (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 plan is POST /api/v2/cblSources/{source_id}:planAdoption.",
-      "retired_by_issue": 6506
-    },
-    {
-      "issue": 5714,
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
-      "status": "not-live",
-      "disposition": "GET /api/v2/cblSources/{source_id}/adoptionPreview",
-      "notes": "#6506: retired the v1 CBL adoption preview after the frontend moved to the v2 AIP-136 stateless preview (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 preview is GET /api/v2/cblSources/{source_id}/adoptionPreview.",
-      "retired_by_issue": 6506
-    },
-    {
-      "issue": 5714,
-      "method": "POST",
-      "path": "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
-      "status": "not-live",
-      "disposition": "POST /api/v2/cblSources/{source_id}:previewReadingGraph",
-      "notes": "#6506: retired the v1 CBL reading graph preview after the frontend moved to the v2 AIP-136 custom method (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 preview is POST /api/v2/cblSources/{source_id}:previewReadingGraph.",
-      "retired_by_issue": 6506
-    },
-    {
-      "issue": 5713,
-      "method": "GET",
-      "path": "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
-      "status": "not-live",
-      "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
-      "notes": "#6502: retired the v1 reading-list candidate read after the frontend moved to the v2 AIP-132 collection (#6500, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
-      "retired_by_issue": 6502
-    },
-    {
       "issue": 4623,
       "method": "GET",
       "path": "/api/v1/issues/{issue_id}/comicvine",
@@ -517,54 +290,8 @@
       "method": "GET",
       "path": "/api/v1/reading-order-groups/",
       "status": "not-live",
-      "disposition": "GET|POST /api/v2/readingOrderGroups",
-      "notes": "#6766: retired v1 reading-order-groups collection read; canonical v2 collection is live.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 5710,
-      "method": "POST",
-      "path": "/api/v1/reading-order-groups/",
-      "status": "not-live",
-      "disposition": "POST /api/v2/readingOrderGroups",
-      "notes": "#6766: retired v1 reading-order-groups create; canonical v2 create is live.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 5710,
-      "method": "DELETE",
-      "path": "/api/v1/reading-order-groups/{group_id}",
-      "status": "not-live",
-      "disposition": "DELETE /api/v2/readingOrderGroups/{group_id}",
-      "notes": "#6766: retired v1 reading-order-group delete; canonical v2 resource is live.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 5710,
-      "method": "GET",
-      "path": "/api/v1/reading-order-groups/{group_id}",
-      "status": "not-live",
-      "disposition": "GET /api/v2/readingOrderGroups/{group_id}",
-      "notes": "#6766: retired v1 reading-order-group read; canonical v2 resource is live.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 5710,
-      "method": "PATCH",
-      "path": "/api/v1/reading-order-groups/{group_id}",
-      "status": "not-live",
-      "disposition": "PATCH /api/v2/readingOrderGroups/{group_id}",
-      "notes": "#6766: retired v1 reading-order-group patch; canonical v2 resource is live.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 5710,
-      "method": "GET",
-      "path": "/api/v1/reading-order-groups/{group_id}/detail",
-      "status": "not-live",
-      "disposition": "v2 reading-order-group resource",
-      "notes": "#6766: retired v1 reading-order-group detail; canonical v2 resource is live.",
-      "retired_by_issue": 6766
+      "disposition": "GET|POST|PATCH|DELETE /api/v2/readingOrderGroups[/{group_id}]",
+      "notes": "Collection CRUD and /detail are absent from the live Rust router; memberships, ranges and /order remain with #5711."
     },
     {
       "issue": 5711,
@@ -572,13 +299,22 @@
       "path": "/api/v1/reading-order-groups/{group_id}/order",
       "status": "not-live",
       "disposition": "v2 membership/range resources",
-      "notes": "#5958/#6766: retired unowned legacy v1 order write; no v1 shim remains.",
-      "retired_by_issue": 6766
+      "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+      "retired_by_issue": 5958
     },
     {
       "issue": 4849,
       "method": "PUT",
       "path": "/api/v1/releases/",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+      "retired_by_issue": 5958
+    },
+    {
+      "issue": 4849,
+      "method": "GET",
+      "path": "/api/v1/releases/source",
       "status": "not-live",
       "disposition": "retire-without-replacement",
       "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
@@ -603,15 +339,6 @@
       "retired_by_issue": 5958
     },
     {
-      "issue": 4849,
-      "method": "GET",
-      "path": "/api/v1/releases/source",
-      "status": "not-live",
-      "disposition": "retire-without-replacement",
-      "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
-      "retired_by_issue": 5958
-    },
-    {
       "issue": 4595,
       "method": "GET",
       "path": "/api/v1/roll/events/{event_id}/recommendation-explanation",
@@ -629,14 +356,6 @@
       "notes": "Direct v2 issue actions supersede the legacy Roll override; no Rust v1 registration remains."
     },
     {
-      "issue": 5708,
-      "method": "GET",
-      "path": "/api/v1/sessions/{session_id}",
-      "status": "not-live",
-      "disposition": "retire-without-replacement",
-      "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route. #5886 later retired the v2 read-only replacements too; history is GET /api/v2/activity."
-    },
-    {
       "issue": 4343,
       "method": "GET",
       "path": "/api/v1/sessions/current/",
@@ -645,13 +364,12 @@
       "notes": "Event-derived v2 state supersedes the legacy current-session resource."
     },
     {
-      "issue": 5979,
-      "method": "POST",
-      "path": "/api/v1/threads:getBlockingInfo",
+      "issue": 5708,
+      "method": "GET",
+      "path": "/api/v1/sessions/{session_id}",
       "status": "not-live",
-      "disposition": "POST /api/v2/threads:explainEligibility",
-      "notes": "#5979: retired the v1 batch blocking read after the frontend moved to the v2 explainEligibility action (#5976); absent from the Rust router, ingress and route fragment.",
-      "retired_by_issue": 5979
+      "disposition": "retire-without-replacement",
+      "notes": "Legacy sessions list/detail are absent from the live Rust router; #4343 separately owns the retired sessions/current/ route. #5886 later retired the v2 read-only replacements too; history is GET /api/v2/activity."
     },
     {
       "issue": 5702,
@@ -663,6 +381,24 @@
       "retired_by_issue": 5958
     },
     {
+      "issue": 5705,
+      "method": "POST",
+      "path": "/api/v1/threads/check-duplicates",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "retired_by_issue": 5958,
+      "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+    },
+    {
+      "issue": 5711,
+      "method": "POST",
+      "path": "/api/v1/threads/groups:batch",
+      "status": "not-live",
+      "disposition": "retire-without-replacement",
+      "retired_by_issue": 5958,
+      "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+    },
+    {
       "issue": 5703,
       "method": "DELETE",
       "path": "/api/v1/threads/{thread_id}",
@@ -672,15 +408,6 @@
       "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
     },
     {
-      "issue": 5972,
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}",
-      "status": "not-live",
-      "disposition": "GET /api/v2/threads/{thread_id}",
-      "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress because the POST action dispatcher still owns the path.",
-      "retired_by_issue": 5972
-    },
-    {
       "issue": 5703,
       "method": "PUT",
       "path": "/api/v1/threads/{thread_id}",
@@ -688,60 +415,6 @@
       "disposition": "retire-without-replacement",
       "retired_by_issue": 5958,
       "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
-    },
-    {
-      "issue": 5979,
-      "method": "POST",
-      "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
-      "status": "not-live",
-      "disposition": "GET /api/v2/threads/{thread_id}/eligibility",
-      "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher still owns #5707 actions.",
-      "retired_by_issue": 5979
-    },
-    {
-      "issue": 5979,
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}/connected",
-      "status": "not-live",
-      "disposition": "GET /api/v2/threads/{thread_id}/connections",
-      "notes": "#5979: retired the v1 connected-thread read after the frontend moved to the v2 connections resource (#5977); absent from the Rust router, ingress and route fragment.",
-      "retired_by_issue": 5979
-    },
-    {
-      "issue": 5979,
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}/dependencies",
-      "status": "not-live",
-      "disposition": "GET /api/v2/threads/{thread_id}/dependencies",
-      "notes": "#5979: retired the v1 thread dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
-      "retired_by_issue": 5979
-    },
-    {
-      "issue": 5709,
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}/dependency-order-check",
-      "status": "not-live",
-      "disposition": "GET /api/v2/dependencies/blocked",
-      "notes": "#6766: retired the v1 dependency-order-check read with the remaining v1 thread mounts; no v1 shim remains.",
-      "retired_by_issue": 6766
-    },
-    {
-      "issue": 5934,
-      "method": "POST",
-      "path": "/api/v1/threads/{thread_id}/exclude",
-      "status": "not-live",
-      "disposition": "POST /api/v2/queue-exclusions (source omitted)",
-      "notes": "#5934: retired the v1 exclude writer after the frontend moved to the v2 manual exclusion form (#5933); absent from the Rust router, ingress and route fragment.",
-      "retired_by_issue": 5934
-    },
-    {
-      "issue": 5979,
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}/issue-dependencies",
-      "status": "not-live",
-      "disposition": "GET /api/v2/threads/{thread_id}/issueDependencies",
-      "notes": "#5979: retired the v1 thread issue-dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
-      "retired_by_issue": 5979
     },
     {
       "issue": 5706,
@@ -758,6 +431,15 @@
       "path": "/api/v1/threads/{thread_id}/issues",
       "status": "not-live",
       "disposition": "GET|POST /api/v2/threads/{thread_id}/issues",
+      "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
+      "retired_by_issue": 5958
+    },
+    {
+      "issue": 5706,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/issues/creators",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/creatorCredits",
       "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
       "retired_by_issue": 5958
     },
@@ -780,15 +462,6 @@
       "retired_by_issue": 5958
     },
     {
-      "issue": 5706,
-      "method": "GET",
-      "path": "/api/v1/threads/{thread_id}/issues/creators",
-      "status": "not-live",
-      "disposition": "GET /api/v2/threads/{thread_id}/creatorCredits",
-      "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
-      "retired_by_issue": 5958
-    },
-    {
       "issue": 5715,
       "method": "GET",
       "path": "/api/v1/threads/{thread_id}/reading-orders",
@@ -796,15 +469,6 @@
       "disposition": "GET /api/v2/threads/{thread_id}/readingOrders",
       "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
       "retired_by_issue": 5958
-    },
-    {
-      "issue": 5934,
-      "method": "POST",
-      "path": "/api/v1/threads/{thread_id}/restore",
-      "status": "not-live",
-      "disposition": "POST /api/v2/queue-exclusions/restore",
-      "notes": "#5934: retired the v1 restore writer after the frontend moved to the v2 restore resource (#5933); absent from the Rust router, ingress and route fragment.",
-      "retired_by_issue": 5934
     },
     {
       "issue": 4335,
@@ -816,13 +480,85 @@
       "retired_by_issue": 5958
     },
     {
-      "issue": 5705,
+      "issue": 5934,
       "method": "POST",
-      "path": "/api/v1/threads/check-duplicates",
+      "path": "/api/v1/threads/{thread_id}/exclude",
       "status": "not-live",
-      "disposition": "retire-without-replacement",
-      "retired_by_issue": 5958,
-      "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      "disposition": "POST /api/v2/queue-exclusions (source omitted)",
+      "notes": "#5934: retired the v1 exclude writer after the frontend moved to the v2 manual exclusion form (#5933); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5934
+    },
+    {
+      "issue": 5934,
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}/restore",
+      "status": "not-live",
+      "disposition": "POST /api/v2/queue-exclusions/restore",
+      "notes": "#5934: retired the v1 restore writer after the frontend moved to the v2 restore resource (#5933); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5934
+    },
+    {
+      "issue": 5934,
+      "method": "POST",
+      "path": "/api/v1/threads/reactivate",
+      "status": "not-live",
+      "disposition": "POST /api/v2/threads/{thread_id}:reactivate",
+      "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); retained only as an explicit 404 tombstone in the Rust router and ingress because it overlaps a still-owned v1 catch-all.",
+      "retired_by_issue": 5934
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/dependencies",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/dependencies",
+      "notes": "#5979: retired the v1 thread dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/issue-dependencies",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/issueDependencies",
+      "notes": "#5979: retired the v1 thread issue-dependency read after the frontend moved to the v2 resource (#5978); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/eligibility",
+      "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher still owns #5707 actions.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "POST",
+      "path": "/api/v1/threads:getBlockingInfo",
+      "status": "not-live",
+      "disposition": "POST /api/v2/threads:explainEligibility",
+      "notes": "#5979: retired the v1 batch blocking read after the frontend moved to the v2 explainEligibility action (#5976); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5979,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}/connected",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}/connections",
+      "notes": "#5979: retired the v1 connected-thread read after the frontend moved to the v2 connections resource (#5977); absent from the Rust router, ingress and route fragment.",
+      "retired_by_issue": 5979
+    },
+    {
+      "issue": 5972,
+      "method": "GET",
+      "path": "/api/v1/threads/{thread_id}",
+      "status": "not-live",
+      "disposition": "GET /api/v2/threads/{thread_id}",
+      "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress because the POST action dispatcher still owns the path.",
+      "retired_by_issue": 5972
     },
     {
       "issue": 5972,
@@ -843,24 +579,6 @@
       "retired_by_issue": 5972
     },
     {
-      "issue": 5711,
-      "method": "POST",
-      "path": "/api/v1/threads/groups:batch",
-      "status": "not-live",
-      "disposition": "retire-without-replacement",
-      "retired_by_issue": 5958,
-      "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
-    },
-    {
-      "issue": 5934,
-      "method": "POST",
-      "path": "/api/v1/threads/reactivate",
-      "status": "not-live",
-      "disposition": "POST /api/v2/threads/{thread_id}:reactivate",
-      "notes": "#5934: retired the v1 reactivate writer after the frontend moved to the AIP-136 v2 custom method (#5933); retained only as an explicit 404 tombstone in the Rust router and ingress because it overlaps a still-owned v1 catch-all.",
-      "retired_by_issue": 5934
-    },
-    {
       "issue": 5972,
       "method": "GET",
       "path": "/api/v1/threads/stale",
@@ -870,25 +588,201 @@
       "retired_by_issue": 5972
     },
     {
-      "issue": 4299,
-      "method": "GET",
-      "path": "/api/v2/roll/bootstrap",
+      "issue": 5713,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl-sources/compare",
       "status": "not-live",
-      "disposition": "retire-without-replacement",
-      "notes": "#4299: the whole-library Roll bootstrap is deleted after #4350 moved the page to GET /api/v2/roll/die-state, GET /api/v2/roll/eligible-issue-ids and POST /api/v2/issues/cards. Absent from the Rust router and the ingress, so the fallback answers 404.",
-      "retired_by_issue": 4299
+      "disposition": "POST /api/v2/cblSources:compare",
+      "notes": "#6502: retired the v1 CBL comparison POST after the frontend moved to the v2 AIP-136 custom method (#6499, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment; the tombstone is required because the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route would otherwise answer 405.",
+      "retired_by_issue": 6502
     },
     {
-      "issue": 4340,
-      "method": "POST",
-      "path": "/api/v2/roll/dismiss-pending",
+      "issue": 5713,
+      "method": "GET",
+      "path": "/api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates",
       "status": "not-live",
-      "disposition": "retire-without-replacement",
-      "notes": "#4340: Cancel clears only the browser-owned pending selection (#6541), and a fresh Roll no longer snoozes the stale stored offer. Absent from the Rust router and the ingress, so the fallback answers 404.",
-      "retired_by_issue": 4340
+      "disposition": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+      "notes": "#6502: retired the v1 reading-list candidate read after the frontend moved to the v2 AIP-132 collection (#6500, #6501). The v1 path survives only as an explicit 404 tombstone in the Rust router and ingress, and is absent from the route fragment.",
+      "retired_by_issue": 6502
+    },
+    {
+      "issue": 5714,
+      "method": "GET",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-preview",
+      "status": "not-live",
+      "disposition": "GET /api/v2/cblSources/{source_id}/adoptionPreview",
+      "notes": "#6506: retired the v1 CBL adoption preview after the frontend moved to the v2 AIP-136 stateless preview (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 preview is GET /api/v2/cblSources/{source_id}/adoptionPreview.",
+      "retired_by_issue": 6506
+    },
+    {
+      "issue": 5714,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/adoption-plan",
+      "status": "not-live",
+      "disposition": "POST /api/v2/cblSources/{source_id}:planAdoption",
+      "notes": "#6506: retired the v1 CBL adoption plan after the frontend moved to the v2 AIP-136 custom method (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 plan is POST /api/v2/cblSources/{source_id}:planAdoption.",
+      "retired_by_issue": 6506
+    },
+    {
+      "issue": 5714,
+      "method": "POST",
+      "path": "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview",
+      "status": "not-live",
+      "disposition": "POST /api/v2/cblSources/{source_id}:previewReadingGraph",
+      "notes": "#6506: retired the v1 CBL reading graph preview after the frontend moved to the v2 AIP-136 custom method (#6503, #6504). The v1 path is removed from the Rust router and ingress; the canonical v2 preview is POST /api/v2/cblSources/{source_id}:previewReadingGraph.",
+      "retired_by_issue": 6506
+    },
+    {
+      "issue": 5718,
+      "method": "POST",
+      "path": "/api/bug-reports/",
+      "status": "not-live",
+      "disposition": "POST /api/v2/bugReports",
+      "notes": "#5956: retired after the browser moved to the canonical AIP-133 Create (#5954, verified by #5955). The alias is removed from the Rust router and ingress; the canonical create is POST /api/v2/bugReports.",
+      "retired_by_issue": 5956
+    },
+    {
+      "issue": 5718,
+      "method": "POST",
+      "path": "/api/v1/bug-reports/",
+      "status": "not-live",
+      "disposition": "POST /api/v2/bugReports",
+      "notes": "#5956: retired after the browser moved to the canonical AIP-133 Create (#5954, verified by #5955). The alias is removed from the Rust router and ingress; the canonical create is POST /api/v2/bugReports.",
+      "retired_by_issue": 5956
     }
   ],
-  "known_unowned_baseline": [],
+  "families": [
+    {
+      "prefix": "/api/v1/threads/{thread_id}/dependency-order-check",
+      "owner_issue": 5709,
+      "replacement": "GET /api/v2/dependencies/blocked",
+      "rollout_status": "slice-open"
+    },
+    {
+      "prefix": "/api/v1/threads",
+      "owner_issue": 4832,
+      "replacement": "GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]",
+      "rollout_status": "slices-5701-5707",
+      "notes": "Thread family umbrella owner; exact overrides above point at the narrow slice. Custom :migrateToIssues/:setCurrentIssue actions belong to #5707."
+    },
+    {
+      "prefix": "/api/v1/issue-identity/cbl-sources",
+      "owner_issue": 5712,
+      "replacement": "GET /api/v2/cblSources",
+      "rollout_status": "slice-open"
+    },
+    {
+      "prefix": "/api/v1/issue-identity/reading-lists",
+      "owner_issue": 4844,
+      "replacement": "GET /api/v2/reading-lists/{list_id}/export",
+      "rollout_status": "slice-open"
+    },
+    {
+      "prefix": "/api/v1/issue-identity/cbl/",
+      "owner_issue": 5714,
+      "replacement": "GET /api/v2/cblSources/{source_id}/adoptionPreview | :planAdoption | :previewReadingGraph",
+      "rollout_status": "slice-open",
+      "notes": "AIP-136 stateless previews; durable write stays on the v2 adoption-commit resource."
+    },
+    {
+      "prefix": "/api/v1/catalog/series-mappings/preview",
+      "owner_issue": 5716,
+      "replacement": "POST /api/v2/seriesMappings:preview",
+      "rollout_status": "slice-open"
+    },
+    {
+      "prefix": "/api/v1/continuity-plans/",
+      "owner_issue": 5715,
+      "replacement": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
+      "rollout_status": "slice-open",
+      "notes": "Stateless preview; no server-side projection mutation."
+    },
+    {
+      "prefix": "/api/v1/bug-reports/",
+      "owner_issue": 5718,
+      "replacement": "POST /api/v2/bugReports",
+      "rollout_status": "slice-open"
+    },
+    {
+      "prefix": "/api/threads",
+      "owner_issue": 5701,
+      "replacement": "GET /api/v2/threads/{thread_id}",
+      "rollout_status": "compatibility-alias-debt"
+    },
+    {
+      "prefix": "/api/bug-reports/",
+      "owner_issue": 5718,
+      "replacement": "POST /api/v2/bugReports",
+      "rollout_status": "compatibility-alias-debt"
+    },
+    {
+      "prefix": "/api/metrics",
+      "owner_issue": 4335,
+      "replacement": "retain-infrastructure",
+      "rollout_status": "active-infrastructure",
+      "notes": "Bounded infrastructure route retained by the cutover epic; not a versioned API contract."
+    }
+  ],
+  "overrides": {
+    "GET /api/v1/threads/{thread_id}": {
+      "owner_issue": 5972,
+      "replacement": "GET /api/v2/threads/{thread_id}",
+      "rollout_status": "pinned-404",
+      "notes": "#5972: the v1 detail read is retired; the explicit 404 tombstone overlaps the still-owned POST action dispatcher and must not answer 405."
+    },
+    "POST /api/v1/threads/{thread_id}:migrateToIssues": {
+      "owner_issue": 5707,
+      "replacement": "POST /api/v2/threads/{thread_id}/issues",
+      "rollout_status": "slice-blocked-on-p0"
+    },
+    "POST /api/v1/threads/{thread_id}:setCurrentIssue": {
+      "owner_issue": 5707,
+      "replacement": "PATCH /api/v2/issues/{issue_id}",
+      "rollout_status": "slice-blocked-on-p0"
+    },
+    "POST /api/v1/issue-identity/cbl-sources/compare": {
+      "owner_issue": 6502,
+      "replacement": "POST /api/v2/cblSources:compare",
+      "rollout_status": "pinned-404",
+      "notes": "#6502: the v1 compare POST is retired; the canonical AIP-136 custom method is POST /api/v2/cblSources:compare (#6499). The explicit 404 tombstone overlaps the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route and must not answer 405. AIP-136 stateless bulk ranking stays owned by #5713, not the #5712 catalog-list family."
+    },
+    "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
+      "owner_issue": 6502,
+      "replacement": "GET /api/v2/reading-lists/{list_id}/cblCandidates",
+      "rollout_status": "pinned-404",
+      "notes": "#6502: the v1 candidate read is retired; the canonical AIP-132 bounded owned collection is GET /api/v2/reading-lists/{list_id}/cblCandidates (#6500). The collection stays owned by #5713, not the #4844 adoption-commit/overlap-decision family."
+    },
+    "POST /api/v1/threads/groups:batch": {
+      "owner_issue": 5958,
+      "replacement": "retire-without-replacement",
+      "rollout_status": "pinned-404",
+      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+    },
+    "PUT /api/v1/threads/{thread_id}": {
+      "owner_issue": 5958,
+      "replacement": "retire-without-replacement",
+      "rollout_status": "pinned-404",
+      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+    },
+    "POST /api/v1/threads/check-duplicates": {
+      "owner_issue": 5958,
+      "replacement": "retire-without-replacement",
+      "rollout_status": "pinned-404",
+      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+    },
+    "DELETE /api/v1/threads/{thread_id}": {
+      "owner_issue": 5958,
+      "replacement": "retire-without-replacement",
+      "rollout_status": "pinned-404",
+      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+    },
+    "POST /api/v1/threads/{thread_id}": {
+      "owner_issue": 5707,
+      "replacement": "POST /api/v2/threads/{thread_id}/issues | PATCH /api/v2/issues/{issue_id}",
+      "rollout_status": "slice-open",
+      "notes": "#5958: retained only for the still-open #5707/#5707 custom actions; the closed-owner slices are gone."
+    }
+  },
   "known_stale_callers": [
     {
       "method": "POST",

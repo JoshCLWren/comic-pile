@@ -8,30 +8,50 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    // #6766: the v1 CBL catalog browse/folders reads are retired. Their v2
-    // replacements live under /api/v2/cblSources (and related v2 CBL routes),
-    // so this family no longer mounts the legacy v1 handlers.
-    router
+    // #6761: the two issue-identity CBL catalog reads mount from their
+    // annotated handlers, so the served routes and their contract are one
+    // declaration.
+    router.merge(cbl_catalog::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     utoipa::openapi::OpenApi::default()
 }
 
+/// Same-path registration for the retained v1 CBL catalog reads.
+/// Published from their annotated handlers (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    cbl_catalog::contract_routes().into_openapi()
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn retired_cbl_catalog_reads_are_not_published() {
-        let doc =
-            serde_json::to_value(crate::openapi::canonical_openapi()).expect("contract json");
+    fn catalog_reads_publish_from_their_served_handlers() {
+        let doc = serde_json::to_value(cbl_catalog::contract_routes().into_openapi())
+            .expect("contract json");
         let paths = doc["paths"].as_object().expect("paths");
-        for path in [
-            "/api/v1/issue-identity/cbl-sources/browse",
-            "/api/v1/issue-identity/cbl-sources/folders",
-        ] {
+        let mut found: Vec<&str> = paths.keys().map(String::as_str).collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                "/api/v1/issue-identity/cbl-sources/browse",
+                "/api/v1/issue-identity/cbl-sources/folders",
+            ]
+        );
+        for (path, item) in paths {
+            let operation = &item["get"];
+            assert_eq!(
+                operation["security"],
+                serde_json::json!([{"HTTPBearer": []}]),
+                "{path} security"
+            );
             assert!(
-                !paths.contains_key(path),
-                "retired v1 CBL catalog read {path} must not be published"
+                operation["responses"]["200"].is_object(),
+                "{path} has no 200 response"
             );
         }
     }

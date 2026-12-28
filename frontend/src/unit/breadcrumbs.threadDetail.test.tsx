@@ -41,7 +41,6 @@ const THREAD: Thread = {
   is_blocked: false,
   is_test: false,
   blocking_reasons: [],
-  manual_creator_credits: [],
 }
 
 const EMPTY_EFFECTIVE = { direct_tags: [], effective_tags: [] }

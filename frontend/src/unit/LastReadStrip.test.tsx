@@ -27,7 +27,6 @@ function rateResponse(overrides: Partial<RateResponsePayload> = {}): RateRespons
     notes: null,
     is_test: false,
     created_at: '2026-08-03T00:00:00Z',
-    manual_creator_credits: [],
     roll_reconciliation: {
       last_read: {
         issue_id: ISSUE_ID,

@@ -32,7 +32,6 @@ const thread: Thread = {
   notes: null,
   is_test: false,
   created_at: '2000-01-01T00:00:00Z',
-  manual_creator_credits: [],
 }
 const callbacks = () => ({
   onThreadClick: vi.fn(), onUnsnooze: vi.fn(), onToggleSnoozed: vi.fn(),

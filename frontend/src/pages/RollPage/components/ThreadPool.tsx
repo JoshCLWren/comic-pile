@@ -2,10 +2,8 @@ import { useMemo, type ReactNode, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { RollPoolThread, RollPoolReason } from '../../../types/roll'
-import type { components } from '../../../generated/openapi'
+import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
 import type { RollPoolStatus } from '../useRollCommittedPool'
-
-type IssueCardsResponse = components['schemas']['IssueCardsResponse']
 import { RollStage } from './RollStage'
 import { RollStatusLine } from './RollStatusLine'
 import {

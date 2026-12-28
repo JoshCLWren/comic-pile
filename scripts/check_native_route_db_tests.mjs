@@ -369,8 +369,7 @@ export function checkNativeRouteDbTests(root, allowlist = ALLOWLIST) {
     }
   }
   const lib = readInnerRouterSource(root, LIB_RS);
-  const openapiPath = path.join(root, OPENAPI_RS);
-  const openapi = fs.existsSync(openapiPath) ? fs.readFileSync(openapiPath, 'utf8') : '';
+  const openapi = fs.readFileSync(path.join(root, OPENAPI_RS), 'utf8');
   const discovered = routeModulesFromLib(lib);
   const routeTable = buildRouteTable(discovered);
   const routeNames = new Set(discovered.map(entry => entry.module));
@@ -378,33 +377,10 @@ export function checkNativeRouteDbTests(root, allowlist = ALLOWLIST) {
   // in the router are checked. Doc-only modules are reported for visibility.
   const openapiOnly = modulesFromOpenApi(openapi).filter(module => !routeNames.has(module));
 
-  const testSources = [];
-  const walkTests = (dir, rel = '') => {
-    for (const name of fs.readdirSync(dir).sort()) {
-      const full = path.join(dir, name);
-      const nextRel = rel ? path.join(rel, name) : name;
-      if (fs.statSync(full).isDirectory()) {
-        walkTests(full, nextRel);
-      } else if (name.endsWith('.rs')) {
-        let source = fs.readFileSync(full, 'utf8');
-        // Include same-stem support modules so DB markers in support.rs
-        // count for the parent test that declares `mod support;`.
-        if (!rel) {
-          const stem = name.replace(/\.rs$/, '');
-          const supportDir = path.join(dir, stem);
-          if (fs.existsSync(supportDir) && fs.statSync(supportDir).isDirectory()) {
-            for (const sub of fs.readdirSync(supportDir).sort()) {
-              if (sub.endsWith('.rs')) {
-                source += '\n' + fs.readFileSync(path.join(supportDir, sub), 'utf8');
-              }
-            }
-          }
-        }
-        testSources.push({name: nextRel, source});
-      }
-    }
-  };
-  walkTests(path.join(root, TESTS_DIR));
+  const testSources = fs
+    .readdirSync(path.join(root, TESTS_DIR))
+    .filter(name => name.endsWith('.rs'))
+    .map(name => ({name, source: fs.readFileSync(path.join(root, TESTS_DIR, name), 'utf8')}));
 
   const gaps = [];
   const covered = [];

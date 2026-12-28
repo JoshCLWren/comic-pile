@@ -15,8 +15,9 @@ The public bare `/health`, `/docs`, `/redoc` and `/openapi.json` paths return
 **404 from Vercel's explicit legacy-path rule**, before the SPA fallback. They do
 not start a database-backed runtime or serve the SPA shell. Use `/api/v2/health`
 for production liveness, and read the
-checked-in generated contract
-(`frontend/src/generated/openapi.json`) for the API surface.
+checked-in generated contracts
+(`native/contracts/v2-runtime.openapi.json`,
+`frontend/src/generated/openapi.json`) for the API surface.
 
 ## Local development
 

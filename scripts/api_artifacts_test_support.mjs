@@ -7,28 +7,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {NATIVE_V2_MARKER, renderOpenapiSchema} from './export_openapi_schema.mjs';
 import {GENERATOR_BIN, SCHEMA_INPUT} from './generate_openapi_types.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const STAGED_SCRIPTS = [
+  'scripts/export_openapi_schema.mjs',
+  'scripts/generate_native_client.mjs',
   'scripts/generate_openapi_types.mjs',
   'scripts/generate_api_artifacts.mjs',
 ];
 
-/** A minimal snapshot with one operation. */
+/** A minimal snapshot with one marked native v2 operation. */
 export function tinySnapshot(operationId = 'get_widget') {
-  const schema = {
+  return renderOpenapiSchema({
     openapi: '3.1.0',
     info: {title: 'fixture', version: '1'},
     paths: {
       '/api/v2/widget': {
-        get: {operationId, responses: {'204': {description: 'ok'}}},
+        get: {operationId, responses: {'204': {description: 'ok'}}, [NATIVE_V2_MARKER]: true},
       },
     },
     components: {schemas: {}},
-  };
-  return `${JSON.stringify(schema, null, 2)}\n`;
+  });
 }
 
 /** Stage the fixture repo under `tmp`; returns a resolver for paths in it. */
