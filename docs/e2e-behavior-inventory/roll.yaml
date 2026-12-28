@@ -17,10 +17,6 @@ behaviors:
     status: covered
     specs:
       - "issue-1943-roll-desktop-layout.spec.ts"
-      - "issue-2919-roll-desktop-layout-overlap.spec.ts"
-      - "issue-2942-roll-layout-invariants.spec.ts"
-      - "issue-2992-roll-density-guard.spec.ts"
-      - "roll-layout-containment.spec.ts"
 
   - id: ROLL-003
     area: roll
@@ -40,8 +36,7 @@ behaviors:
     area: roll
     behavior: "Roll cover renders a stable portrait surface within the viewport budget"
     priority: P1
-    status: covered
-    specs: ["issue-2352-roll-cover-geometry.spec.ts"]
+    status: uncovered
 
   - id: ROLL-006
     area: roll
