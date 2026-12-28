@@ -156,9 +156,7 @@ test('dispositionFor picks the longest matching prefix regardless of family orde
   const census = generate(repoRoot).census;
   const live = census.routes.find(item =>
     item.method === 'GET' && item.path === '/api/v1/threads/{thread_id}/dependency-order-check');
-  assert.ok(live, 'dependency-order-check route must be in the live census');
-  assert.equal(live.owner_issue, 5709);
-  assert.equal(live.disposition, 'GET /api/v2/dependencies/blocked');
+  assert.equal(live, undefined, 'dependency-order-check route must be retired from the live census');
 });
 
 test('every current live v1 method has an owner and a disposition', () => {
