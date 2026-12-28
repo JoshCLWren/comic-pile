@@ -1,0 +1,14 @@
+{
+  "all": [
+    "metron"
+  ],
+  "issueFacts": {
+    "samples": [
+      [
+        "metron",
+        "issueFacts",
+        12
+      ]
+    ]
+  }
+}
