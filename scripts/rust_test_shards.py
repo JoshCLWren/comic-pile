@@ -40,6 +40,18 @@ Commit the refreshed baseline with the change that observed the drift.
 Usage (assignment mode, one test name per line on stdout, summary on
 stderr): ``python3 scripts/rust_test_shards.py --list-json <file>
 --shard 1 --shard-count 6``.
+
+Planning mode (``--plan-shards``) chooses the shard count itself: the
+smallest supported count whose predicted wall (baseline durations over
+``--test-threads`` concurrent runners) fits the shard job timeout minus
+its non-test overhead. A raw test-count threshold cannot do this: CI run
+52149519305 picked 207 tests (195 names) of which only 62 names had
+measured durations, and the one shard the old ``< 600 tests`` rule chose
+ran 1354s of tests plus job overhead and was cancelled at its 25-minute
+timeout. Unmeasured
+tests are weighted pessimistically (see ``UNMEASURED_WEIGHT_MS``):
+unmeasured is exactly the class that timed out, and predicting it at the
+measured median would re-choose one shard and time out again.
 """
 
 from __future__ import annotations
@@ -57,6 +69,28 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BASELINE_RELATIVE_PATH = Path("scripts") / "rust_test_durations.json"
 MIN_MEASURED_FRACTION = 0.9
+
+# Supported shard counts, smallest first: planning picks the first whose
+# predicted wall fits the job budget. The workflow builds its matrix as
+# ``seq 1 <count>``, so any positive count works; six is today's maximum
+# runner spend (see rust-roll.yml).
+PLAN_SHARD_COUNTS = (1, 2, 3, 6)
+
+# Per-shard time around the test wall itself, reserved out of the shard
+# job timeout before budgeting tests: checkout and toolchain setup, the
+# multi-GB archive download and extraction, Postgres service startup, and
+# shard 1's missing-database-URL guard. Measured ≈150s in run
+# 52149519305; reserved generously so a predicted fit still lands inside
+# the real timeout.
+JOB_OVERHEAD_RESERVE_SECONDS = 480
+
+# Weight (ms) for a test the baseline has never measured. Unmeasured is
+# the risk class that timed the single shard out: run 52149519305 picked
+# 90 tests over 60s of which 75 were unmeasured, while the median
+# measured duration is 0.8s. Planning unmeasured tests at the median
+# would re-choose one shard and time out again, so plan them as slow
+# until a main run measures them.
+UNMEASURED_WEIGHT_MS = 60_000
 
 ANSI_RE = re.compile(r"(?:\x1b|\^\[)\[[0-9;]*m")
 LOG_LINE_RE = re.compile(
@@ -124,18 +158,24 @@ def assign_shards(
     pairs: Sequence[tuple[str, str]],
     durations_ms: Mapping[str, int],
     shard_count: int,
+    *,
+    unmeasured_weight_ms: int | None = None,
 ) -> tuple[list[list[str]], list[int], dict[str, int]]:
     """Assign discovered (binary, name) pairs to shards by name via LPT.
 
     Names duplicated across binaries form one unit (see module docstring).
     Returns per-shard sorted name lists, summed durations, and the
-    effective per-name weights used (baseline or median fallback).
+    effective per-name weights used (baseline or median fallback). A
+    non-None ``unmeasured_weight_ms`` raises the fallback floor to that
+    weight so planning never assumes an unmeasured test is fast.
     """
     if not isinstance(shard_count, int) or shard_count < 1:
         raise ValueError(f"shard count must be a positive integer, got {shard_count!r}")
     names = sorted({name for _, name in pairs})
     known = {name: durations_ms[name] for name in names if name in durations_ms}
     fallback = fallback_weight(known)
+    if unmeasured_weight_ms is not None:
+        fallback = max(fallback, unmeasured_weight_ms)
     weights = {name: durations_ms.get(name, fallback) for name in names}
     ordered = sorted(names, key=lambda name: (-weights[name], name))
     shards: list[list[str]] = [[] for _ in range(shard_count)]
@@ -147,6 +187,35 @@ def assign_shards(
     for shard in shards:
         shard.sort()
     return shards, sums, weights
+
+
+def plan_shard_count(
+    names: Sequence[str],
+    durations_ms: Mapping[str, int],
+    *,
+    job_timeout_s: int,
+    test_threads: int,
+) -> int:
+    """Smallest supported shard count whose predicted wall fits the job.
+
+    ``--test-threads N`` runs N tests concurrently inside a shard, so the
+    predicted wall of a shard is its serialized duration sum divided by
+    N. The budget is the shard job's timeout minus its non-test overhead
+    (``JOB_OVERHEAD_RESERVE_SECONDS``). Unmeasured names are weighted
+    pessimistically so a pick of few but slow database tests is split
+    instead of timing out one shard.
+    """
+    if not names:
+        return 1
+    wall_budget_ms = max(0, job_timeout_s - JOB_OVERHEAD_RESERVE_SECONDS) * 1000
+    pairs = [("bin", name) for name in names]
+    for count in PLAN_SHARD_COUNTS:
+        _shards, sums, _weights = assign_shards(
+            pairs, durations_ms, count, unmeasured_weight_ms=UNMEASURED_WEIGHT_MS
+        )
+        if max(sums) <= wall_budget_ms * test_threads:
+            return count
+    return PLAN_SHARD_COUNTS[-1]
 
 
 def assert_measured_coverage(
@@ -268,6 +337,62 @@ def _update_baseline(args: argparse.Namespace, baseline_path: Path) -> None:
     print(f"wrote {len(by_name)} durations to {baseline_path}")
 
 
+def _selected_pairs(
+    only_file: str | None, pairs: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """Restrict discovery to the picked names (#8022), failing closed.
+
+    A name the picker selected but discovery lacks is a hard error, never
+    a silent drop; with no ``--only-file`` the full discovered set is the
+    selection. An empty selection is an error in every mode.
+    """
+    if not only_file:
+        return pairs
+    selected = {
+        line.strip()
+        for line in Path(only_file).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+    discovered = {name for _, name in pairs}
+    if not selected or not selected <= discovered:
+        raise ValueError(
+            f"picker selection of {len(selected)} names is empty or "
+            f"outside the {len(discovered)} discovered tests"
+        )
+    return [(binary, name) for binary, name in pairs if name in selected]
+
+
+def _plan_shards(args: argparse.Namespace, baseline_path: Path) -> None:
+    """Print the planned shard count on stdout, evidence on stderr."""
+    if not args.list_json:
+        raise ValueError("--list-json <nextest list output> is required")
+    if not args.only_file:
+        raise ValueError("--plan-shards requires --only-file with the picked test names")
+    if args.job_timeout_seconds <= 0:
+        raise ValueError(f"--job-timeout-seconds must be positive, got {args.job_timeout_seconds!r}")
+    if args.test_threads < 1:
+        raise ValueError(f"--test-threads must be a positive integer, got {args.test_threads!r}")
+    pairs = parse_list_output(Path(args.list_json).read_text(encoding="utf-8"))
+    if not pairs:
+        raise ValueError("no tests discovered in nextest list output")
+    selected_pairs = _selected_pairs(args.only_file, pairs)
+    durations = load_baseline(baseline_path)
+    names = sorted({name for _, name in selected_pairs})
+    count = plan_shard_count(
+        names,
+        durations,
+        job_timeout_s=args.job_timeout_seconds,
+        test_threads=args.test_threads,
+    )
+    print(
+        f"planned {count} shard(s) for {len(names)} picked tests "
+        f"(job timeout {args.job_timeout_seconds}s, {args.test_threads} test threads, "
+        f"unmeasured weight {UNMEASURED_WEIGHT_MS}ms)",
+        file=sys.stderr,
+    )
+    print(count)
+
+
 def _print_shard(args: argparse.Namespace, baseline_path: Path) -> None:
     if not args.list_json:
         raise ValueError("--list-json <nextest list output> is required")
@@ -276,22 +401,9 @@ def _print_shard(args: argparse.Namespace, baseline_path: Path) -> None:
     pairs = parse_list_output(Path(args.list_json).read_text(encoding="utf-8"))
     if not pairs:
         raise ValueError("no tests discovered in nextest list output")
-    if args.only_file:
-        # Picker selection (#8022): assign only the selected names. A name
-        # the picker selected but discovery lacks is a hard error, never a
-        # silent drop; an empty shard is fine for a small selection.
-        selected = {
-            line.strip()
-            for line in Path(args.only_file).read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        }
-        discovered = {name for _, name in pairs}
-        if not selected or not selected <= discovered:
-            raise ValueError(
-                f"picker selection of {len(selected)} names is empty or "
-                f"outside the {len(discovered)} discovered tests"
-            )
-        pairs = [(binary, name) for binary, name in pairs if name in selected]
+    # Picker selection (#8022): assign only the selected names; an empty
+    # shard is fine for a small selection.
+    pairs = _selected_pairs(args.only_file, pairs)
     durations = load_baseline(baseline_path)
     shards, sums, _weights = assign_shards(pairs, durations, args.shard_count)
     mine = shards[args.shard - 1]
@@ -322,12 +434,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--logs", nargs="*", default=[])
     parser.add_argument("--source")
     parser.add_argument("--update-baseline", action="store_true")
+    parser.add_argument(
+        "--plan-shards", action="store_true",
+        help="print the smallest shard count whose predicted wall fits the job timeout",
+    )
+    parser.add_argument(
+        "--job-timeout-seconds", type=int, default=1500,
+        help="shard job timeout to plan against (rust-test timeout-minutes * 60)",
+    )
+    parser.add_argument(
+        "--test-threads", type=int, default=8,
+        help="concurrent tests per shard (nextest --test-threads)",
+    )
     args = parser.parse_args(argv)
     baseline_path = (REPO_ROOT / args.baseline) if args.baseline else (
         REPO_ROOT / BASELINE_RELATIVE_PATH
     )
     if args.update_baseline:
         _update_baseline(args, baseline_path)
+    elif args.plan_shards:
+        _plan_shards(args, baseline_path)
     else:
         _print_shard(args, baseline_path)
     return 0

@@ -205,10 +205,22 @@ jobs:
         run: |
           set -euo pipefail
           : > "$RUNNER_TEMP/all-shard-tests.txt"
-          # A small selection does not need six runners, except migration tests:
-          # they take minutes each and overrun the job timeout on one.
-          count=6
-          if [[ "$(wc -l < "$RUNNER_TEMP/selected-tests.sorted.txt")" -lt 600 ]] && ! grep -qsz '^native/migrate/' "$RUNNER_TEMP/changed-paths"; then count=1; fi
+          # The shard count is planned from measured durations, not a raw
+          # test count: a pick of few but slow database tests must split
+          # too (run 52149519305: 207 picked tests on one shard ran 1354s
+          # of tests plus overhead and was cancelled at the 25-minute job
+          # timeout). The planner reserves this job's non-test overhead
+          # and assumes unmeasured tests are slow. Keep
+          # --job-timeout-seconds equal to the rust-test timeout-minutes
+          # below, and --test-threads equal to the shard run's
+          # --test-threads.
+          count="$(python3 scripts/rust_test_shards.py \
+            --plan-shards \
+            --list-json "$RUNNER_TEMP/nextest-list.json" \
+            --only-file "$RUNNER_TEMP/selected-tests.sorted.txt" \
+            --job-timeout-seconds 1500 \
+            --test-threads 8)"
+          echo "Planned $count shard(s) for the picked tests."
           echo "shards=$(seq -s, 1 "$count" | sed 's/.*/[&]/')" >> "$GITHUB_OUTPUT"
           for shard in $(seq 1 "$count"); do
             python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --only-file "$RUNNER_TEMP/selected-tests.sorted.txt" --shard "$shard" --shard-count "$count" > "$RUNNER_TEMP/shard-${shard}.txt"

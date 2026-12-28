@@ -12,6 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rust_test_shards import (
+    JOB_OVERHEAD_RESERVE_SECONDS,
+    PLAN_SHARD_COUNTS,
+    UNMEASURED_WEIGHT_MS,
     aggregate_by_name,
     assign_shards,
     assert_log_names_match_discovery,
@@ -19,6 +22,7 @@ from rust_test_shards import (
     load_baseline,
     parse_list_output,
     parse_nextest_log,
+    plan_shard_count,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -229,6 +233,120 @@ class UpdateModeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"missing=1 extra=1"):
             assert_log_names_match_discovery({"a": 1, "ghost": 1}, ["a", "b"])
 
+
+
+class PlanTests(unittest.TestCase):
+    """Duration-aware shard-count planning (the single-shard timeout fix)."""
+
+    def test_unmeasured_slow_pick_is_split(self) -> None:
+        """A pick like CI run 52149519305 plans more than one shard.
+
+        Distilled from that run: 195 picked names, 62 measured (some
+        150s), 133 unmeasured whose real wall timed the single shard out
+        at the 25-minute job timeout. Serialized prediction: 10*150s +
+        52*2s + 133*60s = 9,584s; one shard's budget is
+        (1500-480)*8 = 8,160s serialized, so the plan must split, and
+        two shards (max sum 4,792s) fit.
+        """
+        durations: dict[str, int] = {f"measured_slow_{i}": 150_000 for i in range(10)}
+        durations.update({f"measured_fast_{i}": 2_000 for i in range(52)})
+        names = [f"unmeasured_{i}" for i in range(133)] + sorted(durations)
+        count = plan_shard_count(names, durations, job_timeout_s=1500, test_threads=8)
+        self.assertEqual(count, 2)
+
+    def test_small_pick_stays_on_one_shard(self) -> None:
+        """Thirty unmeasured tests fit one shard's budget comfortably."""
+        names = [f"unmeasured_{i}" for i in range(30)]
+        self.assertEqual(
+            plan_shard_count(names, {}, job_timeout_s=1500, test_threads=8), 1
+        )
+
+    def test_measured_pick_that_fits_stays_on_one_shard(self) -> None:
+        """A 100-test pick of 5s tests predicts 500s and needs no split."""
+        durations = {f"t{i}": 5_000 for i in range(100)}
+        self.assertEqual(
+            plan_shard_count(sorted(durations), durations, job_timeout_s=1500,
+                             test_threads=8),
+            1,
+        )
+
+    def test_plan_never_exceeds_the_largest_supported_count(self) -> None:
+        """A pick too big even for six shards still plans six, not a crash."""
+        names = [f"unmeasured_{i}" for i in range(3000)]
+        self.assertEqual(
+            plan_shard_count(names, {}, job_timeout_s=1500, test_threads=8),
+            PLAN_SHARD_COUNTS[-1],
+        )
+
+    def test_tighter_job_timeout_shards_more(self) -> None:
+        """The plan responds to the timeout it is given."""
+        durations = {f"t{i}": 60_000 for i in range(60)}  # 3,600s serialized
+        names = sorted(durations)
+        loose = plan_shard_count(names, durations, job_timeout_s=1500, test_threads=8)
+        tight = plan_shard_count(names, durations, job_timeout_s=700, test_threads=8)
+        self.assertEqual(loose, 1)
+        self.assertGreater(tight, loose)
+
+    def test_unmeasured_weight_dominates_the_measured_median(self) -> None:
+        """Planning raises the fallback floor above the measured median."""
+        durations = {f"t{i}": 1_000 for i in range(100)}  # median 1s
+        names = [f"unmeasured_{i}" for i in range(200)] + sorted(durations)
+        # 200 unmeasured * 60s = 12,000s serialized > 8,160s budget, so the
+        # plan splits despite every measured test being fast.
+        count = plan_shard_count(names, durations, job_timeout_s=1500, test_threads=8)
+        self.assertGreater(count, 1)
+        self.assertLessEqual(UNMEASURED_WEIGHT_MS, JOB_OVERHEAD_RESERVE_SECONDS * 1000)
+
+    def test_empty_pick_plans_one_shard(self) -> None:
+        """An empty name list needs no split (the CLI rejects it anyway)."""
+        self.assertEqual(plan_shard_count([], {}, job_timeout_s=1500, test_threads=8), 1)
+
+
+class PlanCliTests(unittest.TestCase):
+    """The --plan-shards CLI prints the planned count and fails closed."""
+
+    def _run_plan(
+        self, selected: str, extra: list[str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            listed = base / "listed.json"
+            listed.write_text(
+                _list_output([("bin", f"t{i}") for i in range(5)]), encoding="utf-8"
+            )
+            picked = base / "picked.txt"
+            picked.write_text(selected, encoding="utf-8")
+            baseline = base / "baseline.json"
+            baseline.write_text(
+                json.dumps({"durations_ms": {f"t{i}": 5_000 for i in range(5)}}),
+                encoding="utf-8",
+            )
+            return subprocess.run(
+                [sys.executable, str(SCRIPT), "--plan-shards",
+                 "--list-json", str(listed), "--only-file", str(picked),
+                 "--baseline", str(baseline), *(extra or [])],
+                capture_output=True, text=True, check=False,
+            )
+
+    def test_plan_prints_the_count_for_a_small_pick(self) -> None:
+        """Five 5s tests predict 25s and plan one shard."""
+        result = self._run_plan("t0\nt1\nt2\nt3\nt4\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "1\n")
+        self.assertIn("planned 1 shard(s) for 5 picked tests", result.stderr)
+
+    def test_plan_splits_when_the_timeout_cannot_hold_the_pick(self) -> None:
+        """A 481s job timeout leaves a zero test budget for 60s unknowns."""
+        result = self._run_plan("t0\nt1\nt2\nt3\nt4\n", ["--job-timeout-seconds", "481"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "6\n")
+
+    def test_plan_rejects_an_empty_selection(self) -> None:
+        """An empty picked file fails closed like assignment mode."""
+        result = self._run_plan("")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("picker selection", result.stderr)
+        self.assertEqual(result.stdout, "")
 
 
 class PickerSelectionTests(unittest.TestCase):
