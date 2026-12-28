@@ -1,9 +1,29 @@
 {
   "families": [
     {
-      "prefix": "/api/v1/threads/{thread_id}/dependency-order-check",
-      "owner_issue": 5709,
-      "replacement": "GET /api/v2/dependencies/blocked",
+      "prefix": "/api/bug-reports/",
+      "owner_issue": 5718,
+      "replacement": "POST /api/v2/bugReports",
+      "rollout_status": "compatibility-alias-debt"
+    },
+    {
+      "prefix": "/api/metrics",
+      "owner_issue": 4335,
+      "replacement": "retain-infrastructure",
+      "rollout_status": "active-infrastructure",
+      "notes": "Bounded infrastructure route retained by the cutover epic; not a versioned API contract."
+    },
+    {
+      "prefix": "/api/threads",
+      "owner_issue": 6766,
+      "replacement": "GET /api/v2/threads/{thread_id}",
+      "rollout_status": "pinned-404",
+      "notes": "#6766: the unversioned thread detail alias is retired; no shim remains."
+    },
+    {
+      "prefix": "/api/v1/bug-reports/",
+      "owner_issue": 5718,
+      "replacement": "POST /api/v2/bugReports",
       "rollout_status": "slice-open"
     },
     {
@@ -13,10 +33,11 @@
       "rollout_status": "slice-open"
     },
     {
-      "prefix": "/api/v1/issue-identity/reading-lists",
-      "owner_issue": 4844,
-      "replacement": "GET /api/v2/reading-lists/{list_id}/export",
-      "rollout_status": "slice-open"
+      "prefix": "/api/v1/continuity-plans/",
+      "owner_issue": 5715,
+      "replacement": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
+      "rollout_status": "slice-open",
+      "notes": "Stateless preview; no server-side projection mutation."
     },
     {
       "prefix": "/api/v1/issue-identity/cbl-sources",
@@ -32,43 +53,17 @@
       "notes": "AIP-136 stateless previews; durable write stays on the v2 adoption-commit resource."
     },
     {
-      "prefix": "/api/v1/continuity-plans/",
-      "owner_issue": 5715,
-      "replacement": "POST /api/v2/continuityPlans/{plan_id}:previewReadingOrderProjection",
-      "rollout_status": "slice-open",
-      "notes": "Stateless preview; no server-side projection mutation."
-    },
-    {
-      "prefix": "/api/v1/bug-reports/",
-      "owner_issue": 5718,
-      "replacement": "POST /api/v2/bugReports",
+      "prefix": "/api/v1/issue-identity/reading-lists",
+      "owner_issue": 4844,
+      "replacement": "GET /api/v2/reading-lists/{list_id}/export",
       "rollout_status": "slice-open"
-    },
-    {
-      "prefix": "/api/bug-reports/",
-      "owner_issue": 5718,
-      "replacement": "POST /api/v2/bugReports",
-      "rollout_status": "compatibility-alias-debt"
     },
     {
       "prefix": "/api/v1/threads",
       "owner_issue": 4832,
       "replacement": "GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]",
       "rollout_status": "slices-5701-5707",
-      "notes": "Thread family umbrella owner; exact overrides above point at the narrow slice. Custom :migrateToIssues/:setCurrentIssue actions belong to #5707."
-    },
-    {
-      "prefix": "/api/metrics",
-      "owner_issue": 4335,
-      "replacement": "retain-infrastructure",
-      "rollout_status": "active-infrastructure",
-      "notes": "Bounded infrastructure route retained by the cutover epic; not a versioned API contract."
-    },
-    {
-      "prefix": "/api/threads",
-      "owner_issue": 5701,
-      "replacement": "GET /api/v2/threads/{thread_id}",
-      "rollout_status": "compatibility-alias-debt"
+      "notes": "Thread family umbrella owner; exact overrides above point at the narrow slice. The custom :migrateToIssues/:setCurrentIssue actions retired with the v1 thread action dispatcher in #6766."
     }
   ],
   "overrides": {
@@ -76,7 +71,7 @@
       "owner_issue": 5958,
       "replacement": "retire-without-replacement",
       "rollout_status": "pinned-404",
-      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      "notes": "#5958: explicit 404 tombstone; overlaps the retired GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
     },
     "GET /api/v1/issue-identity/reading-lists/{list_id}/cbl-candidates": {
       "owner_issue": 6502,
@@ -88,7 +83,7 @@
       "owner_issue": 5972,
       "replacement": "GET /api/v2/threads/{thread_id}",
       "rollout_status": "pinned-404",
-      "notes": "#5972: the v1 detail read is retired; the explicit 404 tombstone overlaps the still-owned POST action dispatcher and must not answer 405."
+      "notes": "#5972: the v1 detail read is retired; the explicit 404 tombstone overlaps the retired POST action dispatcher pin and must not answer 405."
     },
     "POST /api/v1/issue-identity/cbl-sources/compare": {
       "owner_issue": 6502,
@@ -97,20 +92,10 @@
       "notes": "#6502: the v1 compare POST is retired; the canonical AIP-136 custom method is POST /api/v2/cblSources:compare (#6499). The explicit 404 tombstone overlaps the still-owned GET /api/v1/issue-identity/cbl-sources/{list_id} route and must not answer 405. AIP-136 stateless bulk ranking stays owned by #5713, not the #5712 catalog-list family."
     },
     "POST /api/v1/threads/{thread_id}": {
-      "owner_issue": 5707,
-      "replacement": "POST /api/v2/threads/{thread_id}/issues | PATCH /api/v2/issues/{issue_id}",
-      "rollout_status": "slice-open",
-      "notes": "#5958: retained only for the still-open #5707/#5707 custom actions; the closed-owner slices are gone."
-    },
-    "POST /api/v1/threads/{thread_id}:migrateToIssues": {
-      "owner_issue": 5707,
-      "replacement": "POST /api/v2/threads/{thread_id}/issues",
-      "rollout_status": "slice-blocked-on-p0"
-    },
-    "POST /api/v1/threads/{thread_id}:setCurrentIssue": {
-      "owner_issue": 5707,
-      "replacement": "PATCH /api/v2/issues/{issue_id}",
-      "rollout_status": "slice-blocked-on-p0"
+      "owner_issue": 6766,
+      "replacement": "retire-without-replacement",
+      "rollout_status": "pinned-404",
+      "notes": "#6766: the v1 thread action dispatcher is retired; the explicit 404 tombstone overlaps the retired GET/PUT/DELETE pins and must not answer 405."
     },
     "POST /api/v1/threads/check-duplicates": {
       "owner_issue": 5958,
@@ -128,7 +113,7 @@
       "owner_issue": 5958,
       "replacement": "retire-without-replacement",
       "rollout_status": "pinned-404",
-      "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+      "notes": "#5958: explicit 404 tombstone; overlaps the retired GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
     }
   },
   "retired_cross_references": [
@@ -669,7 +654,7 @@
       "status": "not-live",
       "disposition": "retire-without-replacement",
       "retired_by_issue": 5958,
-      "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps the retired v1 method pins on the path."
     },
     {
       "issue": 5972,
@@ -677,7 +662,7 @@
       "path": "/api/v1/threads/{thread_id}",
       "status": "not-live",
       "disposition": "GET /api/v2/threads/{thread_id}",
-      "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress because the POST action dispatcher still owns the path.",
+      "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress so the retired method pins on the path never answer 405.",
       "retired_by_issue": 5972
     },
     {
@@ -687,7 +672,7 @@
       "status": "not-live",
       "disposition": "retire-without-replacement",
       "retired_by_issue": 5958,
-      "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+      "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps the retired v1 method pins on the path."
     },
     {
       "issue": 5979,
@@ -695,8 +680,26 @@
       "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
       "status": "not-live",
       "disposition": "GET /api/v2/threads/{thread_id}/eligibility",
-      "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher still owns #5707 actions.",
+      "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher retired in #6766.",
       "retired_by_issue": 5979
+    },
+    {
+      "issue": 5707,
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}:migrateToIssues",
+      "status": "not-live",
+      "disposition": "POST /api/v2/threads/{thread_id}/issues",
+      "notes": "#6766: retired the v1 migrate-to-issues action with the thread action dispatcher; no v1 shim remains.",
+      "retired_by_issue": 6766
+    },
+    {
+      "issue": 5707,
+      "method": "POST",
+      "path": "/api/v1/threads/{thread_id}:setCurrentIssue",
+      "status": "not-live",
+      "disposition": "PATCH /api/v2/issues/{issue_id}",
+      "notes": "#6766: retired the v1 set-current-issue action with the thread action dispatcher; no v1 shim remains.",
+      "retired_by_issue": 6766
     },
     {
       "issue": 5979,
@@ -889,16 +892,5 @@
     }
   ],
   "known_unowned_baseline": [],
-  "known_stale_callers": [
-    {
-      "method": "POST",
-      "path": "/api/v1/threads/{param}:migrateToIssues",
-      "owner_issue": 5707
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/threads/{param}:setCurrentIssue",
-      "owner_issue": 5707
-    }
-  ]
+  "known_stale_callers": []
 }
