@@ -277,8 +277,7 @@ export default function QueueThreadCard({
                           {part.label}
                         </span>
                       </Fragment>
-                    ))
-                  }
+                    ))}
                 </>
               ) : (
                 <span className="text-xs text-[var(--theme-text-dim)]" data-testid="series-unmapped">
