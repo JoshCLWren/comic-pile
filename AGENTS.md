@@ -70,8 +70,8 @@ the rule here.
 | Only API file committed: `frontend/src/generated/openapi.json`. On conflict never hand-merge it. Run `pnpm run generate:api-contract` from the merged Rust source in the same PR | `pnpm run check:api-contract` |
 | Docs links, anchors, stale runtime claims, root sprawl | `python3 scripts/check_markdown_docs.py`, `node scripts/check_doc_code_paths.mjs` |
 | No ad-hoc overlays. Dialogs/menus use approved primitives | `frontend/src/unit/OverlayConformance.test.tsx` |
-| Frozen changelog is not edited | `python3 scripts/check_agent_context.py --base origin/main` |
-| Agent-instruction size and duplication | `python3 scripts/check_agent_context.py` |
+| Tests and helpers never sleep. Delete a test that does ([ADR](docs/TEST_DEFAULTS_ADR.md)) | `python3 scripts/check_test_determinism.py` |
+| Frozen changelog is not edited; agent-instruction size and duplication | `python3 scripts/check_agent_context.py --base origin/main` |
 
 `vercel.json` is a reviewed source config: Vercel forwards every `/api`
 request to the single Rust function (`api/native_api.rs`) via one static

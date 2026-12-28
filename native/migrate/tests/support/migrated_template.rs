@@ -115,19 +115,25 @@ fn is_object_in_use(error: &tokio_postgres::Error) -> bool {
     error.code().map(|code| code.code()) == Some(OBJECT_IN_USE)
 }
 
+/// Failure guard for a database that never becomes free; never a wait.
+const IN_USE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Run database-level DDL, retrying while the target is briefly in use
 /// (mirrors `test_support::execute_retrying_in_use`).
 async fn execute_retrying_in_use(client: &Client, sql: &str) -> Result<(), String> {
-    for attempt in 1..=50_u64 {
+    let deadline = std::time::Instant::now() + IN_USE_DEADLINE;
+    loop {
         match client.batch_execute(sql).await {
             Ok(()) => return Ok(()),
             Err(error) if is_object_in_use(&error) => {
-                tokio::time::sleep(std::time::Duration::from_millis(20 * attempt.min(10))).await;
+                if std::time::Instant::now() >= deadline {
+                    return Err(format!("{sql}: database stayed in use"));
+                }
+                tokio::task::yield_now().await;
             }
             Err(error) => return Err(format!("{sql}: {error}")),
         }
     }
-    Err(format!("{sql}: database stayed in use"))
 }
 
 async fn database_exists(admin: &Client, name: &str) -> Result<bool, String> {
