@@ -38,6 +38,7 @@ import { useRollActions } from './useRollActions'
 import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
 import { useDirectReadReturnFocus } from './useDirectReadReturnFocus'
+import { useRollPoolRefresh } from './useRollPoolRefresh'
 import { useRollDieMedia } from './useRollDieMedia'
 import { useRatingView } from './useRatingView'
 import { RatingView } from './components/RatingView'
@@ -49,7 +50,6 @@ import FloatingPanel from '../../components/FloatingPanel'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useToast } from '../../contexts/useToast'
 import { invalidateDirectReadIssueSelection } from '../../query/cacheEffects'
-import { refetchRollScopedResources } from '../../query/rollCacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
 import {
   useCommittedRollWriteAt,
@@ -123,12 +123,6 @@ export default function RollPage() {
   const pendingUserId = auth?.user?.id ?? null
   const pendingSelection = useRollPendingSelectionController(pendingUserId)
 
-  // One refresh entry point for every Roll surface: the scoped resources are
-  // the only pool authority, so a caller never fetches a monolithic snapshot.
-  const refetchRollPool = useCallback(async () => {
-    await refetchRollScopedResources(queryClient)
-  }, [queryClient])
-
   // Eligible-pool surface migration (#4719): the scoped resource owns the
   // ordered thread ids for the current die, with the browser snooze cookie
   // passed exactly as Roll's offer sends it.
@@ -184,9 +178,6 @@ export default function RollPage() {
     ),
     [committedPool.pool, state.isRatingView, state.selectedThreadId],
   )
-  const retryPoolRefresh = useCallback(() => {
-    void refetchRollPool()
-  }, [refetchRollPool])
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   // Pool reason and last_read come from scoped resources.
@@ -221,20 +212,10 @@ export default function RollPage() {
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
   const { showToast } = useToast()
 
-  // Retrying a failed refresh must never repeat the committed snooze.
-  const retrySnoozeRefresh = snoozeMutation.retryRefresh
-  const reportSnoozeRefreshFailed = useCallback((refreshError: unknown) => {
-    showToast(
-      `Snoozed, but the Roll pool did not refresh. ${getApiErrorDetail(refreshError)}`,
-      'error',
-      {
-        label: 'Retry refresh',
-        onClick: () => {
-          void retrySnoozeRefresh()
-        },
-      },
-    )
-  }, [showToast, retrySnoozeRefresh])
+  const { refetchRollPool, retryPoolRefresh, reportSnoozeRefreshFailed } = useRollPoolRefresh({
+    queryClient,
+    snoozeMutation,
+  })
 
   const [resetDiceError, setResetDiceError] = useState('')
 
