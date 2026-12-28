@@ -308,3 +308,37 @@ BEGIN
     RETURN true;
 END;
 $$;
+
+-- Refill every existing ComicVine issue identity through the same function so
+-- identities stored before this deploy are re-normalized: credit entries whose
+-- role is a JSON array were split by the old function into garbage fragments
+-- (e.g. `creator:["writer"`), and only a rerun replaces those wrong role rows
+-- with the correct ones. A rerun replaces the identity's typed rows, so this
+-- is idempotent and changes no archive row. Oldest identity first, matching
+-- the #7577 backfill order.
+--
+-- The refill re-runs comicvine_normalize once per stored issue identity and
+-- scales with the identity table. U1798311607 leaves a 30s session
+-- statement_timeout in effect that is never reset, which cancels the refill
+-- partway through on a large table. Lift the cap for this migration's
+-- transaction only; SET LOCAL reverts when the migration commits. Lock waits
+-- stay bounded by the inherited lock_timeout.
+SET LOCAL statement_timeout = 0;
+
+DO $$
+DECLARE
+    refilled bigint;
+BEGIN
+    SELECT count(*) INTO refilled
+    FROM (
+        SELECT public.comicvine_normalize(id)
+        FROM public.external_identities
+        WHERE provider = 'comicvine' AND entity_type = 'issue'
+        ORDER BY id
+    ) AS run;
+
+    RAISE NOTICE
+        'comicvine array roles: % ComicVine issue identities re-normalized with array-role credit parsing',
+        refilled;
+END;
+$$;
