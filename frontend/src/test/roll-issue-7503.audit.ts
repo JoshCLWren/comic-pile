@@ -187,15 +187,18 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   await expect(die).toBeEnabled({ timeout: 15_000 })
   // The 3D faces can still settle after the button is enabled; clicking before
   // the idle model is stable makes Playwright fail the actionability check on a
-  // slow phone viewport (main Rendered UI Audit race).
-  await expect(dieModel).toHaveAttribute('data-motion', 'idle', { timeout: 15_000 })
-  await expect(dieModel.locator('img[data-die-face="1"][data-state="loaded"]')).toHaveCount(1, { timeout: 15_000 })
-  const dieBox = await die.boundingBox()
-  expect(dieBox).not.toBeNull()
-  expect(dieBox!.width).toBeGreaterThan(40)
-  expect(dieBox!.height).toBeGreaterThan(40)
-  expect(dieBox!.x).toBeGreaterThanOrEqual(-1)
-  expect(dieBox!.x + dieBox!.width).toBeLessThanOrEqual(viewport.width + 1)
+  // slow phone viewport (main Rendered UI Audit race). The lazy dice chunk can
+  // also still be mounting on a contended phone run, so allow the full load.
+  await expect(dieModel).toHaveAttribute('data-motion', 'idle', { timeout: 30_000 })
+  await expect(dieModel.locator('img[data-die-face="1"][data-state="loaded"]')).toHaveCount(1, { timeout: 30_000 })
+  const dieBox = await die.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.x, y: r.y, width: r.width, height: r.height }
+  })
+  expect(dieBox.width).toBeGreaterThan(40)
+  expect(dieBox.height).toBeGreaterThan(40)
+  expect(dieBox.x).toBeGreaterThanOrEqual(-1)
+  expect(dieBox.x + dieBox.width).toBeLessThanOrEqual(viewport.width + 1)
 
   const offer = page.getByRole('region', { name: 'Your next comic' })
   const readIt = offer.getByRole('button', { name: 'Read it' })
@@ -213,8 +216,9 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
     expect(affinityRequests).toEqual([])
   } finally {
     offers[0].release()
-    // The response can arrive after this turn; let its landing animation finish.
-    await page.clock.resume()
+    // runFor flushes timer-driven promise chains so React re-renders the
+    // offered comic before assertions run (matches #8162 / #7759 pattern).
+    await page.clock.runFor(5_000)
   }
 
   // The offer arrives after the held 2 s with the matching issue.

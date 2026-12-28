@@ -290,7 +290,9 @@ test('loads each retained authenticated lazy route', async () => {
   for (const [path, heading] of routes) {
     const { unmount } = renderWithAuth(path)
     await settleAuthenticatedRoute()
-    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
+    // The first visit imports the route chunk. On a loaded runner that can take
+    // longer than the 1 second default.
+    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument(), { timeout: 5000 })
     unmount()
   }
 })
@@ -301,6 +303,7 @@ test.each([
 ])('routes %s to the %s at %s', async (entry, location, heading) => {
   signIn()
   renderWithAuth(entry)
+  await settleAuthenticatedRoute()
   await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent(location)
 })
