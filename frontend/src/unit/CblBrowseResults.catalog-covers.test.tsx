@@ -199,6 +199,7 @@ describe('CblBrowseResults catalog covers (#7359)', () => {
 
     const title = screen.getByText(long)
     expect(title).toBeInTheDocument()
+    // SAFETY: the rendered title is inside the CBL result button in this test DOM.
     const row = title.closest('button') as HTMLElement
     expect(row).toHaveTextContent(long)
   })
