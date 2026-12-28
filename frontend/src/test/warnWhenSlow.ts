@@ -9,6 +9,7 @@
  * runs and can go down as well as up (update with
  * `node frontend/scripts/update-audit-slow-baselines.mjs <playwright-json-report>`).
  */
+import { isNumber } from '../utils/runtimeChecks'
 import baselinesData from './audit-slow-baselines.json'
 
 export interface SlowAnnotation {
@@ -31,7 +32,7 @@ const BASELINES: Record<string, number> = baselinesData.baselines
  */
 export function slowBaselineMs(key: string): number | undefined {
   const value = BASELINES[key]
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return isNumber(value) ? value : undefined
 }
 
 /**

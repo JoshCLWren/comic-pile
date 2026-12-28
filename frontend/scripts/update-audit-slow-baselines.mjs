@@ -14,9 +14,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const baselinePath = path.resolve('frontend/src/test/audit-slow-baselines.json')
+const objectToString = Object.prototype.toString
+
+function isObjectLike(value) {
+  if (value === null || value === undefined) return false
+  const tag = objectToString.call(value)
+  return tag === '[object Object]' || tag === '[object Array]'
+}
 
 function collectAnnotations(node, out) {
-  if (!node || typeof node !== 'object') return
+  if (!isObjectLike(node)) return
   if (Array.isArray(node)) {
     for (const item of node) collectAnnotations(item, out)
     return
@@ -25,7 +32,7 @@ function collectAnnotations(node, out) {
     for (const annotation of node.annotations) out.push(annotation)
   }
   for (const value of Object.values(node)) {
-    if (value && typeof value === 'object') collectAnnotations(value, out)
+    if (isObjectLike(value)) collectAnnotations(value, out)
   }
 }
 
