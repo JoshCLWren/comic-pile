@@ -58,12 +58,15 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
   try {
     await die.click()
     await offerRequested
-    await page.clock.fastForward(2000)
+    await page.clock.runFor(2000)
     const elapsed = await page.evaluate(() => performance.now() - Number(document.documentElement.dataset.auditRollClick))
     expect(elapsed).toBeGreaterThanOrEqual(2000)
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
+    // runFor flushes timer-driven promise chains so React re-renders the
+    // offered comic before the title assertion runs (matches #8162 / #7515).
+    await page.clock.runFor(5_000)
   }
   expect((await response).ok()).toBe(true)
   await page.clock.runFor(5_000)
