@@ -126,8 +126,7 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
                 "SELECT count(*) FILTER (WHERE i.status = 'read'), \
                         count(*) FILTER (WHERE i.status = 'unread') \
                  FROM reader_history_issues i \
-                 JOIN reader_history_records r ON r.id = i.history_record_id \
-                 WHERE r.source_table = 'issues' AND r.thread_id = $1",
+                 WHERE i.thread_id = $1",
                 &[&seeded.thread_id],
             )
             .await
