@@ -23,11 +23,32 @@ for (const [width, height] of [[1793, 832], [1440, 900], [390, 844]]) {
       102: { thread_id: 102, state: 'blocked', summary: 'Read the earlier issue first.', blockers: [] },
     } } }))
     await page.goto('/queue')
+    const cards = page.getByTestId('queue-thread-item')
+    await expect(cards).toHaveCount(2)
+    const listWidth = await page.getByTestId('queue-thread-list').evaluate(node => node.getBoundingClientRect().width)
+    const readGeometry = () => cards.evaluateAll(nodes => nodes.map(node => {
+      const rect = node.getBoundingClientRect()
+      const heading = node.querySelector('h3')
+      return {
+        width: rect.width,
+        titleWidth: heading?.getBoundingClientRect().width ?? 0,
+        titleHeight: heading?.getBoundingClientRect().height ?? 0,
+      }
+    }))
+    const baseGeometry = await readGeometry()
     const search = page.getByRole('textbox', { name: 'Search series' })
     await search.fill('black pa')
     await search.press('Enter')
-    const cards = page.getByTestId('queue-thread-item')
     await expect(cards).toHaveCount(2)
+    // Search results keep the base My Comics single-column list (#8214).
+    await expect(page.getByTestId('queue-gallery-row')).toHaveCount(0)
+    const searchGeometry = await readGeometry()
+    for (const [index, card] of searchGeometry.entries()) {
+      expect(card.width, 'search results stay full-width list rows').toBeGreaterThan(listWidth * 0.8)
+      expect(Math.abs(card.width - baseGeometry[index].width), 'search rows match the base row width').toBeLessThanOrEqual(1)
+      expect(Math.abs(card.titleWidth - baseGeometry[index].titleWidth), 'search titles match the base title width').toBeLessThanOrEqual(1)
+      expect(Math.abs(card.titleHeight - baseGeometry[index].titleHeight), 'search titles match the base title height').toBeLessThanOrEqual(1)
+    }
     const scroll = () => page.locator('#root').evaluate(root => root.scrollTop)
     const anchor = await scroll()
     for (const [index, row] of rows.entries()) {

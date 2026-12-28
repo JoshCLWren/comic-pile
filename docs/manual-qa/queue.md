@@ -117,4 +117,4 @@
 
 ## MQA-QUEUE-015: Manage a matching series without losing the search
 
-Search for two series with overlapping titles (for example, “black pa”). At 1793×832, 1440×900 and 390×844, check that each matching title, next issue, count and series actions are visible together and the covers keep their proportions. Open the second row's series actions using the keyboard. Choose **Remove from My Comics**, verify the dialog names that exact series, then cancel. Focus, search and scroll position should return unchanged. Clearing the search restores the cover gallery.
+Search for two series with overlapping titles (for example, “black pa”). At 1793×832, 1440×900 and 390×844, check that each matching title, next issue, count and series actions are visible together and the covers keep their proportions. Open the second row's series actions using the keyboard. Choose **Remove from My Comics**, verify the dialog names that exact series, then cancel. Focus, search and scroll position should return unchanged. Clearing the search restores the full My Comics list.

@@ -1,8 +1,6 @@
-import './queueSearchLayout.css'
 import type { ReactNode } from 'react'
 import { CubeIcon } from '@heroicons/react/24/outline'
 import type { QueueBrowseFilter, ThreadListItem } from '../../types'
-import { BREAKPOINTS, useMatchMedia } from '../../utils/responsive'
 import VirtualizedThreadList, {
   type QueueVirtualizer,
   type UseWindowVirtualizerOptions,
@@ -66,12 +64,8 @@ export function QueueList({
   onRestoreCompletedSeries,
   onOpenExcludedSeries,
 }: QueueListProps) {
-  // My Comics is one column of short, wide rows at every width (#7827);
-  // compact search results may pair two rows on a wide desktop. Column count
-  // follows the canonical breakpoint contract. SSR/jsdom (no matchMedia)
-  // resolves to a single column.
-  const isWide = useMatchMedia(`(min-width: ${BREAKPOINTS.xl}px)`)
-  const columns = isSearching ? (isWide ? 2 : 1) : 1
+  // My Comics is one column of short, wide rows at every width (#7827), and
+  // search results keep that same list instead of switching to tiles (#8214).
 
   // The current filtered page can be empty while its replacement request is
   // still loading. Use the whole-queue total, not the loaded row count, to
@@ -207,16 +201,13 @@ export function QueueList({
           {reorderError}
         </div>
       )}
-      <div className={isSearching ? 'queue-compact-results' : undefined}>
-        <VirtualizedThreadList
-          threads={filteredThreads}
-          renderItem={renderItem}
-          sentinelRef={sentinelRef}
-          hasNextPage={hasNextPage}
-          useVirtualizer={useVirtualizer}
-          columns={columns}
-        />
-      </div>
+      <VirtualizedThreadList
+        threads={filteredThreads}
+        renderItem={renderItem}
+        sentinelRef={sentinelRef}
+        hasNextPage={hasNextPage}
+        useVirtualizer={useVirtualizer}
+      />
     </>
   )
 }

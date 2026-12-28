@@ -54,10 +54,6 @@ function renderList(overrides: Partial<QueueListProps> = {}) {
   )
 }
 
-function galleryColumns() {
-  return screen.getByTestId('queue-gallery-row').style.gridTemplateColumns
-}
-
 beforeEach(() => {
   viewport.mobile = false
   viewport.tablet = false
@@ -108,11 +104,17 @@ describe('QueueList responsive rows', () => {
     expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
   })
 
-  it('pairs compact search results in two columns on a wide desktop', () => {
+  it('keeps search results in the same single-column list on a wide desktop', () => {
     viewport.desktop = true
     viewport.wide = true
-    renderList({ isSearching: true })
-    expect(galleryColumns()).toBe('repeat(2, minmax(0px, 1fr))')
+    renderList({
+      isSearching: true,
+      filteredThreads: [makeThread(1)],
+      renderItem: (thread) => <span>{thread.title}</span>,
+    })
+    expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument()
+    expect(screen.getByText('Series 1')).toBeInTheDocument()
+    expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
   })
 })
 
