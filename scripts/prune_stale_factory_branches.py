@@ -972,7 +972,7 @@ def build_execution_summary(
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line argument parser.
-
+    
     Returns:
         Configured argument parser for the pruning command.
     """
@@ -996,6 +996,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--all-branches", action="store_true",
         help="Evaluate all remote branches, not just factory/local/backup scope",
+    )
+    p.add_argument(
+        "--board-instructions",
+        help="Path to JSON file containing board instructions",
+    )
+    p.add_argument(
+        "--short-name",
+        help="Short name to select for board address (e.g., kimi-1)",
     )
     return p
 
