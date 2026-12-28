@@ -56,16 +56,13 @@ type OfferPayload = {
 async function recordRollAgainCaptions(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.rollAgainCaptions = []
-    const capture = () => {
+    window.setInterval(() => {
       const text = document.querySelector('[data-testid="roll-dice-caption"]')?.textContent ?? ''
       if (!text.includes('Roll Again')) return
       const captions = window.rollAgainCaptions ?? []
       captions.push(text)
       window.rollAgainCaptions = captions
-    }
-    const observer = new MutationObserver(capture)
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true })
-    capture()
+    }, 20)
   })
 }
 

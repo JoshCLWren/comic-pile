@@ -101,21 +101,19 @@ async fn run_before_target(client: &mut Client, migrations: &[(i32, String, Stri
     runner.run_async(client).await.unwrap();
 }
 
-/// One row per source type, using the production key inventory. The journal's
-/// user_id/thread_id/issue_id links are foreign keys into the live schema, so
-/// the fixture leaves them NULL; the typed archive copies identity from row_data.
+/// One row per source type, using the production key inventory.
 const FIXTURE: &str = r#"
 INSERT INTO public.reader_history_records
-    (source_table, source_id, operation, reason, row_data)
+    (source_table, source_id, operation, reason, user_id, thread_id, issue_id, row_data)
 VALUES
-('issues', 101, 'delete', 'issue_deleted', jsonb_build_object(
+('issues', 101, 'delete', 'issue_deleted', 1, 201, 101, jsonb_build_object(
     'id', 101, 'thread_id', 201, 'issue_number', '1', 'status', 'read',
     'read_at', '2026-01-02T03:04:05Z'::timestamptz,
     'created_at', '2026-01-01T00:00:00Z'::timestamptz, 'position', 0,
     'catalog_issue_id', 9001::bigint, 'merged_into_issue_id', NULL::integer,
     'merged_at', NULL::timestamptz, 'issue_number_alias', '#1',
     'global_issue_mapping_id', 77, 'on_sale_date', DATE '2026-01-15')),
-('threads', 201, 'delete', 'thread_deleted', jsonb_build_object(
+('threads', 201, 'delete', 'thread_deleted', 1, 201, NULL, jsonb_build_object(
     'id', 201, 'user_id', 1, 'title', 'Series', 'format', 'Comic',
     'status', 'active', 'queue_position', 1, 'queue_position_is_manual', true,
     'queue_order_key', 1234567890123::bigint, 'is_blocked', false,
@@ -127,7 +125,7 @@ VALUES
     'blocked_by_thread_ids', jsonb_build_array(7, 8),
     'blocked_by_issue_ids', jsonb_build_array(9),
     'manual_creator_credits', '[{"name":"Alan Moore","roles":["Writer","Artist"]},{"name":"Dave Gibbons","roles":[]}]'::jsonb)),
-('events', 301, 'delete', 'event_deleted', jsonb_build_object(
+('events', 301, 'delete', 'event_deleted', 1, 201, 101, jsonb_build_object(
     'id', 301, 'type', 'rate', 'timestamp', '2026-01-02T03:04:05Z'::timestamptz,
     'die', 2, 'result', 1, 'selected_thread_id', 201, 'selection_method', 'manual',
     'rating', 4.5, 'issues_read', 1, 'queue_move', NULL::text, 'die_after', 2,
@@ -139,21 +137,21 @@ VALUES
     'dice_command_key', 'k', 'issue_command_key', NULL::text, 'roll_offer_key', NULL::text,
     'idempotency_key', NULL::text, 'event_source', 'ui', 'undone_by_snapshot_id', NULL::integer,
     'undo_of_issue_read_operation', NULL::bigint, 'session_id', NULL::integer)),
-('issue_external_identity_mappings', 401, 'delete', 'issue_identity_mapping_deleted', jsonb_build_object(
+('issue_external_identity_mappings', 401, 'delete', 'issue_identity_mapping_deleted', 1, NULL, 101, jsonb_build_object(
     'id', 401, 'issue_id', 101, 'external_identity_id', 12, 'status', 'confirmed',
     'evidence_source', 'comicvine', 'confidence', 0.9,
     'created_at', '2026-01-01T00:00:00Z'::timestamptz, 'updated_at', '2026-01-02T00:00:00Z'::timestamptz,
     'rejection_reason', NULL::text, 'evidence_json', '{"a":1}'::jsonb)),
-('thread_external_series_mappings', 501, 'delete', 'thread_series_mapping_deleted', jsonb_build_object(
+('thread_external_series_mappings', 501, 'delete', 'thread_series_mapping_deleted', 1, 201, NULL, jsonb_build_object(
     'id', 501, 'thread_id', 201, 'external_identity_id', 13, 'status', 'candidate',
     'evidence_source', 'comicvine', 'confidence', 0.5,
     'created_at', '2026-01-01T00:00:00Z'::timestamptz, 'updated_at', '2026-01-02T00:00:00Z'::timestamptz)),
-('issue_metadata_corrections', 601, 'delete', 'issue_metadata_correction_deleted', jsonb_build_object(
+('issue_metadata_corrections', 601, 'delete', 'issue_metadata_correction_deleted', 1, NULL, 101, jsonb_build_object(
     'id', 601, 'issue_id', 101, 'field_name', 'title', 'provider_value', 'p',
     'canonical_value', 'c', 'provenance', 'user_correction', 'created_by', 1,
     'reverted_at', NULL::timestamptz, 'created_at', '2026-01-01T00:00:00Z'::timestamptz,
     'updated_at', '2026-01-02T00:00:00Z'::timestamptz)),
-('issue_read_operation_items', 701, 'delete', 'issue_read_operation_item_deleted', jsonb_build_object(
+('issue_read_operation_items', 701, 'delete', 'issue_read_operation_item_deleted', 1, 201, 101, jsonb_build_object(
     'id', 701::bigint, 'operation_id', 801::bigint, 'issue_id', 101, 'thread_id', 201,
     'issue_number', '1', 'previous_status', 'unread', 'previous_read_at', NULL::timestamptz));
 "#;

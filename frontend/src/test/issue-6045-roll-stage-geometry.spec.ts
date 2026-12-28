@@ -155,6 +155,52 @@ for (const viewport of VIEWPORTS) {
   }
 }
 
+// A6: the projected solid — including the corners that swing out while the die
+// rotates — must occupy 75–90% of the limiting usable stage dimension. The die
+// canvas is the renderer viewport, so sampling its painted bounds (instead of
+// trusting a transparent, oversized canvas) is the measurement that matters.
+for (const viewport of VIEWPORTS.filter((entry) =>
+  ['desktop-1440x900', 'mobile-390x844', 'narrow-320x568'].includes(entry.name),
+)) {
+  for (const die of DICE) {
+    test(`projected rotation envelope d${die} at ${viewport.name}`, async ({ page }, testInfo) => {
+      testInfo.setTimeout(120_000)
+      const selectedDie = { value: 6 }
+      await openRollPage(page, viewport, selectedDie)
+      await selectDie(page, die, selectedDie)
+      await expect(
+        page.locator('[data-testid="main-die-3d"] canvas, [data-testid="dice-3d-fallback"]').first(),
+      ).toBeVisible()
+      // Idle mode dwells on a face for 950ms then rotates to the next over
+      // 850ms, so a 2.2s+ sample always covers a full face-to-face transition
+      // and reaches the corner-on maximum of the rotation envelope.
+      const samples = await projectionSamples(page, { frames: 55, intervalMs: 40 })
+      const summary = summarizeEnvelope(samples)
+      const description = JSON.stringify({
+        viewport: viewport.name,
+        die,
+        canvas: summary.frame,
+        envelope: Number(summary.envelope.toFixed(3)),
+        faceMin: Number(summary.faceMin.toFixed(3)),
+        target: [0.75, 0.9],
+        deviation: Number((summary.envelope < 0.75
+          ? summary.envelope - 0.75
+          : summary.envelope > 0.9
+            ? summary.envelope - 0.9
+            : 0).toFixed(3)),
+        clipped: summary.clipped,
+        edgeMargin: Number(summary.edgeMargin.toFixed(1)),
+      })
+      testInfo.annotations.push({ type: 'projected-envelope', description })
+      await testInfo.attach('projected-envelope.json', {
+        body: Buffer.from(JSON.stringify({ ...JSON.parse(description), samples: summary.samples }, null, 2)),
+        contentType: 'application/json',
+      })
+      expectProjectedEnvelope(summary)
+    })
+  }
+}
+
 test('hero stage keeps only a silhouette shadow on a transparent surround', async ({ page }) => {
   const selectedDie = { value: 6 }
   await openRollPage(page, { width: 1440, height: 900 }, selectedDie)

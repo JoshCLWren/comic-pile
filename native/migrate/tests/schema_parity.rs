@@ -466,7 +466,7 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
         .query_one(
             "SELECT count(*) FROM public.reader_history_records \
              WHERE source_table = 'issues' AND source_id = 910101 \
-               AND operation = 'delete' AND issue_id IS NULL",
+               AND operation = 'delete' AND issue_id = 910101",
             &[],
         )
         .await
@@ -474,7 +474,7 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
         .get(0);
     assert_eq!(
         archived, 1,
-        "V24 must archive a deleted issue into the journal (issue_id nulled by the #7598 FK on delete)"
+        "V24 must archive a deleted issue into the journal"
     );
     assert!(
         client

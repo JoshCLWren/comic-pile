@@ -47,6 +47,7 @@ The widths are chosen inside the specs, not by the workflow, so the selected spe
 | `rollStageFixtures.ts` `VIEWPORTS` (used by `issue-6045-roll-stage-geometry.spec.ts`) | yes (`desktop-1440x900`) | yes (`mobile-390x844`) |
 | `issue-6941-roll-toolbar-assembly.spec.ts` own matrix | no (widest is 1024/1760) | yes (`phone-390x844`) |
 | `rollTransitionFixtures.ts` `VIEWPORTS` (used by `issue-6638-rate-cover-handoff.spec.ts`, `issue-7301-save-return-position.spec.ts`) | yes | yes (both specs also run 320) |
+| `roll-layout-containment.spec.ts` own matrix | yes | no (narrow widths are 320/375; extend that spec's matrix for a 390 capture) |
 | P0 scope: `p0-mobile-interaction.spec.ts` | no | yes (390x844); the P0 roll-selection spec uses the default desktop viewport |
 
 ### Latency on roll/offer

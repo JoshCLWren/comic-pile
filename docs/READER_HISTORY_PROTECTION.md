@@ -35,11 +35,10 @@ remain.
 
 ## Protection
 
-`reader_history_records` is an append-only journal. Its `user_id`/`thread_id`/`issue_id`
-links are real foreign keys with `ON DELETE SET NULL`, so an archived fact
-survives deletion of the issue, thread, mapping or user it describes — only the
-dangling link is dropped. Since #7640 (`U1798310287__reader_history_archive_tables.sql`),
-the same trigger also writes a typed row into one archive table per source type
+`reader_history_records` is an append-only journal with no foreign keys, so an
+archived fact survives deletion of the issue, thread, mapping or user it
+describes. Since #7640 (`U1798310287__reader_history_archive_tables.sql`), the
+same trigger also writes a typed row into one archive table per source type
 (`reader_history_issues`, `reader_history_threads` with child tables for the
 blocked id lists and manual credits, `reader_history_events_archive`,
 `reader_history_issue_mappings`, `reader_history_series_mappings`, and the
@@ -62,14 +61,7 @@ The trigger never blocks the original operation. Normal deletes and corrections 
 
 The archive triggers are `SECURITY DEFINER`, so the application needs no
 `INSERT` privilege on the journal. `reader_history_records` rejects `UPDATE`
-and `DELETE` with `restrict_violation` unless the transaction sets
-`comic_pile.reader_history_maintenance = 'on'`, with one exception: `ON DELETE
-SET NULL` foreign-key actions may null a link column (`user_id`/`thread_id`/
-`issue_id`) when the referenced subject is deleted, leaving the archived row
-intact. The trigger cannot tell an FK-driven nullification apart from ordinary
-DML, so direct link-column nulling is not separately rejected by the trigger;
-in production it is blocked because `INSERT`/`UPDATE`/`DELETE` on this journal
-are revoked from `PUBLIC`.
+and `DELETE` with `restrict_violation` unless the transaction sets:
 
 ```sql
 SET LOCAL comic_pile.reader_history_maintenance = 'on';

@@ -5,7 +5,7 @@ import {
   type BrowserFailure,
   type ExpectedBrowserFailure,
 } from './harness/browserHealth';
-import { registerTestUser } from './harness/fixtureAccounts';
+import { registerWithRetry } from './harness/fixtureAccounts';
 import { createThreadsForUser } from './harness/fixtureThreads';
 
 type TestFixtures = {
@@ -89,7 +89,7 @@ export const test = base.extend<TestFixtures>({
       password: 'TestPass123!',
     };
 
-    const { accessToken } = await registerTestUser(request, testUser);
+    const { accessToken } = await registerWithRetry(request, testUser);
 
     await page.addInitScript((token: string) => {
       localStorage.setItem('auth_token', token);
@@ -128,7 +128,7 @@ export const test = base.extend<TestFixtures>({
        password: 'TestPass123!',
      };
 
-     const { accessToken } = await registerTestUser(request, testUser);
+     const { accessToken } = await registerWithRetry(request, testUser);
 
      await installAuthenticatedInitScript(page, accessToken);
 
@@ -165,7 +165,7 @@ export const test = base.extend<TestFixtures>({
       password: 'TestPass123!',
     };
 
-    const { accessToken } = await registerTestUser(request, testUser);
+    const { accessToken } = await registerWithRetry(request, testUser);
     await createThreadsForUser(request, accessToken, 3);
 
     await page.addInitScript((token: string) => {
@@ -196,7 +196,7 @@ export const test = base.extend<TestFixtures>({
       password: 'TestPass123!',
     };
 
-    const { accessToken } = await registerTestUser(request, testUser);
+    const { accessToken } = await registerWithRetry(request, testUser);
     await createThreadsForUser(request, accessToken, 60);
 
     await page.addInitScript((token: string) => {
@@ -227,7 +227,7 @@ export const test = base.extend<TestFixtures>({
       password: 'TestPass123!',
     };
 
-    const { accessToken } = await registerTestUser(request, testUser);
+    const { accessToken } = await registerWithRetry(request, testUser);
     
     // Create 250 threads to ensure 5+ pages (page size 50)
     await createThreadsForUser(request, accessToken, 250);

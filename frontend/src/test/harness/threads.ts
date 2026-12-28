@@ -60,42 +60,80 @@ export async function createThread(
     authHeaders['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await page.request.post('/api/v2/threads', {
-    data: dataWithoutTotal,
-    headers: jsonHeaders,
-  });
-  if (!response.ok()) {
-    throw new Error(`Failed to create thread: ${response.status()} ${await response.text()}`);
-  }
-  const threadId: number | undefined = (await response.json()).id;
-  if (!threadId) {
-    throw new Error('Thread creation succeeded without returning an id');
-  }
+  let success = false;
+  let attempts = 0;
+  const maxAttempts = 7;
+  let threadId: number | null = null;
 
-  if (threadData.total_issues || threadData.issue_range) {
-    const issueRange = threadData.issue_range || `1-${threadData.total_issues}`;
-    const issuesResponse = await page.request.post(`/api/v2/threads/${threadId}/issues`, {
-      data: { issue_range: issueRange },
-      headers: jsonHeaders,
-    });
-    if (!issuesResponse.ok()) {
-      throw new Error(`Failed to create issues: ${issuesResponse.status()} ${await issuesResponse.text()}`);
-    }
-
-    // If issues_remaining is 0, mark all issues as read
-    if (threadData.issues_remaining === 0) {
-      const issuesListResponse = await page.request.get(`/api/v2/threads/${threadId}/issues`, {
-        headers: authHeaders,
+  while (!success && attempts < maxAttempts) {
+    const response = await page.request.post('/api/v2/threads', {
+      data: dataWithoutTotal,
+        headers: jsonHeaders,
       });
-      if (issuesListResponse.ok()) {
-        const issuesData = await issuesListResponse.json();
-        for (const issue of issuesData.issues) {
-          await page.request.post(`/api/v2/issues/${issue.id}/read-markers`, {
-            headers: { ...authHeaders, 'X-CSRF-Token': csrfToken },
+
+    if (response.ok()) {
+      success = true;
+      const thread = await response.json();
+      threadId = thread.id;
+
+      // If total_issues or issue_range is specified, create the issues
+      if ((threadData.total_issues || threadData.issue_range) && threadId) {
+        const issueRange = threadData.issue_range || `1-${threadData.total_issues}`;
+        
+        let issueSuccess = false;
+        let issueAttempts = 0;
+        while (!issueSuccess && issueAttempts < 3) {
+          const issuesResponse = await page.request.post(`/api/v2/threads/${threadId}/issues`, {
+            data: { issue_range: issueRange },
+            headers: jsonHeaders,
           });
+
+          if (issuesResponse.ok()) {
+            issueSuccess = true;
+            
+            // If issues_remaining is 0, mark all issues as read
+            if (threadData.issues_remaining === 0 && threadId) {
+              const issuesListResponse = await page.request.get(`/api/v2/threads/${threadId}/issues`, {
+                headers: authHeaders,
+              });
+              
+              if (issuesListResponse.ok()) {
+                const issuesData = await issuesListResponse.json();
+                for (const issue of issuesData.issues) {
+                  await page.request.post(`/api/v2/issues/${issue.id}/read-markers`, {
+                    headers: {
+                      ...authHeaders,
+                      'X-CSRF-Token': csrfToken,
+                    },
+                  });
+                }
+              }
+            }
+          } else if (issuesResponse.status() === 429) {
+            issueAttempts++;
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          } else {
+            const errorText = await issuesResponse.text();
+            throw new Error(`Failed to create issues: ${issuesResponse.status()} ${errorText}`);
+          }
         }
       }
+    } else if (response.status() === 429) {
+      attempts++;
+      const jitter = Math.random() * 1000;
+      const backoffMs = Math.min(3000 * Math.pow(1.5, attempts - 1) + jitter, 20000);
+      await new Promise(resolve => setTimeout(resolve, backoffMs));
+    } else {
+      throw new Error(`Failed to create thread: ${response.status()} ${response.statusText}`);
     }
+  }
+
+  if (!success) {
+    throw new Error(`Failed to create thread after ${maxAttempts} attempts`);
+  }
+
+  if (!threadId) {
+    throw new Error('Thread creation succeeded without returning an id');
   }
 
   return { id: threadId };

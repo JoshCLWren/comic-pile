@@ -362,4 +362,70 @@ test.describe('Custom palette (#6642)', () => {
       }
     }
   })
+
+  test('a pending Roll keeps its offer and cover pixels across a custom palette change', async ({ page }) => {
+    await openRollPage(page, { width: 1280, height: 900 }, { value: 6 }, { coverUrl: FIXTURE_COVER_URL })
+    const dataRequests: string[] = []
+    const offerRequests: string[] = []
+    page.on('request', (request) => {
+      if (isDataRequest(request.url())) dataRequests.push(request.url())
+      if (request.url().includes('/roll/offer')) offerRequests.push(request.url())
+    })
+
+    await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    const cover = page.locator('.roll-rate-art img').first()
+    const coverBefore = await cover.getAttribute('src')
+    const digestBefore = await renderedCoverDigest(cover)
+    const issueBefore = await page.getByText('Stage Comic 1').first().textContent()
+    const pathBefore = new URL(page.url()).pathname
+    const offersBefore = offerRequests.length
+
+    const requestsBefore = dataRequests.length
+    await applyStoredAppearance(page, {
+      version: 1,
+      mode: 'system',
+      palette: 'night-shift',
+      custom: { light: LIGHT_CUSTOM },
+    })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-appearance-custom')))
+      .toBe('light')
+    await page.waitForTimeout(400)
+
+    expect(dataRequests.slice(requestsBefore), 'palette change alone must not refetch data or art').toEqual([])
+    expect(offerRequests.length).toBe(offersBefore)
+    expect(await cover.getAttribute('src')).toBe(coverBefore)
+    expect(await renderedCoverDigest(cover)).toBe(digestBefore)
+    expect(await page.getByText('Stage Comic 1').first().textContent()).toBe(issueBefore)
+    expect(new URL(page.url()).pathname).toBe(pathBefore)
+    await expect(page.locator('#rating-input')).toBeVisible()
+  })
+
+  test('a custom palette change does not refetch Queue data', async ({ page }) => {
+    await installFixtures(page, { value: 6 })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/queue', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('heading', { name: 'My Comics', exact: true })).toBeVisible()
+    await page.waitForTimeout(500)
+
+    const dataRequests: string[] = []
+    page.on('request', (request) => {
+      if (isDataRequest(request.url())) dataRequests.push(request.url())
+    })
+    await applyStoredAppearance(page, {
+      version: 1,
+      mode: 'dark',
+      palette: 'newsprint',
+      custom: { dark: DARK_CUSTOM },
+    })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-appearance-custom')))
+      .toBe('dark')
+    await page.waitForTimeout(400)
+
+    expect(dataRequests, 'palette change alone must not refetch Queue data').toEqual([])
+    expect(await readAppearance(page)).toMatchObject({ resolved: 'dark', custom: 'dark', page: DARK_CUSTOM.paper })
+  })
 })

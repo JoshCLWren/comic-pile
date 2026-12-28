@@ -205,7 +205,7 @@ export function layoutClassAssertionMessage(finding: LayoutClassAssertionFinding
     'a nonexistent or malformed utility still satisfies a string assertion, so these tests pass ' +
     'while the rendered layout is broken (#2949, #2963). Assert rendered geometry in Chromium ' +
     '(bounding boxes, rectangle intersection, viewport containment, computed visibility) as in ' +
-    'src/test/issue-1943-roll-desktop-layout.spec.ts, or assert a computed style that survives ' +
+    'src/test/issue-2942-roll-layout-invariants.spec.ts, or assert a computed style that survives ' +
     'a broken utility. See frontend/docs/CLASS_NAME_LAYOUT_GUARD.md.'
   )
 }

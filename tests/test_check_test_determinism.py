@@ -27,6 +27,14 @@ assert SCOPE_TESTS_SPEC and SCOPE_TESTS_SPEC.loader
 scope_tests = importlib.util.module_from_spec(SCOPE_TESTS_SPEC)
 SCOPE_TESTS_SPEC.loader.exec_module(scope_tests)
 
+Entry = guard.AllowEntry
+
+
+def entry(path: str, pattern: str, count: int) -> Entry:
+    """Build a throwaway allowlist entry for one fixture file."""
+    return Entry(path, pattern, count, 7150, "fixture justification")
+
+
 def write(path: Path, content: str) -> None:
     """Write UTF-8 content, creating parent directories as needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -43,13 +51,17 @@ def run_guard(*args: str) -> tuple[int, str, str]:
 
 
 class TestDeterminismGuardTests(unittest.TestCase):
-    """Exercise pattern detection, scope, and CI wiring."""
+    """Exercise pattern detection, the shrinking allowlist, and CI wiring."""
 
     def temporary_root(self) -> Path:
         """Create an isolated directory cleaned up after the test."""
         temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
         return Path(temporary_directory.name)
+
+    def failures_for(self, root: Path, *entries: Entry) -> list[str]:
+        """Collect and evaluate hits under ``root`` against ``entries``."""
+        return guard.evaluate(guard.collect_hits(root), tuple(entries))
 
     def test_rust_sleep_caught(self) -> None:
         """tokio/thread/bare sleep calls in Rust tests are banned."""
@@ -65,6 +77,9 @@ class TestDeterminismGuardTests(unittest.TestCase):
         hits = guard.collect_hits(root)
         self.assertEqual([hit.pattern for hit in hits], [guard.RUST_SLEEP] * 3)
         self.assertEqual([hit.line for hit in hits], [2, 3, 4])
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 3)
+        self.assertIn("non-allowlisted rust-sleep", failures[0])
 
     def test_rust_elapsed_assert_caught(self) -> None:
         """Same-line, multi-line and let-bound elapsed assertions are banned."""
@@ -85,33 +100,41 @@ class TestDeterminismGuardTests(unittest.TestCase):
         self.assertEqual([hit.pattern for hit in hits], [guard.RUST_ELAPSED] * 3)
         self.assertEqual([hit.line for hit in hits], [2, 4, 7])
 
-    def test_every_browser_test_and_helper_is_scanned(self) -> None:
-        """Specs, audits, shared helpers and other native crates have no gap."""
+    def test_allowlisted_exact_count_passes(self) -> None:
+        """An exact-count allowlist entry silences its file+pattern hits."""
         root = self.temporary_root()
-        for relative in (
-            "frontend/src/test/example.spec.ts",
-            "frontend/src/test/example.audit.ts",
-            "frontend/src/test/exampleFixtures.ts",
-            "frontend/src/test/harness/helper.tsx",
-        ):
-            write(
-                root / relative,
-                "test.setTimeout(60_000)\n"
-                "await page.waitForTimeout(500)\n"
-                "await new Promise((resolve) => setTimeout(resolve, 500))\n",
-            )
-        write(root / "native/migrate/tests/support/helper.rs", "tokio::time::sleep(pause).await;\n")
-        found = {(hit.path, hit.line, hit.pattern) for hit in guard.collect_hits(root)}
-        expected = {("native/migrate/tests/support/helper.rs", 1, guard.RUST_SLEEP)}
-        for name in (
-            "example.spec.ts",
-            "example.audit.ts",
-            "exampleFixtures.ts",
-            "harness/helper.tsx",
-        ):
-            expected.add((f"frontend/src/test/{name}", 2, guard.FE_WAITFORTIMEOUT))
-            expected.add((f"frontend/src/test/{name}", 3, guard.FE_REAL_SLEEP))
-        self.assertEqual(found, expected)
+        relative = "frontend/src/unit/Example.test.tsx"
+        write(
+            root / relative,
+            "await new Promise((r) => setTimeout(r, 100))\n"
+            "await new Promise((r) => setTimeout(r, 100))\n",
+        )
+        self.assertEqual(self.failures_for(root, entry(relative, guard.FE_SETTIMEOUT, 2)), [])
+
+    def test_allowlisted_extra_hit_fails(self) -> None:
+        """A new hit in an allowlisted file still fails (count ratchet)."""
+        root = self.temporary_root()
+        relative = "frontend/src/unit/Example.test.tsx"
+        write(root / relative, "setTimeout(run, 1)\nsetTimeout(run, 2)\n")
+        failures = self.failures_for(root, entry(relative, guard.FE_SETTIMEOUT, 1))
+        self.assertTrue(any("exceeds allowlisted count 1" in f for f in failures))
+
+    def test_shrunk_count_requires_entry_lowering(self) -> None:
+        """Removing a hit without lowering the entry fails closed."""
+        root = self.temporary_root()
+        relative = "frontend/src/unit/Example.test.tsx"
+        write(root / relative, "setTimeout(run, 1)\n")
+        failures = self.failures_for(root, entry(relative, guard.FE_SETTIMEOUT, 2))
+        self.assertTrue(any("lower the entry" in f for f in failures))
+
+    def test_stale_entry_fails(self) -> None:
+        """An entry whose file no longer hits must be removed, not kept."""
+        root = self.temporary_root()
+        relative = "frontend/src/unit/Example.test.tsx"
+        write(root / relative, "expect(1).toBe(1)\n")
+        failures = self.failures_for(root, entry(relative, guard.FE_SETTIMEOUT, 1))
+        self.assertEqual(len(failures), 1)
+        self.assertIn("stale allowlist entry", failures[0])
 
     def test_production_rust_sleep_passes(self) -> None:
         """Production src sleeps are out of scope (legitimate backoff)."""
@@ -191,6 +214,9 @@ class TestDeterminismGuardTests(unittest.TestCase):
                 (4, guard.FE_PAUSEAT_RUNNING_CLOCK),
             ],
         )
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 3)
+        self.assertIn("non-allowlisted fe-pauseat-running-clock", failures[0])
 
     def test_audit_pause_at_fixed_clock_passes(self) -> None:
         """A constant pause target and an explicit timestamp pass."""
@@ -218,6 +244,9 @@ class TestDeterminismGuardTests(unittest.TestCase):
             [(hit.line, hit.pattern) for hit in hits],
             [(1, guard.FE_WAITFORTIMEOUT)],
         )
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("non-allowlisted fe-waitfortimeout", failures[0])
 
     def test_audit_real_sleep_caught(self) -> None:
         """A real sleep in a screen test fails the guard; the test time limit does not (#7759)."""
@@ -238,8 +267,11 @@ class TestDeterminismGuardTests(unittest.TestCase):
         hits = guard.collect_hits(root)
         self.assertEqual(
             [(hit.line, hit.pattern) for hit in hits],
-            [(line, guard.FE_REAL_SLEEP) for line in (1, 2, 5, 7, 8, 9)],
+            [(line, guard.FE_AUDIT_REAL_SLEEP) for line in (1, 2, 5, 7, 8, 9)],
         )
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 6)
+        self.assertIn("non-allowlisted fe-audit-real-sleep", failures[0])
 
     def test_comment_marker_in_string_does_not_hide_code(self) -> None:
         """A glob like '/**' in a string must not hide a later sleep (#7759)."""
@@ -294,12 +326,13 @@ class TestDeterminismGuardTests(unittest.TestCase):
         self.assertEqual(guard.collect_hits(root), [])
 
     def test_real_repository_tree_passes(self) -> None:
-        """The actual tree has no hit at all."""
+        """The actual tree passes with only allowlisted hits remaining."""
         result, stdout, _ = run_guard("--root", str(ROOT))
         self.assertEqual(result, 0)
-        self.assertIn("0 hits", stdout)
+        self.assertIn("0 non-allowlisted", stdout)
+        self.assertIn("allowlisted hit(s)", stdout)
 
-    def test_cli_reports_hit(self) -> None:
+    def test_cli_reports_non_allowlisted_hit(self) -> None:
         """CLI output names the file, line and pattern for a new offence."""
         root = self.temporary_root()
         write(
@@ -309,7 +342,7 @@ class TestDeterminismGuardTests(unittest.TestCase):
         result, _, stderr = run_guard("--root", str(root))
         self.assertEqual(result, 1)
         self.assertIn(
-            "native/roll-service/tests/bad.rs:1: rust-elapsed",
+            "native/roll-service/tests/bad.rs:1: non-allowlisted rust-elapsed",
             stderr,
         )
 

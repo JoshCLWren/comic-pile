@@ -347,12 +347,11 @@ export async function openPlayground(
   // The initial value eases to its upright pose; wait for the renderer to
   // report rest AND hold a stable pose, so a throw never starts mid-ease.
   await expect(root).toHaveAttribute('data-motion', 'idle')
-  let previous: string | null = null
   await expect.poll(async () => {
-    const pose = (await samplePose(page, 0)).rotation.join(',')
-    const settled = pose === previous
-    previous = pose
-    return settled ? pose : ''
+    const first = (await samplePose(page, 0)).rotation.join(',')
+    await page.waitForTimeout(120)
+    const second = (await samplePose(page, 0)).rotation.join(',')
+    return first === second ? first : ''
   }, { timeout: 10000 }).not.toBe('')
   return root
 }

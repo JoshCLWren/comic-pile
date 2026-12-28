@@ -413,4 +413,70 @@ test.describe('Appearance mode (#6639)', () => {
     })
     await context.close()
   })
+
+  test('a pending Roll keeps identity, cover and geometry across a mode change', async ({ page }) => {
+    const selectedDie = { value: 6 }
+    await openRollPage(page, { width: 1280, height: 900 }, selectedDie, { coverUrl: FIXTURE_COVER_URL })
+
+    const offerRequests: string[] = []
+    const rollRequests: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/roll/offer')) offerRequests.push(`${request.method()} ${request.url()}`)
+      if (isRollRelevantRequest(request.url())) rollRequests.push(`${request.method()} ${request.url()}`)
+    })
+
+    const stage = page.getByTestId('roll-stage')
+    await expect(stage).toBeVisible()
+
+    await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    const stageBoxBefore = await page.getByTestId('roll-workspace').boundingBox()
+    expect(stageBoxBefore).toBeTruthy()
+    const coverBefore = await page.locator('.roll-rate-art img').first().getAttribute('src')
+    expect(coverBefore).toBeTruthy()
+    const coverDigestBefore = await renderedCoverDigest(page.locator('.roll-rate-art img').first())
+    const issueBefore = await page.getByText('Stage Comic 1').first().textContent()
+    const viewBefore = new URL(page.url()).pathname
+    const resolvedBefore = await readResolved(page)
+    const offersAfterRoll = offerRequests.length
+    expect(offersAfterRoll).toBeGreaterThanOrEqual(1)
+
+    // Isolated palette change on the active Roll: no navigation, no API or
+    // cover request, and the same issue, offer, view and cover bytes remain.
+    const requestsBeforePalette = rollRequests.length
+    await page.evaluate((key) => {
+      const record = JSON.stringify({ version: 1, mode: 'system', palette: 'newsprint' })
+      localStorage.setItem(key, record)
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: record }))
+    }, APPEARANCE_KEY)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-appearance-palette')))
+      .toBe('newsprint')
+    await page.waitForTimeout(400)
+    expect(rollRequests.slice(requestsBeforePalette), 'palette change alone must not refetch Roll data or art').toEqual([])
+    expect(await readResolved(page), 'palette change must not change the resolved mode').toBe(resolvedBefore)
+    expect(await page.locator('.roll-rate-art img').first().getAttribute('src')).toBe(coverBefore)
+    expect(await renderedCoverDigest(page.locator('.roll-rate-art img').first())).toBe(coverDigestBefore)
+    await expect(page.locator('#rating-input')).toBeVisible()
+    expect(await page.getByText('Stage Comic 1').first().textContent()).toBe(issueBefore)
+    expect(new URL(page.url()).pathname).toBe(viewBefore)
+
+    // Changing mode in Settings must not roll again or refetch the offer.
+    await page.goto('/settings', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('radio', { name: 'Light' }).click()
+    await expect.poll(() => readResolved(page)).toBe('light')
+    expect(offerRequests.length, 'mode change alone must not refetch the Roll offer').toBe(offersAfterRoll)
+
+    // Returning restores the same pending offer in the new mode and palette.
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText('Stage Comic 1').first()).toBeVisible()
+    expect(await page.locator('.roll-rate-art img').first().getAttribute('src')).toBe(coverBefore)
+    expect(await renderedCoverDigest(page.locator('.roll-rate-art img').first())).toBe(coverDigestBefore)
+
+    const stageBoxAfter = await page.getByTestId('roll-workspace').boundingBox()
+    expect(stageBoxAfter?.width ?? 0).toBeCloseTo(stageBoxBefore?.width ?? 0, 0)
+    expect(stageBoxAfter?.height ?? 0).toBeCloseTo(stageBoxBefore?.height ?? 0, 0)
+  })
 })

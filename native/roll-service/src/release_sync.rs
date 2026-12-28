@@ -1927,10 +1927,10 @@ async fn run_scheduled_release_sync(
             tracing::warn!(error = %error.detail(), "comicvine detail catch-up failed")
         }
     }
-    crate::metron_issue_backfill::run_scheduled_phase(state, Some(deadline)).await;
     lock_transaction.commit().await.map_err(db::query_error)?;
     drop(lock_connection);
     report.duration_ms = started.elapsed().as_millis() as i64;
+
     let message = format!(
         "Scheduled release sync completed: {} users processed, {} created, {} reused, {} sources failed, {} sources and {} users deferred",
         report.users_processed,

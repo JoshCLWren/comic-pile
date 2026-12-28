@@ -175,6 +175,136 @@ function trackRequests(page: Page) {
 }
 
 test.describe('Creator showcase wall (#7225)', () => {
+  test('Scot Eaton is never shown and unrelated fallback art is never requested', async ({ page }) => {
+    const requests = trackRequests(page)
+    const covers = await installCoverRoutes(page)
+    const scot = {
+      canonical_creator_key: 'creator:scot',
+      display_name: 'Scot Eaton',
+      average_rating: 4,
+      ratings_count: 1,
+      credited_roles: ['penciler', 'artist'],
+      coverage: { status: 'complete', rated_issue_count: 1, unrated_attributed_issue_count: 1 },
+      issues: [
+        {
+          issue_id: 900,
+          issue_number: '4',
+          thread_id: 90,
+          thread_title: "Showcase '96",
+          effective_rating: 4,
+          cover_url: coverUrl(900),
+        },
+        {
+          issue_id: 901,
+          issue_number: '70',
+          thread_id: 90,
+          thread_title: 'Doom Patrol',
+          effective_rating: null,
+          cover_url: coverUrl(901),
+        },
+      ],
+    }
+    const fallbackEntries: Array<[string, number]> = [
+      ['X-Men', 950],
+      ['BPRD', 951],
+      ['Thanos', 952],
+    ]
+    const fallback = fallbackEntries.map(([title, id]) => ({
+      issue_id: id,
+      issue_number: '1',
+      thread_id: id,
+      thread_title: title,
+      effective_rating: 5,
+      cover_url: coverUrl(id),
+    }))
+    await openRollPage(page, { width: 1920, height: 927 }, { value: 20 }, {
+      showcase: { scenes: [scot], fallback: { issues: fallback } },
+    })
+    const wall = page.getByTestId('creator-showcase-wall')
+    await expect(wall).toBeVisible()
+    await expect(page.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
+    await expect(wall.getByTestId('creator-showcase-meta')).toHaveCount(0)
+    await expect(wall).not.toContainText('Scot Eaton')
+    await expect(wall).not.toContainText('X-Men')
+    await expect(wall).not.toContainText('BPRD')
+    await expect(wall).not.toContainText('Thanos')
+    await page.waitForTimeout(1000)
+    // #7799 mounts one shared ambient wall on every signed-in page, so the
+    // global wall makes its own cover-pool read; the creator showcase still
+    // must not issue extra ambient pool requests.
+    expect(requests.ambient).toHaveLength(1)
+    expect(requests.metadata).toEqual([])
+    expect(covers.filter((url) => /\/(900|901|950|951|952)\.svg$/.test(url))).toEqual([])
+  })
+
+  test('6, 15 and 64-cover scenes paint only the active creator with balanced repeats and full geometry', async ({ page }, testInfo) => {
+    const requests = trackRequests(page)
+    const covers = await installCoverRoutes(page)
+    await openRollPage(page, { width: 1920, height: 927 }, { value: 20 }, {
+      showcase: makeShowcase([SCENE_A, SCENE_B, SCENE_C], [950, 951, 952]),
+    })
+    const wall = page.getByTestId('creator-showcase-wall')
+    await expect(wall.getByRole('group', { name: 'Creator A' })).toBeAttached()
+    const meta = wall.getByTestId('creator-showcase-meta')
+    await expect(meta).toContainText('Creator A · Writer')
+    await expect(meta).toContainText('Avg 4.5/5 · 6 rated comics')
+    await expect(meta).toContainText('Your ratings of these comics')
+
+    // The shell's wall fills the screen, not the stage (#8014).
+    const wallBounds = await page.getByTestId('app-cover-wall').boundingBox()
+    expect(wallBounds).toEqual({ x: 0, y: 0, ...page.viewportSize() })
+    const wallBox = wallBounds!
+    const a = await readCommitted(page)
+    expect(a.tiles.length).toBeLessThanOrEqual(64)
+    expect(a.tiles.every((tile) => /\/covers\/10[0-5]\.svg$/.test(tile.src))).toBe(true)
+    expect(new Set(a.tiles.slice(0, 6).map((tile) => tile.src)).size).toBe(6)
+    expectBalanced(a.tiles, a.columns, 6)
+    for (const tile of a.tiles) {
+      expect(Math.abs(tile.width / tile.height - 2 / 3)).toBeLessThan(0.02)
+      expect(tile.x).toBeGreaterThanOrEqual(wallBox.x - 1.5)
+      expect(tile.x + tile.width).toBeLessThanOrEqual(wallBox.x + wallBox.width + 1.5)
+    }
+    expect(Math.min(...a.tiles.map((tile) => tile.x))).toBeLessThanOrEqual(wallBox.x + 1.5)
+    expect(Math.max(...a.tiles.map((tile) => tile.x + tile.width))).toBeGreaterThanOrEqual(wallBox.x + wallBox.width - 1.5)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1921)
+    await expect(page.getByTestId('ambient-cover-canvas').locator('img').first()).toHaveAttribute('loading', 'lazy')
+    await expect(page.getByTestId('ambient-cover-canvas').locator('img').first()).toHaveAttribute('fetchpriority', 'low')
+    await testInfo.attach('issue-7225-6-cover-scene', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    })
+
+    const dieBefore = await page.locator('#main-die-3d').boundingBox()
+    await wall.getByTestId('showcase-browse').click()
+    await expect(wall.getByRole('group', { name: 'Creator B' })).toBeAttached()
+    await expect(meta).toContainText('Creator B · Writer / Artist')
+    await expect(meta).toContainText('Avg 4.2/5 · 15 rated comics')
+    const b = await readCommitted(page)
+    expect(b.tiles.every((tile) => /\/covers\/(20\d|21[0-4])\.svg$/.test(tile.src))).toBe(true)
+    expect(new Set(b.tiles.slice(0, 15).map((tile) => tile.src)).size).toBe(15)
+    expectBalanced(b.tiles, b.columns, 15)
+    expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
+    await testInfo.attach('issue-7225-15-cover-scene', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    })
+
+    await wall.getByTestId('showcase-browse').click()
+    await expect(wall.getByRole('group', { name: 'Creator C' })).toBeAttached()
+    const c = await readCommitted(page)
+    expect(c.tiles.length).toBeLessThanOrEqual(64)
+    expect(c.tiles.every((tile) => /\/covers\/3\d\d\.svg$/.test(tile.src))).toBe(true)
+    expect(new Set(c.tiles.map((tile) => tile.src)).size).toBe(c.tiles.length)
+
+    await page.waitForTimeout(1500)
+    expect(requests.showcase).toHaveLength(1)
+    // #7799 mounts one shared ambient wall on every signed-in page, so the
+    // global wall makes its own cover-pool read; the creator showcase still
+    // must not issue extra ambient pool requests.
+    expect(requests.ambient).toHaveLength(1)
+    expect(requests.metadata).toEqual([])
+    expect(covers.every((url) => /\/covers\/(10[0-5]|20\d|21[0-4]|3\d\d)\.svg$/.test(url))).toBe(true)
+  })
 
   test('Alan Moore caption uses full-population stats and cover-only roles render correctly', async ({ page }) => {
     await installCoverRoutes(page)

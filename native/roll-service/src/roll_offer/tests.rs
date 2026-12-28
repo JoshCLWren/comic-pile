@@ -1,13 +1,11 @@
 mod typed_keys_tests;
 
-use super::unsnooze::UnsnoozeRequest;
 use super::*;
 use crate::{config::Config, roll_offer::write::OFFER_EVENT_INSERT, router};
 use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use serde_json::json;
 use tower::ServiceExt;
 
 #[test]

@@ -14,4 +14,5 @@ behaviors:
     area: mobile
     behavior: "Narrow rating actions keep contained touch targets at tablet and phone widths"
     priority: P1
-    status: uncovered
+    status: covered
+    specs: ["issue-2350-rating-action-reflow.spec.ts"]

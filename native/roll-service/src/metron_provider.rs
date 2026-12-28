@@ -63,7 +63,7 @@ pub(crate) fn api_key() -> Option<String> {
 /// Provider rows are either a bare array or an object with a `results` array;
 /// a detail answer may be the object itself. Accept all three without
 /// inventing a wrapper the body does not guarantee.
-pub(super) fn result_rows(payload: &Value) -> Vec<&Value> {
+fn result_rows(payload: &Value) -> Vec<&Value> {
     if let Some(rows) = payload.get("results").and_then(Value::as_array) {
         return rows.iter().collect();
     }
@@ -73,14 +73,14 @@ pub(super) fn result_rows(payload: &Value) -> Vec<&Value> {
     vec![payload]
 }
 
-pub(super) fn positive_id(value: &Value) -> Option<i64> {
+fn positive_id(value: &Value) -> Option<i64> {
     let raw = value.get("id")?;
     raw.as_i64()
         .or_else(|| raw.as_str().and_then(|text| text.trim().parse().ok()))
         .filter(|id| *id > 0)
 }
 
-pub(super) fn text(value: Option<&Value>) -> Option<String> {
+fn text(value: Option<&Value>) -> Option<String> {
     value
         .and_then(Value::as_str)
         .map(str::trim)
@@ -88,7 +88,7 @@ pub(super) fn text(value: Option<&Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
-pub(super) fn integer(value: Option<&Value>) -> Option<i32> {
+fn integer(value: Option<&Value>) -> Option<i32> {
     let raw = value?;
     let parsed = raw
         .as_i64()
@@ -168,7 +168,7 @@ pub(crate) fn next_solicited(issues: &[MetronIssue], today: NaiveDate) -> Option
         .cloned()
 }
 
-pub(super) async fn get_json(
+async fn get_json(
     outbound: &Arc<dyn OutboundHttp>,
     path: &str,
     api_key: &str,
@@ -300,9 +300,6 @@ pub(crate) async fn issues_in_store_range(
         .filter_map(issue_from_value)
         .collect())
 }
-
-mod issue_facts;
-pub(crate) use issue_facts::*;
 
 #[cfg(test)]
 mod tests {

@@ -22,6 +22,8 @@ export interface FixtureOptions {
    * are distinct (a data URI is identical at every display size).
    */
   providerCovers?: boolean
+  /** Hold the full-size original cover response for this many milliseconds. */
+  originalDelayMs?: number
   /** Hold the full-size original cover response until this resolves. */
   originalGate?: Promise<void>
   /** Fail the full-size original cover request. */
@@ -36,6 +38,8 @@ export interface FixtureOptions {
   emptyEligibility?: boolean
   /** A series reachable only through the manual picker. */
   manualThread?: { id: number; title: string } | null
+  /** Hold a rate write so repeated activation is observable. */
+  rateDelayMs?: number
   /**
    * Hold the named request paths (for example the post-roll die-state and
    * eligible-issue-ids reads) until the returned promise resolves. Only
@@ -101,6 +105,8 @@ export async function installFixtures(
     if (variant === 'original') {
       if (options.originalGate) {
         await options.originalGate
+      } else if (options.originalDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.originalDelayMs))
       }
       if (options.originalError) {
         return route.fulfill({ status: 500, contentType: 'text/plain', body: 'cover unavailable' })
@@ -234,6 +240,9 @@ export async function installFixtures(
     }
     if (issueById && method === 'PATCH') {
       rateWrites.push(path)
+      if (options.rateDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.rateDelayMs))
+      }
       const issueId = Number(issueById[1])
       const threadId = Math.floor(issueId / 10)
       return route.fulfill({ json: {

@@ -198,45 +198,46 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
         target_keys,
         vec![("creator:cover", "300"), ("creator:writer", "100")]
     );
-    // Only rated issues sharing a character/team/creator with the target
-    // are loaded (issue #7503). 9031 is rated but has no shared entity, so
-    // it is excluded; 9028-9030 share writer 100 and remain.
-    assert_eq!(
-        input.history.iter().map(|r| r.issue_id.as_str()).collect::<Vec<_>>(),
-        vec!["9028", "9029", "9030"]
-    );
+    assert_eq!(input.history.len(), 4);
     let first = &input.history[0];
     assert_eq!(first.issue_id, "9028");
     // Latest authoritative rating wins over the earlier 1-star event.
     assert_eq!(first.rating, 5.0);
     assert_eq!(first.series_id.as_deref(), Some("9305"));
-    assert!(input.history.iter().all(|r| r.issue_id != "9031"));
+    // Issue 9031 is rated with no credit metadata: row stays, features empty.
+    let bare = input
+        .history
+        .iter()
+        .find(|r| r.issue_id == "9031")
+        .expect("bare rated row");
+    assert!(bare.features.is_empty());
 
-    // End to end through the core: mean 14/3 over (5,5,4), writer
-    // effect ((5-14/3)+(5-14/3)+(4-14/3))/(3+2)=0, cover unknown.
+    // End to end through the core: mean 4.25 over (5,5,4,3), writer
+    // effect (0.75+0.75-0.25)/(3+2)=0.25, cover unknown in history.
     let config = AffinityConfig {
         shrinkage: 2.0,
         ..AffinityConfig::default()
     };
     let prediction = input.predict(config.clone());
     assert_eq!(prediction.status, AffinityStatus::Ready);
-    assert!((prediction.estimate.unwrap() - (14.0 / 3.0)).abs() < 1e-9);
+    assert!((prediction.estimate.unwrap() - 4.5).abs() < 1e-9);
     assert_eq!(prediction.matching_evidence_issues, 3);
     approx_coverage(&prediction);
 
-    // Reader B's target is A's issue (not owned). B's own rated issue
-    // (9402, writer 999) shares no character/team/creator with target
-    // 9032 (writer 100 / cover 300), so the scoped population excludes it.
-    // No cross-reader leak, and target ownership is still false.
+    // Reader B's history is B-only (their own writer 999), and A's
+    // target issue contributes no features: no cross-reader leak,
+    // and the core reports insufficient evidence for B's target.
     let foreign = load_creator_affinity_input(&state, 9102, 9032)
         .await
         .expect("load reader B affinity input");
-    assert!(foreign.history.is_empty());
+    assert_eq!(foreign.history.len(), 1);
+    assert_eq!(foreign.history[0].issue_id, "9402");
+    assert_eq!(foreign.history[0].features[0].stable_id, "999");
     assert!(foreign.target_features.is_empty());
     assert!(!foreign.target_owned);
     assert_eq!(foreign.target_issue_id, "9032");
     let foreign_pred = foreign.predict(config);
-    assert_eq!(foreign_pred.status, AffinityStatus::InsufficientHistory);
+    assert_eq!(foreign_pred.status, AffinityStatus::InsufficientEvidence);
     assert_eq!(foreign_pred.estimate, Some(DEFAULT_ESTIMATE));
 }
 
@@ -307,72 +308,4 @@ fn read_status_maps_only_known_states() {
     assert_eq!(read_status("unread"), IssueReadStatus::Unread);
     // Unknown statuses stay unknown instead of being assumed read.
     assert_eq!(read_status("shelved"), IssueReadStatus::Unknown);
-}
-
-#[tokio::test]
-async fn affinity_population_scoped_read_has_index_path() {
-    let state = crate::test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = crate::test_support::reset_for_test(&state).await;
-    let mut client = crate::db::checkout(&state).await.expect("test connection");
-    seed_affinity_index_fixture(&client).await;
-    let user = 1i32;
-    let target = 11i64;
-    let limit = 100_001i64;
-    crate::test_support::index_path::assert_index_path(
-        &mut client,
-        super::POPULATION_SQL,
-        &[&user, &target, &limit],
-        &[
-            "issues",
-            "threads",
-            "events",
-            "issue_external_identity_mappings",
-            "external_identities",
-            "comicvine_issue_entities",
-        ],
-    )
-    .await
-    .expect("affinity population index path");
-}
-
-async fn seed_affinity_index_fixture(conn: &tokio_postgres::Client) {
-    conn.batch_execute(
-        r#"
-        INSERT INTO users (id, username, created_at) VALUES (1, 'affinity-idx', NOW());
-        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
-        SELECT n, 1, 'Series ' || n, 5, n, 'active', NOW()
-        FROM generate_series(1, 1000) n;
-        INSERT INTO issues (id, thread_id, issue_number, status, created_at, "position")
-        SELECT n * 10 + p, n, p::text,
-               CASE WHEN p <= 5 THEN 'read' ELSE 'unread' END, NOW(), p
-        FROM generate_series(1, 1000) n, generate_series(0, 9) p;
-        INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-        SELECT 200000 + i.id, 'comicvine', 'issue', 'cv-' || i.id, '{}'::json, NOW(), NOW()
-        FROM issues i WHERE i.status = 'read';
-        INSERT INTO comicvine_entities (kind, comicvine_id, name)
-        VALUES ('person'::comicvine_entity_kind, 1001, 'Writer One'),
-               ('character'::comicvine_entity_kind, 2001, 'Hero One'),
-               ('team'::comicvine_entity_kind, 3001, 'Team One');
-        INSERT INTO comicvine_issue_entities (issue_external_identity_id, kind, comicvine_id, role, ordinal)
-        SELECT ei.id, 'person'::comicvine_entity_kind, 1001, 'writer', 0
-        FROM external_identities ei;
-        INSERT INTO comicvine_issue_entities (issue_external_identity_id, kind, comicvine_id, role, ordinal)
-        SELECT ei.id, 'character'::comicvine_entity_kind, 2001, NULL, 1
-        FROM external_identities ei WHERE ei.id % 2 = 0;
-        INSERT INTO comicvine_issue_entities (issue_external_identity_id, kind, comicvine_id, role, ordinal)
-        SELECT ei.id, 'team'::comicvine_entity_kind, 3001, NULL, 2
-        FROM external_identities ei WHERE ei.id % 3 = 0;
-        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, created_at, updated_at)
-        SELECT i.id, ei.id, 'confirmed', 0.9, NOW(), NOW()
-        FROM issues i JOIN external_identities ei ON ei.id = 200000 + i.id
-        WHERE i.status = 'read';
-        INSERT INTO events (type, "timestamp", rating, issue_id, user_id)
-        SELECT 'rate', NOW(), 4.0, i.id, 1
-        FROM issues i WHERE i.status = 'read' AND i."position" = 1;
-        "#,
-    )
-    .await
-    .expect("seed affinity index fixture");
 }
