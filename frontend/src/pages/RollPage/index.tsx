@@ -38,6 +38,7 @@ import { useRollActions } from './useRollActions'
 import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
 import { useDirectReadReturnFocus } from './useDirectReadReturnFocus'
+import { useRollPoolRefresh } from './useRollPoolRefresh'
 import { useRollDieMedia } from './useRollDieMedia'
 import { useRatingView } from './useRatingView'
 import { RatingView } from './components/RatingView'
@@ -49,7 +50,6 @@ import FloatingPanel from '../../components/FloatingPanel'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useToast } from '../../contexts/useToast'
 import { invalidateDirectReadIssueSelection } from '../../query/cacheEffects'
-import { refetchRollScopedResources } from '../../query/rollCacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
 import {
   useCommittedRollWriteAt,
@@ -71,6 +71,7 @@ import { readRateRect, resolveSettleSignal, withExitTransition } from './rateTra
 import type { RatingExitIntent } from './rateTransition'
 import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
+import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
@@ -122,12 +123,6 @@ export default function RollPage() {
   const auth = useContext(AuthContext)
   const pendingUserId = auth?.user?.id ?? null
   const pendingSelection = useRollPendingSelectionController(pendingUserId)
-
-  // One refresh entry point for every Roll surface: the scoped resources are
-  // the only pool authority, so a caller never fetches a monolithic snapshot.
-  const refetchRollPool = useCallback(async () => {
-    await refetchRollScopedResources(queryClient)
-  }, [queryClient])
 
   // Eligible-pool surface migration (#4719): the scoped resource owns the
   // ordered thread ids for the current die, with the browser snooze cookie
@@ -184,9 +179,6 @@ export default function RollPage() {
     ),
     [committedPool.pool, state.isRatingView, state.selectedThreadId],
   )
-  const retryPoolRefresh = useCallback(() => {
-    void refetchRollPool()
-  }, [refetchRollPool])
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   // Pool reason and last_read come from scoped resources.
@@ -221,45 +213,17 @@ export default function RollPage() {
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
   const { showToast } = useToast()
 
-  // Retrying a failed refresh must never repeat the committed snooze.
-  const retrySnoozeRefresh = snoozeMutation.retryRefresh
-  const reportSnoozeRefreshFailed = useCallback((refreshError: unknown) => {
-    showToast(
-      `Snoozed, but the Roll pool did not refresh. ${getApiErrorDetail(refreshError)}`,
-      'error',
-      {
-        label: 'Retry refresh',
-        onClick: () => {
-          void retrySnoozeRefresh()
-        },
-      },
-    )
-  }, [showToast, retrySnoozeRefresh])
+  const { refetchRollPool, retryPoolRefresh, reportSnoozeRefreshFailed } = useRollPoolRefresh({
+    queryClient,
+    snoozeMutation,
+  })
 
-  const [resetDiceError, setResetDiceError] = useState('')
-
-  const handleResetDice = useCallback(async () => {
-    setResetDiceError('')
-    try {
-      await resetDiceMutation.mutate()
-      // Explicit Reset is one of only two unconditional clears (#6493); a
-      // failed reset falls into the catch below and keeps the selection.
-      pendingSelection.clear()
-      // Reset is a dismissal, never a committed save (#7301), even if a
-      // previous save attempt failed and left its intent behind.
-      ratingExitIntentRef.current = 'dismissed'
-      state.setIsRolling(false)
-      state.setIsRatingView(false)
-      state.setRolledResult(null)
-      state.setSelectedThreadId(null)
-      state.setActiveRatingThread(null)
-      state.setErrorMessage('')
-      return true
-    } catch (error: unknown) {
-      setResetDiceError(getApiErrorDetail(error))
-      return false
-    }
-  }, [resetDiceMutation, state, pendingSelection])
+  const reset = useRollReset({
+    state,
+    resetDiceMutation,
+    pendingSelection,
+    ratingExitIntentRef,
+  })
 
   // Pending-roll consumers (hydration, the die tap that re-opens a pending
   // roll, the pending-only snooze guard) read the browser-owned selection
@@ -569,7 +533,7 @@ export default function RollPage() {
           <RollErrorNotice
             message={state.errorMessage}
             className="pt-2 md:pt-4"
-            onResetDice={() => { void handleResetDice() }}
+            onResetDice={() => { void reset.handleResetDice() }}
           />
         )}
       </div>
@@ -733,9 +697,9 @@ export default function RollPage() {
               onUnsnooze={snooze.handleUnsnooze}
               onToggleSnoozed={() => state.setSnoozedExpanded(!state.snoozedExpanded)}
               unsnoozeIsPending={false}
-              onResetDice={handleResetDice}
-              resetDicePending={resetDiceMutation.isPending}
-              resetDiceError={resetDiceError}
+              onResetDice={reset.handleResetDice}
+              resetDicePending={reset.resetDicePending}
+              resetDiceError={reset.resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
                 dieSlot: (
@@ -812,9 +776,9 @@ export default function RollPage() {
           onCloseDieModal={() => state.setIsDieModalOpen(false)}
           currentDie={effectiveDie}
           onSetDie={actions.handleSetDie}
-          onResetDice={handleResetDice}
-          resetDicePending={resetDiceMutation.isPending}
-          resetDiceError={resetDiceError}
+          onResetDice={reset.handleResetDice}
+          resetDicePending={reset.resetDicePending}
+          resetDiceError={reset.resetDiceError}
           setDiePending={setDieMutation.isPending}
           isActionSheetOpen={state.isActionSheetOpen}
           selectedThread={state.selectedThread}
