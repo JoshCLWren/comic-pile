@@ -1,5 +1,5 @@
 import type { QueueRollState } from './useRollPendingSync'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { BlockingDependency, ThreadListItem } from '../../types'
 import { useNavigate } from 'react-router-dom'
 import { canSnoozeSeries } from '../../components/snoozeAvailability'
@@ -64,12 +64,23 @@ export function useQueueThreadCards({
   onOpenIssueSheet,
 }: UseQueueThreadCardsParams) {
   const navigate = useNavigate()
-  const boundaryThreadIds = useMemo(() => activeThreads.map((thread) => thread.id), [activeThreads])
+  // Rows whose details region is open. Detail data (blocked-issue cards and
+  // covers) is only requested for expanded blocked rows, so a collapsed row
+  // never fetches detail it won't render (#7827 acceptance).
+  const [expandedThreadIds, setExpandedThreadIds] = useState<Set<number>>(new Set())
+  // Reading state (blocked vs available) is needed for every row so the short
+  // row can show its Blocked badge on mount; only the detail cards/covers wait
+  // for expand (#7827).
+  const boundaryThreadIds = useMemo(
+    () => activeThreads.map((thread) => thread.id),
+    [activeThreads],
+  )
   const { data: boundaryData, isPending: boundaryPending, isError: boundaryError, refetch: refetchBoundaries } = useReadingBoundaries(boundaryThreadIds)
   // One bounded batch for the visible blocked rows only (never one request per row).
   const blockedIssueIds = useMemo(
     () =>
       activeThreads.flatMap((thread) => {
+        if (!expandedThreadIds.has(thread.id)) return []
         const boundary = boundaryData?.threads[thread.id]
         const recoveryIssue = boundaryRecoveryIssue(boundary)
         if (boundary?.state !== 'blocked') return []
@@ -78,7 +89,7 @@ export function useQueueThreadCards({
           ...boundary.blockers.flatMap((blocker) => blocker.waiting_on?.map((issue) => issue.issue_id) ?? []),
         ]
       }),
-    [activeThreads, boundaryData],
+    [activeThreads, boundaryData, expandedThreadIds],
   )
   const blockedIssueCards = useIssueCards(blockedIssueIds, { enabled: boundaryData != null })
   const blockedCardsByIssue = useMemo(
@@ -109,6 +120,7 @@ export function useQueueThreadCards({
       const canonicalBoundary =
         readingBoundary != null && readingBoundary.state !== 'unavailable' ? readingBoundary : undefined
       const isBlocked = canonicalBoundary?.state === 'blocked'
+      const isExpanded = expandedThreadIds.has(thread.id)
       // The canonical Reading List evaluator alone decides automatic blockers.
       // Manual exact-issue actions do not consult this value at all.
       const blockingDependencies = EMPTY_DEPENDENCIES
@@ -160,10 +172,19 @@ export function useQueueThreadCards({
           sortBy={sortBy}
           recoveryLinks={recoveryLinks}
           readingListReferences={readingListReferences}
+          expanded={isExpanded}
+          onToggleExpanded={() => {
+            setExpandedThreadIds((prev) => {
+              const next = new Set(prev)
+              if (next.has(thread.id)) next.delete(thread.id)
+              else next.add(thread.id)
+              return next
+            })
+          }}
         />
       )
     },
-    [actions, activeThreads, activeQueueCount, boundaryData, boundaryPending, blockedCardsByIssue, blockedCardsSettled, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
+    [actions, activeThreads, activeQueueCount, boundaryData, boundaryPending, blockedCardsByIssue, blockedCardsSettled, modals, navigate, rollState, snoozedThreadIds, expandedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
   )
 
   // One shared failure notice belongs above the list; repeating an error and

@@ -49,10 +49,9 @@ async fn unchanged_library_304_skips_graph_and_list_queries() {
         let etag = first.headers()[header::ETAG].clone();
         let pages = PAGE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
         let version_queries = super::super::pool_version::pool_version_statements_issued();
-        let started = std::time::Instant::now();
         let (response, cost) =
             db::snapshot_cost::measure(fixture.library_get(uri, &token, Some(&etag))).await;
-        eprintln!("#7634 {uri} conditional read: {:?}", started.elapsed());
+        eprintln!("#7634 {uri} conditional read");
         assert_eq!(response.status(), StatusCode::NOT_MODIFIED, "{uri}");
         assert_eq!(response.headers()[header::ETAG], etag);
         assert_eq!(
