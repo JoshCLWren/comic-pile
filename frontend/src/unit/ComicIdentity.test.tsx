@@ -4,7 +4,6 @@ import type { ReactElement, ReactNode } from 'react'
 import { createToastSpy } from './toastSpy'
 import { ToastContextSpy } from './toastTestHarness'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
-import { METRON_LICENCE_URL } from '../components/DataSourceCredit'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { queryClient } from '../query/queryClient'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
@@ -138,7 +137,7 @@ describe('ComicIdentity', () => {
             cover_date: null, comicvine_url: null, comicpile_matches: [],
           },
         ],
-      }],
+      }], metron: { metron_issue_id: 9001, price: '3.99', page_count: 32, barcode: '001234567890', variants: [9002], reprints: [9100] },
     })
 
     renderWithToast(<ComicIdentity issueId={1} />)
@@ -168,6 +167,13 @@ describe('ComicIdentity', () => {
     expect(screen.getByText('Alpha #2')).toBeInTheDocument()
     expect(screen.getByText('Second Part')).toBeInTheDocument()
     expect(screen.getByText('Beta #1')).toBeInTheDocument()
+    const facts = screen.getByRole('region', { name: 'Metron publishing facts' })
+    expect(facts).toHaveTextContent('$3.99')
+    expect(facts).toHaveTextContent('32 pages')
+    expect(facts).toHaveTextContent('001234567890')
+    expect(facts).toHaveTextContent('#9002')
+    expect(facts).toHaveTextContent('#9100')
+    expect(screen.getByRole('link', { name: 'Metron (CC BY-SA 4.0)' })).toHaveAttribute('href', 'https://metron.cloud/pages/metron-licensing/')
     expect(screen.getByText('Unread')).toBeInTheDocument()
     expect(screen.getByText('Not in ComicPile')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Add Beta #1 to ComicPile/i })).toBeInTheDocument()
@@ -1564,45 +1570,5 @@ describe('ComicIdentity related comic discovery (#5961)', () => {
     expect(screen.queryByText(/Shared characters/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Shared teams/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Shared creators/)).not.toBeInTheDocument()
-  })
-
-  it('shows Metron publishing facts with its licence credit when known', async () => {
-    servedIntelligence = ({
-      comicvine_issue_id: '1100',
-      comicvine_url: null,
-      series_name: 'Alpha',
-      series_id: 1,
-      issue_number: '1',
-      name: 'Opening',
-      description: null,
-      image_url: null,
-      cover_date: null,
-      store_date: null,
-      creators: [],
-      story_arcs: [],
-      metron: {
-        metron_issue_id: 9001,
-        price: '3.99',
-        page_count: 32,
-        barcode: '001234567890',
-        variants: [9002],
-        reprints: [9100],
-      },
-    })
-
-    renderWithToast(<ComicIdentity issueId={10} />)
-    await waitForLoaded()
-
-    const facts = screen.getByRole('region', { name: 'Metron publishing facts' })
-    expect(facts).toHaveTextContent('$3.99')
-    expect(facts).toHaveTextContent('32 pages')
-    expect(facts).toHaveTextContent('001234567890')
-    expect(facts).toHaveTextContent('#9002')
-    expect(facts).toHaveTextContent('#9100')
-    expect(screen.getByRole('link', { name: 'Metron (CC BY-SA 4.0)' })).toHaveAttribute(
-      'href',
-      METRON_LICENCE_URL,
-    )
-    expect(transport.calls('GET /api/v2/issues/10/comicvine').length).toBe(1)
   })
 })
