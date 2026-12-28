@@ -2,7 +2,7 @@ import { render, screen, within } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
 import MetronPublishingFacts from '../components/MetronPublishingFacts'
 import { METRON_LICENCE_URL } from '../components/DataSourceCredit'
-import type { MetronIssueFacts } from '../services/api-metron'
+import type { MetronIssueFacts } from '../components/MetronPublishingFacts'
 
 const fullFacts: MetronIssueFacts = {
   metron_issue_id: 9001,

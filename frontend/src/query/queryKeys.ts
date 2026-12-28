@@ -41,7 +41,6 @@ export const queryKeys = {
   dependencies: dependencyKeys,
   readingOrders: readingOrdersKeys,
   comicVine: comicVineKeys,
-  metron: metronKeys,
   readerContext: readerContextKeys,
   affinity: affinityKeys,
   issueCards: issueCardsKeys,

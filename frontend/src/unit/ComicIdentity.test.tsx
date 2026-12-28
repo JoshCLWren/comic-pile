@@ -4,7 +4,6 @@ import type { ReactElement, ReactNode } from 'react'
 import { createToastSpy } from './toastSpy'
 import { ToastContextSpy } from './toastTestHarness'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
-import type { MetronIssueFacts } from '../services/api-metron'
 import { METRON_LICENCE_URL } from '../components/DataSourceCredit'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { queryClient } from '../query/queryClient'
@@ -23,7 +22,7 @@ function waitForLoaded() {
   return waitFor(() => expect(screen.queryByLabelText('Loading comic details')).not.toBeInTheDocument())
 }
 let transport: ReadingListTransport
-let servedIntelligence: ComicVineIssueIntelligence | null, servedMetronFacts: MetronIssueFacts | null
+let servedIntelligence: ComicVineIssueIntelligence | null
 let intelligenceQueue: Array<LedgerResponse | Promise<LedgerResponse>>
 let heldRelated: ReturnType<typeof heldLedger<ComicVineIssueIntelligence>> | undefined, importQueue: LedgerResponse[]
 let refreshQueue: Array<LedgerResponse | Promise<LedgerResponse>>, refreshFallback: LedgerResponse
@@ -38,7 +37,7 @@ function queueRefresh(data: { issue_id: number; refreshed: boolean; comicvine_is
 function intelligenceCalls(issueId: number) { return transport.calls(`GET /api/v2/issues/${issueId}/comicvine`) }
 function refreshCalls() { return transport.ledger.requests().filter((r) => r.path.includes('/metadata:refresh')) }
 function resetTransportQueues() {
-  servedIntelligence = null; servedMetronFacts = null; intelligenceQueue = []; heldRelated = undefined; importQueue = []; refreshQueue = []
+  servedIntelligence = null; intelligenceQueue = []; heldRelated = undefined; importQueue = []; refreshQueue = []
   refreshFallback = { data: { issue_id: 1, refreshed: false, comicvine_issue_id: '100', outcome: 'complete', retry_after_seconds: null } }
 }
 beforeEach(() => {
@@ -53,7 +52,6 @@ beforeEach(() => {
     handlers[`GET /api/v2/issues/${id}/comicvine`] = (request) =>
       (request.query.include_related?.[0] === 'true' && heldRelated ? heldRelated.promise
         : intelligenceQueue.length > 0 ? intelligenceQueue.shift()! : { data: servedIntelligence })
-    handlers[`GET /api/v2/issues/${id}/metron`] = () => ({ data: servedMetronFacts })
     handlers[`POST /api/v2/comicvine/issues/${id}/metadata:refresh`] = () =>
       (refreshQueue.length > 0 ? refreshQueue.shift()! : refreshFallback)
     handlers[`GET /api/v2/issues/${id}/affinity`] = () => ({ data: affinityInsufficientHistory(id) })

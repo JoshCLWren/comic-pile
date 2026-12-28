@@ -1,5 +1,7 @@
+import type { components } from '../generated/openapi'
 import DataSourceCredit, { metronSource } from './DataSourceCredit'
-import type { MetronIssueFacts } from '../services/api-metron'
+
+export type MetronIssueFacts = components['schemas']['MetronIssueFactsResponse']
 
 /** Metron stores price as a decimal USD string; show a stable currency readout. */
 export function formatMetronPrice(price: string | null | undefined): string | null {
