@@ -1,6 +1,6 @@
 import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
-import DataSourceCredit, { comicVineSource } from '../components/DataSourceCredit'
+import DataSourceCredit, { comicVineSource, METRON_LICENCE_URL, metronSource } from '../components/DataSourceCredit'
 
 describe('DataSourceCredit', () => {
   it('links to the comic ComicVine page when an issue id is known', () => {

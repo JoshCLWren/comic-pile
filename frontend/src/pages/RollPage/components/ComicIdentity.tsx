@@ -1,6 +1,8 @@
 import type { ComicIdentityProps } from './comicIdentityProps'
 import { useEffect, useRef, useState, type CSSProperties, useMemo } from 'react'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
+import { useMetronIssueFacts } from '../../../hooks/useMetronIssueFacts'
+import MetronPublishingFacts from '../../../components/MetronPublishingFacts'
 import { useComicVineMetadataHydration } from '../../../hooks/useComicVineMetadataHydration'
 import ComicVineMetadataStatus from '../../../components/ComicVineMetadataStatus'
 import { canonicalCreatorKey, useCreatorSummaries } from '../../../hooks/useCreatorSummaries'
@@ -66,6 +68,7 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
 
 export function ComicIdentity({ issueId, coverUrl, showCover = true, showPrediction = false, loadRelatedOnOpen = false, quietCreatorStatus = false, rollPending = false }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
+  const metron = useMetronIssueFacts(issueId)
   const [requestedDiscovery, setRequestedDiscovery] = useState<string | null>(null)
   const discoveryKey = metadata ? `${issueId}:${metadata.comicvine_issue_id}` : null
   const discoveryEnabled = discoveryKey !== null && (loadRelatedOnOpen || requestedDiscovery === discoveryKey)
@@ -453,6 +456,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
       {showPrediction && <IssueAffinityPanel issueId={issueId} rollPending={rollPending} />}
       {/* #7545: reserve the Summary slot while metadata loads. */}
       {isLoading && !metadata && !isError && <ComicSummarySkeleton isDesktop={isDesktop} />}
+      <MetronPublishingFacts facts={metron.facts} />
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>
