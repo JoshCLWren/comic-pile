@@ -25,12 +25,12 @@ async fn seed(connection: &tokio_postgres::Client) {
                  (4, 'authority-disabled-admin', now(), true, false);
                INSERT INTO threads
                    (id, user_id, title, issues_remaining, queue_position, status,
-                    total_issues, created_at, is_blocked, is_test, manual_creator_credits,
+                    total_issues, created_at, is_blocked, is_test,
                     queue_position_is_manual)
-               VALUES (10, 2, 'Reader Series', 1, 1, 'active', 1, now(), false, false, '[]', false),
-                      (11, 1, 'Editor Series', 1, 1, 'active', 1, now(), false, false, '[]', false),
-                      (12, 3, 'Junior Series', 1, 1, 'active', 1, now(), false, false, '[]', false),
-                      (13, 4, 'Disabled Series', 1, 1, 'active', 1, now(), false, false, '[]', false);
+               VALUES (10, 2, 'Reader Series', 1, 1, 'active', 1, now(), false, false, false),
+                      (11, 1, 'Editor Series', 1, 1, 'active', 1, now(), false, false, false),
+                      (12, 3, 'Junior Series', 1, 1, 'active', 1, now(), false, false, false),
+                      (13, 4, 'Disabled Series', 1, 1, 'active', 1, now(), false, false, false);
                INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES
                  (100, 10, '1', 'unread', now(), 1),
                  (101, 11, '1', 'unread', now(), 1),

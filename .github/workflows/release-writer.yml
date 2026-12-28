@@ -100,13 +100,11 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - name: Install Neon client
-        run: python -m pip install 'psycopg[binary]>=3.2,<4'
       # #7623: a completed default-window recovery leaves a watermark keyed by
       # deployed revision. Explicit custom windows may reach different sources
       # and must neither restore nor populate the default-window watermark.
       # A new namespace rejects pre-fix custom-window watermarks. A miss (new
-      # deploy, evicted cache, unknown revision) reads the ledger.
+      # deploy, evicted cache, unknown revision) checks recorded source identities.
       - name: Resolve the deployed revision for the recovery watermark
         id: deployed_revision
         shell: bash
@@ -121,7 +119,7 @@ jobs:
           if [[ -n "$sha" ]]; then
             echo "Deployed revision: $sha"
           else
-            echo "Deployed revision unavailable; recovery reads the ledger (fail open)."
+            echo "Deployed revision unavailable; recovery checks recorded source identities (fail open)."
           fi
       - name: Determine default recovery window
         id: recovery_window
@@ -154,8 +152,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
           # Alias-API evidence for deployed_revision_verdict (read-only).
           # Org/project mirror deploy-production.yml's pinned env.
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -165,10 +161,6 @@ jobs:
           SINCE: ${{ inputs.since || '' }}
         run: |
           set -Eeuo pipefail
-          [[ -n "$NEON_API_KEY" && -n "$NEON_PROJECT_ID" ]] || {
-            echo 'Production Neon credentials are required for release recovery' >&2
-            exit 1
-          }
           # Manual recovery can reach an older gap (for example the Nov 25
           # window) but stays inside the same bounded discovery limit as the
           # deploy-triggered job. Malformed input fails before any secret use.
@@ -177,26 +169,20 @@ jobs:
             exit 1
           fi
           # An explicit anchor keeps a known gap reachable after it ages past
-          # the relative lookback. Validate it before the ledger DSN is fetched;
-          # parse_anchor bounds it to a bounded horizon and rejects the future.
+          # the relative lookback. Validate it before discovery; parse_anchor
+          # bounds it to a bounded horizon and rejects the future.
           window_args=(--lookback-hours "$LOOKBACK_HOURS")
           if [[ -n "$SINCE" ]]; then
             python -c 'import sys; from scripts.release_recovery import parse_anchor; parse_anchor(sys.argv[1])' "$SINCE"
             window_args=(--since "$SINCE")
           fi
-          # Only this trusted discovery job reads the ledger. The unprivileged
-          # generation job never receives a database credential.
-          uri="$(curl --fail --silent --show-error \
-            --url "https://console.neon.tech/api/v2/projects/${NEON_PROJECT_ID}/connection_uri?database_name=neondb&role_name=neondb_owner" \
-            --header 'Accept: application/json' \
-            --header "Authorization: Bearer ${NEON_API_KEY}" | jq -r '.uri')"
-          [[ -n "$uri" && "$uri" != "null" ]] || exit 1
-          echo "::add-mask::$uri"
-          # One read-only connection answers both questions: which deployed
-          # sources are still missing, and which are already covered. The
-          # trusted publisher remains the only ledger writer.
-          RELEASE_NEON_DATABASE_URL="$uri" python scripts/release_recovery.py select \
+          # #7623: no database read. Decide missing rows from GitHub data and
+          # the CDN-cached recorded source-identity window (which includes
+          # internal and retracted rows). The database is contacted only by the
+          # publish/write path when a row is actually written.
+          python scripts/release_recovery.py select \
             --repository "$GITHUB_REPOSITORY" "${window_args[@]}" \
+            --public-source-identities-url "https://comic-pile.vercel.app/api/v2/releases/sourceIdentities" \
             --summary-markdown "$RUNNER_TEMP/release-coverage.md"
       - name: Record the completed recovery for this deploy
         # Only a default-window recovery that proved nothing is missing may

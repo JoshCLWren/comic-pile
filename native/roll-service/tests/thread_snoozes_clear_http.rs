@@ -210,6 +210,90 @@ async fn unsnooze_and_reset_clear_only_the_authenticated_readers_snoozes() {
     );
 }
 
+/// Rating a comic after an unsnooze must not bring the deleted snooze row
+/// back: the tester saw the snoozed count go 14, 13 after an unsnooze, then 14
+/// again after a rating with no new snooze. The reported flow rated the Roll
+/// offer, so this rolls after the unsnooze and rates with `source: "roll_offer"`.
+#[tokio::test]
+async fn rating_after_unsnooze_keeps_the_snooze_removed() {
+    let (reader, threads) = reader_with_series(2).await;
+    let client = reader.state.pool.get().await.unwrap();
+    for thread in &threads {
+        client
+            .execute(
+                "INSERT INTO thread_snoozes (user_id, thread_id, snoozed_until)
+                 VALUES ($1, $2, now() + interval '1 day')",
+                &[&reader.user_id, thread],
+            )
+            .await
+            .unwrap();
+    }
+    drop(client);
+
+    let (status, body) = send(
+        &reader.state,
+        &reader.token,
+        &reader.csrf,
+        "/api/v2/roll/unsnooze",
+        json!({"thread_id": threads[0]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "unsnooze: {body}");
+    assert_eq!(snoozed_threads(&reader, reader.user_id).await, threads[1..]);
+
+    let (status, offer) = send(
+        &reader.state,
+        &reader.token,
+        &reader.csrf,
+        "/api/v2/roll/offer",
+        json!({
+            "timezone": "America/Chicago",
+            "snoozed_thread_ids": [],
+            "idempotency_key": "snooze-clear-roll-0123456789",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "roll offer: {offer}");
+    let issue_id = offer["issue_id"]
+        .as_i64()
+        .expect("roll offer should name an issue") as i32;
+
+    let rate_request = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/v2/issues/{issue_id}"))
+        .header(header::AUTHORIZATION, format!("Bearer {}", reader.token))
+        .header("x-csrf-token", &reader.csrf)
+        .header(header::COOKIE, format!("csrf_token={}", reader.csrf))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "status": "read",
+                "rating": 4.0,
+                "source": "roll_offer",
+                "idempotency_key": "snooze-clear-rate-0123456789",
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let response = router(reader.state.clone())
+        .oneshot(rate_request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "rate: {}",
+        String::from_utf8_lossy(&bytes)
+    );
+    assert_eq!(
+        snoozed_threads(&reader, reader.user_id).await,
+        threads[1..],
+        "a roll-offer rating leaves the unsnoozed row deleted and keeps the other snooze"
+    );
+}
+
 async fn snoozed_threads(reader: &Reader, user_id: i32) -> Vec<i32> {
     reader
         .state

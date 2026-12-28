@@ -16,8 +16,8 @@ async fn make_tag(conn: &Conn, name: &str) -> i32 {
 
 async fn assign_tag(conn: &Conn, tag_id: i32, issue_id: i32) {
     conn.execute(
-        "INSERT INTO tag_assignments(tag_id, target_type, target_id, created_at) \
-         VALUES ($1, 'Issue', $2, NOW())",
+        "INSERT INTO tag_assignments_arc(tag_id, created_at, issue_id, thread_id, custom_cbl_list_id) \
+         VALUES ($1, NOW(), $2, NULL, NULL)",
         &[&tag_id, &issue_id],
     )
     .await

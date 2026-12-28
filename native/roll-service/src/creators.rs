@@ -332,8 +332,7 @@ async fn load_full_inputs(state: &AppState, user_id: i32) -> Result<SummaryInput
         issue_thread_ids.insert(id, thread_id);
         thread_ids.insert(thread_id);
     }
-    // 2. manual creator credits from the typed table (dual-written from
-    //    threads.manual_creator_credits)
+    // 2. manual creator credits from the typed table.
     let mut thread_manual: HashMap<i32, Vec<(String, Option<String>)>> = HashMap::new();
     if !thread_ids.is_empty() {
         let rows = conn
@@ -419,7 +418,7 @@ async fn load_full_inputs(state: &AppState, user_id: i32) -> Result<SummaryInput
          JOIN issues i ON i.id = ev.issue_id
          JOIN threads t ON t.id = i.thread_id
          WHERE t.user_id = $1 AND ev.type = 'rate' AND ev.issue_id IS NOT NULL AND ev.rating IS NOT NULL
-           AND ev.context->>'undone_by_snapshot_id' IS NULL
+           AND ev.undone_by_snapshot_id IS NULL
          ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC",
         &[&user_id],
     ).await.map_err(query_error)?;

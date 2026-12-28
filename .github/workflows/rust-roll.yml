@@ -70,6 +70,8 @@ jobs:
     # One cold compile plus the archive write. The shards themselves never
     # compile, so this bound is the only place a slow build can land.
     timeout-minutes: 35
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
     env:
       ENVIRONMENT: test
       SECRET_KEY: native-roll-test-secret
@@ -199,11 +201,17 @@ jobs:
           fi
           echo "Selected $(wc -l < "$selected") of $(wc -l < "$RUNNER_TEMP/discovered-tests.sorted.txt") server tests"
       - name: Show shard assignment (evidence for identical test set)
+        id: shards
         run: |
           set -euo pipefail
           : > "$RUNNER_TEMP/all-shard-tests.txt"
-          for shard in 1 2 3 4 5 6; do
-            python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --only-file "$RUNNER_TEMP/selected-tests.sorted.txt" --shard "$shard" --shard-count 6 > "$RUNNER_TEMP/shard-${shard}.txt"
+          # A small selection does not need six runners, except migration tests:
+          # they take minutes each and overrun the job timeout on one.
+          count=6
+          if [[ "$(wc -l < "$RUNNER_TEMP/selected-tests.sorted.txt")" -lt 600 ]] && ! grep -qsz '^native/migrate/' "$RUNNER_TEMP/changed-paths"; then count=1; fi
+          echo "shards=$(seq -s, 1 "$count" | sed 's/.*/[&]/')" >> "$GITHUB_OUTPUT"
+          for shard in $(seq 1 "$count"); do
+            python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --only-file "$RUNNER_TEMP/selected-tests.sorted.txt" --shard "$shard" --shard-count "$count" > "$RUNNER_TEMP/shard-${shard}.txt"
             echo "=== shard ${shard} ==="
             wc -l < "$RUNNER_TEMP/shard-${shard}.txt"
             cat "$RUNNER_TEMP/shard-${shard}.txt" >> "$RUNNER_TEMP/all-shard-tests.txt"
@@ -235,7 +243,7 @@ jobs:
           retention-days: 1
 
   rust-test:
-    name: Rust tests (shard ${{ matrix.shard }}/6)
+    name: Rust tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: [rust-build-test-archive]
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -243,7 +251,7 @@ jobs:
       # Every shard must report; CI Summary needs all of them green anyway.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: ${{ fromJSON(needs.rust-build-test-archive.outputs.shards) }}
     services:
       # One Postgres per shard. Inside a shard, test_support clones a private
       # database per test process, so cargo-nextest runs DB tests in parallel.
@@ -315,7 +323,7 @@ jobs:
         # spend most of their time waiting on Postgres: run more than one per core.
         run: |
           set -euo pipefail
-          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/rust-nextest-archive/nextest-list.json" --only-file "$RUNNER_TEMP/rust-nextest-archive/selected-tests.sorted.txt" --shard ${{ matrix.shard }} --shard-count 6 > "$RUNNER_TEMP/shard-tests.txt"
+          python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/rust-nextest-archive/nextest-list.json" --only-file "$RUNNER_TEMP/rust-nextest-archive/selected-tests.sorted.txt" --shard ${{ matrix.shard }} --shard-count ${{ strategy.job-total }} > "$RUNNER_TEMP/shard-tests.txt"
           mapfile -t shard_tests < "$RUNNER_TEMP/shard-tests.txt"
           if [ "${#shard_tests[@]}" -eq 0 ]; then
             echo 'No picked tests on this shard'
