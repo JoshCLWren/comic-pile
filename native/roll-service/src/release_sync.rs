@@ -1927,35 +1927,10 @@ async fn run_scheduled_release_sync(
             tracing::warn!(error = %error.detail(), "comicvine detail catch-up failed")
         }
     }
-    // #7807: bounded Metron issue-fact backfill for existing ComicVine-linked
-    // comics. Small batch, stops on rate limit, leaves daily budget for series
-    // status checks and new-comic work.
-    let metron_backfill_key = crate::metron_provider::api_key();
-    match crate::metron_issue_backfill::run(
-        state,
-        metron_backfill_key.as_deref(),
-        crate::metron_issue_backfill::BackfillBudget::default(),
-        Some(deadline),
-    )
-    .await
-    {
-        Ok(backfill) => tracing::info!(
-            checked = backfill.checked,
-            filled = backfill.filled,
-            missing = backfill.missing,
-            failed = backfill.failed,
-            rate_limited = backfill.rate_limited,
-            requests_made = backfill.requests_made,
-            "metron issue fact backfill"
-        ),
-        Err(error) => {
-            tracing::warn!(error = %error.detail(), "metron issue fact backfill failed")
-        }
-    }
+    crate::metron_issue_backfill::run_scheduled_phase(state, Some(deadline)).await;
     lock_transaction.commit().await.map_err(db::query_error)?;
     drop(lock_connection);
     report.duration_ms = started.elapsed().as_millis() as i64;
-
     let message = format!(
         "Scheduled release sync completed: {} users processed, {} created, {} reused, {} sources failed, {} sources and {} users deferred",
         report.users_processed,

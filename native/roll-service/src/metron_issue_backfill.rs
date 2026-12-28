@@ -43,6 +43,31 @@ impl Default for BackfillBudget {
     }
 }
 
+/// Scheduled release-sync phase: run a bounded backfill and log the outcome.
+pub(crate) async fn run_scheduled_phase(state: &Arc<AppState>, deadline: Option<Instant>) {
+    let metron_backfill_key = metron_provider::api_key();
+    match run(
+        state,
+        metron_backfill_key.as_deref(),
+        BackfillBudget::default(),
+        deadline,
+    )
+    .await
+    {
+        Ok(backfill) => tracing::info!(
+            checked = backfill.checked,
+            filled = backfill.filled,
+            missing = backfill.missing,
+            failed = backfill.failed,
+            rate_limited = backfill.rate_limited,
+            requests_made = backfill.requests_made,
+            "metron issue fact backfill"
+        ),
+        Err(error) => tracing::warn!(error = %error.detail(), "metron issue fact backfill failed"),
+    }
+}
+
+
 fn comicvine_issue_id(external_id: &str) -> Option<u32> {
     external_id
         .trim()
