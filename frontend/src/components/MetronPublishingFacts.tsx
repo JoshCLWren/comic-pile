@@ -26,8 +26,8 @@ export function hasMetronPublishingFacts(facts: MetronIssueFacts | null | undefi
     formatMetronPrice(facts.price) !== null ||
     formatMetronPageCount(facts.page_count) !== null ||
     (facts.barcode?.trim().length ?? 0) > 0 ||
-    facts.variants.length > 0 ||
-    facts.reprints.length > 0
+    (Array.isArray(facts.variants) && facts.variants.length > 0) ||
+    (Array.isArray(facts.reprints) && facts.reprints.length > 0)
   )
 }
 
@@ -38,11 +38,11 @@ interface MetronPublishingFactsProps {
 export default function MetronPublishingFacts({ facts }: MetronPublishingFactsProps) {
   if (!hasMetronPublishingFacts(facts)) return null
 
-  const price = formatMetronPrice(facts!.price)
-  const pages = formatMetronPageCount(facts!.page_count)
-  const barcode = facts!.barcode?.trim() || null
-  const variants = facts!.variants
-  const reprints = facts!.reprints
+  const price = formatMetronPrice(facts?.price)
+  const pages = formatMetronPageCount(facts?.page_count)
+  const barcode = facts?.barcode?.trim() || null
+  const variants = Array.isArray(facts?.variants) ? facts!.variants : []
+  const reprints = Array.isArray(facts?.reprints) ? facts!.reprints : []
 
   return (
     <section
