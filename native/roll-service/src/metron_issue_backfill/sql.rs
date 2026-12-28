@@ -31,7 +31,7 @@ pub(super) const UPSERT_MATCHED_FACT_SQL: &str = r#"
 INSERT INTO metron_issue_facts (
     external_identity_id, metron_issue_key, price, page_count, upc, sku,
     order_cutoff_date, store_date, gcd_issue_key, refreshed_at
-) VALUES ($1, $2, $3::numeric, $4, $5, $6, $7::date, $8::date, $9, now())
+) VALUES ($1, $2, $3::text::numeric, $4, $5, $6, $7::text::date, $8::text::date, $9, now())
 ON CONFLICT (external_identity_id) DO UPDATE SET
     metron_issue_key = EXCLUDED.metron_issue_key,
     price = EXCLUDED.price,
