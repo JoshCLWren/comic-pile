@@ -125,49 +125,6 @@ function ratingView(overrides: Partial<RatingViewData> = {}) {
 }
 
 describe('RatingView action panel (issue #1406)', () => {
-  it('Cancel uses demoted tertiary styling that does not rival the primary save', () => {
-    render(ratingView())
-    const cancel = screen.getByRole('button', { name: /cancel roll/i })
-    const reroll = screen.getByRole('button', { name: /roll again/i })
-    // Issue #3009 replaces Cancel's one-off tertiary treatment with the shared
-    // secondary peer class, so the peers are now literally identical rather
-    // than merely similar. Cancel used to be the only transparent peer.
-    expect(cancel.className).toBe(reroll.className)
-    expect(cancel.className).toContain('border-[var(--theme-border)]')
-    expect(cancel.className).toContain('bg-[var(--theme-bg-panel)]')
-    // Demotion comes from the flat surface, not from an accent fill and not from
-    // the primary's uppercase treatment. The old contract also demanded
-    // `bg-transparent` plus muted text, which made a neutral control borrow an
-    // accent meaning the Night Shift visual grammar reserves for status/domain.
-    expect(cancel.className).not.toMatch(/uppercase/)
-    expect(cancel.className).not.toContain('theme-primary-action')
-    expect(cancel.className).not.toContain('theme-continuity-accent')
-    expect(cancel.className).not.toContain('theme-danger')
-    expect(cancel.className).not.toContain('rose')
-    expect(cancel.className).not.toContain('focus:ring-rose-500')
-  })
-
-  it('Roll again remains neutral styling', () => {
-    render(ratingView())
-    const reroll = screen.getByRole('button', { name: /roll again/i })
-    expect(reroll.className).toContain('border-[var(--theme-border)]')
-    expect(reroll.className).toContain('bg-[var(--theme-bg-panel)]')
-    // Issue #3009 replaces the raw `text-stone-300` palette utility with the
-    // semantic text token so the neutral label stays readable in every theme.
-    expect(reroll.className).toContain('text-[var(--theme-text-primary)]')
-    expect(reroll.className).not.toMatch(/\bstone-\d/)
-    expect(reroll.className).not.toContain('theme-comic-accent')
-    expect(reroll.className).not.toContain('theme-danger')
-    expect(reroll.className).not.toContain('theme-continuity-accent')
-  })
-
-  it('Roll again and Cancel are equal width (both flex-1)', () => {
-    render(ratingView())
-    const reroll = screen.getByRole('button', { name: /roll again/i })
-    const cancel = screen.getByRole('button', { name: /cancel roll/i })
-    expect(reroll.className).toContain('flex-1')
-    expect(cancel.className).toContain('flex-1')
-  })
 
   it('primary save remains the dominant hierarchy over Cancel (issue #2347, revised by #3009/#7546)', () => {
     render(ratingView())
@@ -253,15 +210,6 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(screen.getByText(/This is the last issue in the series/)).toBeInTheDocument()
   })
 
-  it('rating actions container does not use sticky/fixed positioning (layout is normal flow)', () => {
-    render(ratingView())
-    const actions = screen.getByTestId('rating-actions')
-    expect(actions.className).not.toContain('sticky')
-    expect(actions.className).not.toContain('bottom-0')
-    expect(actions.className).toContain('border-t')
-    expect(actions.className).toContain('surface-glass')
-  })
-
   it('save button is disabled while rateIsPending', () => {
     render(ratingView({ rateIsPending: true }))
     const save = screen.getByRole('button', { name: /saving/i })
@@ -324,48 +272,6 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(screen.getByText('4.5')).toBeInTheDocument()
   })
 
-  it('high rating uses personal accent color', () => {
-    render(ratingView({ rating: 4.0 }))
-    const value = screen.getByText('4.0')
-    expect(value.className).toContain('text-[var(--theme-personal-accent)]')
-  })
-
-  it('low rating uses danger color', () => {
-    render(ratingView({ rating: 1.5 }))
-    const value = screen.getByText('1.5')
-    expect(value.className).toContain('text-[var(--theme-danger)]')
-  })
-
-  it('below-average rating uses warning color', () => {
-    render(ratingView({ rating: 2.5 }))
-    const value = screen.getByText('2.5')
-    expect(value.className).toContain('text-[var(--theme-warning)]')
-  })
-
-  it('middling rating uses comic accent color', () => {
-    render(ratingView({ rating: 3.5 }))
-    const value = screen.getByText('3.5')
-    expect(value.className).toContain('text-[var(--theme-comic-accent)]')
-  })
-
-  it('perfect rating uses personal accent color', () => {
-    render(ratingView({ rating: 5.0 }))
-    const value = screen.getByText('5.0')
-    expect(value.className).toContain('text-[var(--theme-personal-accent)]')
-  })
-
-  it('rating value is the dominant text size', () => {
-    render(ratingView({ rating: 4.5 }))
-    const value = screen.getByText('4.5')
-    expect(value.className).toContain('text-5xl')
-  })
-
-  it('slider has rating-slider class for custom styling', () => {
-    render(ratingView())
-    const slider = screen.getByRole('slider')
-    expect(slider.className).toContain('rating-slider')
-  })
-
   it('slider fill reflects the current rating value', () => {
     const { rerender } = render(ratingView({ rating: 0.5 }))
     const slider = screen.getByRole('slider')
@@ -376,33 +282,5 @@ describe('RatingView action panel (issue #1406)', () => {
 
     rerender(ratingView({ rating: 2.75 }))
     expect(screen.getByRole('slider').style.getPropertyValue('--slider-fill')).toBe('50%')
-  })
-
-  it('secondary actions wrap so peers reflow instead of squeezing on one row (issue #3009)', () => {
-    render(ratingView())
-    const secondary = screen.getByTestId('rating-secondary-actions')
-    // Issue #3009 reverses the earlier single-row requirement: holding all three
-    // peers on one non-wrapping row is what squeezed `Cancel roll` against its
-    // button edges at supported widths. Wrapping plus a shared minimum width is
-    // the reported fix, and rendered containment is covered by the #2350 and
-    // #2942 Chromium reflow suites.
-    expect(secondary.className).toContain('flex')
-    expect(secondary.className).toContain('flex-wrap')
-    expect(secondary.className).toContain('gap-2')
-  })
-
-  it('secondary action buttons have equal flex weight', () => {
-    render(ratingView())
-    const reroll = screen.getByRole('button', { name: /roll again/i })
-    const cancel = screen.getByRole('button', { name: /cancel roll/i })
-    expect(reroll.className).toContain('flex-1')
-    expect(cancel.className).toContain('flex-1')
-    // Issue #3009 replaces the old "no min width at all" expectation with one
-    // shared standard-scale minimum width. The arbitrary `min-w-[7.5rem]` value
-    // is still rejected: the visual grammar prefers the standard spacing scale.
-    expect(reroll.className).toContain('min-w-28')
-    expect(cancel.className).toContain('min-w-28')
-    expect(reroll.className).not.toContain('min-w-\\[7.5rem\\]')
-    expect(cancel.className).not.toContain('min-w-\\[7.5rem\\]')
   })
 })

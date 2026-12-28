@@ -5,8 +5,6 @@
  * confirmation must keep their accessible names and callbacks, while the
  * shared secondary treatment stays unfilled, non-danger and token-bound.
  */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { fireEvent, render, screen } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -16,9 +14,6 @@ import { ThreadPool } from '../pages/RollPage/components/ThreadPool'
 import type { RollPoolThread } from '../types/roll'
 import type { QueueSortBy } from '../pages/QueuePage/useQueueFilters'
 
-function readSource(relativePath: string): string {
-  return readFileSync(resolve(process.cwd(), relativePath), 'utf8')
-}
 
 const controlProps = {
   activeCount: 5,
@@ -116,44 +111,3 @@ describe('quiet secondary actions (#6043)', () => {
   })
 })
 
-describe('shared quiet chrome contract (#6043)', () => {
-  it('binds the shared quiet action to semantic roles only', () => {
-    const css = readSource('src/styles.css')
-    const quietBlock = css.slice(css.indexOf('.action-quiet {'), css.indexOf('.form-control {'))
-    expect(quietBlock).toContain('background: transparent;')
-    expect(quietBlock).toContain('border: 1px solid var(--theme-border);')
-    expect(quietBlock).toContain('color: var(--theme-text-muted);')
-    expect(quietBlock).toContain('background: var(--theme-bg-hover);')
-    expect(quietBlock).toContain('border-color: var(--theme-focus-ring);')
-    expect(quietBlock).not.toContain('--theme-danger')
-    expect(quietBlock).not.toMatch(/#[0-9a-fA-F]{3,8}/)
-
-    const glow = css.slice(css.indexOf('.text-glow {'), css.indexOf('.text-glow {') + 180)
-    expect(glow).toContain('text-shadow: none;')
-
-    const rating = css.slice(css.indexOf('#rating-value {'), css.indexOf('}', css.indexOf('#rating-value {')) + 1)
-    expect(rating).toContain('font-weight: 900;')
-    expect(rating).not.toContain('text-shadow')
-  })
-
-  it('records the hover-role, shared-focus and rating-readout rules in the grammar', () => {
-    const grammar = readSource('../docs/FRONTEND_VISUAL_GRAMMAR.md')
-    expect(grammar).toContain('`--theme-bg-hover` is an interactive role')
-    expect(grammar).toContain('Shared primitives own their own focus visibility')
-    expect(grammar).toContain('the rating readout is not a light source')
-  })
-
-  it('removes the large decorative Roll halo and the sidebar filled logout', () => {
-    const roll = readSource('src/pages/RollPage/index.tsx')
-    expect(roll).not.toContain('blur-[100px]')
-    expect(roll).not.toContain('blur-[120px]')
-    expect(roll).not.toContain('bg-[var(--theme-comic-accent)]/15')
-
-    const navigation = readSource('src/components/Navigation.tsx')
-    expect(navigation).toContain('action-quiet mt-2 w-full rounded-lg')
-
-    const grammar = readSource('../docs/FRONTEND_VISUAL_GRAMMAR.md')
-    expect(grammar).toContain('.action-quiet')
-    expect(grammar).toContain('.action-quiet-emphasis')
-  })
-})

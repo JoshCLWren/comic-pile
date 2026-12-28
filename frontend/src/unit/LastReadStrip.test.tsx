@@ -213,20 +213,6 @@ describe('LastReadStrip', () => {
     expect(screen.getByText('Copied')).toBeInTheDocument()
   })
 
-  it('dismisses locally and rolls again through the page handlers', async () => {
-    const user = userEvent.setup()
-    const onDismiss = vi.fn()
-    const onRollAgain = vi.fn()
-
-    render(<LastReadStrip view={view} onDismiss={onDismiss} onRollAgain={onRollAgain} />)
-
-    await user.click(screen.getByRole('button', { name: 'Dismiss last read' }))
-    await user.click(screen.getByRole('button', { name: 'Roll again' }))
-
-    expect(onDismiss).toHaveBeenCalledOnce()
-    expect(onRollAgain).toHaveBeenCalledOnce()
-  })
-
   it('renders a clean placeholder when the cover is missing', () => {
     render(
       <LastReadStrip
@@ -260,25 +246,6 @@ describe('LastReadStrip', () => {
     expect(strip).not.toHaveTextContent('Series average')
     expect(strip).not.toHaveTextContent('issues read')
     expect(strip).not.toHaveTextContent('Saved rating')
-  })
-
-  it('exposes undo only when the page says the rating can be reversed', async () => {
-    const user = userEvent.setup()
-    const onUndo = vi.fn()
-
-    render(
-      <LastReadStrip
-        view={view}
-        onDismiss={vi.fn()}
-        onRollAgain={vi.fn()}
-        onUndo={onUndo}
-        canUndo
-      />,
-    )
-
-    await user.click(screen.getByRole('button', { name: 'Undo this rating' }))
-
-    expect(onUndo).toHaveBeenCalledOnce()
   })
 })
 

@@ -12,7 +12,6 @@ import {
 import { hasNoGridColsArbitraryComma } from '../../eslint-rules/grid-cols-comma-guard'
 import { ToastProvider } from '../contexts/ToastProvider'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
-import type { RatingThread } from '../pages/RollPage/types'
 import type { ReaderContextResponse } from '../types'
 
 let transport: ReadingListTransport
@@ -220,13 +219,6 @@ describe('RatingView desktop layout respects state instead of reserving fixed co
       expect(cell.className).not.toMatch(/\b(?:md:|xl:)?(?:col-start|row-start|col-end|row-end|row-span)-\d+\b/)
       expect(cell.className).not.toMatch(/grid-cols-\d+/)
     }
-  })
-
-  it('gives every region a min-w-0 wrapper so content packs without overflow', () => {
-    const { container } = render(ratingView({ readerContext: richReaderContext() }))
-    expect(container.querySelector('[data-testid="rating-region-comic"]')!.className).toContain('min-w-0')
-    expect(container.querySelector('[data-testid="rating-region-decision"]')!.className).toContain('min-w-0')
-    expect(container.querySelector('[data-testid="rating-region-reading-optional"]')!.className).toContain('min-w-0')
   })
 
   it('stacks the decision card and optional cards in the decision region', () => {

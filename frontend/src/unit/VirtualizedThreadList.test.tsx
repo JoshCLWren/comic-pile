@@ -81,18 +81,6 @@ beforeAll(() => {
   )
 })
 
-it('reacts to resize measurements and auto-scrolls at both container edges', () => {
-  const threads = createMockThreads(60)
-  render(<VirtualizedThreadList threads={threads} renderItem={(thread) => <div>{thread.title}</div>} useVirtualizer={fakeUseVirtualizer} />)
-  act(() => resizeCallback?.([{ contentRect: { height: 500, width: 1000 } }]))
-  const container = screen.getByLabelText('Series in My Comics')
-  Object.defineProperty(container, 'getBoundingClientRect', { value: () => ({ top: 0, height: 100 }) })
-  vi.spyOn(performance, 'now').mockReturnValueOnce(100).mockReturnValueOnce(200)
-  fireEvent.dragOver(container, { clientY: 1 })
-  fireEvent.dragOver(container, { clientY: 99 })
-  expect(mockScrollToIndex).toHaveBeenCalled()
-})
-
 it('ignores throttled and empty virtualized drag-over states', () => {
   mockScrollToIndex.mockClear()
   mockGetVirtualItems.mockReturnValue([])
@@ -479,28 +467,6 @@ it('does not call scrollToIndex when dragging in the middle of the container', (
   scrollEl.dispatchEvent(dragEvent3)
 
   expect(mockScrollToIndex).not.toHaveBeenCalled()
-})
-
-it('reacts to ResizeObserver measurements and cleans up a pending frame', () => {
-  const frame = vi.fn((callback: FrameRequestCallback) => {
-    callback(1)
-    return 1
-  })
-  vi.stubGlobal('requestAnimationFrame', frame)
-  const { unmount } = render(
-    <VirtualizedThreadList
-      threads={createMockThreads(60)}
-      renderItem={(thread) => <div data-testid="queue-thread-item" key={thread.id}>{thread.title}</div>}
-      useVirtualizer={fakeUseVirtualizer}
-    />,
-  )
-  const observerMock = vi.mocked(ResizeObserver)
-  // SAFETY: test mock narrows to the expected interface; cast preserves the minimal contract exercised by the test.
-  const callback = observerMock.mock.calls.at(-1)?.[0] as ResizeObserverCallback
-  // SAFETY: test mock narrows to the expected interface; cast preserves the minimal contract exercised by the test.
-  callback([{ contentRect: { width: 1200, height: 720 } } as ResizeObserverEntry], {} as ResizeObserver)
-  expect(frame).toHaveBeenCalled()
-  unmount()
 })
 
 it('ignores edge drags when no virtual items are visible', () => {

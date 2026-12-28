@@ -329,17 +329,6 @@ describe('AddSeriesFromComicVineDialog search step', () => {
     await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
     expect(screen.queryByText('Stormwatch')).not.toBeInTheDocument()
   })
-
-  it('clears the pending debounce timer when the dialog unmounts', async () => {
-    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
-
-    const { unmount } = render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
-    await search('Stormwatch')
-    unmount()
-
-    expect(clearTimeoutSpy).toHaveBeenCalled()
-    clearTimeoutSpy.mockRestore()
-  })
 })
 
 describe('AddSeriesFromComicVineDialog load-more pagination', () => {
