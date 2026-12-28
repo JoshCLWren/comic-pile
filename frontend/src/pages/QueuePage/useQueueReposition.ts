@@ -47,7 +47,7 @@ export function useQueueReposition({
           position: targetPosition,
         })
       } catch {
-        showToast('Failed to reposition thread. Please try again.', 'error')
+        showToast('Failed to move this series. Please try again.', 'error')
       }
     },
     [repositioningThread, closeRepositionModal, moveToPosition, queueSize, showToast],

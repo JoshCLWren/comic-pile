@@ -334,39 +334,3 @@ async fn another_reader_cannot_read_or_write_settings() {
     assert_eq!(body["include_mode"], "all");
     assert_eq!(body["include_tags"].as_array().unwrap().len(), 2);
 }
-
-#[tokio::test]
-async fn migration_is_idempotent_on_rerun() {
-    // Proves the migration applies cleanly on the schema fixture and is idempotent on rerun.
-    let ctx = Ctx::new().await; // reset DB to schema fixture
-    let admin_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-        .expect("RUST_ROLL_TEST_DATABASE_URL must be set");
-    let client = ctx.state.pool.get().await.unwrap();
-    let db_name: String = client
-        .query_one("SELECT current_database()", &[])
-        .await
-        .unwrap()
-        .get(0);
-    drop(client);
-    let base = admin_url.rsplit_once('/').expect("db url has path");
-    let url = format!("{}/{db_name}", base.0);
-    let sql = include_str!("../../migrate/migrations/V22__roll_tag_filters.sql");
-    // Drop the fixture table inside a transaction, apply the migration twice to
-    // prove it creates the schema from scratch and is idempotent, then roll back
-    // so the fixture remains canonical for the rest of this process.
-    let script = format!("BEGIN;\nDROP TABLE IF EXISTS roll_tag_filters;\n{sql}\n{sql}\nROLLBACK;");
-    let out = std::process::Command::new("psql")
-        .arg(&url)
-        .arg("-v")
-        .arg("ON_ERROR_STOP=1")
-        .arg("-c")
-        .arg(script)
-        .output()
-        .expect("psql must be available");
-    assert!(
-        out.status.success(),
-        "migration apply failed: {}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-}

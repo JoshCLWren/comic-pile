@@ -286,12 +286,12 @@ export default function DependencyBuilder({
 
     const targetHasIssueTracking = thread.total_issues !== null && thread.total_issues !== undefined
     if (!targetHasIssueTracking) {
-      setError('Target series must be migrated to issue tracking before adding issue dependencies.')
+      setError('Target series must be migrated to issue tracking before adding issues to read first.')
       return
     }
 
     if (!sourceIssueId || !targetIssueId) {
-      setError('Both prerequisite issue and target issue must be selected.')
+      setError('Select both the issue to read first and the target issue.')
       return
     }
 
@@ -329,7 +329,7 @@ export default function DependencyBuilder({
 
       const message = dependencyToDelete.source_label && dependencyToDelete.target_label
         ? `${dependencyToDelete.source_label} → ${dependencyToDelete.target_label}`
-        : `Dependency #${dependencyId}`
+        : `Read-first link #${dependencyId}`
 
       const timeoutId = setTimeout(async () => {
         try {
@@ -412,7 +412,7 @@ export default function DependencyBuilder({
   }
 
   return (
-    <Modal isOpen={isOpen} title={`Dependencies: ${thread?.title || ''}`} onClose={onClose} autoFocus={false}>
+    <Modal isOpen={isOpen} title={`Read first: ${thread?.title || ''}`} onClose={onClose} autoFocus={false}>
       <div className="space-y-4">
       {/* Flowchart toggle */}
       {thread && (dependencies.blocking.length > 0 || dependencies.blocked_by.length > 0) && (
@@ -519,7 +519,7 @@ export default function DependencyBuilder({
 
         <div className="space-y-2">
           <p className="text-sm font-semibold text-[var(--theme-text-primary)]">
-            Dependency type
+            How read-first links work
           </p>
           <p className="text-xs text-[var(--theme-text-muted)]">
             Issue-level: blocks only when the target issue becomes next unread.
@@ -528,7 +528,7 @@ export default function DependencyBuilder({
 
         <div className="space-y-2">
           <label htmlFor="search-prereq-thread" className="text-sm font-medium text-[var(--theme-text-primary)]">
-            Search prerequisite series
+            Search series to read first
           </label>
           <input
             id="search-prereq-thread"
@@ -621,7 +621,7 @@ export default function DependencyBuilder({
                  <div className="flex flex-col md:flex-row gap-2 min-w-0">
                    <div className="min-w-0 w-full">
                      <label htmlFor="source-issue" className="text-xs font-medium text-[var(--theme-text-muted)]">
-                       Prerequisite issue
+                       Issue to read first
                      </label>
                      <select
                        id="source-issue"
@@ -684,21 +684,21 @@ export default function DependencyBuilder({
               className="w-full py-2 rounded-xl bg-[var(--theme-primary-action)] font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] disabled:opacity-50 whitespace-normal break-words text-left"
             >
               {isSaving
-                ? 'Adding dependency…'
+                ? 'Adding read-first link…'
                 : isDuplicateDependency()
                 ? 'Already added'
                 : selectedThread
                 ? `Block issue #${targetIssues?.find((i) => i.id === targetIssueId)?.issue_number || '?'} with: ${selectedThread.title} #${sourceIssues?.find((i) => i.id === sourceIssueId)?.issue_number || '?'}`
-                : 'Select a prerequisite'}
+                : 'Select a series to read first'}
             </button>
          </div>
 
          <div className="space-y-2">
            <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">This series is blocked by</h3>
            {isLoadingDeps ? (
-             <p className="text-xs text-[var(--theme-text-dim)]">Loading dependencies…</p>
+             <p className="text-xs text-[var(--theme-text-dim)]">Loading read-first links…</p>
            ) : dependencies.blocked_by.length === 0 ? (
-             <p className="text-xs text-[var(--theme-text-dim)]">No prerequisites yet.</p>
+             <p className="text-xs text-[var(--theme-text-dim)]">No read-first links yet.</p>
            ) : (
              Array.from(groupByThread(dependencies.blocked_by, 'source_label')).map(([threadName, deps]) => (
                <div key={threadName} className="space-y-1">
@@ -732,7 +732,7 @@ export default function DependencyBuilder({
          <div className="space-y-2">
            <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">This series blocks</h3>
            {isLoadingDeps ? (
-             <p className="text-xs text-[var(--theme-text-dim)]">Loading dependencies…</p>
+             <p className="text-xs text-[var(--theme-text-dim)]">Loading read-first links…</p>
            ) : dependencies.blocking.length === 0 ? (
              <p className="text-xs text-[var(--theme-text-dim)]">No dependent series yet.</p>
            ) : (

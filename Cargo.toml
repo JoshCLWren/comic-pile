@@ -41,6 +41,15 @@ codegen-units = 16
 lto = "thin"
 opt-level = 3
 
+# Password hashing is deliberately slow, and unoptimized it is many times
+# slower again. Optimize just these two libraries so tests that sign in are not
+# spending their time there. The hashing strength is unchanged.
+[profile.dev.package.bcrypt]
+opt-level = 3
+
+[profile.dev.package.blowfish]
+opt-level = 3
+
 # Forbid panicking accessors in Vercel ingress production dispatch (#4742).
 # Test harnesses inside the ingress binaries opt out with cfg(test) allows;
 # the compile-time-only build script allows panicking accessors because a

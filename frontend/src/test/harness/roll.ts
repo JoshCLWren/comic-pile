@@ -20,7 +20,7 @@ export async function dismissRollNudgeIfPresent(page: Page): Promise<void> {
 /**
  * Roll pool thread locator by title.
  *
- * Scoped to the `Roll candidates` dialog because the retired inline cover
+ * Scoped to the `Comics in this roll` dialog because the retired inline cover
  * board no longer exposes these buttons (#6045). Callers open the picker with
  * `openRollCandidates` first; scoping keeps duplicate-advisory title
  * collisions out of the locator.

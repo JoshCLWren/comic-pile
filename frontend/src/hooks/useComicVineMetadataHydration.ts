@@ -72,13 +72,13 @@ const COMPLETE: PresentationDetails = {
 
 const PERSIST_FAILED: PresentationDetails = {
   presentation: 'persist_failed',
-  message: 'The refreshed credits could not be saved on this server. Your mapping is safe — try again.',
+  message: 'The refreshed credits could not be saved on this server. Your ComicVine match is safe — try again.',
   retryable: true,
 }
 
 const FAILED: PresentationDetails = {
   presentation: 'failed',
-  message: 'Creator credits could not be loaded. Your mapping is safe — try again.',
+  message: 'Creator credits could not be loaded. Your ComicVine match is safe — try again.',
   retryable: true,
 }
 
@@ -88,7 +88,7 @@ const OUTCOME_DETAILS: Record<ComicVineHydrationOutcome, PresentationDetails> = 
   no_credits: NO_CREDITS,
   not_confirmed: {
     presentation: 'not_confirmed',
-    message: 'No confirmed ComicVine issue is mapped to this comic. Map it to continue.',
+    message: 'No confirmed ComicVine issue is matched to this comic. Match it to continue.',
     retryable: false,
   },
   provider_not_configured: {
@@ -98,7 +98,7 @@ const OUTCOME_DETAILS: Record<ComicVineHydrationOutcome, PresentationDetails> = 
   },
   provider_unavailable: {
     presentation: 'unavailable',
-    message: 'ComicVine is unavailable right now. Your mapping is safe — try again.',
+    message: 'ComicVine is unavailable right now. Your ComicVine match is safe — try again.',
     retryable: true,
   },
   rate_limited: {
@@ -108,7 +108,7 @@ const OUTCOME_DETAILS: Record<ComicVineHydrationOutcome, PresentationDetails> = 
   },
   timeout: {
     presentation: 'timeout',
-    message: 'ComicVine did not answer in time. Your mapping is safe — try again.',
+    message: 'ComicVine did not answer in time. Your ComicVine match is safe — try again.',
     retryable: true,
   },
   invalid_response: {

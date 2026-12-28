@@ -175,7 +175,7 @@ export function SharedDefinitionPreviewModal({
               {unresolved.map((reference) => (
                 <li key={reference.id}>
                   Issue {reference.position + 1}: {reference.series_name ?? 'Issue'} #
-                  {reference.issue_number ?? '?'} could not be mapped yet.
+                  {reference.issue_number ?? '?'} could not be matched yet.
                 </li>
               ))}
             </ul>

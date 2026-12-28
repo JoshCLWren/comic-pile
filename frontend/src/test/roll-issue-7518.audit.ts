@@ -22,7 +22,7 @@ const catalogPage = {
   scope: 'folder',
   folder: '',
   query: null,
-  breadcrumbs: [{ name: 'All CBLs', path: '' }],
+  breadcrumbs: [{ name: 'All shared reading lists', path: '' }],
   folders: [],
   items: [{
     id: 7518,
@@ -83,7 +83,7 @@ test.describe('#7518 shared catalog reads are public', () => {
       try {
 
       await page.goto('/cbl-sources', { waitUntil: 'domcontentloaded' })
-      await expect(page.getByRole('heading', { name: 'CBL Sources' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Shared Reading Lists', level: 1 })).toBeVisible()
       const row = page.getByText(SOURCE_NAME).first()
       await expect(row).toBeVisible()
       const box = await row.boundingBox()

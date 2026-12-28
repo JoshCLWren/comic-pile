@@ -4,6 +4,10 @@ import type { RollPendingSelectionController } from '../../state/rollPendingSele
 import type { ThreadMetadata } from './types'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { RollMutations } from './useRollThreadActions'
+import type {
+  SelectionAnimationPreference,
+  SelectionAnimationUnlockContext,
+} from './selectionAnimations'
 
 /** Everything the page hands to `useRollActions`. */
 export interface UseRollActionsParams {
@@ -28,5 +32,11 @@ export interface UseRollActionsParams {
   /** Read the exact displayed mapping at command time, or when a loading pool first becomes available. */
   getFaceArt?: () => readonly DiceFaceArt[] | null
   getDieSides?: () => number
+  /** Eligible pool count for selection-animation choice. Defaults to `getDieSides()`. */
+  getPoolSize?: () => number
+  /** User preference for non-die selection animations (default: auto). */
+  getSelectionAnimationPreference?: () => SelectionAnimationPreference
+  /** Unlock history; null means history unavailable (safe fallback). */
+  getSelectionAnimationUnlock?: () => SelectionAnimationUnlockContext | null
   reducedMotion?: boolean
 }

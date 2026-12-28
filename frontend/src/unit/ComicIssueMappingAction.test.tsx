@@ -107,12 +107,12 @@ afterEach(() => {
 })
 
 describe('ComicIssueMappingAction', () => {
-  it('shows a visible Map comic action for an unmapped owned issue without opening a search', async () => {
+  it('shows a visible Match comic action for an unmapped owned issue without opening a search', async () => {
     render(
       <ComicIssueMappingAction issueId={77} threadTitle="Hellboy in Hell" issueNumber="1" />,
     )
-    expect(await screen.findByTestId('comic-mapping-map')).toHaveTextContent('Map comic')
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
+    expect(await screen.findByTestId('comic-mapping-map')).toHaveTextContent('Match comic')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not matched')
     expect(searchCalls()).toEqual([])
   })
 
@@ -127,15 +127,15 @@ describe('ComicIssueMappingAction', () => {
       <ComicIssueMappingAction issueId={77} threadTitle="Hellboy in Hell" issueNumber="1" />,
     )
 
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Checking mapping…')
-    expect(screen.queryByText('Not mapped')).toBeNull()
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Checking ComicVine match…')
+    expect(screen.queryByText('Not matched')).toBeNull()
 
     resolveIdentity(UNMAPPED)
-    expect(await screen.findByTestId('comic-mapping-map')).toHaveTextContent('Map comic')
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
+    expect(await screen.findByTestId('comic-mapping-map')).toHaveTextContent('Match comic')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not matched')
   })
 
-  it('shows Mapped plus Change mapping for a mapped issue', () => {
+  it('shows Matched plus Change ComicVine match for a mapped issue', () => {
     render(
       <ComicIssueMappingAction
         issueId={77}
@@ -144,8 +144,8 @@ describe('ComicIssueMappingAction', () => {
         initialIdentity={MAPPED}
       />,
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
-    expect(screen.getByTestId('comic-mapping-change')).toHaveTextContent('Change mapping')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Matched')
+    expect(screen.getByTestId('comic-mapping-change')).toHaveTextContent('Change ComicVine match')
     expect(screen.getByTestId('comic-mapping-remove')).toBeTruthy()
     expect(identityCalls()).toEqual([])
   })
@@ -176,7 +176,7 @@ describe('ComicIssueMappingAction', () => {
     expect(transport.calls('PATCH /api/v2/queue-entries/7')).toEqual([])
     expect(transport.calls('POST /api/v2/roll/dice-command')).toEqual([])
     expect(screen.queryByText('Find ComicVine Match')).not.toBeInTheDocument()
-    expect(screen.queryByText('Confirm Identity')).not.toBeInTheDocument()
+    expect(screen.queryByText('Confirm Match')).not.toBeInTheDocument()
     // Re-reading the shared card projection is what makes the persisted cover
     // appear on every surface and after reload.
     await waitFor(() =>
@@ -185,7 +185,7 @@ describe('ComicIssueMappingAction', () => {
       }),
     )
     // The confirmed mapping state is untouched.
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Matched')
     expect(screen.getByTestId('comic-mapping-change')).toBeInTheDocument()
   })
 
@@ -209,9 +209,9 @@ describe('ComicIssueMappingAction', () => {
     fireEvent.click(screen.getByTestId('comic-mapping-refresh-cover'))
 
     expect(await screen.findByTestId('creator-status-failed')).toHaveTextContent(
-      'Could not refresh this comic. Your mapping is safe — try again.',
+      'Could not refresh this comic. Your ComicVine match is safe — try again.',
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Matched')
     expect(removeCalls()).toEqual([])
     expect(confirmCalls()).toEqual([])
     expect(replaceCalls()).toEqual([])
@@ -219,7 +219,7 @@ describe('ComicIssueMappingAction', () => {
     fireEvent.click(screen.getByTestId('creator-metadata-retry'))
     await waitFor(() => expect(refreshCalls()).toHaveLength(2))
     expect(await screen.findByText('ComicVine details refreshed.')).toBeInTheDocument()
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Matched')
   })
 
   it('does not offer cover repair when the cover is present or its state is unknown', () => {
@@ -245,7 +245,7 @@ describe('ComicIssueMappingAction', () => {
     expect(screen.queryByTestId('comic-mapping-refresh-cover')).not.toBeInTheDocument()
   })
 
-  it('shows Review mapping for ambiguous candidates without auto-confirming', () => {
+  it('shows Review ComicVine match for ambiguous candidates without auto-confirming', () => {
     render(
       <ComicIssueMappingAction
         issueId={77}
@@ -254,7 +254,7 @@ describe('ComicIssueMappingAction', () => {
         initialIdentity={AMBIGUOUS}
       />,
     )
-    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Review mapping')
+    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Review ComicVine match')
     expect(confirmCalls()).toEqual([])
   })
 
@@ -269,7 +269,7 @@ describe('ComicIssueMappingAction', () => {
       <ComicIssueMappingAction issueId={77} threadTitle="Hellboy in Hell" issueNumber="1" />,
     )
     expect(await screen.findByTestId('comic-mapping-retry')).toBeTruthy()
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapping status unavailable')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('ComicVine match status unavailable')
     // Reading actions are owned by the parent card and stay enabled.
     expect(screen.getByTestId('comic-mapping-map')).toBeTruthy()
   })
@@ -316,7 +316,7 @@ describe('ComicIssueMappingAction', () => {
       />,
     )
     fireEvent.click(screen.getByTestId('comic-mapping-remove'))
-    fireEvent.click(await screen.findByText('Remove mapping'))
+    fireEvent.click(await screen.findByText('Remove match'))
     await waitFor(() => expect(removeCalls()).toHaveLength(1))
     await waitFor(() => expect(queryClient.setQueryData).toHaveBeenCalledWith(
       queryKeys.comicVine.issueIntelligence(77),
@@ -327,8 +327,8 @@ describe('ComicIssueMappingAction', () => {
       exact: true,
     }))
     await waitFor(() => expect(onMapped).toHaveBeenCalled())
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
-    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Map comic')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not matched')
+    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Match comic')
     expect(screen.queryByTestId('comic-mapping-change')).not.toBeInTheDocument()
     expect(screen.queryByTestId('comic-mapping-remove')).not.toBeInTheDocument()
   })
@@ -347,11 +347,11 @@ describe('ComicIssueMappingAction', () => {
     )
 
     fireEvent.click(screen.getByTestId('comic-mapping-remove'))
-    fireEvent.click(await screen.findByText('Remove mapping'))
+    fireEvent.click(await screen.findByText('Remove match'))
 
     await waitFor(() => expect(removeCalls()).toHaveLength(1))
     await waitFor(() =>
-      expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped'),
+      expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not matched'),
     )
     rerender(
       <ComicIssueMappingAction
@@ -363,9 +363,9 @@ describe('ComicIssueMappingAction', () => {
       />,
     )
     await waitFor(() =>
-      expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped'),
+      expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not matched'),
     )
-    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Map comic')
+    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Match comic')
     expect(screen.queryByTestId('comic-mapping-retry')).not.toBeInTheDocument()
     expect(screen.queryByTestId('comic-mapping-change')).not.toBeInTheDocument()
     expect(screen.queryByTestId('comic-mapping-remove')).not.toBeInTheDocument()
@@ -416,10 +416,10 @@ describe('ComicIssueMappingAction', () => {
     )
 
     fireEvent.click(screen.getByTestId('comic-mapping-remove'))
-    fireEvent.click(await screen.findByText('Remove mapping'))
+    fireEvent.click(await screen.findByText('Remove match'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not remove the ComicVine mapping.',
+      'Could not remove the ComicVine match.',
     )
   })
 
@@ -436,7 +436,7 @@ describe('ComicIssueMappingAction', () => {
     )
     expect(screen.getByTestId('comic-mapping-change')).toHaveAttribute(
       'aria-label',
-      'Change ComicVine mapping for issue #3 (100) [CV #101]',
+      'Change ComicVine match for issue #3 (100) [CV #101]',
     )
   })
 })

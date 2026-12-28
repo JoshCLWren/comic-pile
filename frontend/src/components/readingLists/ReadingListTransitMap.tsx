@@ -176,7 +176,7 @@ export function ReadingListTransitMap({
 
       <p className="mt-2 text-xs text-[var(--theme-text-muted)]">
         {previewNote}{' '}
-        Tracks group issues by publishing series; the saved list order is the reading sequence, not an extra prerequisite.
+        Tracks group issues by publishing series; the saved list order is the reading sequence, not an extra read-first requirement.
       </p>
 
       <div
@@ -202,7 +202,7 @@ export function ReadingListTransitMap({
                   style={{ backgroundColor: `hsl(${hue} 62% 45%)` }}
                 />
                 {track.seriesName}
-                <span className="sr-only"> publishing track, thread {track.threadId}</span>
+                <span className="sr-only"> publishing track, series {track.threadId}</span>
               </p>
             </div>
           )

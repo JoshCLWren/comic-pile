@@ -20,9 +20,11 @@
 
 /* #8015: one shared reading surface for text-heavy content columns on the wall.
    Same semantic page colour as cover-wall-backing, with enough opacity for AA
-   contrast over bright, dark and busy covers while keeping the art visible. */
-.reading-surface {
-  background: color-mix(in srgb, var(--theme-bg-page) 92%, transparent);
-  background: rgb(from var(--theme-bg-page) r g b / 0.92);
+   contrast over bright, dark and busy covers while keeping the art visible.
+   The doubled selector beats .cover-wall-backing when both classes share an element. */
+.reading-surface,
+.cover-wall-backing.reading-surface {
+  background: color-mix(in srgb, var(--theme-bg-page) 97%, transparent);
+  background: rgb(from var(--theme-bg-page) r g b / 0.97);
   border-radius: 0.5rem;
 }

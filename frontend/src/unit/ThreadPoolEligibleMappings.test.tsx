@@ -58,7 +58,7 @@ describe('ThreadPool eligible mappings', () => {
     )
 
     openCandidates()
-    expect(screen.getByText('1 comic in the pool')).toBeVisible()
+    expect(screen.getByText('1 comic in this roll')).toBeVisible()
     const face = screen.getByRole('button', {
       name: /Die face 1: Amazing Adventures, issue 12, connected to Secret War\. Open issue actions\./i,
     })
@@ -98,7 +98,7 @@ describe('ThreadPool eligible mappings', () => {
         />
       </MemoryRouter>,
     )
-    expect(screen.getByText('0 comics in the pool')).toBeVisible()
+    expect(screen.getByText('0 comics in this roll')).toBeVisible()
     expect(screen.queryByRole('button', { name: /Die face 1:/i })).not.toBeInTheDocument()
     expect(screen.queryByText('No longer eligible')).not.toBeInTheDocument()
   })
@@ -265,10 +265,10 @@ describe('ThreadPool eligible mappings', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('3 comics in the pool')).toBeVisible()
+    expect(screen.getByText('3 comics in this roll')).toBeVisible()
     expect(screen.getByText('3 of 6 faces in play')).not.toBeVisible()
-    fireEvent.click(screen.getByText('Pool details'))
-    expect(screen.getByText(/Only 3 of d6 faces are mapped to an in-play series/i)).toBeVisible()
+    fireEvent.click(screen.getByText('Roll details'))
+    expect(screen.getByText(/Only 3 of d6 faces show an in-play series/i)).toBeVisible()
 
     openCandidates()
     const faces = screen.getAllByRole('button', { name: /Die face \d+:/i })
@@ -294,7 +294,7 @@ describe('ThreadPool eligible mappings', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.click(screen.getByText('Pool details'))
+    fireEvent.click(screen.getByText('Roll details'))
     expect(screen.getByText(
       '3 of d6 faces show an in-play series and 3 carry a special action — the roll picks among all 6 faces.',
     )).toBeVisible()

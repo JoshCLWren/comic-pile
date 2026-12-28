@@ -3,7 +3,7 @@ import type { CBLSourceComparisonMatch } from '../services/api-cbl-sources'
 import { catalogSourceTitle } from '../utils/cblSourceDisplay'
 
 /** Plain reader-facing label when a source has no readable title or path. */
-const FALLBACK_SOURCE_TITLE = 'CBL source'
+const FALLBACK_SOURCE_TITLE = 'Shared reading list'
 
 interface CblComparisonListProps {
   /** Ranked source comparisons, best match first. */

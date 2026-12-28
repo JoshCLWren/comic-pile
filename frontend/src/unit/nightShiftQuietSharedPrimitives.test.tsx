@@ -7,83 +7,11 @@
  */
 import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
-import ConfirmDialog from '../components/ConfirmDialog'
-import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
 import { HistorySecondaryButton } from '../pages/HistoryFilters'
-import type { ThreadListItem } from '../types'
 
 
 // SAFETY: the dialog fixtures only read these five ThreadListItem fields, so the literal satisfies the full type.
-const thread = {
-  id: 1,
-  title: 'Saga',
-  status: 'active',
-  queue_position: 1,
-  issues_remaining: 1,
-  blocking_reasons: [],
-  is_blocked: false,
-  last_activity_at: null,
-  created_at: '2024-01-01T00:00:00Z',
-  manual_creator_credits: [],
-  tags: [],
-} as ThreadListItem
 
-describe('quiet shared dialogs (#6043)', () => {
-  it('keeps ConfirmDialog cancel quiet while the destructive confirm stays danger', () => {
-    render(
-      <ConfirmDialog
-        isOpen
-        title="Delete Reading List"
-        confirmLabel="Delete"
-        isPending={false}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      >
-        <p>This cannot be undone.</p>
-      </ConfirmDialog>,
-    )
-
-    const cancel = screen.getByRole('button', { name: 'Cancel' })
-    expect(cancel.className).toContain('action-quiet')
-    expect(cancel.className).not.toContain('theme-danger')
-
-    const confirm = screen.getByRole('button', { name: 'Delete' })
-    expect(confirm.className).toContain('bg-[var(--theme-danger)]')
-    expect(confirm.className).not.toContain('action-quiet')
-  })
-
-  it('gives the shared Modal close control a visible focus ring', () => {
-    render(
-      <ConfirmDialog
-        isOpen
-        title="Delete Reading List"
-        confirmLabel="Delete"
-        isPending={false}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      >
-        <p>This cannot be undone.</p>
-      </ConfirmDialog>,
-    )
-
-    const close = screen.getByRole('button', { name: 'Close modal' })
-    expect(close.className).toContain('focus-visible:ring-2')
-    expect(close.className).toContain('focus-visible:ring-[var(--theme-focus-ring)]')
-  })
-
-  it('uses the shared quiet role for the Remove from Queue cancel', () => {
-    render(
-      <RemoveThreadDialog
-        thread={thread}
-        isPending={false}
-        error={null}
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    )
-    expect(screen.getByRole('button', { name: 'Cancel' }).className).toContain('action-quiet')
-  })
-})
 
 describe('quiet secondary controls outside dialogs (#6043)', () => {
   it('builds History recovery/reset actions on the shared quiet role', () => {

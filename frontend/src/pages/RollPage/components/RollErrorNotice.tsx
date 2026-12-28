@@ -24,7 +24,7 @@ export function RollErrorNotice({ message, onResetDice, className = '' }: RollEr
       className={`text-center text-[10px] font-bold text-[var(--theme-error)] ${className}`}
     >
       {message}
-      {message.startsWith('No other eligible comics remain.') && onResetDice ? (
+      {message.startsWith('No other comics can be rolled right now.') && onResetDice ? (
         <button type="button" className={`${rollSecondaryActionClass} mt-2`} onClick={onResetDice}>
           Reset Dice
         </button>
