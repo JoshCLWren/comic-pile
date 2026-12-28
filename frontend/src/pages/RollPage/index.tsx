@@ -1,8 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { DICE_LADDER } from '../../components/diceLadder'
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { queryKeys } from '../../query/queryKeys'
+import { useQueryClient } from '@tanstack/react-query'
 import { useIssueCover } from '../../hooks/useIssueCover'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
 import {
@@ -34,6 +33,7 @@ import { useRollPageState } from './useRollPageState'
 import { useRollPendingSession } from './useRollPendingSession'
 import { useRollRating } from './useRollRating'
 import { useRollSnooze } from './useRollSnooze'
+import { useSnoozedSeries } from './useSnoozedSeries'
 import { useRollActions } from './useRollActions'
 import { useRollModals } from './useRollModals'
 import { useRollViewport } from './useRollViewport'
@@ -61,7 +61,6 @@ import { ThreadPool } from './components/ThreadPool'
 import { BlockedPoolRecovery } from './components/BlockedPoolRecovery'
 import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollTagFiltersBar'
 import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
-import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader, ROLL_BACK_ACTION_CLASSES } from './components/RollHeader'
 import { RollModals } from './components/RollModals'
 import { RollLoading, RollSessionError } from './components/RollPageFallbacks'
@@ -376,35 +375,12 @@ export default function RollPage() {
     resetSettleSignal()
   })
 
-  // Snoozed series chips: browser cookie ids plus threads API for titles and covers.
-  // The browser-owned snooze cookie holds thread ids; the threads API provides
-  // titles and cover URLs from the queued series projection.
-  const snoozedThreadIds = readRollSnoozes()
-  const snoozedCoverQuery = useQuery({
-    queryKey: queryKeys.roll.snoozedSeriesCovers(snoozedThreadIds),
-    queryFn: () => resolveSnoozedSeriesCovers(snoozedThreadIds, queryClient),
-    enabled: snoozedThreadIds.length > 0 && !state.isRatingView,
-    // Reopening after mapping corrections must never retain a stale cover.
-    staleTime: 0,
+  // Snoozed series chips: owned by useSnoozedSeries (browser cookie ids plus
+  // threads API for titles and covers).
+  const { snoozedThreads, snoozedCovers, snoozedCount } = useSnoozedSeries({
+    queryClient,
+    isRatingView: state.isRatingView,
   })
-  // Transform snoozed series info to the format expected by ThreadPool.
-  // snoozedThreads provides title for each chip; snoozedCovers provides the thumbnail.
-  const snoozedThreads: Array<{ id: number; title: string }> = useMemo(() => {
-    const data = snoozedCoverQuery.data
-    if (!data) return []
-    return Object.entries(data).map(([id, info]) => ({
-      id: Number(id),
-      title: info.title,
-    }))
-  }, [snoozedCoverQuery.data])
-  const snoozedCovers = useMemo<Record<number, string | null> | undefined>(() => {
-    const data = snoozedCoverQuery.data
-    if (!data) return undefined
-    return Object.fromEntries(
-      Object.entries(data).map(([id, info]) => [Number(id), info.coverUrl]),
-    )
-  }, [snoozedCoverQuery.data])
-  const snoozedCount = Math.max(snoozedThreads.length, snoozedThreadIds.length)
   // Derived die drives the pool cutoff and 3D model; scoped-only with a d6
   // default (see `resolveRollSelectedDie` above).
   const effectiveDie = selectedDie
