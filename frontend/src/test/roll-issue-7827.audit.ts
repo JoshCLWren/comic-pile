@@ -8,6 +8,10 @@ import { FIXTURE_COVER_URL, installFixtures } from './rollStageFixtures'
 
 const ROW_COUNT = 12
 
+// Touch is part of the #7827 acceptance contract (expand by mouse, touch and
+// keyboard). Enable it for this audit so the phone project can tap the row.
+test.use({ hasTouch: true })
+
 const rows = Array.from({ length: ROW_COUNT }, (_, index) => ({
   id: 101 + index,
   title: `Series ${index + 1}`,
@@ -110,4 +114,15 @@ test('#7827 Queue rows are short and wide with details on expand', async ({ page
   await page.keyboard.press('Enter')
   await expect(first.getByTestId('queue-thread-details')).toHaveCount(0)
   await expect(first.getByRole('button', { name: 'Show details for Series 1' })).toBeFocused()
+
+  // Touch expands and collapses a row on the phone-width viewport.
+  if (viewport!.width < 500) {
+    const touchToggle = second.getByRole('button', { name: 'Show details for Series 2' })
+    await touchToggle.tap()
+    await expect(second.getByTestId('queue-thread-details')).toBeVisible()
+    const closeTouch = second.getByRole('button', { name: 'Hide details for Series 2' })
+    await expect(closeTouch).toHaveAttribute('aria-expanded', 'true')
+    await closeTouch.tap()
+    await expect(second.getByTestId('queue-thread-details')).toHaveCount(0)
+  }
 })
