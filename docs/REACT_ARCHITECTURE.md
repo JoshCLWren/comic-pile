@@ -116,8 +116,7 @@ Hook conventions (mirroring the `AGENTS.md` frontend section):
   the prior cache is restored. Optimistic writes always pair with a rollback
   path.
 
-The repo-level guard test `frontend/src/unit/single-cache-architecture.test.ts`
-fails if `CacheContext`, `CacheProvider`, `useCache`, `SessionContext`, or
+Do not add `CacheContext`, `CacheProvider`, `useCache`, `SessionContext`, or
 `SessionProvider` are reintroduced under `frontend/src/`.
 
 ### Outage-Aware Retry Budget (#4271)
@@ -205,8 +204,7 @@ must not reintroduce client-side token loops. The two ComicVine provider-search
 dialogs (`ComicVineSearchDialog.tsx` and `AddSeriesFromComicVineDialog.tsx`)
 keep `nextOffset`/`hasMore` in local state because their guarded, debounced
 provider requests span dialog steps; they are explicitly listed as documented
-exceptions rather than migrated surfaces. The conformance test
-`frontend/src/unit/paginationConformance.test.ts` enforces both rules.
+exceptions rather than migrated surfaces.
 
 ## Routing, Code Splitting, and Route Prefetch
 
@@ -260,9 +258,7 @@ code allowed to call `window.scrollTo` to restore a prior route position.
   `frontend/src/query/cacheEffects.ts`.
 
 **Rule**: Do not add another `window.scrollTo` restoration path, another scroll
-retry timer, or an unscoped `invalidateQueries()` in a resume path. The guard
-test `frontend/src/unit/scrollOwnership.test.ts` fails if a second
-navigation-scroll owner is introduced.
+retry timer, or an unscoped `invalidateQueries()` in a resume path. Do not add a second navigation-scroll owner.
 
 ## Overlays and UI Primitives
 
