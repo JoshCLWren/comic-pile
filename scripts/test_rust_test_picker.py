@@ -119,22 +119,35 @@ class PickerTests(unittest.TestCase):
         self.assertNotIn("unrelated_second", selected)
         self.assertIn("  snoozed_is_hidden (integration binary for queue_exclusions)", report)
 
-    def test_shared_and_non_server_changes_stay_small(self) -> None:
-        """Foundations, migrations and tooling do not pull in the whole suite."""
+    def test_broad_and_unknown_server_impact_runs_full_suite(self) -> None:
+        """Migrations, foundations, test support and unknown server impact run full."""
+        pairs = PAIRS + [
+            ("roll-service", "db::tests::pool"),
+            ("comicpile-migrate", "applies_in_order"),
+            ("roll-service", "test_support::tests::helper"),
+        ]
+        for path in (
+            "native/roll-service/src/db/pool.rs",
+            "native/migrate/migrations/U1__x.sql",
+            "native/roll-service/src/test_support.rs",
+            "native/roll-service/Cargo.toml",
+        ):
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as tmp:
+                selected, report = pick([path], pairs, Path(tmp))
+                self.assertEqual(set(selected), {n for _, n in pairs})
+                self.assertTrue(report[0].startswith("full suite:"), report)
+
+    def test_non_server_tooling_stays_small(self) -> None:
+        """Non-server tooling paths do not pull in the server suite."""
         pairs = PAIRS + [
             ("roll-service", "db::tests::pool"),
             ("comicpile-migrate", "applies_in_order"),
         ]
         smoke, _ = pick([], pairs, Path("."))
-        for path, extra in (
-            ("native/roll-service/src/db/pool.rs", "db::tests::pool"),
-            ("native/migrate/migrations/U1__x.sql", "applies_in_order"),
-            (".github/workflows/rust-roll.yml", None),
-        ):
-            with self.subTest(path=path), tempfile.TemporaryDirectory() as tmp:
-                selected, _ = pick([path], pairs, Path(tmp))
-                self.assertEqual(set(selected), set(smoke) | ({extra} - {None}))
-                self.assertLess(len(selected), len(pairs) / 3)
+        with tempfile.TemporaryDirectory() as tmp:
+            selected, _ = pick([".github/workflows/rust-roll.yml"], pairs, Path(tmp))
+        self.assertEqual(set(selected), set(smoke))
+        self.assertLess(len(selected), len(pairs) / 3)
 
     def test_missing_smoke_category_runs_full(self) -> None:
         """A missing smoke category runs everything."""
@@ -148,6 +161,53 @@ class PickerTests(unittest.TestCase):
                 ["native/roll-service/src/activity.rs"], pairs, root)
         self.assertIn("smoke category sign in", report[0])
         self.assertEqual(len(selected), len({n for _, n in pairs}))
+
+    def test_affinity_loading_incident_selects_issue_affinity_http(self) -> None:
+        """#8022 incident: affinity submodule change must select issue_affinity_http."""
+        pairs = PAIRS + [
+            ("roll-service", "creators_v2::affinity_loading::tests::scoped"),
+            ("comicpile-roll-service::issue_affinity_http", "rated_target_returns_scores"),
+            ("comicpile-roll-service::issue_affinity_http", "unowned_target_404"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _root(tmp, {
+                "native/roll-service/src/creators_v2/affinity_loading/scoped.rs":
+                    "pub fn x() {}",
+            })
+            selected, report = pick(
+                ["native/roll-service/src/creators_v2/affinity_loading/scoped.rs"],
+                pairs, root,
+            )
+        self.assertIn("rated_target_returns_scores", selected)
+        self.assertIn("unowned_target_404", selected)
+        self.assertIn("creators_v2::affinity_loading::tests::scoped", selected)
+        self.assertNotIn("dice::tests::ladder", selected)
+        self.assertTrue(any("issue_affinity_http" in line or "affinity" in line
+                            for line in report))
+
+    def test_affinity_fixture_change_selects_issue_affinity_http(self) -> None:
+        """#8022 incident: affinity fixture change must select owning HTTP binary."""
+        pairs = PAIRS + [
+            ("comicpile-roll-service::issue_affinity_http", "rated_target_returns_scores"),
+            ("comicpile-roll-service::affinity_full_fixture", "fixture_smoke"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _root(tmp, {
+                "native/roll-service/tests/issue_affinity_http.rs":
+                    '#[path = "fixtures/affinity/wolverine_65.rs"] mod wolverine_65;',
+                "native/roll-service/tests/affinity_full_fixture.rs":
+                    '#[path = "fixtures/affinity/wolverine_65.rs"] mod wolverine_65;',
+                "native/roll-service/tests/fixtures/affinity/wolverine_65.rs":
+                    "pub fn fixture() {}",
+            })
+            selected, report = pick(
+                ["native/roll-service/tests/fixtures/affinity/wolverine_65.rs"],
+                pairs, root,
+            )
+        self.assertIn("rated_target_returns_scores", selected)
+        self.assertIn("fixture_smoke", selected)
+        self.assertNotIn("dice::tests::ladder", selected)
+        self.assertTrue(any("fixture owner binary" in line for line in report))
 
     def test_changed_modules_ignores_non_server_areas(self) -> None:
         """Non-server areas add no modules."""
