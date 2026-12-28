@@ -16287,17 +16287,6 @@
                   "null"
                 ]
               },
-              "snoozed_thread_ids": {
-                "description": "This reader's active, non-expired snoozed thread ids, ascending.\nThe browser replaces its cookie with this refreshed cache (#7907).",
-                "items": {
-                  "format": "int32",
-                  "type": "integer"
-                },
-                "type": [
-                  "array",
-                  "null"
-                ]
-              },
               "thread_id": {
                 "format": "int32",
                 "type": "integer"
