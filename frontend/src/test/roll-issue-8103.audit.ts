@@ -59,7 +59,7 @@ test('#8103 Roll pop-up message clears the bottom menu and Read it', async ({ pa
   try {
     await die.click()
     await offers[0].requested
-    await page.clock.runFor(OFFER_DELAY_MS)
+    await page.clock.fastForward(OFFER_DELAY_MS)
   } finally {
     offers[0].release()
   }

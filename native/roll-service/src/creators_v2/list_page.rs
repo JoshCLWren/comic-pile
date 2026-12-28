@@ -102,7 +102,7 @@ fn list_statement(sort: ListSort, legacy_offset: bool) -> String {
              FROM events ev JOIN groups g ON g.id = ev.issue_id
              WHERE ev.user_id = $1 AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
                    AND ev.rating IS NOT NULL
-                   AND ev.context->>'undone_by_snapshot_id' IS NULL
+                   AND ev.undone_by_snapshot_id IS NULL
              ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC),
          group_rating AS (
              SELECT grp, rating FROM (

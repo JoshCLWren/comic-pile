@@ -1,7 +1,10 @@
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { gateRollOffers, rollThroughHeldOffer, type RollOfferGate } from './gatedRollOffers'
 import { openRollPage } from './rollStageFixtures'
+
+/** The test holds each offer while the fake page clock moves this far. */
+const OFFER_DELAY_MS = 2000
 
 const scene = {
   canonical_creator_key: 'writer:7523', display_name: 'Stage Writer', average_rating: 4.5,
@@ -13,7 +16,7 @@ const scene = {
   })),
 }
 
-async function watchThrow(page: Page, trigger: Locator, measurement: string) {
+async function watchThrow(page: Page, trigger: Locator, offer: RollOfferGate, measurement: string) {
   // Sample the actual settled exhibit, not the backdrop, offscreen staging canvas or an empty wall.
   await expect(trigger).toBeVisible()
   await expect(trigger).toBeEnabled()
@@ -30,11 +33,9 @@ async function watchThrow(page: Page, trigger: Locator, measurement: string) {
         const die = document.querySelector('#main-die-3d')
         const result = document.querySelector('[data-testid="roll-rate-stage"]')
         if (frames && result?.getBoundingClientRect().height && !result.hasAttribute('hidden')) {
-          performance.measure(name, {
-            start, end: performance.now(), detail: {
-              frames, brokenFrames, firstVisibleAt, lastVisibleAt,
-            },
-          })
+          document.documentElement.setAttribute(`data-audit-${name}`, JSON.stringify({
+            duration: performance.now() - start, frames, brokenFrames, firstVisibleAt, lastVisibleAt,
+          }))
           return
         }
         if (die?.getBoundingClientRect().height) {
@@ -54,22 +55,22 @@ async function watchThrow(page: Page, trigger: Locator, measurement: string) {
       requestAnimationFrame(frame)
     }, { once: true, capture: true })
   }, measurement)
-  await trigger.click()
-  await expect.poll(() => page.evaluate(name => performance.getEntriesByName(name, 'measure').length, measurement), {
-    timeout: 20_000,
-  }).toBe(1)
-  const observation = await page.evaluate(name => {
-    const record = performance.getEntriesByType('measure').find(entry => entry.name === name)
-    if (!(record instanceof PerformanceMeasure)) throw new Error('missing throw observation')
-    return {
-      duration: record.duration,
-      frames: Number(record.detail.frames),
-      broken: Number(record.detail.brokenFrames),
-      sampledSpan: Number(record.detail.lastVisibleAt) - Number(record.detail.firstVisibleAt),
-    }
-  }, measurement)
-  expect(observation.duration).toBeGreaterThanOrEqual(2000)
-  // The delayed response alone cannot satisfy coverage: require visible samples
+  await rollThroughHeldOffer(page, offer, OFFER_DELAY_MS, () => trigger.click())
+  const readThrow = () => page.evaluate(
+    name => document.documentElement.getAttribute(`data-audit-${name}`), measurement)
+  await expect.poll(readThrow, { timeout: 20_000 }).not.toBeNull()
+  const record: {
+    duration: number, frames: number, brokenFrames: number,
+    firstVisibleAt: number, lastVisibleAt: number,
+  } = JSON.parse(await readThrow() ?? '{}')
+  const observation = {
+    duration: record.duration,
+    frames: record.frames,
+    broken: record.brokenFrames,
+    sampledSpan: record.lastVisibleAt - record.firstVisibleAt,
+  }
+  expect(observation.duration).toBeGreaterThanOrEqual(OFFER_DELAY_MS)
+  // The held response alone cannot satisfy coverage: require visible samples
   // across most of the throw, with headroom for frames missed on a busy runner.
   expect(observation.frames, `${measurement}: painted sample count`).toBeGreaterThanOrEqual(10)
   expect(observation.sampledSpan, `${measurement}: sampled throw span`)
@@ -84,14 +85,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"><rect width="80" height="120" fill="teal"/></svg>',
     }))
-    let posts = 0
-    await page.route('**/api/v2/roll/offer', async route => {
-      if (route.request().method() === 'POST') {
-        posts += 1
-        await delayResponse(2000)
-      }
-      await route.fallback()
-    })
+    await page.clock.install()
+    const offers = await gateRollOffers(page, 2)
     await openRollPage(page, viewport, { value: 6 }, {
       showcase: { scenes: [scene], fallback: { issues: [] } },
       offers: [
@@ -105,18 +100,18 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     })
     await expect(page.getByTestId('ambient-cover-canvas'))
       .toHaveAttribute('data-art-ready', 'true')
-    await watchThrow(page, page.getByTestId('main-die-3d'), 'first-throw')
+    await watchThrow(page, page.getByTestId('main-die-3d'), offers[0], 'first-throw')
     const header = page.getByTestId('comic-header-title')
     const manage = page.getByRole('button', { name: 'Manage', exact: true })
     await expect(header).toContainText('First Wall Pick')
     await manage.click()
     await expect(page.getByRole('menuitem', { name: 'ComicVine #752301' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await watchThrow(page, page.getByTestId('reroll-offer'), 'reroll')
+    await watchThrow(page, page.getByTestId('reroll-offer'), offers[1], 'reroll')
     await expect(header).toContainText('Second Wall Pick')
     await manage.click()
     await expect(page.getByRole('menuitem', { name: 'ComicVine #752302' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'ComicVine #752301' })).toHaveCount(0)
-    expect(posts).toBe(2)
+    expect(offers.posts()).toBe(2)
   })
 }

@@ -110,8 +110,12 @@ impl Ctx {
         let client = self.state.pool.get().await.unwrap();
         client
             .execute(
-                "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-                 VALUES ($1,$2,$3,NOW()) ON CONFLICT DO NOTHING",
+                "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+                 VALUES ($1, NOW(),
+                   CASE WHEN $2 = 'Issue' THEN $3::int4 END,
+                   CASE WHEN $2 = 'Thread' THEN $3::int4 END,
+                   CASE WHEN $2 = 'ReadingList' THEN $3::int4 END)
+                 ON CONFLICT DO NOTHING",
                 &[&tag_id, &target_type, &target_id],
             )
             .await

@@ -28,11 +28,12 @@ async fn snapshot_tag_hits_decode_from_the_fixed_order_wire_array() {
         INSERT INTO tags
             (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
         VALUES (9904, 'tag', 'tag', 'global', NULL, '#000000', NOW(), NOW());
-        INSERT INTO tag_assignments (id, tag_id, target_type, target_id, created_at)
-        VALUES (9905, 9904, 'Issue', 9903, NOW());
-        INSERT INTO roll_tag_filters
-            (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
-        VALUES (9901, 'any', ARRAY[9904], ARRAY[]::integer[], NOW());
+        INSERT INTO tag_assignments_arc (id, tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+        VALUES (9905, 9904, NOW(), 9903, NULL, NULL);
+        INSERT INTO roll_tag_filters (user_id, include_mode, updated_at)
+        VALUES (9901, 'any', NOW());
+        INSERT INTO roll_tag_filter_tags (user_id, tag_id, mode)
+        VALUES (9901, 9904, 'include');
         "#,
     )
     .await

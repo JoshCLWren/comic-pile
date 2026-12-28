@@ -25,6 +25,7 @@ export function adaptNativeV2Rate(native: IssueReadRateResponse): RateResponsePa
   return {
     rated_issue_read_at: issue.read_at ?? null,
     die_after: native.die_after,
+    undo_snapshot_id: native.undo_snapshot_id ?? null,
     issue: native.issue ?? null,
     die_state: native.die_state ?? null,
     pool_version: native.pool_version ?? null,
@@ -44,7 +45,7 @@ export function adaptNativeV2Rate(native: IssueReadRateResponse): RateResponsePa
     total_issues: undefined,
     reading_progress: thread.reading_progress ?? undefined,
     next_unread_issue_id: thread.next_unread_issue_id ?? undefined,
-    next_unread_issue_number: undefined, // Not in native thread progress
+    next_unread_issue_number: thread.next_unread_issue_number ?? undefined,
     manual_creator_credits: [],
     blocking_reasons: [],
     roll_reconciliation: rollReconciliation,

@@ -40,6 +40,9 @@ use snapshot_loads::{Library, ISSUES_PER_SERIES, SERIES};
 /// The full-snapshot statement exactly as it shipped before #7783
 /// (`to_jsonb(row)` projections over CTEs that carried `catalog_series_id`
 /// and `catalog_issue_id`), caps substituted.
+///
+/// One change since: the tag hit branches read `tag_assignments_arc`,
+/// because #7900 dropped the legacy table. They return the same rows.
 const PRE_CHANGE_SNAPSHOT: &str = r#"WITH me AS (SELECT $1::int AS user_id),
 owned_threads AS MATERIALIZED (
     SELECT id, status, title, next_unread_issue_id, is_blocked,
@@ -163,9 +166,13 @@ issue_volume_rows AS (
     LIMIT 32769
 ),
 roll_tag_filter_row AS (
-    SELECT include_mode, include_tag_ids, exclude_tag_ids
-    FROM roll_tag_filters
-    WHERE user_id = (SELECT user_id FROM me)
+    SELECT f.include_mode,
+        ARRAY(SELECT tag_id FROM roll_tag_filter_tags
+              WHERE user_id = f.user_id AND mode = 'include' ORDER BY tag_id) AS include_tag_ids,
+        ARRAY(SELECT tag_id FROM roll_tag_filter_tags
+              WHERE user_id = f.user_id AND mode = 'exclude' ORDER BY tag_id) AS exclude_tag_ids
+    FROM roll_tag_filters f
+    WHERE f.user_id = (SELECT user_id FROM me)
 ),
 roll_filter_tag_ids AS (
     SELECT DISTINCT tag_id
@@ -179,26 +186,26 @@ visible_roll_filter_tag_ids AS (
     WHERE t.scope = 'global' OR t.owner_user_id = (SELECT user_id FROM me)
 ),
 roll_filter_issue_tag_hits AS (
-    SELECT ta.target_id AS issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN owned_issues oi ON oi.id = ta.target_id
+    SELECT ta.issue_id, ta.tag_id
+    FROM tag_assignments_arc ta
+    JOIN owned_issues oi ON oi.id = ta.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'Issue'
+    WHERE ta.issue_id IS NOT NULL
     UNION
     SELECT oi.id AS issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN owned_threads ot ON ot.id = ta.target_id
+    FROM tag_assignments_arc ta
+    JOIN owned_threads ot ON ot.id = ta.thread_id
     JOIN owned_issues oi ON oi.thread_id = ot.id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'Thread'
+    WHERE ta.thread_id IS NOT NULL
     UNION
     SELECT e.issue_id, ta.tag_id
-    FROM tag_assignments ta
-    JOIN custom_cbl_lists l ON l.id = ta.target_id AND l.user_id = (SELECT user_id FROM me)
+    FROM tag_assignments_arc ta
+    JOIN custom_cbl_lists l ON l.id = ta.custom_cbl_list_id AND l.user_id = (SELECT user_id FROM me)
     JOIN custom_cbl_entries e ON e.list_id = l.id
     JOIN owned_issues oi ON oi.id = e.issue_id
     JOIN visible_roll_filter_tag_ids vf ON vf.tag_id = ta.tag_id
-    WHERE ta.target_type = 'ReadingList'
+    WHERE ta.custom_cbl_list_id IS NOT NULL
     LIMIT 32769
 ),
 -- Deterministic release-day clock: date-only comparison in the documented

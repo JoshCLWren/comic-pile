@@ -57,14 +57,33 @@ type Conn = deadpool_postgres::Object;
 
 async fn thread(conn: &Conn, user_id: i32, title: &str, manual: Option<Value>) -> i32 {
     let manual = manual.unwrap_or_else(|| json!([]));
-    conn.query_one(
-        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, \
-         manual_creator_credits) VALUES ($1, 0, 1, 'active', $2, $3) RETURNING id",
-        &[&title, &user_id, &manual],
-    )
-    .await
-    .unwrap()
-    .get(0)
+    let id: i32 = conn
+        .query_one(
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+             VALUES ($1, 0, 1, 'active', $2) RETURNING id",
+            &[&title, &user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let mut position: i32 = 0;
+    for item in manual.as_array().into_iter().flatten() {
+        let Some(name) = item.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let roles: Vec<Option<String>> = match item.get("roles").and_then(Value::as_array) {
+            Some(roles) if !roles.is_empty() => roles
+                .iter()
+                .map(|r| r.as_str().map(str::to_owned))
+                .collect(),
+            _ => vec![None],
+        };
+        for role in roles {
+            conn.execute("INSERT INTO thread_manual_credits (thread_id, name, role, person_comicvine_id, \"position\") VALUES ($1, $2, $3, NULL, $4)", &[&id, &name.to_owned(), &role, &position]).await.unwrap();
+            position += 1;
+        }
+    }
+    id
 }
 
 async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status: &str) -> i32 {
