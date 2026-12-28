@@ -2,20 +2,17 @@
 //!
 //! The per-request path must not materialize the reader's whole
 //! unfiltered library: the core fits on rated history plus one target,
-//! so the population is the target, any owned copies sharing the
-//! target's confirmed ComicVine identity, and the reader's rated
-//! canonical issues that share a character, team or creator with the
-//! target (through typed ComicVine entity tables, indexed by kind/id).
-//! When the target has no person/character/team entity the query falls
-//! back to all rated issues to preserve the personal-mean baseline.
-//! One set-based population query (bounded by
-//! `AFFINITY_POPULATION_LIMIT`, checked before any per-row work), then
-//! the same credit/rating query shapes and the same `load_dedupe` +
-//! `apply` folding the full library loader uses, filtered to the
-//! population with `= ANY($2)`.
+//! so the population is exactly the reader's rated canonical issues,
+//! the requested target, and any owned copies sharing the target's
+//! confirmed ComicVine identity (so duplicate-callers resolve to the
+//! same canonical issue as the full-library election). One set-based
+//! population query (bounded by `AFFINITY_POPULATION_LIMIT`, checked
+//! before any per-row work), then the same credit/rating query shapes
+//! and the same `load_dedupe` + `apply` folding the full library
+//! loader uses, filtered to the population with `= ANY($2)`.
 //!
-//! Complexity is O(related population + their credits), independent of
-//! the reader's unrelated rated/unread library size.
+//! Complexity is O(population + their credits), independent of the
+//! reader's unread/unrated library size.
 
 use super::super::semantic_credits::{self, SemanticCredit};
 use super::super::tag_features::{self, AffinityTagsByIssue};
@@ -36,52 +33,26 @@ const MAX_AFFINITY_HISTORY_ROWS: usize = 100_000;
 /// is detectable from the returned row count alone.
 const AFFINITY_POPULATION_LIMIT: i64 = 100_001;
 
-/// Population = target + same-identity copies + rated issues that share a
-/// character, team or creator with the target (typed ComicVine tables).
-/// When the target has no person/character/team entity, fall back to all
-/// rated issues so the personal-mean/backtest behavior is unchanged.
 pub(crate) const POPULATION_SQL: &str = "WITH target_identity AS (
         SELECT MIN(m.external_identity_id::bigint) AS identity_id
         FROM issue_external_identity_mappings m
         JOIN external_identities e ON e.id = m.external_identity_id
         WHERE m.issue_id::bigint = $2::bigint AND m.status = 'confirmed'
-              AND e.provider = 'comicvine' AND e.entity_type = 'issue'),
-    target_entities AS (
-        SELECT DISTINCT ce.kind, ce.comicvine_id
-        FROM target_identity ti
-        JOIN comicvine_issue_entities ce
-          ON ce.issue_external_identity_id = ti.identity_id
-        WHERE ti.identity_id IS NOT NULL
-          AND ce.kind IN ('person', 'character', 'team')),
-    related_issues AS MATERIALIZED (
-        SELECT DISTINCT m.issue_id::bigint AS issue_id
-        FROM target_entities te
-        JOIN comicvine_issue_entities ce
-          ON ce.kind = te.kind AND ce.comicvine_id = te.comicvine_id
-        JOIN issue_external_identity_mappings m
-          ON m.external_identity_id = ce.issue_external_identity_id
-         AND m.status = 'confirmed'
-        JOIN issues ri ON ri.id = m.issue_id
-        JOIN threads rt ON rt.id = ri.thread_id
-        WHERE rt.user_id = $1 AND ri.merged_into_issue_id IS NULL)
+              AND e.provider = 'comicvine' AND e.entity_type = 'issue')
     SELECT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title,
            t.queue_position::bigint, i.position::bigint
     FROM issues i JOIN threads t ON t.id = i.thread_id
     WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
           AND (i.id::bigint = $2::bigint
+               OR EXISTS (SELECT 1 FROM events ev
+                          WHERE ev.issue_id = i.id AND ev.type = 'rate'
+                                AND ev.rating IS NOT NULL
+                                AND ev.undone_by_snapshot_id IS NULL)
                OR EXISTS (SELECT 1 FROM issue_external_identity_mappings m
                           JOIN target_identity ti
                             ON ti.identity_id IS NOT NULL
                                AND m.external_identity_id::bigint = ti.identity_id
-                          WHERE m.issue_id = i.id AND m.status = 'confirmed')
-               OR (EXISTS (SELECT 1 FROM events ev
-                          WHERE ev.issue_id = i.id AND ev.type = 'rate'
-                                AND ev.rating IS NOT NULL
-                                AND ev.undone_by_snapshot_id IS NULL)
-                   AND (
-                       i.id::bigint IN (SELECT issue_id FROM related_issues)
-                       OR NOT EXISTS (SELECT 1 FROM target_entities)
-                   )))
+                          WHERE m.issue_id = i.id AND m.status = 'confirmed'))
     ORDER BY i.id::bigint
     LIMIT $3";
 
