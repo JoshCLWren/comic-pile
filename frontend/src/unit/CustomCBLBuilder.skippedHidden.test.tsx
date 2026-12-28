@@ -84,13 +84,13 @@ function renderBuilder() {
 
 async function openUltimate() {
   renderBuilder()
-  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-  fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+  fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
   await screen.findByText('Ordered issues (107 of 130)')
 }
 
 function visibleTitles(): string[] {
-  const list = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+  const list = screen.getByRole('list', { name: 'Custom list ordered issues' })
   return within(list).getAllByTestId('reading-list-entry-title').map((node) => node.textContent ?? '')
 }
 
@@ -151,7 +151,7 @@ describe('#6735 skipped series are hidden from the saved-list editor', () => {
 
     // The outside issue really exists in the search universe: it is served
     // as an Add candidate, and only there. It is not in the ordered list.
-    const addSearch = screen.getByLabelText('Search issues for custom CBL')
+    const addSearch = screen.getByLabelText('Search issues for this custom list')
     fireEvent.change(addSearch, { target: { value: 'Ultimate Black Panther' } })
     fireEvent.submit(addSearch.closest('form')!)
     expect(await screen.findByRole('button', { name: 'Ultimate Black Panther #24 Series ID 3186 Add' })).toBeInTheDocument()

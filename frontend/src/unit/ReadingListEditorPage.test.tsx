@@ -59,7 +59,7 @@ describe('ReadingListEditorPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Edit Reading List' })).toBeInTheDocument()
     // The real builder opens on list 12 and loads its entries.
-    expect(await screen.findByLabelText('Custom CBL')).toHaveValue('12')
+    expect(await screen.findByLabelText('Custom list')).toHaveValue('12')
     expect(await screen.findByRole('button', { name: 'Show settings for Mapped #9' })).toBeInTheDocument()
   })
 
@@ -72,7 +72,7 @@ describe('ReadingListEditorPage', () => {
     renderAt(path)
 
     expect(screen.getByRole('alert')).toHaveTextContent('Reading List not found.')
-    expect(screen.queryByLabelText('Custom CBL')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Custom list')).not.toBeInTheDocument()
   })
 })
 
@@ -160,7 +160,7 @@ describe('shared participation', () => {
     setup({ ...shared, is_authority: false })
     const order = await screen.findByRole('list', { name: 'Shared order' })
     expect(order.children[0]).toHaveTextContent('Unresolved: Lost #8')
-    expect(order.children[1]).toHaveTextContent('Mapped #9 · read · Skipped · Gate: hold')
+    expect(order.children[1]).toHaveTextContent('Mapped #9 · read · Skipped · Waiting rule: Hold')
     expect(screen.getByLabelText('Skip Mapped #9')).toBeChecked()
     expect(screen.queryByText('Save shared definition')).not.toBeInTheDocument()
   })
@@ -204,7 +204,7 @@ describe('shared participation', () => {
     }))
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     try {
-      fireEvent.click(screen.getByRole('button', { name: 'Export shared order and my mapping' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Export shared order and my ComicVine match' }))
       const blob = capture.mock.calls[0]![0]
       const exported = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()

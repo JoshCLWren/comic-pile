@@ -54,7 +54,7 @@ export const discoverRoutes: readonly RouteDeclaration[] = [
     layout: 'private',
     seo: {
       visibility: 'private',
-      title: `CBL Sources — ${APP_TITLE}`,
+      title: `Shared Reading Lists — ${APP_TITLE}`,
       description:
         'Browse trusted reading-order sources and add them to Reading Lists you own in ComicPile.',
     },

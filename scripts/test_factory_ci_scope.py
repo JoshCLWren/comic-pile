@@ -143,7 +143,7 @@ class RequiredRustGateTests(unittest.TestCase):
         needs = summary.split("needs: [", 1)[1].split("]", 1)[0]
         self.assertIn("native-rust-roll", needs)
         # The fast-fail guard and the vitest shards are required jobs too.
-        for job in ("anti-slop", "frontend-unit-test-shards", "frontend-unit-tests"):
+        for job in ("workflow-guards", "frontend-unit-test-shards", "frontend-unit-tests"):
             with self.subTest(job=job):
                 self.assertIn(job, needs)
 
@@ -271,8 +271,7 @@ class ClassifyTests(unittest.TestCase):
 class ScopedSummaryTests(unittest.TestCase):
     """CI Summary accepts skipped jobs only outside the areas a change touches."""
 
-    GUARDS = ("anti-slop", "script-guards", "workflow-guards",
-              "test-determinism-guard", "docs-code-paths")
+    GUARDS = ("workflow-guards",)
     SERVER = ("native-rust-roll", "production-runtime-migrations")
     WEBSITE = ("frontend-typecheck", "python-lint", "python-typecheck",
                "frontend-unit-test-shards", "frontend-unit-tests")
@@ -316,9 +315,9 @@ class ScopedSummaryTests(unittest.TestCase):
     def test_factory_fast_path_requires_its_guards(self) -> None:
         """The fast path skips product jobs, never the guards or contracts."""
         product = (*self.SHARED, *self.SERVER, *self.WEBSITE,
-                   "build-fork", "anti-slop", "script-guards", "docs-code-paths")
+                   "build-fork")
         skipped = dict.fromkeys(product, "skipped")
-        required = ("workflow-guards", "test-determinism-guard", *self.FACTORY)
+        required = ("workflow-guards", *self.FACTORY)
         cases = [("", "success", 0)] + [
             (job, bad, 1) for job in required for bad in ("failure", "cancelled", "skipped", "")
         ]

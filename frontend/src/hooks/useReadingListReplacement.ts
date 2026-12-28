@@ -28,7 +28,7 @@ export function useReplacementPreview(listId: number | null, sourceListId: numbe
         : queryKeys.customCBLs.replacementPreview(0, 0),
     queryFn: () => {
       if (listId === null || sourceListId === null) {
-        throw new Error('Choose a Reading List and a CBL source first.')
+        throw new Error('Choose a Reading List and a shared reading list first.')
       }
       return customCBLApi.replacementPreview(listId, {
         source_list_id: sourceListId,

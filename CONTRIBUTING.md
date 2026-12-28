@@ -171,7 +171,6 @@ Source files must stay at or under 500 lines; `scripts/check_file_size.py` enfor
 - Frontend unit tests use Vitest (`pnpm --filter frontend exec vitest run <file>`); browser coverage uses Playwright specs in `frontend/src/test/`.
 - Repository tooling tests live in `tests/` and run with focused `uv run python -m pytest tests/test_<name>.py`.
 - Test both success and error paths, including ownership and auth failures.
-- Frontend coverage thresholds are enforced in CI through `frontend/vitest.config.ts`; Python coverage thresholds are retired.
 
 ## Style guidelines
 
@@ -194,7 +193,7 @@ Source files must stay at or under 500 lines; `scripts/check_file_size.py` enfor
 - Bundle related changes per commit
 - PR summary should describe user impact and testing performed
 - Attach screenshots when UI is affected
-- Ensure all tests pass and coverage is maintained
+- Ensure all tests pass. There is no coverage target; write tests that check behaviour
 - Do not add or edit changelog Markdown as part of implementation delivery. User-facing release notes are published after merge by the dedicated release writer to the database-backed release ledger. Release-note publication or reconciliation delays do not block an otherwise-ready implementation PR.
 
 ### Merge gate (agent-authored PRs)

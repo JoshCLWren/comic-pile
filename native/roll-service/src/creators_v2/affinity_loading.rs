@@ -1,13 +1,13 @@
 //! DB-backed creator feature loading for the affinity core (#7023 slices 2–3).
 //!
-//! Loads a scoped population — the requested target, same-identity
-//! copies, and rated canonical issues that share a character, team or
-//! creator with the target (typed ComicVine entity tables) — with the
-//! same set-based credit/rating query shapes and the same identity
-//! dedupe folding the full creators library loader uses (see `scoped`).
-//! When the target has no person/character/team entity it falls back to
-//! all rated issues to preserve the personal-mean baseline. This module
-//! maps that snapshot onto the pure core's input types.
+//! Loads a scoped population — the reader's rated canonical issues, the
+//! requested target, and owned copies sharing the target's confirmed
+//! identity — with the same set-based credit/rating query shapes and
+//! the same identity dedupe folding the full creators library loader
+//! uses (see `scoped`). This module maps that snapshot onto the pure
+//! core's input types. The scoped population keeps the per-request
+//! path off the reader's whole unfiltered library: the core fits on
+//! rated history plus one target, and nothing else is read.
 //!
 //! Mapping: one feature per (credit, normalized role). The namespace is
 //! `creator:{role}` (e.g. `creator:writer`), the stable identity is the

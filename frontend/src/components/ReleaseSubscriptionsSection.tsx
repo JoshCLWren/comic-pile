@@ -53,7 +53,7 @@ function SourceRow({ listId, source }: { listId: number; source: ReadingListRele
         <p className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">{title}</p>
         {meta && <p className="truncate text-xs text-[var(--theme-text-muted)]">{meta}</p>}
         <p className="text-xs text-[var(--theme-text-muted)]">
-          Target thread #{source.thread_id} · Last sync: {formatLastSync(source.last_synced_at)}
+          Target series #{source.thread_id} · Last sync: {formatLastSync(source.last_synced_at)}
         </p>
       </div>
       <div className="flex shrink-0 gap-2">
@@ -152,7 +152,7 @@ export function ReleaseSubscriptionsSection({ listId }: { listId: number }) {
       )}
       {!hasContent && !sources.isPending && !candidates.isPending && (
         <p className="mt-3 text-sm text-[var(--theme-text-muted)]">
-          Add comics from a mapped series to this Reading List to follow their new releases.
+          Add comics from a series with a ComicVine match to this Reading List to follow their new releases.
         </p>
       )}
       {(sources.data?.length ?? 0) > 0 && (

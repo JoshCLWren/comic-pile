@@ -43,34 +43,16 @@ collide or need renumbering. Rules:
 
 The runner adopts supported Alembic-managed databases by recording V1/V2 as already applied without executing them, guarded by `alembic_version`. The historical heads `c44050000002` and `i5378deferred01` adopt V1 and run V2; `m54i537800001` adopts both. Any other revision, or a non-empty schema without `alembic_version`, is refused. An empty database is initialized by running all migrations and stamping the historical Alembic head. A session advisory lock serializes concurrent migration runs.
 
-## Schema determinism check
+## Structure here, data moves in scripts
 
-There is no committed schema fixture — the expectation is derived at test
-time. `native/migrate/tests/runner.rs` applies all embedded migrations to a
-scratch database, dumps it with `pg_dump --schema-only`, restores the dump
-into a fresh database and dumps again, repeating until the normalized dump
-is a fixed point — restoring it once more reproduces it exactly (the first
-restore canonicalizes a few PostgreSQL deparse forms) — and asserts that
-fixed point is reached (tables, columns, types, defaults, constraints,
-indexes, functions, triggers; owner/grants/ordering and
-`refinery_schema_history`/`alembic_version` are ignored). Both dumps come
-from the same `pg_dump` binary in the same run, so client version skew
-cannot flake the comparison; the normalizer still canonicalizes version
-differences such as pg_dump 18's named `NOT NULL` constraints
-(`col type CONSTRAINT name NOT NULL` → `col type NOT NULL`).
+A migration changes structure and runs on every database, forever. Do not add
+a test for one: the migration job passes or fails, and the tests of code that
+uses the changed tables cover the rest.
 
-The committed golden dump this replaced forced every migration PR to
-regenerate one large generated file and conflict with every other
-migration PR, so the owner chose the derived check instead, accepting the
-loss of a reviewed golden diff. The replacement guarantee is broader than
-dump determinism: `native/migrate/tests/schema_parity.rs` proves a fresh
-install and an incremental upgrade from an earlier production state
-(through `V21`, seeded with representative rows) converge on the identical
-normalized schema, asserts the objects the recent migrations are intended to
-create (`V22`–`V24`) explicitly, and asserts the seeded rows survive the
-upgrade semantically — so a migration that only works on one path, or silently
-does nothing, fails. New migrations are included automatically. There is
-nothing to regenerate.
+A one-off data move is not a migration. Run it once against production as a
+script, then delete the script. Add the new structure in one migration, run the
+script, and remove the old structure in a later one. Never edit a migration
+that has already been applied.
 
 CI applies the committed Rust migrations to disposable PostgreSQL databases. There is no Alembic parity build, `make roll-test-schema` target, or Python migration runtime.
 

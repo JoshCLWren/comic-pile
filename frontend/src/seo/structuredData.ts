@@ -30,7 +30,7 @@ export function resolveProductionOrigin(): string {
 export const SITE_NAME = 'ComicPile'
 export const SITE_DESCRIPTION =
   'ComicPile is a dice-driven reading stack for your comic collection. ' +
-  'Build your stack, roll the die, and read what comes up — continuity-aware and self-hosted.'
+  'Build your stack, roll the die, and read what comes up — reading-order aware and self-hosted.'
 
 /**
  * Feature claims copied from visible landing-page copy. Each string must stay
@@ -39,8 +39,8 @@ export const SITE_DESCRIPTION =
  */
 export const LANDING_FEATURES: readonly string[] = [
   'Weighted by your history',
-  'Continuity-aware',
-  'No external dependencies',
+  'Reading-order aware',
+  'Self-hosted by design',
   'Built for the long stack',
 ]
 

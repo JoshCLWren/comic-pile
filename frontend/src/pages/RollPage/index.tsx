@@ -72,6 +72,7 @@ import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
+import { SelectionAnimationPlaceholder } from './selectionAnimations/SelectionAnimationPlaceholder'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -318,6 +319,7 @@ export default function RollPage() {
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
+    getPoolSize: () => committedPool.pool.length,
     reducedMotion,
   })
 
@@ -678,44 +680,44 @@ export default function RollPage() {
               resetDiceError={reset.resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
-                dieSlot: (
-                  <RollDiceButton
-                    // A count that is still loading is not a reason to disable
-                    // the one Roll action (#7626): the offer is authoritative,
-                    // and only a presentation transition in progress blocks it.
-                    disabled={transition.stage === 'settled'}
-                    sides={actions.rerollPresentation?.sides ?? displayDie}
-                    value={Math.max(1, Math.min(state.rolledResult ?? 1, actions.rerollPresentation?.sides ?? displayDie))}
-                    isRolling={state.isRolling}
-                    hasRolled={hasRolled}
-                    dieRef={mainDieRef}
-                    faceArt={actions.rerollPresentation ? actions.rerollPresentation.faceArt : dieFaceArt}
-                    spin={actions.spin}
-                    launch={actions.launch}
-                    onSettled={(token, face) => {
-                      // Only the resolving landing opens Rate; intermediate landings advance in place (#6793).
-                      if (!actions.isResolvingSettle(token)) {
-                        actions.handleSettled(token, face)
-                        return
-                      }
-                      // Stop "Rolling…" now so the settled face is readable before reveal (#7388).
-                      // Rejected settles (wrong token/face or superseded sequence) must not start pause/reveal.
-                      if (!actions.acknowledgeResolvedSettle(token, face)) return
-                      const { issueId = null, threadId = null } = actions.spin ?? {}
-                      const signal = { face, issueId, threadId }
-                      settleDie(signal)
-                      transition.beginSettledPresentation(token, face, signal)
-                    }}
-                    reducedMotion={reducedMotion}
-                    presentationFace={transition.reverseTargetFace}
-                    announcement={actions.landingAnnouncement}
-                    onRetry={actions.retryLateRoll}
-                    onRoll={(launch) => {
-                      resetSettleSignal()
-                      actions.handleRoll(launch)
-                    }}
-                  />
-                ),
+                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} /> : (
+                    <RollDiceButton
+                      // A count that is still loading is not a reason to disable
+                      // the one Roll action (#7626): the offer is authoritative,
+                      // and only a presentation transition in progress blocks it.
+                      disabled={transition.stage === 'settled'}
+                      sides={actions.rerollPresentation?.sides ?? displayDie}
+                      value={Math.max(1, Math.min(state.rolledResult ?? 1, actions.rerollPresentation?.sides ?? displayDie))}
+                      isRolling={state.isRolling}
+                      hasRolled={hasRolled}
+                      dieRef={mainDieRef}
+                      faceArt={actions.rerollPresentation ? actions.rerollPresentation.faceArt : dieFaceArt}
+                      spin={actions.spin}
+                      launch={actions.launch}
+                      onSettled={(token, face) => {
+                        // Only the resolving landing opens Rate; intermediate landings advance in place (#6793).
+                        if (!actions.isResolvingSettle(token)) {
+                          actions.handleSettled(token, face)
+                          return
+                        }
+                        // Stop "Rolling…" now so the settled face is readable before reveal (#7388).
+                        // Rejected settles (wrong token/face or superseded sequence) must not start pause/reveal.
+                        if (!actions.acknowledgeResolvedSettle(token, face)) return
+                        const { issueId = null, threadId = null } = actions.spin ?? {}
+                        const signal = { face, issueId, threadId }
+                        settleDie(signal)
+                        transition.beginSettledPresentation(token, face, signal)
+                      }}
+                      reducedMotion={reducedMotion}
+                      presentationFace={transition.reverseTargetFace}
+                      announcement={actions.landingAnnouncement}
+                      onRetry={actions.retryLateRoll}
+                      onRoll={(launch) => {
+                        resetSettleSignal()
+                        actions.handleRoll(launch)
+                      }}
+                    />
+                  ),
               }}
             />}
           </div>

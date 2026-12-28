@@ -92,7 +92,7 @@ const OUTCOME_CASES: OutcomeCase[] = [
   {
     outcome: 'not_confirmed',
     presentation: 'not_confirmed',
-    copy: 'No confirmed ComicVine issue is mapped to this comic. Map it to continue.',
+    copy: 'No confirmed ComicVine issue is matched to this comic. Match it to continue.',
   },
   {
     outcome: 'provider_not_configured',
@@ -102,7 +102,7 @@ const OUTCOME_CASES: OutcomeCase[] = [
   {
     outcome: 'provider_unavailable',
     presentation: 'unavailable',
-    copy: 'ComicVine is unavailable right now. Your mapping is safe — try again.',
+    copy: 'ComicVine is unavailable right now. Your ComicVine match is safe — try again.',
   },
   {
     outcome: 'rate_limited',
@@ -112,7 +112,7 @@ const OUTCOME_CASES: OutcomeCase[] = [
   {
     outcome: 'timeout',
     presentation: 'timeout',
-    copy: 'ComicVine did not answer in time. Your mapping is safe — try again.',
+    copy: 'ComicVine did not answer in time. Your ComicVine match is safe — try again.',
   },
   {
     outcome: 'invalid_response',
@@ -122,7 +122,7 @@ const OUTCOME_CASES: OutcomeCase[] = [
   {
     outcome: 'persist_failed',
     presentation: 'persist_failed',
-    copy: 'The refreshed credits could not be saved on this server. Your mapping is safe — try again.',
+    copy: 'The refreshed credits could not be saved on this server. Your ComicVine match is safe — try again.',
   },
 ]
 

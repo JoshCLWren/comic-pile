@@ -19,17 +19,17 @@ interface Props {
 const STATUS_STYLES: Record<GateStatus, { label: string; classes: string; description: string }> = {
   blocked: {
     label: 'Blocked',
-    description: 'Read prerequisite to continue',
+    description: 'Read first to continue',
     classes: 'bg-[var(--theme-warning)]/10 text-[var(--theme-warning)] border-[var(--theme-warning)]/40',
   },
   satisfied: {
     label: 'Satisfied',
-    description: 'Gate cleared',
+    description: 'Read-first step met',
     classes: 'bg-[var(--theme-success)]/10 text-[var(--theme-success)] border-[var(--theme-success)]/40',
   },
   dormant: {
     label: 'Dormant',
-    description: 'Future gate',
+    description: 'Later read-first step',
     classes: 'bg-[var(--theme-comic-accent)]/10 text-[var(--theme-comic-accent)] border-[var(--theme-comic-accent)]/40',
   },
 }
@@ -51,7 +51,7 @@ export default function ReadingOrderTimeline({ thread, dependencies }: Props) {
   if (!thread) {
     return (
       <div className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] p-4 text-sm text-[var(--theme-text-muted)]">
-        Select a thread to see its reading order.
+        Select a series to see its reading order.
       </div>
     )
   }
@@ -70,7 +70,7 @@ export default function ReadingOrderTimeline({ thread, dependencies }: Props) {
       </div>
       {thread.total_issues == null && (
         <div className="rounded-2xl border border-[var(--theme-comic-accent)]/30 bg-[var(--theme-comic-accent)]/10 p-3 text-xs font-semibold text-[var(--theme-comic-accent)]">
-          Reading order will be more precise after migrating this thread to per-issue tracking.
+          Reading order will be more precise after this series moves to per-issue tracking.
         </div>
       )}
       <div className="mt-3 max-h-[50vh] space-y-3 overflow-y-auto pr-1">
@@ -115,7 +115,7 @@ function GateCard({ gate, card }: { gate: TimelineGateEntry; card?: IssueCard })
       </div>
       <p className="mt-3 text-xs text-[var(--theme-text-primary)]">
         <span className="font-semibold text-[var(--theme-text-primary)]">
-          {prerequisiteCount === 1 ? 'Prerequisite:' : 'Prerequisites:'}
+          Read first:
         </span>{' '}
         {prerequisiteCount === 1
           ? gate.prerequisiteLabels[0]
@@ -141,7 +141,7 @@ function SpanCard({ span }: { span: TimelineSpanEntry }) {
       <div className="flex items-center justify-between">
         <div>
           <p className="text-base font-semibold text-[var(--theme-text-primary)]">{span.label}</p>
-          <p className="text-xs text-[var(--theme-text-muted)]">No dependency gates in this range</p>
+          <p className="text-xs text-[var(--theme-text-muted)]">No read-first requirements in this range</p>
         </div>
         {span.isCurrent && (
           <span className="rounded-full bg-[var(--theme-continuity-accent)]/10 px-2 py-0.5 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
