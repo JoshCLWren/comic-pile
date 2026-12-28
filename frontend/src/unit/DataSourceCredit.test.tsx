@@ -42,4 +42,15 @@ describe('DataSourceCredit', () => {
       'Data from ComicVine and Example Source',
     )
   })
+
+  it('names Metron and links to its CC BY-SA 4.0 licence', () => {
+    render(<DataSourceCredit sources={[comicVineSource('4000-12345'), metronSource()]} />)
+
+    const link = screen.getByRole('link', { name: 'Metron (CC BY-SA 4.0)' })
+    expect(link).toHaveAttribute('href', METRON_LICENCE_URL)
+    expect(METRON_LICENCE_URL).toBe('https://creativecommons.org/licenses/by-sa/4.0/')
+    expect(screen.getByTestId('data-source-credit')).toHaveTextContent(
+      'Data from ComicVine and Metron (CC BY-SA 4.0)',
+    )
+  })
 })
