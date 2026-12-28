@@ -30,12 +30,17 @@
 
 mod build_module_scan;
 
-use std::{collections::BTreeMap, env, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 mod build_route_scan;
 use build_route_scan::{is_valid_family_name, normalized_family_name};
 
 fn main() {
+    generate_test_suites();
     let routes_dir = Path::new("src/routes");
     let crate_root =
         env::current_dir().expect("Cargo sets the current directory to the crate root");
@@ -193,4 +198,44 @@ fn main() {
     // build_module_scan.rs): `lib.rs` includes the generated list, so
     // adding a module file under `src/` needs no edit there.
     build_module_scan::generate_top_level_modules(Path::new(&out_dir));
+}
+
+/// Gather `tests/*.rs` into a few test programs (one program per file meant
+/// linking about 200 of them). A file is assigned by a hash of its name, so a
+/// new test is picked up without editing any shared list.
+fn generate_test_suites() {
+    const SUITES: u32 = 8;
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("Cargo sets it"));
+    let tests = manifest.join("tests");
+    println!("cargo:rerun-if-changed=tests");
+    let Ok(entries) = fs::read_dir(&tests) else {
+        return; // A build from sources without tests has nothing to gather.
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            if path.extension()? != "rs" {
+                return None;
+            }
+            Some(path.file_stem()?.to_str()?.to_owned())
+        })
+        .collect();
+    names.sort();
+    let generated = tests.join("suites").join("generated");
+    fs::create_dir_all(&generated).expect("create the generated suite directory");
+    for suite in 0..SUITES {
+        let mut out = String::new();
+        for name in &names {
+            let hash = name.bytes().fold(2_166_136_261_u32, |hash, byte| {
+                (hash ^ u32::from(byte)).wrapping_mul(16_777_619)
+            });
+            if hash % SUITES == suite {
+                out.push_str(&format!("#[path = \"../../{name}.rs\"]\nmod {name};\n"));
+            }
+        }
+        let file = generated.join(format!("suite_{suite}.rs"));
+        if fs::read_to_string(&file).ok().as_deref() != Some(out.as_str()) {
+            fs::write(&file, out).expect("write a generated suite");
+        }
+    }
 }
