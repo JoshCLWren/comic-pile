@@ -11,7 +11,7 @@
 -- rejected; in production it is blocked because INSERT/UPDATE/DELETE on this
 -- journal are revoked from PUBLIC (see the function comment below).
 --
--- source_id remains a polymorphic reference (source_table + source_id) and is
+
 -- tracked separately; this migration does not claim that column.
 LOCK TABLE public.reader_history_records IN SHARE ROW EXCLUSIVE MODE;
 
@@ -112,7 +112,7 @@ ALTER TABLE public.reader_history_records
     ADD CONSTRAINT reader_history_records_thread_id_fkey
         FOREIGN KEY (thread_id) REFERENCES public.threads(id) ON DELETE SET NULL,
     ADD CONSTRAINT reader_history_records_issue_id_fkey
-        FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
+        FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE SET NULL,
 
 CREATE INDEX ix_reader_history_records_user_id_fk
     ON public.reader_history_records(user_id);
