@@ -89,8 +89,12 @@ test('explore long list expand menu and touch', async ({ page }) => {
   await expect(lastRow.getByTestId('queue-thread-details')).toBeVisible()
   await expect(lastRow.getByText('Notes for Series 60')).toBeVisible()
   if (page.viewportSize()!.width < 500) {
+    await page.evaluate(() => {
+      const root = document.getElementById('root')
+      if (root) root.scrollTop = 0
+    })
     const touchRow = rowFor(page, 'Series 2')
-    await touchRow.scrollIntoViewIfNeeded()
+    await expect(touchRow).toBeVisible()
     await touchRow.getByRole('button', { name: 'Show details for Series 2', exact: true }).tap()
     await expect(touchRow.getByTestId('queue-thread-details')).toBeVisible()
   }
