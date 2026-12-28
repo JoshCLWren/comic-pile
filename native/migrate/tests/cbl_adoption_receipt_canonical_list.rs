@@ -82,7 +82,6 @@ async fn assert_custom_cbl_list_fk(client: &Client, receipt_ids: &[i32]) {
 
 #[tokio::test]
 async fn test_new_receipt_can_have_null_plan_id_and_custom_cbl_list_id() {
-    """Test that new receipts can store custom_cbl_list_id and have NULL plan_id."""
     let migrations = real_migrations();
     let version = target_version(&migrations);
     let prior = refinery_migrations(&migrations, Some(version));
@@ -126,7 +125,6 @@ async fn test_new_receipt_can_have_null_plan_id_and_custom_cbl_list_id() {
 
 #[tokio::test]
 async fn test_existing_receipts_preserve_plan_id_provenance() {
-    """Test that existing receipts with plan_id values retain their provenance."""
     let migrations = real_migrations();
     let version = target_version(&migrations);
     let prior = refinery_migrations(&migrations, Some(version));
@@ -162,7 +160,6 @@ async fn test_existing_receipts_preserve_plan_id_provenance() {
 
 #[tokio::test]
 async fn test_custom_cbl_list_id_fk_constraint() {
-    """Test that custom_cbl_list_id foreign key constraint works correctly."""
     let migrations = real_migrations();
     let version = target_version(&migrations);
     let prior = refinery_migrations(&migrations, Some(version));
@@ -194,7 +191,6 @@ async fn test_custom_cbl_list_id_fk_constraint() {
 
 #[tokio::test]
 async fn test_canonical_receipt_replay_uses_custom_cbl_list_id() {
-    """Test that receipts can be replayed using custom_cbl_list_id."""
     let migrations = real_migrations();
     let version = target_version(&migrations);
     let prior = refinery_migrations(&migrations, Some(version));
