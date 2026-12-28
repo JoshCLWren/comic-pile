@@ -70,7 +70,7 @@ pub(super) async fn load_thread_sibling_rows(
                 None => Value::Null,
             };
 
-            let title = issue_name.map(serde_json::Value::String);
+            let title = issue_name.map(|name| serde_json::Value::String(name.to_owned()));
 
             serde_json::json!({
                 "issue_id": row.get::<_, i32>(0),
