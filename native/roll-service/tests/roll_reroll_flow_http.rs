@@ -45,7 +45,6 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<i32>) {
     let (token, csrf, user_id) =
         comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
     let client = state.pool.get().await.unwrap();
-
     let mut threads = Vec::new();
     for position in 1..=count {
         let thread_id: i32 = client
@@ -136,25 +135,21 @@ impl Reader {
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
     }
-
     /// Roll Again names the pending offer; a fresh Roll names none (#4340).
     async fn offer(&self, snoozes: &[i32]) -> Value {
         let (status, body) = self.offer_with_key(snoozes, &key("roll-offer-")).await;
         assert_eq!(status, StatusCode::OK, "offer: {body}");
         body
     }
-
     async fn offer_with_key(&self, snoozes: &[i32], idempotency_key: &str) -> (StatusCode, Value) {
         let expected = self.pending().await;
         self.roll(snoozes, idempotency_key, expected).await
     }
-
     async fn fresh_offer(&self, snoozes: &[i32]) -> Value {
         let (status, body) = self.roll(snoozes, &key("roll-offer-"), None).await;
         assert_eq!(status, StatusCode::OK, "fresh offer: {body}");
         body
     }
-
     async fn roll(&self, snoozes: &[i32], idem: &str, named: Option<i32>) -> (StatusCode, Value) {
         let mut body = json!({"timezone": "America/Chicago", "snoozed_thread_ids": snoozes});
         body["idempotency_key"] = json!(idem);
@@ -164,7 +159,6 @@ impl Reader {
         self.send("POST", "/api/v2/roll/offer", Some(body), snoozes)
             .await
     }
-
     async fn unsnooze(&self, thread_id: i32) -> Value {
         let (status, body) = self
             .send(
@@ -177,7 +171,6 @@ impl Reader {
         assert_eq!(status, StatusCode::OK, "unsnooze: {body}");
         body
     }
-
     /// The pending offer, derived from events (#4350): the newest
     /// offer-setting event (roll/unsnooze) not retired by a newer Reset or
     /// Roll-offer completion. Offers no longer create a session row.
@@ -195,7 +188,6 @@ impl Reader {
             .unwrap()
             .and_then(|row| row.get::<_, Option<i32>>(0))
     }
-
     /// Newest restore point by owner + live delta identity (#3230).
     async fn newest_snapshot(&self) -> (i64, String) {
         let row = self
@@ -212,7 +204,6 @@ impl Reader {
             .unwrap();
         (i64::from(row.get::<_, i32>(0)), row.get(1))
     }
-
     async fn snooze_events(&self) -> i64 {
         self.state
             .pool
