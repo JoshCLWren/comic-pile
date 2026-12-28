@@ -1,7 +1,6 @@
 import { queueKeys } from './queueKeys'
 import { activityKeys } from './activityKeys'
 import { comicVineKeys } from './comicVineKeys'
-import { metronKeys } from './metronKeys'
 import { completedKeys } from './completedKeys'
 import { customCblKeys } from './customCblKeys'
 import { dependencyKeys } from './dependencyKeys'
