@@ -252,8 +252,6 @@ docs/typing/mypy-inventory.json
 # never hand-merge it. The frontend pnpm pre-hooks render openapi.ts from it
 # with Node only.
 /native/contracts/v2-runtime.openapi.json
-/native/contracts/same-path-runtime.openapi.json
-/native/contracts/threads-v2.openapi.json
 /frontend/src/generated/*
 !/frontend/src/generated/openapi.json
 

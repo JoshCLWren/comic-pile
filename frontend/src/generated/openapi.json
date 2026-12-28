@@ -21152,7 +21152,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated batch card contract.",
+        "summary": "Return one bounded owner-scoped card projection for the visible issue group.",
         "tags": [
           "issues"
         ]
@@ -21272,7 +21272,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation used to emit the generated PATCH contract.",
+        "summary": "Commit status, rating, history and frontier atomically.",
         "tags": [
           "issues"
         ]

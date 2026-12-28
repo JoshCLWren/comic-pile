@@ -326,9 +326,9 @@ async fn retired_thread_dependency_blocking_and_connected_paths_are_not_served()
     let thread_id = thread(&conn, user_id, "Retired Surface").await;
     issue(&conn, thread_id, "1", 1, "unread").await;
 
-    // #5979: every legacy thread dependency/blocking/connected call is gone.
-    // The single-thread blocking action still reaches the retained dispatcher,
-    // which answers the same JSON 404 for an unknown action after auth.
+    // #5979/#6766: every legacy thread dependency/blocking/connected call is
+    // gone. The retired POST /api/v1/threads/{thread_id} action dispatcher is
+    // an explicit 404 tombstone, so every path answers the same JSON 404.
     for (method, path, body) in [
         (
             "GET",
@@ -546,7 +546,7 @@ async fn thread_reading_orders_are_enriched_ordered_and_owner_scoped() {
     assert_eq!(body, expected);
 
     // #5715: the canonical v2 collection spelling returns the exact same
-    // owner-scoped wire body as the retained v1 alias.
+    // owner-scoped wire body as the retired v1 alias did.
     let (status, v2_body) = send(
         &state,
         get(&format!("/api/v2/threads/{a}/readingOrders"), &token, &csrf),

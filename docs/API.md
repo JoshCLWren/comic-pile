@@ -107,10 +107,10 @@ narrowed to the `int4` SQL bind.
 threads through the authoritative queue-exclusion resource semantics and
 includes bulk exclusion provenance (`queue_exclusion_group`) when present.
 
-The v1 Thread detail, completed, excluded and stale reads are retired (#5972)
-and return the native JSON 404. The retained v1 Thread surface is the
-`POST /api/v1/threads/{thread_id}/set-pending` write plus the #5707
-migrate/current-issue action dispatcher.
+The v1 Thread detail, completed, excluded and stale reads are retired (#5972),
+and the #5707 migrate/current-issue action dispatcher and dependency-order-check
+are retired (#6766); they return the native JSON 404. There are no retained
+`/api/v1` Thread operations.
 
 An AIP-122 rename of the `queue-exclusions` collection is out of scope for #5704.
 

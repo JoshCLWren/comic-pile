@@ -95,10 +95,9 @@ application runtime to install.
   `ingress` for the Vercel allowlist served by `api/native_api.rs`). Adding a route
   edits only its family file; `native/roll-service/src/lib.rs`, `native/roll-service/src/routes/mod.rs` and `api/native_api.rs` change
   only for a brand-new family or a non-dispatch ingress exception.
-- Request/response types are Rust `serde`/`utoipa` DTOs. Generated native contracts
-  (`native/contracts/{v2-runtime,same-path-runtime}.openapi.json`), `frontend/src/generated/openapi.ts`
-  `frontend/src/generated/openapi.ts` is a gitignored build output. The one committed API file is the
-  snapshot `frontend/src/generated/openapi.json`.
+- Request/response types are Rust `serde`/`utoipa` DTOs. The one committed API file is the
+  snapshot `frontend/src/generated/openapi.json`; `frontend/src/generated/openapi.ts` and
+  `native/contracts/v2-runtime.openapi.json` are gitignored build outputs.
 - Database access uses `deadpool-postgres`/`tokio-postgres`; shared pool and SQL
   helpers live in `native/roll-service/src/db.rs`.
 - Add new client resources under `/api/v2/*`. Catalogue the operation in

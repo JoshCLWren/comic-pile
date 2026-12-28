@@ -42,7 +42,6 @@ use axum::{
 };
 use serde_json::Value;
 use std::sync::Arc;
-use utoipa::OpenApi;
 
 /// Body of `POST /api/v2/threads/{thread_id}:reactivate`.
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
@@ -225,18 +224,14 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(get_thread_connections_v2))
 }
 
-/// Emit the v2 Thread custom-method domain contract.
-pub fn threads_v2_openapi() -> utoipa::openapi::OpenApi {
-    ThreadsV2Api::openapi()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use utoipa::OpenApi;
 
     #[test]
     fn reactivate_custom_method_is_in_domain_contract() {
-        let document = serde_json::to_value(threads_v2_openapi()).expect("v2 threads OpenAPI");
+        let document = serde_json::to_value(ThreadsV2Api::openapi()).expect("v2 threads OpenAPI");
         let operation = &document["paths"]["/api/v2/threads/{thread_id}:reactivate"]["post"];
         assert_eq!(operation["operationId"], "reactivate_thread_v2");
         assert!(operation["responses"]["200"].is_object());

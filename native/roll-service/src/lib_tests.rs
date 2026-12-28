@@ -165,6 +165,19 @@ async fn retired_unowned_legacy_routes_return_404_in_inner_router() {
         ("GET", "/api/v1/threads/completed/threads"),
         ("GET", "/api/v1/threads/excluded/threads"),
         ("GET", "/api/v1/threads/stale"),
+        ("POST", "/api/v1/threads/21"),
+        ("POST", "/api/v1/threads/21:setCurrentIssue"),
+        ("POST", "/api/v1/threads/21:migrateToIssues"),
+        ("POST", "/api/v1/threads/21:migrateToIssuesSimple"),
+        ("GET", "/api/v1/threads/21/dependency-order-check"),
+        ("GET", "/api/v1/issue-identity/cbl-sources"),
+        ("GET", "/api/v1/issue-identity/cbl-sources/7"),
+        (
+            "GET",
+            "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
+        ),
+        ("GET", "/api/v1/issue-identity/cbl-sources/folders"),
+        ("GET", "/api/v1/issue-identity/cbl-sources/browse"),
     ];
     for (method, uri) in retired {
         let response = router(Arc::clone(&state))

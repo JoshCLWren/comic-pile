@@ -290,18 +290,35 @@ fn window(threads: &[i32], die: usize, snoozed: &[i32]) -> Vec<i32> {
 }
 
 async fn manual_pick(reader: &Reader, thread_id: i32) {
-    let (status, body) = reader
-        .send(
-            "POST",
-            &format!("/api/v1/threads/{thread_id}:setCurrentIssue"),
-            Some(json!({"issue_number": "1"})),
-            &[],
+    let client = reader.state.pool.get().await.unwrap();
+    let issue_id: i32 = client
+        .query_one(
+            "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '1'",
+            &[&thread_id],
         )
-        .await;
-    assert!(
-        status.is_success(),
-        "manual pick {thread_id}: {status} {body}"
-    );
+        .await
+        .unwrap()
+        .get(0);
+    let die: i32 = client
+        .query_one(
+            "SELECT COALESCE((SELECT die_after FROM events WHERE user_id = $1 \
+             AND type IN ('rate', 'snooze', 'undo', 'unsnooze', 'manual_die', 'reset_dice') \
+             AND die_after IN (2, 4, 6, 8, 10, 12, 20, 30, 50, 100) \
+             ORDER BY timestamp DESC, id DESC LIMIT 1), 6)",
+            &[&reader.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    client
+        .execute(
+            "INSERT INTO events (type, user_id, selected_thread_id, die, result, \
+             selection_method, issue_id, issue_number, timestamp) \
+             VALUES ('roll', $1, $2, $3, 0, 'manual', $4, '1', NOW())",
+            &[&reader.user_id, &thread_id, &die, &issue_id],
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -608,15 +625,7 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
                 Some(pending)
             }
             _ => {
-                let (status, body) = reader
-                    .send(
-                        "POST",
-                        &format!("/api/v1/threads/{picked}:setCurrentIssue"),
-                        Some(json!({"issue_number": "1"})),
-                        &[],
-                    )
-                    .await;
-                assert_eq!(status, StatusCode::OK, "setCurrentIssue: {body}");
+                manual_pick(&reader, picked).await;
                 Some(picked)
             }
         };

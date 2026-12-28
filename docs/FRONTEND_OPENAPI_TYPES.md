@@ -1,6 +1,6 @@
 # Frontend OpenAPI type boundary
 
-Comic Pile generates frontend transport types from native Rust contracts plus a frozen legacy compatibility-schema input. The generated artifacts are transport authority, not a replacement for frontend-owned domain and view-model types.
+Comic Pile generates frontend transport types from the canonical OpenAPI snapshot exported by the native Rust router. The generated artifacts are transport authority, not a replacement for frontend-owned domain and view-model types.
 
 ## Generated artifacts
 

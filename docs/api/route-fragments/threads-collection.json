@@ -116,13 +116,14 @@
         "owner_issue": 4832,
         "replacement": "GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]",
         "rollout_status": "slices-5701-5707",
-        "notes": "Thread family umbrella owner; exact overrides above point at the narrow slice. Custom :migrateToIssues/:setCurrentIssue actions belong to #5707."
+        "notes": "Thread family umbrella owner; exact overrides above point at the narrow slice. The custom :migrateToIssues/:setCurrentIssue actions retired with the v1 thread action dispatcher in #6766."
       },
       {
         "prefix": "/api/threads",
-        "owner_issue": 5701,
+        "owner_issue": 6766,
         "replacement": "GET /api/v2/threads/{thread_id}",
-        "rollout_status": "compatibility-alias-debt"
+        "rollout_status": "pinned-404",
+        "notes": "#6766: the unversioned thread detail alias is retired; no shim remains."
       }
     ],
     "overrides": {
@@ -186,17 +187,6 @@
         "retired_by_issue": 5972
       }
     ],
-    "known_stale_callers": [
-      {
-        "method": "POST",
-        "path": "/api/v1/threads/{param}:migrateToIssues",
-        "owner_issue": 5707
-      },
-      {
-        "method": "POST",
-        "path": "/api/v1/threads/{param}:setCurrentIssue",
-        "owner_issue": 5707
-      }
-    ]
+    "known_stale_callers": []
   }
 }

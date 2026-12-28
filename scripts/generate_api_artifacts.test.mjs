@@ -83,6 +83,17 @@ test('--check-contract passes when current and fails on an intentionally stale s
   assert.match(fs.readFileSync(staged(SNAPSHOT), 'utf8'), /get_stale_widget/, 'the guard must not rewrite the snapshot');
 });
 
+test('--check-contract fails when cargo cannot regenerate', (t) => {
+  const {staged, run} = stageContractRepo(t);
+  assert.equal(run('--contract').status, 0);
+  const committed = fs.readFileSync(staged(SNAPSHOT), 'utf8');
+  fs.rmSync(staged('fake-bin/cargo'), {force: true});
+  const result = run('--check-contract');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cargo example v2_openapi failed/);
+  assert.equal(fs.readFileSync(staged(SNAPSHOT), 'utf8'), committed);
+});
+
 test('--contracts writes only the Rust contract', (t) => {
   const {staged, run} = stageContractRepo(t);
   const before = fs.readFileSync(staged(SNAPSHOT), 'utf8');
