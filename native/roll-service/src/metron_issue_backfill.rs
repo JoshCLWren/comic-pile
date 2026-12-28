@@ -184,21 +184,19 @@ async fn persist_matched(
         .transaction()
         .await
         .map_err(crate::db::mutation_error)?;
+    let fact_params: &[&(dyn tokio_postgres::types::ToSql + Sync)] = &[
+        &identity_id,
+        &facts.metron_issue_id,
+        &facts.price,
+        &facts.page_count,
+        &facts.upc,
+        &facts.sku,
+        &facts.order_cutoff_date,
+        &facts.store_date,
+        &facts.gcd_issue_key,
+    ];
     transaction
-        .execute(
-            sql::UPSERT_MATCHED_FACT_SQL,
-            &[
-                &identity_id,
-                &facts.metron_issue_id,
-                &facts.price,
-                &facts.page_count,
-                &facts.upc,
-                &facts.sku,
-                &facts.order_cutoff_date,
-                &facts.store_date,
-                &facts.gcd_issue_key,
-            ],
-        )
+        .execute(sql::UPSERT_MATCHED_FACT_SQL, fact_params)
         .await
         .map_err(crate::db::mutation_error)?;
     transaction
@@ -206,8 +204,9 @@ async fn persist_matched(
         .await
         .map_err(crate::db::mutation_error)?;
     for variant_id in &facts.variant_metron_issue_ids {
+        let params: &[&(dyn tokio_postgres::types::ToSql + Sync)] = &[&identity_id, variant_id];
         transaction
-            .execute(sql::INSERT_VARIANT_SQL, &[&identity_id, variant_id])
+            .execute(sql::INSERT_VARIANT_SQL, params)
             .await
             .map_err(crate::db::mutation_error)?;
     }
@@ -216,16 +215,18 @@ async fn persist_matched(
         .await
         .map_err(crate::db::mutation_error)?;
     for reprint_id in &facts.reprint_metron_issue_ids {
+        let params: &[&(dyn tokio_postgres::types::ToSql + Sync)] = &[&identity_id, reprint_id];
         transaction
-            .execute(sql::INSERT_REPRINT_SQL, &[&identity_id, reprint_id])
+            .execute(sql::INSERT_REPRINT_SQL, params)
             .await
             .map_err(crate::db::mutation_error)?;
     }
+    let matched_state: &str = "matched";
+    let metron_key: Option<i64> = Some(facts.metron_issue_id);
+    let state_params: &[&(dyn tokio_postgres::types::ToSql + Sync)] =
+        &[&identity_id, &matched_state, &metron_key];
     transaction
-        .execute(
-            sql::UPSERT_STATE_SQL,
-            &[&identity_id, &"matched", &Some(facts.metron_issue_id)],
-        )
+        .execute(sql::UPSERT_STATE_SQL, state_params)
         .await
         .map_err(crate::db::mutation_error)?;
     transaction
@@ -238,8 +239,10 @@ async fn persist_matched(
 async fn persist_none(state: &Arc<AppState>, identity_id: i32) -> Result<(), ApiError> {
     let connection = db::checkout(state).await?;
     let no_key: Option<i64> = None;
+    let none_state: &str = "none";
+    let params: &[&(dyn tokio_postgres::types::ToSql + Sync)] = &[&identity_id, &none_state, &no_key];
     connection
-        .execute(sql::UPSERT_STATE_SQL, &[&identity_id, &"none", &no_key])
+        .execute(sql::UPSERT_STATE_SQL, params)
         .await
         .map_err(crate::db::mutation_error)?;
     Ok(())
