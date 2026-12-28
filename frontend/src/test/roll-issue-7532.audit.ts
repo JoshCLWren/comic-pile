@@ -1,7 +1,12 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
+import { gateRollOffers } from './gatedRollOffers'
+import { msSincePageTimer } from './pageTimer'
 import { openRollPage } from './rollStageFixtures'
+
+// The test holds the offer and moves the fake page clock this far, so a slow
+// runner cannot change the measured time.
+const OFFER_DELAY_MS = 2000
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   const phone = viewport.width === 390
@@ -10,15 +15,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     test.use({ hasTouch: phone, reducedMotion: phone ? 'reduce' : 'no-preference' })
 
     test('is the sole Roll action and stays readable before a slow offer', async ({ page }) => {
+      await page.clock.install()
       await openRollPage(page, viewport, { value: 20 })
-      let offers = 0
-      await page.route('**/roll/offer', async route => {
-        if (route.request().method() === 'POST') {
-          offers += 1
-          await delay(2000)
-        }
-        await route.fallback()
-      })
+      const offers = await gateRollOffers(page)
 
       // Catch a second visible Roll CTA even if it has no primary-action marker.
       await expect(page.getByRole('button', {
@@ -41,7 +40,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(page.getByRole('dialog', { name: 'Comics in this roll' })).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog', { name: 'Comics in this roll' })).toBeHidden()
-      expect(offers).toBe(0)
+      expect(offers.posts()).toBe(0)
 
       // Capture the activation and rendered result on the page's own clock,
       // not the test runner's clock (which includes Playwright/CI scheduling).
@@ -49,60 +48,54 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       // native click, so start on either activation path: tap/click at 390px,
       // Tab+Enter at 1440px.
       await die.evaluate(button => {
-        let started: number | null = null
-        const start = (at: number) => {
-          if (started !== null) return
-          started = at
-          const observer = new MutationObserver(() => {
-            const rating = document.querySelector('[data-testid="read-offer"]')
-            if (!rating || rating.getBoundingClientRect().height === 0) return
-            performance.measure('roll-7532:activation-to-offer', {
-              start: at,
-              end: performance.now(),
-            })
-            observer.disconnect()
-          })
-          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+        let started = false
+        const start = () => {
+          if (started) return
+          started = true
+          document.documentElement.setAttribute('data-audit-activation', String(performance.now()))
         }
-        button.addEventListener('click', () => start(performance.now()), { capture: true, once: true })
+        button.addEventListener('click', () => start(), { capture: true, once: true })
         button.addEventListener('keydown', (event) => {
           // SAFETY: this listener is registered for `keydown` only, and the DOM
           // dispatches keydown as a KeyboardEvent (GlobalEventHandlersEventMap:
           // "keydown": KeyboardEvent), so the cast preserves the real runtime
           // type and `.key` is defined.
           const key = (event as KeyboardEvent).key
-          if (key === 'Enter' || key === ' ') start(performance.now())
+          if (key === 'Enter' || key === ' ') start()
         }, { capture: true })
       })
 
-      const request = page.waitForRequest(req =>
-        req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/roll/offer'),
-      )
-      if (phone) {
-        await die.tap()
-      } else {
-        // Tab through the page's real focus order; other chrome may precede the die.
-        for (let step = 0; step < 30 && !(await die.evaluate(el => el === document.activeElement)); step += 1) {
-          await page.keyboard.press('Tab')
+      try {
+        if (phone) {
+          await die.tap()
+        } else {
+          // Tab through the page's real focus order; other chrome may precede the die.
+          for (let step = 0; step < 30 && !(await die.evaluate(el => el === document.activeElement)); step += 1) {
+            await page.keyboard.press('Tab')
+          }
+          await expect(die).toBeFocused()
+          await expect(die).toHaveCSS('outline-style', 'solid')
+          await expect(die).toHaveCSS('outline-width', '2px')
+          await page.keyboard.press('Enter')
         }
-        await expect(die).toBeFocused()
-        await expect(die).toHaveCSS('outline-style', 'solid')
-        await expect(die).toHaveCSS('outline-width', '2px')
-        await page.keyboard.press('Enter')
-      }
 
-      await request
-      await expect(hint).toBeHidden()
-      await expect(die).toHaveAttribute('aria-busy', 'true')
-      await expect(die).toBeDisabled()
+        await offers[0].requested
+        await page.clock.fastForward(OFFER_DELAY_MS)
+        await expect(hint).toBeHidden()
+        await expect(die).toHaveAttribute('aria-busy', 'true')
+        await expect(die).toBeDisabled()
+        await expect(page.getByTestId('read-offer')).toHaveCount(0)
+      } finally {
+        offers[0].release()
+        // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
+      }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
-      const elapsed = await page.evaluate(() =>
-        performance.getEntriesByName('roll-7532:activation-to-offer')[0]?.duration,
-      )
+      const elapsed = await msSincePageTimer(page, 'activation')
       expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
-        .toBeGreaterThanOrEqual(2000)
+        .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
       test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })
-      expect(offers).toBe(1)
+      expect(offers.posts()).toBe(1)
     })
   })
 }

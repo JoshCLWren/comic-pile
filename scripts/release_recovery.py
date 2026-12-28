@@ -39,7 +39,7 @@ import subprocess
 import sys
 import urllib.parse
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 if __package__:
@@ -138,6 +138,11 @@ else:  # `python scripts/release_recovery.py` from the repository root
         _write_coverage_markdown as _write_coverage_markdown,
         _write_outputs as _write_outputs,
     )
+
+if __package__:
+    from .release_public_coverage import fetch_public_release_keys as _fetch_public_release_keys, missing_sources_from_keys as missing_sources_from_keys, published_release_keys as published_release_keys
+else:
+    from release_public_coverage import fetch_public_release_keys as _fetch_public_release_keys, missing_sources_from_keys as missing_sources_from_keys, published_release_keys as published_release_keys
 
 
 def _load_verdict(
@@ -267,6 +272,11 @@ def select_missing_source(
     return None
 
 
+def fetch_public_release_keys(base_url: str = "https://comic-pile.vercel.app/api/v2/releases/sourceIdentities", *, repository: str, since: str, request_json: FetchJson = _read_url_json) -> set[tuple[int, str]]:
+    """Collect recorded source identities for a bounded window (no DB)."""
+    return _fetch_public_release_keys(base_url, repository=repository, since=since, request_json=request_json)
+
+
 def _lookup_existing_rows(
     repository: str,
     numbers: list[int],
@@ -324,22 +334,11 @@ def select_sources(
     fetch_verdict: FetchVerdict | None = None,
     is_ancestor: AncestorCheck = git_is_ancestor,
     lookup: LedgerLookup = _lookup_existing_rows,
+    published_keys: set[tuple[int, str]] | None = None,
 ) -> JsonObject:
     """Discover the oldest merged, deployed, unrecorded source.
 
-    Args:
-        repository: ``owner/name`` repository identifier.
-        since_hours: Bounded discovery lookback in hours.
-        pr_number: Restrict selection to one exact merged PR when supplied.
-        since: Explicit bounded window anchor for an older, known gap.
-        request_json: Injectable GitHub JSON loader.
-        fetch_revision: Legacy single-revision injection (tests only).
-        fetch_verdict: Injectable shared-verdict loader.
-        is_ancestor: Injectable ancestry check.
-        lookup: Injectable ledger provenance lookup.
-
-    Returns:
-        A summary with ``needed`` and exact source identity outputs.
+    When published_keys is provided, coverage comes from public identities (no DB).
     """
     if pr_number is not None and pr_number < 1:
         raise RecoveryError("--pr must be positive")
@@ -360,12 +359,15 @@ def select_sources(
     ]
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
-    existing = lookup(repository, numbers, shas) if deployed else []
-    existing_identities = set(existing)
+    if published_keys is not None:
+        existing_identities = {(s.number, s.merge_commit_sha) for s in deployed if (s.number, s.merge_commit_sha) in published_keys}
+        existing = list(existing_identities)
+    else:
+        existing = lookup(repository, numbers, shas) if deployed else []
+        existing_identities = set(existing)
     missing_sources = [
         {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
-        for source in deployed
-        if (source.number, source.merge_commit_sha) not in existing_identities
+        for source in missing_sources_from_keys(deployed, existing_identities)
     ]
     covered_sources = [
         {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
@@ -692,6 +694,7 @@ def _parser() -> argparse.ArgumentParser:
     select_parser.add_argument("--since")
     select_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
     select_parser.add_argument("--summary-markdown", type=Path)
+    select_parser.add_argument("--public-source-identities-url", default="", help="Source identities URL; when set, skip DB.")
 
     coverage_parser = subparsers.add_parser("verify-coverage")
     coverage_parser.add_argument("--repository", required=True)
@@ -727,13 +730,19 @@ def main() -> int:
                 return fetch_deployed_revision_verdict(target_revision, health_url=args.health_url)
 
             if args.command == "select":
-                summary = select_sources(
-                    args.repository,
-                    since_hours=args.lookback_hours,
-                    pr_number=args.pr,
-                    since=anchor,
-                    fetch_verdict=fetch_verdict,
-                )
+                public_url = getattr(args, "public_source_identities_url", "")
+                published_keys = None
+                if public_url:
+                    window_since = (
+                        anchor or datetime.now(UTC) - timedelta(hours=args.lookback_hours)
+                    ).astimezone(UTC)
+                    window_since = window_since.replace(minute=0, second=0, microsecond=0)
+                    published_keys = fetch_public_release_keys(
+                        public_url,
+                        repository=args.repository,
+                        since=window_since.isoformat().replace("+00:00", "Z"),
+                    )
+                summary = select_sources(args.repository, since_hours=args.lookback_hours, pr_number=args.pr, since=anchor, fetch_verdict=fetch_verdict, published_keys=published_keys)
                 if args.summary_markdown is not None:
                     _write_coverage_markdown(summary, args.summary_markdown)
             else:

@@ -155,7 +155,7 @@ for (const viewport of VIEWPORTS) {
     try {
       await reroll.click()
       await rollAgain.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
       rollAgain.release()
       await expect.poll(() => page.evaluate(() => window.__roll7513?.offerDoneAt ?? null)).not.toBeNull()
       await page.clock.runFor(THROW_BUDGET_MS)

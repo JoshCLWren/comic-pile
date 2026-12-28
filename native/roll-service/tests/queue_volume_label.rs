@@ -128,16 +128,22 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
     let thread_id: i32 = client
         .query_one(
             "INSERT INTO threads (user_id, title, issues_remaining, queue_position,
-                                  status, manual_creator_credits, is_test, is_blocked,
+                                  status, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
              VALUES ($1, 'Superman', 1, 1, 'active',
-                     '[{\"name\":\"Clark Kent\",\"roles\":[\"writer\"]}]'::json,
                      false, false, false, NOW()) RETURNING id",
             &[&ctx.user_id],
         )
         .await
         .unwrap()
         .get(0);
+    client
+        .execute(
+            "INSERT INTO thread_manual_credits (thread_id, name, role, person_comicvine_id, \"position\") VALUES ($1, 'Clark Kent', 'writer', NULL, 0)",
+            &[&thread_id],
+        )
+        .await
+        .unwrap();
     let issue_id: i32 = client
         .query_one(
             "INSERT INTO issues (thread_id, issue_number, status, position, created_at)

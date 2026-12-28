@@ -146,9 +146,11 @@ for (const viewport of VIEWPORTS) {
     try {
       await page.locator('#main-die-3d').click()
       await firstOffer.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
     } finally {
       firstOffer.release()
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
     }
     await expect(page.getByTestId('comic-header-title')).toContainText('Daredevil', { timeout: 15000 })
     await page.getByRole('button', { name: 'Manage', exact: true }).click()
@@ -165,7 +167,7 @@ for (const viewport of VIEWPORTS) {
     try {
       await page.getByTestId('reroll-offer').click()
       await reroll.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
+      await page.clock.fastForward(OFFER_DELAY_MS)
       // While the 2 s offer is in flight: the old result is hidden and inert,
       // and neither Save nor the mapping controls can be clicked.
       await expect(page.getByTestId('roll-rate-stage')).toBeHidden()
@@ -206,6 +208,8 @@ for (const viewport of VIEWPORTS) {
 
     } finally {
       reroll.release()
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
     }
 
     try {

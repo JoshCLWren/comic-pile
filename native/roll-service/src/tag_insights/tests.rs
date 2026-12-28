@@ -73,11 +73,11 @@ async fn seed_tagged_library(state: &AppState, comics: i32) -> (i32, i32) {
               SELECT 1, 'rate', now(), n, 4.0 FROM generate_series(1, {comics}) n;
          INSERT INTO tags (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
               VALUES (1, 'physical', 'physical', 'private', 1, '#DC2626', now(), now());
-         INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-              SELECT 1, 'Issue', n, now() FROM generate_series(1, {comics}) n;
-         INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-              VALUES (1, 'Thread', 1, now());
-         ANALYZE threads, issues, events, tag_assignments;"
+         INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+              SELECT 1, now(), n, NULL, NULL FROM generate_series(1, {comics}) n;
+         INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+              VALUES (1, now(), NULL, 1, NULL);
+         ANALYZE threads, issues, events, tag_assignments_arc;"
     ))
     .await
     .expect("seed tagged library");
@@ -129,6 +129,40 @@ async fn worst_plan_work(state: &AppState, sql: &str, comics: i32) -> f64 {
         .expect("plan");
     let plan: Value = serde_json::from_str(plan).expect("plan JSON");
     rows_visited(&plan[0]["Plan"])
+}
+
+/// An undone rate event (marked via the typed column) is excluded from the
+/// latest-rating aggregate, the same rows the JSON filter once excluded.
+#[tokio::test]
+async fn undone_rate_event_is_excluded_from_summary() {
+    let state = test_support::test_state(1).await.expect("test database");
+    let _guard = test_support::reset_for_test(&state).await;
+    let (user_id, tag_id) = seed_tagged_library(&state, 3).await;
+    let conn = db::checkout(&state).await.expect("connection");
+    // A newer rating for issue 1 is undone via the typed column; the
+    // effective rating must stay at the pre-undo 4.0, not 1.0.
+    conn.execute(
+        "INSERT INTO events (user_id, type, timestamp, issue_id, rating, undone_by_snapshot_id)
+         VALUES ($1, 'rate', now() + interval '1 second', 1, 1.0, 999)",
+        &[&user_id],
+    )
+    .await
+    .expect("insert undone rating");
+
+    let summary = conn
+        .query_one(&summary_sql(), &[&user_id, &tag_id])
+        .await
+        .expect("summary");
+    let comic_count: i64 = summary.get(0);
+    let rated_comics: i64 = summary.get(3);
+    let average: Option<f64> = summary.get(4);
+    let minimum: Option<f64> = summary.get(6);
+    let maximum: Option<f64> = summary.get(7);
+    assert_eq!(comic_count, 3);
+    assert_eq!(rated_comics, 3);
+    assert_eq!(average, Some(4.0));
+    assert_eq!(minimum, Some(4.0));
+    assert_eq!(maximum, Some(4.0));
 }
 
 /// A tag on 4,106 comics timed out because its work grew with the square of the

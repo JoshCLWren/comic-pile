@@ -207,8 +207,9 @@ export function resolveRollLandingSequence(
 
   const landings: number[] = []
   const raw = Array.isArray(response.face_landings) ? response.face_landings : []
+  const serverResolvingFace = isPositiveInteger(response.resolving_face) ? response.resolving_face : null
   for (const value of raw.slice(0, MAX_ANIMATED_LANDINGS)) {
-    if (usableFace(snapshot, value) != null && value !== resolving.face) {
+    if (usableFace(snapshot, value) != null && value !== resolving.face && value !== serverResolvingFace) {
       landings.push(value)
     }
   }

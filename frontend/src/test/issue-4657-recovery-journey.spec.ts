@@ -71,6 +71,7 @@ test('#4657 the existing alias is compared read-only and the suggested exact mat
   // the existing exact-issue comparison as a deep link, never a raw backend id.
   await page.goto('/queue')
   await waitForQueueReady(page)
+  await page.getByRole('button', { name: `Show details for ${seriesTitle}` }).click()
   const blockedRow = page.getByTestId('queue-thread-blocked-detail')
   await expect(blockedRow).toContainText(
     'the number alias disagrees with the overall numbering',
@@ -93,6 +94,7 @@ test('#4657 the existing alias is compared read-only and the suggested exact mat
   // Its sibling exact-issue control is keyboard reachable on its own too.
   await page.goto('/queue')
   await waitForQueueReady(page)
+  await page.getByRole('button', { name: `Show details for ${seriesTitle}` }).click()
   await activateRecoveryLinkByKeyboard(page, 'recovery-map-exact-issue', deepLink)
   await expect(issueRow).toBeVisible()
   await expect(issueRow).toContainText('#3')
@@ -149,6 +151,7 @@ test('#4657 the existing alias is compared read-only and the suggested exact mat
   })
   await page.goto('/queue')
   await waitForQueueReady(page)
+  await page.getByRole('button', { name: `Show details for ${seriesTitle}` }).click()
   await expectPhoneTouchTarget(
     page.getByTestId('recovery-fix-number-alias'),
     page.getByTestId('queue-thread-blocked-detail'),

@@ -1,5 +1,4 @@
 import { EligibilityExplanation } from '../../components/EligibilityExplanation'
-import { Bars3Icon, LockClosedIcon } from '@heroicons/react/24/outline'
 import { ReadingBoundaryExplanation } from '../../components/ReadingBoundaryExplanation'
 import { RecoveryActionLinks } from '../../components/RecoveryActionLinks'
 import type { IssueCard } from '../../services/issueCardsApi'
@@ -7,19 +6,14 @@ import type { RecoveryLink } from '../../utils/recoveryActions'
 import type { ReadingBoundaryExplanation as BoundaryExplanation } from '../../services/api-reading-boundaries'
 import { Link } from 'react-router-dom'
 import { Fragment, useRef, useState } from 'react'
-import Tooltip from '../../components/Tooltip'
-import { MarqueeTitle } from '../../components/MarqueeTitle'
-import PositionMenu from '../../components/PositionMenu'
 import { ThreadTagChips } from '../../components/Tags/ThreadTagChips'
 import type { BlockingDependency, ThreadListItem } from '../../types'
-import QueueThreadActions from './QueueThreadActions'
 import QueueMappingHealthIndicator from './QueueMappingHealthIndicator'
 import QueueMapSeriesDialog from '../../components/QueueMapSeriesDialog'
 import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueIssueSheetHistory } from './useQueueIssueSheetHistory'
 import type { QueueIssueSheetRequest } from './useQueueIssueSheet'
 import QueueMaintenanceIssues from './QueueMaintenanceIssues'
-import { ComicIssueCover } from '../../components/ComicIssueCard'
 import StopReadingSeriesAction from '../../components/StopReadingSeriesAction'
 import { ReadingListReferenceLinks } from '../../components/ReadingListReferenceLinks'
 import type { ReadingListReference } from '../../utils/readingListReferences'
@@ -27,6 +21,7 @@ import { useResponsive } from '../../utils/responsive'
 import { seriesMetadataParts } from './queueSeriesMetadata'
 import UpcomingReleaseSummary from './UpcomingReleaseSummary'
 import { QUEUE_FOCUS_STORAGE_KEY } from '../../hooks/useScrollRestoration'
+import QueueThreadRow from './QueueThreadRow'
 
 interface QueueThreadCardProps {
   thread: ThreadListItem
@@ -72,6 +67,15 @@ interface QueueThreadCardProps {
    * batched boundary read. The card stays presentational and never fetches.
    */
   readingListReferences?: readonly ReadingListReference[]
+  /**
+   * Whether the details region is open. Owned by the queue row list; product
+   * rows start collapsed so the Queue stays a short, wide list (#7827).
+   */
+  expanded?: boolean
+  /**
+   * Toggle the details region. Owned by the queue row list (#7827).
+   */
+  onToggleExpanded?: () => void
 }
 
 export default function QueueThreadCard({
@@ -106,10 +110,9 @@ export default function QueueThreadCard({
   sortBy = 'position',
   recoveryLinks = [],
   readingListReferences = [],
+  expanded = false,
+  onToggleExpanded = () => {},
 }: QueueThreadCardProps) {
-  // `total_issues` is optional in the generated list item; absent and null
-  // both mean the thread has no known issue total.
-  const isMigrated = thread.total_issues != null
   const canonicalBlockerLabels =
     readingBoundary?.blockers?.flatMap((blocker) => blocker.waiting_on?.map((issue) => issue.label) ?? []) ?? []
   // Default deployments get no canonical blockers, so the lock tooltip keeps
@@ -135,6 +138,10 @@ export default function QueueThreadCard({
   const { isMobile } = useResponsive()
   const issueSheetHistory = useQueueIssueSheetHistory()
   const issueSheetOriginRef = useRef<HTMLElement | null>(null)
+  const detailsId = `queue-thread-details-${thread.id}`
+  // `total_issues` is optional in the generated list item; absent and null
+  // both mean the thread has no known issue total.
+  const isMigrated = thread.total_issues != null
   const maintenance = thread.maintenance
   const hasMaintenanceMatches = (maintenance?.affected_issue_count ?? 0) > 0
 
@@ -174,6 +181,11 @@ export default function QueueThreadCard({
     setIssueCardOpen(false)
   }
 
+  const toggleIssuePanel = (origin: HTMLElement | null) => {
+    if (issueCardOpen) closeIssuePanel()
+    else openIssueSheet(origin)
+  }
+
   const handleRepairMapped = () => {
     setRepairOpen(false)
     // Queue pages refresh through the shared series-mapping commit hook, so the
@@ -182,306 +194,240 @@ export default function QueueThreadCard({
 
   return (
     <>
-    <div
-      data-testid="queue-thread-item"
-      data-scroll-anchor={`thread-${thread.id}`}
-      data-issue-card-open={issueCardOpen ? '' : undefined}
-      className="queue-thread-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)]"
-      onDragOver={onDragOver}
-      onDrop={onDrop}
-    >
-      {isDragOver && (
-        <div
-          data-testid="queue-thread-drag-over"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 bg-[var(--theme-comic-accent)]/10"
-        />
-      )}
-      {/* Cover is the primary surface; metadata and controls stay compact below it. */}
-      <div className="queue-series-art relative">
-        <button
-          type="button"
-          className="block w-full focus-visible:outline-none"
-          onClick={openThread}
-          // Pointer shortcut: the title button below is the one keyboard stop.
-          tabIndex={-1}
-          aria-label={`View ${thread.title}`}
-        >
-          <ComicIssueCover
-            coverImageUrl={thread.series_cover_image_url ?? null}
-            threadTitle={thread.title}
-            issueNumber={thread.next_unread_issue_number ? String(thread.next_unread_issue_number) : ''}
-            variant="standard"
-            frameClassName="w-full rounded-none border-0"
-            frameStyle={{ aspectRatio: '2 / 3' }}
-            testId="queue-thread-series-cover"
-            placeholderTestId="queue-thread-series-cover-placeholder"
+      <div
+        data-testid="queue-thread-item"
+        data-scroll-anchor={`thread-${thread.id}`}
+        data-issue-card-open={issueCardOpen ? '' : undefined}
+        data-details-expanded={expanded ? '' : undefined}
+        className="queue-thread-card group relative flex min-w-0 flex-col rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)]"
+        onDragOver={onDragOver}
+        onDrop={onDrop}
+      >
+        {isDragOver && (
+          <div
+            data-testid="queue-thread-drag-over"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 bg-[var(--theme-comic-accent)]/10"
           />
-        </button>
-        <div className="queue-art-badges pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
-          <div className="flex items-center gap-1.5">
-            <span
-              data-testid="queue-thread-position"
-              className="rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[11px] font-black tabular-nums text-[var(--theme-text-muted)]"
+        )}
+        <QueueThreadRow
+          thread={thread}
+          index={index}
+          isBlocked={isBlocked}
+          blockerLabels={blockerLabels}
+          optimisticPosition={optimisticPosition}
+          isMoving={isMoving}
+          positionActionsAvailable={positionActionsAvailable}
+          sortBy={sortBy}
+          snoozeLabel={snoozeLabel}
+          snoozeDisabled={snoozeDisabled}
+          expanded={expanded}
+          detailsId={detailsId}
+          onOpenThread={openThread}
+          onToggleExpanded={onToggleExpanded}
+          onRead={(origin) => openIssueSheet(origin)}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onSnooze={onSnooze}
+          onMoveToFront={onMoveToFront}
+          onMoveToBack={onMoveToBack}
+          onReposition={onReposition}
+          onEdit={onEdit}
+          onDependencies={onDependencies}
+          onRemoveFromQueue={onRemoveFromQueue}
+        />
+        {expanded && (
+          <div
+            id={detailsId}
+            data-testid="queue-thread-details"
+            className="flex min-w-0 flex-col gap-2 border-t border-[var(--theme-border)] p-3"
+          >
+            <div
+              className="flex flex-wrap items-center gap-x-2 gap-y-1"
+              data-testid="queue-series-metadata"
             >
-              #{optimisticPosition ?? thread.queue_position ?? index + 1}
-            </span>
-            {isMoving && (
-              <span
-                data-testid="queue-thread-moving"
-                role="status"
-                className="rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[11px] font-bold text-[var(--theme-text-primary)]"
+              {thread.series_metadata != null ? (
+                <>
+                  <span className="sr-only">Series details: </span>
+                  {thread.series_metadata.year == null &&
+                  thread.series_metadata.volume == null &&
+                  thread.series_metadata.publisher == null &&
+                  thread.series_metadata.publication == null ? (
+                    <span className="text-xs text-[var(--theme-text-dim)]">
+                      No confirmed comic details
+                    </span>
+                  ) : (
+                    seriesMetadataParts(thread.series_metadata).map((part, partIndex) => (
+                      <Fragment key={part.key}>
+                        {partIndex > 0 && (
+                          <span
+                            className="text-xs text-[var(--theme-text-muted)]"
+                            aria-hidden="true"
+                          >
+                            {' · '}
+                          </span>
+                        )}
+                        <span
+                          className={
+                            part.known
+                              ? 'text-xs text-[var(--theme-text-muted)]'
+                              : 'text-xs text-[var(--theme-text-dim)]'
+                          }
+                        >
+                          {part.label}
+                        </span>
+                      </Fragment>
+                    ))
+                  )}
+                </>
+              ) : (
+                <span className="text-xs text-[var(--theme-text-dim)]" data-testid="series-unmapped">
+                  Series not matched to ComicVine
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {thread.comicvine_mapping != null && (
+                <QueueMappingHealthIndicator
+                  mapping={thread.comicvine_mapping}
+                  onMapSeries={() => setRepairOpen(true)}
+                />
+              )}
+              {hasMaintenanceMatches && maintenance && (
+                <button
+                  type="button"
+                  aria-expanded={maintenanceOpen}
+                  aria-controls={`queue-maintenance-${thread.id}`}
+                  onClick={() => setMaintenanceOpen((open) => !open)}
+                  className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
+                  data-testid="queue-maintenance-toggle"
+                >
+                  {maintenanceOpen
+                    ? 'Hide matching comics'
+                    : maintenance.affected_issue_count === 1
+                      ? 'Show 1 matching comic'
+                      : `Show ${maintenance.affected_issue_count} matching comics`}
+                </button>
+              )}
+              {!isBlocked && <span className="queue-compact-status hidden text-sm">{thread.status}</span>}
+              {thread.issues_remaining !== null && (
+                <span className="text-sm font-medium text-[var(--theme-text-muted)]">
+                  {`${thread.issues_remaining} issue${thread.issues_remaining === 1 ? '' : 's'} remaining`}
+                </span>
+              )}
+              {isMigrated && thread.issues_remaining != null && thread.issues_remaining > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={issueCardOpen}
+                  aria-controls={isMobile || !issueCardOpen ? undefined : `queue-issue-sheet-${thread.id}`}
+                  onClick={(event) => toggleIssuePanel(event.currentTarget)}
+                  className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
+                >
+                  Read / Rate / Match issue
+                </button>
+              )}
+            </div>
+            <UpcomingReleaseSummary upcoming={thread.upcoming} />
+            {hasMaintenanceMatches && maintenanceOpen && maintenance && (
+              <section
+                id={`queue-maintenance-${thread.id}`}
+                aria-label={`Matching comics in ${thread.title}`}
+                className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
               >
-                Moving…
-              </span>
+                <QueueMaintenanceIssues
+                  threadTitle={thread.title}
+                  maintenance={maintenance}
+                />
+              </section>
             )}
+            <ThreadTagChips
+              tags={thread.tags}
+              label={`Tags for ${thread.title}`}
+              className="mt-1.5"
+            />
+            {thread.notes && <p className="mt-1.5 text-xs text-[var(--theme-text-muted)] [overflow-wrap:anywhere] break-words">{thread.notes}</p>}
+            {!isBlocked && (
+              <div className="mt-1.5">
+                <ReadingListReferenceLinks
+                  references={readingListReferences}
+                  heading="Reading orders"
+                />
+              </div>
+            )}
+            {isBlocked && (
+              <div
+                data-testid="queue-thread-blocked-detail"
+                className="mt-2 w-full rounded-lg border border-[var(--theme-continuity-accent)]/20 bg-[var(--theme-continuity-accent)]/10 px-3 py-2 text-left text-xs text-[var(--theme-text-muted)]"
+              >
+                <ReadingBoundaryExplanation
+                  compact
+                  showNext={false}
+                  explanation={readingBoundary}
+                  isPending={boundaryPending}
+                  cardsByIssue={boundaryCardsByIssue}
+                  coversFromBatch={boundaryCardsByIssue !== undefined}
+                  coversSettled={boundaryCoversSettled}
+                  fallback={
+                    <>
+                      {blockingDependencies[0] ? (
+                        <p>
+                          Read <Link
+                            to={`/thread/${blockingDependencies[0].thread_id}`}
+                            aria-label={`Read required issue: ${blockingDependencies[0].label}`}
+                            className="text-[var(--theme-continuity-accent)] underline"
+                          >{blockingDependencies[0].label}</Link> first.
+                        </p>
+                      ) : <p>{thread.blocking_reasons?.[0] ?? 'Waiting for reading requirements'}</p>}
+                      <details className="mt-1">
+                        <summary className="cursor-pointer font-semibold">Show all reading requirements</summary>
+                        <EligibilityExplanation
+                          isBlocked={isBlocked}
+                          reasons={thread.blocking_reasons}
+                          dependencies={blockingDependencies}
+                        />
+                      </details>
+                      <button
+                        type="button"
+                        onClick={onDependencies}
+                        aria-label={`View comics to read first for ${thread.title}`}
+                        className="min-h-11 text-sm font-semibold text-[var(--theme-continuity-accent)]"
+                      >
+                        Manage reading order
+                      </button>
+                    </>
+                  }
+                />
+                <RecoveryActionLinks links={recoveryLinks} />
+                <p className="mt-1 text-[var(--theme-text-dim)]">Automatic Roll waits for comics to read first, but you can still read an exact issue manually.</p>
+              </div>
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-2 pt-1">
+              <StopReadingSeriesAction
+                threadId={thread.id}
+                seriesTitle={thread.title}
+                className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+              />
+            </div>
           </div>
-          {isBlocked && (
-            <span className="rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
-              Blocked
-            </span>
-          )}
-        </div>
-        {positionActionsAvailable && sortBy === 'position' && (
-          <Tooltip content="Drag to reorder within My Comics.">
-            <button
-              type="button"
-              className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)]"
-              draggable
-              onDragStart={onDragStart}
-              onDragEnd={onDragEnd}
-              aria-label="Drag to reorder"
-            >
-              <Bars3Icon className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </Tooltip>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              className="min-w-24 flex-1 text-left"
-              onClick={openThread}
-              aria-label={`Open ${thread.title}`}
-              title={thread.title}
-              data-queue-thread-title={thread.id}
-            >
-              <MarqueeTitle title={thread.title} />
-            </button>
-            {isBlocked && (
-              <Tooltip content={blockerLabels[0] ?? 'Waiting for reading requirements'}>
-                <LockClosedIcon className="h-4 w-4 text-[var(--theme-continuity-accent)]" role="img" aria-label="Blocked series" />
-              </Tooltip>
-            )}
-            <PositionMenu
-              thread={thread}
-              onMoveToFront={() => onMoveToFront()}
-              onReposition={() => onReposition()}
-              onMoveToBack={() => onMoveToBack()}
-              onEdit={() => onEdit()}
-              onDependencies={() => onDependencies()}
-              onRemoveFromQueue={onRemoveFromQueue}
-              positionActionsAvailable={positionActionsAvailable}
-              snoozeLabel={snoozeLabel}
-              snoozeDisabled={snoozeDisabled}
-              onSnooze={onSnooze}
-              sortBy={sortBy}
-            />
-          </div>
-          <div
-            className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"
-            data-testid="queue-series-metadata"
-          >
-            {thread.series_metadata != null ? (
-              <>
-                <span className="sr-only">Series details: </span>
-                {thread.series_metadata.year == null &&
-                thread.series_metadata.volume == null &&
-                thread.series_metadata.publisher == null &&
-                thread.series_metadata.publication == null ? (
-                  <span className="text-xs text-[var(--theme-text-dim)]">
-                    No confirmed comic details
-                  </span>
-                ) : (
-                  seriesMetadataParts(thread.series_metadata).map((part, partIndex) => (
-                    <Fragment key={part.key}>
-                      {partIndex > 0 && (
-                        <span
-                          className="text-xs text-[var(--theme-text-muted)]"
-                          aria-hidden="true"
-                        >
-                          {' · '}
-                        </span>
-                      )}
-                      <span
-                        className={
-                          part.known
-                            ? 'text-xs text-[var(--theme-text-muted)]'
-                            : 'text-xs text-[var(--theme-text-dim)]'
-                        }
-                      >
-                        {part.label}
-                      </span>
-                    </Fragment>
-                  ))
-                )}
-              </>
-            ) : (
-              <span className="text-xs text-[var(--theme-text-dim)]" data-testid="series-unmapped">
-                Series not matched to ComicVine
-              </span>
-            )}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            {thread.comicvine_mapping != null && (
-              <QueueMappingHealthIndicator
-                mapping={thread.comicvine_mapping}
-                onMapSeries={() => setRepairOpen(true)}
-              />
-            )}
-            {hasMaintenanceMatches && maintenance && (
-              <button
-                type="button"
-                aria-expanded={maintenanceOpen}
-                aria-controls={`queue-maintenance-${thread.id}`}
-                onClick={() => setMaintenanceOpen((open) => !open)}
-                className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
-                data-testid="queue-maintenance-toggle"
-              >
-                {maintenanceOpen
-                  ? 'Hide matching comics'
-                  : maintenance.affected_issue_count === 1
-                    ? 'Show 1 matching comic'
-                    : `Show ${maintenance.affected_issue_count} matching comics`}
-              </button>
-            )}
-            {!isBlocked && <span className="queue-compact-status hidden text-sm">{thread.status}</span>}
-            {thread.next_unread_issue_number != null && <span className="text-sm font-semibold">Next #{thread.next_unread_issue_number}</span>}
-            {thread.issues_remaining !== null && (
-              <span className="text-sm font-medium text-[var(--theme-text-muted)]">
-                {`${thread.issues_remaining} issue${thread.issues_remaining === 1 ? '' : 's'} remaining`}
-              </span>
-            )}
-            {isMigrated && thread.issues_remaining != null && thread.issues_remaining > 0 && (
-              <button
-                type="button"
-                aria-expanded={issueCardOpen}
-                aria-controls={isMobile || !issueCardOpen ? undefined : `queue-issue-sheet-${thread.id}`}
-                onClick={(event) => {
-                  if (issueCardOpen) closeIssuePanel()
-                  else openIssueSheet(event.currentTarget)
-                }}
-                className="min-h-11 rounded-lg px-2 text-xs font-bold text-[var(--theme-primary-action)] hover:underline"
-              >
-                Read / Rate / Match issue
-              </button>
-            )}
-          </div>
-          <UpcomingReleaseSummary upcoming={thread.upcoming} />
-          <ThreadTagChips
-            tags={thread.tags}
-            label={`Tags for ${thread.title}`}
-            className="mt-1.5"
-          />
-          {thread.notes && <p className="mt-1.5 text-xs text-[var(--theme-text-muted)] [overflow-wrap:anywhere] break-words">{thread.notes}</p>}
-          {!isBlocked && (
-            <div className="mt-1.5">
-              <ReadingListReferenceLinks
-                references={readingListReferences}
-                heading="Reading orders"
-              />
-            </div>
-          )}
-          {isBlocked && (
-            <div
-              data-testid="queue-thread-blocked-detail"
-              className="mt-2 w-full rounded-lg border border-[var(--theme-continuity-accent)]/20 bg-[var(--theme-continuity-accent)]/10 px-3 py-2 text-left text-xs text-[var(--theme-text-muted)]"
-            >
-              <ReadingBoundaryExplanation
-                compact
-                showNext={false}
-                explanation={readingBoundary}
-                isPending={boundaryPending}
-                cardsByIssue={boundaryCardsByIssue}
-                coversFromBatch={boundaryCardsByIssue !== undefined}
-                coversSettled={boundaryCoversSettled}
-                fallback={
-                  <>
-                    {blockingDependencies[0] ? (
-                      <p>
-                        Read <Link
-                          to={`/thread/${blockingDependencies[0].thread_id}`}
-                          aria-label={`Read required issue: ${blockingDependencies[0].label}`}
-                          className="text-[var(--theme-continuity-accent)] underline"
-                        >{blockingDependencies[0].label}</Link> first.
-                      </p>
-                    ) : <p>{thread.blocking_reasons?.[0] ?? 'Waiting for reading requirements'}</p>}
-                    <details className="mt-1">
-                      <summary className="cursor-pointer font-semibold">Show all reading requirements</summary>
-                      <EligibilityExplanation
-                        isBlocked={isBlocked}
-                        reasons={thread.blocking_reasons}
-                        dependencies={blockingDependencies}
-                      />
-                    </details>
-                    <button
-                      type="button"
-                      onClick={onDependencies}
-                      aria-label={`View comics to read first for ${thread.title}`}
-                      className="min-h-11 text-sm font-semibold text-[var(--theme-continuity-accent)]"
-                    >
-                      Manage reading order
-                    </button>
-                  </>
-                }
-              />
-              <RecoveryActionLinks links={recoveryLinks} />
-              {isBlocked && <p className="mt-1 text-[var(--theme-text-dim)]">Automatic Roll waits for comics to read first, but you can still read an exact issue manually.</p>}
-            </div>
-          )}
-          <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-            <QueueThreadActions
-              title={thread.title}
-              onRead={(origin) => openIssueSheet(origin)}
-            />
-            <StopReadingSeriesAction
-              threadId={thread.id}
-              seriesTitle={thread.title}
-              className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
-            />
-          </div>
-        </div>
-    </div>
-    {maintenanceOpen && maintenance && (
-      <section
-        id={`queue-maintenance-${thread.id}`}
-        aria-label={`Matching comics in ${thread.title}`}
-        className="mx-3 mb-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
-      >
-        <QueueMaintenanceIssues
-          threadTitle={thread.title}
-          maintenance={maintenance}
-        />
-      </section>
-    )}
-    <QueueIssueSheet
-      isOpen={issueCardOpen}
-      presentation={isMobile ? 'sheet' : 'drawer'}
-      threadId={thread.id}
-      threadTitle={thread.title}
-      issuesRemaining={thread.issues_remaining}
-      onMigrate={onMigrate}
-      onClose={closeIssuePanel}
-      returnFocusRef={issueSheetOriginRef}
-    />
-    <QueueMapSeriesDialog
-      isOpen={repairOpen}
-      threadId={thread.id}
-      threadTitle={thread.title}
-      onClose={() => setRepairOpen(false)}
-      onMapped={handleRepairMapped}
-    />
+      <QueueIssueSheet
+        isOpen={issueCardOpen}
+        presentation={isMobile ? 'sheet' : 'drawer'}
+        threadId={thread.id}
+        threadTitle={thread.title}
+        issuesRemaining={thread.issues_remaining}
+        onMigrate={onMigrate}
+        onClose={closeIssuePanel}
+        returnFocusRef={issueSheetOriginRef}
+      />
+      <QueueMapSeriesDialog
+        isOpen={repairOpen}
+        threadId={thread.id}
+        threadTitle={thread.title}
+        onClose={() => setRepairOpen(false)}
+        onMapped={handleRepairMapped}
+      />
     </>
   )
 }

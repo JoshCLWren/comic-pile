@@ -18,6 +18,7 @@ and a receipt naming the exact blocker and next owner.
 
 ## Operating rules
 
+- **No process the owner did not ask for.** No new job, check, gate, hold or review on your own initiative. No Playwright in CI.
 - **High ownership.** If you find a bug, fix it. Never label a failure "pre-existing" and move on. Add a regression test.
 - **Never skip, disable, or weaken tests.** Fix the test or the code. Never bypass hooks (`--no-verify`) or suppress lints.
 - **PR feedback is done only when pushed.** Edit → verify → commit → push.
@@ -33,6 +34,7 @@ and a receipt naming the exact blocker and next owner.
 | --- | --- |
 | Any issue or PR | `docs/ISSUE_EXECUTION_PROTOCOL.md` |
 | Factory / autonomous delivery | [docs/AUTONOMOUS_FACTORY_POLICY.md](docs/AUTONOMOUS_FACTORY_POLICY.md), [docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md](docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md), `docs/CHATGPT_FACTORY_PROMPT.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
+| Adding or changing CI, checks, gates or other process | [docs/OWNER_INTENT_PROCESS_AND_CI.md](docs/OWNER_INTENT_PROCESS_AND_CI.md) (mandatory) |
 | Frontend visual change | `docs/FRONTEND_VISUAL_GRAMMAR.md` (mandatory) |
 | Rust review rules | `.greptile/config.json` |
 | Local factory session | Load the `local-factory-session` skill before the first commit, then `local-factory-next-task` / `github-issue-kanban` |
@@ -79,8 +81,7 @@ derives the operation catalog in memory from
 `docs/api/route-fragments/*.json` plus the residual
 `docs/api/route-catalogue-baseline.json`.
 
-`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes publish after merge from the release ledger. A publication delay never blocks an
-implementation PR.
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes publish after merge from the release ledger. A publication delay never blocks an implementation PR.
 
 ## Lint changes
 
@@ -182,8 +183,7 @@ migration must carry a later number than its dependency.
 
 ## Git and factory
 
-Branch from `main`. Write imperative, component-scoped commit messages. Apply
-the label state machine for the factory in `docs/AUTONOMOUS_FACTORY_POLICY.md`
+Branch from `main`. Write imperative, component-scoped commit messages. Apply the label state machine for the factory in `docs/AUTONOMOUS_FACTORY_POLICY.md`
 automatically and leave exactly one next-action owner label. Never wait for the
 user to request routine label corrections.
 
