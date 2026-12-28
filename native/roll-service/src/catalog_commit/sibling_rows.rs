@@ -149,3 +149,148 @@ pub(super) fn build_sibling_mapping_rows(
     }
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{db, test_support};
+    use std::sync::Arc;
+
+    /// Fixture: one thread with an origin issue (confirmed) and two siblings:
+    /// - A mapped sibling with a comicvine_issues typed row (name, issue_number)
+    ///   and a comicvine_volumes typed row (volume name).
+    /// - An unmapped sibling (no external identity, no typed rows).
+    async fn fixture() -> (Arc<crate::AppState>, tokio::sync::MutexGuard<'static, ()>) {
+        let state = test_support::test_state(2)
+            .await
+            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+        let guard = test_support::reset_for_test(&state).await;
+        let conn = db::checkout(&state).await.expect("fixture connection");
+        conn.batch_execute(
+            r#"
+            INSERT INTO users (id, username, created_at) VALUES (1, 'sibling-test', NOW());
+            INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+            VALUES (10, 1, 'Test Thread', 0, 1, 'active', NOW());
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            VALUES (100, 10, '0', 'unread', NOW(), 1),
+                   (101, 10, '1', 'unread', NOW(), 2),
+                   (102, 10, '2', 'unread', NOW(), 3);
+            -- Series identity: trigger creates comicvine_volumes row
+            INSERT INTO external_identities
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+            VALUES (1000, 'comicvine', 'series', '4050-1000',
+                    '{"name":"Test Series"}'::json, NOW(), NOW());
+            -- Issue identity for mapped sibling: trigger creates comicvine_issues row
+            INSERT INTO external_identities
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+            VALUES (1001, 'comicvine', 'issue', '4000-1',
+                    '{"name":"Mapped Issue","issue_number":"1","volume_id":1000}'::json,
+                    NOW(), NOW());
+            -- Mapping for the mapped sibling (issue 101)
+            INSERT INTO issue_external_identity_mappings
+                (id, issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+            VALUES (1001, 101, 1001, 'confirmed', 'test', NOW(), NOW());
+            -- Origin issue (100) has a confirmed mapping to the series
+            INSERT INTO issue_external_identity_mappings
+                (id, issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+            VALUES (1000, 100, 1000, 'confirmed', 'test', NOW(), NOW());
+            -- Sibling issue 102 is unmapped (no identity, no typed rows)
+            "#,
+        )
+        .await
+        .expect("seed sibling fixture");
+        drop(conn);
+        (state, guard)
+    }
+
+    #[tokio::test]
+    async fn load_thread_sibling_rows_reads_typed_comicvine_tables() {
+        let (state, _guard) = fixture().await;
+        let conn = db::checkout(&state).await.expect("test connection");
+
+        let siblings = load_thread_sibling_rows(&conn, 1, 10, 100)
+            .await
+            .expect("load siblings");
+
+        // Two siblings: mapped (101) and unmapped (102)
+        assert_eq!(siblings.len(), 2, "expected 2 siblings, got {}", siblings.len());
+
+        // Mapped sibling (issue 101): title from comicvine_issues.name
+        let mapped = siblings.iter().find(|r| r.get("issue_id").and_then(Value::as_i64) == Some(101))
+            .expect("mapped sibling not found");
+        assert_eq!(
+            mapped.get("title").and_then(Value::as_str),
+            Some("Mapped Issue"),
+            "title should come from comicvine_issues.name"
+        );
+
+        // _identity_metadata rebuilt from typed values
+        let meta = mapped.get("_identity_metadata").expect("_identity_metadata missing");
+        assert!(!meta.is_null(), "_identity_metadata should not be null for mapped sibling");
+        assert_eq!(
+            meta.get("name").and_then(Value::as_str),
+            Some("Mapped Issue"),
+            "metadata name should be the issue name"
+        );
+        assert_eq!(
+            meta.get("issue_number").and_then(Value::as_str),
+            Some("1"),
+            "metadata issue_number should come from comicvine_issues.issue_number"
+        );
+        assert_eq!(
+            meta.get("volume").and_then(|v| v.get("name")).and_then(Value::as_str),
+            Some("Test Series"),
+            "volume.name should come from comicvine_volumes.name"
+        );
+
+        // Unmapped sibling (issue 102): null title, null _identity_metadata
+        let unmapped = siblings.iter().find(|r| r.get("issue_id").and_then(Value::as_i64) == Some(102))
+            .expect("unmapped sibling not found");
+        assert!(
+            unmapped.get("title").is_none_or(Value::is_null),
+            "unmapped sibling title should be null"
+        );
+        assert!(
+            unmapped.get("_identity_metadata").is_none_or(Value::is_null),
+            "unmapped sibling _identity_metadata should be null"
+        );
+    }
+
+    #[tokio::test]
+    async fn row_classify_completeness_uses_typed_metadata() {
+        // Verify that row_classify's completeness check works with the rebuilt
+        // _identity_metadata shape: volume.name present + issue_number present
+        // means the row is complete (not incomplete).
+        let (state, _guard) = fixture().await;
+        let conn = db::checkout(&state).await.expect("test connection");
+
+        let siblings = load_thread_sibling_rows(&conn, 1, 10, 100)
+            .await
+            .expect("load siblings");
+
+        let mapped = siblings.iter().find(|r| r.get("issue_id").and_then(Value::as_i64) == Some(101))
+            .expect("mapped sibling");
+
+        let meta = mapped.get("_identity_metadata").expect("_identity_metadata");
+
+        // Simulate what row_classify::attach_verified_roster_metadata reads
+        let volume_name = meta
+            .get("volume")
+            .and_then(|v| v.get("name"))
+            .or_else(|| meta.get("volume_name"))
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty());
+
+        let has_issue_number = meta
+            .get("issue_number")
+            .is_some_and(|v| !v.is_null() && !v.as_str().is_some_and(str::is_empty));
+
+        let incomplete = !has_issue_number || volume_name.is_none();
+
+        assert!(
+            !incomplete,
+            "mapped sibling with typed volume.name and issue_number should be complete"
+        );
+        assert_eq!(volume_name, Some("Test Series"));
+    }
+}
