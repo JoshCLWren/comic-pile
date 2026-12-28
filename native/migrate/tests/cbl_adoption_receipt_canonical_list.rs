@@ -214,9 +214,9 @@ async fn test_canonical_receipt_replay_uses_custom_cbl_list_id() {
     // Verify the receipt can be replayed
     let response = receipt_scratch::replay_cbl_adoption_receipt(
         &client,
-        user_id=7000,
-        list_id=700401,
-        fingerprint="canonical-fingerprint",
+        7000,
+        700401,
+        "canonical-fingerprint",
     )
     .await
     .unwrap();
