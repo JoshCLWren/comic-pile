@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 /// Cap related Metron issue ids per list so one response cannot grow without
 /// bound (#7616). The SQL fragment in `comicvine_issue` uses `$5` for this.
-pub(crate) const MAX_RELATED_IDS: usize = 100;
+pub const MAX_RELATED_IDS: usize = 100;
 
 /// Publishing facts about one issue from Metron, displayed on the comic's
 /// details with a Metron attribution.
