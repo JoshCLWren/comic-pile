@@ -45,7 +45,7 @@ utoipa = "6"
 utoipa-axum = "=0.3.0"
 html-escape = "0.3"
 miniz_oxide = "0.9"
-quick-xml = "0.42"
+quick-xml = "0.43"
 url = "2"
 
 [[bin]]
