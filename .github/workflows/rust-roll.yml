@@ -313,6 +313,15 @@ jobs:
         with:
           name: rust-nextest-archive
           path: ${{ runner.temp }}/rust-nextest-archive
+      # This database is thrown away with the job, so it does not need to
+      # survive a crash. Waiting on disk flushes made single tests take minutes.
+      - name: Turn off crash safety on the throwaway test database
+        run: |
+          psql "$MIGRATE_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' \
+            -c 'ALTER SYSTEM SET synchronous_commit = off' \
+            -c 'ALTER SYSTEM SET full_page_writes = off' \
+            -c 'SELECT pg_reload_conf()'
       - name: Unit and integration tests
         # Duration-aware sharding: hash partitioning unbalanced shard walls
         # (baseline sums 2151s/3219s/2536s in CI run 49507344285). The build
