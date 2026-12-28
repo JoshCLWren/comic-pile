@@ -173,7 +173,7 @@ describe('ComicIdentity', () => {
     expect(facts).toHaveTextContent('001234567890')
     expect(facts).toHaveTextContent('#9002')
     expect(facts).toHaveTextContent('#9100')
-    expect(screen.getByRole('link', { name: 'Metron (CC BY-SA 4.0)' })).toHaveAttribute('href', 'https://metron.cloud/pages/metron-licensing/')
+    expect(screen.getByRole('link', { name: 'Metron (CC BY-SA 4.0)' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/')
     expect(screen.getByText('Unread')).toBeInTheDocument()
     expect(screen.getByText('Not in ComicPile')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Add Beta #1 to ComicPile/i })).toBeInTheDocument()

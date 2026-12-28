@@ -9155,8 +9155,7 @@
           "metron": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/MetronIssueFactsResponse",
-                "description": "Metron publishing facts for this exact issue, when known (#7808)."
+                "$ref": "#/components/schemas/MetronIssueFactsResponse"
               },
               {
                 "type": "null"
