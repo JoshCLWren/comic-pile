@@ -160,6 +160,7 @@ fn seven_creators_read_through_production_path() {
         external_id: "1196188".into(),
         external_url: None,
         publisher: None,
+        metron: None,
         metadata: json!({
             "name": "Issue 24", "volume": {"id": 1, "name": "Absolute Superman"},
             "person_credits": seven,
@@ -193,6 +194,7 @@ fn render_the_existing_issue_intelligence_shape() {
         external_id: "29319".into(),
         external_url: None,
         publisher: Some("DC Comics".into()),
+        metron: None,
         metadata: json!({"name":"Going For It","volume":{"id":1,"name":"Hellblazer"},
             "creator_credits":[{"id":1,"name":"Jamie Delano"}],
             "cover_date":"1988-03-01","store_date":"1988-03-24"}),
@@ -218,6 +220,42 @@ fn render_the_existing_issue_intelligence_shape() {
     assert!(wire["related_creators"].is_array());
     assert_eq!(wire["series_name"], "Hellblazer");
     assert_eq!(wire["publisher"], "DC Comics");
+    assert!(wire.get("metron").is_none());
+}
+
+#[test]
+fn metron_facts_are_included_on_the_comic_details_wire_when_known() {
+    let mapped = Mapped {
+        external_id: "29319".into(),
+        external_url: None,
+        publisher: None,
+        metron: Some(crate::metron_facts::MetronIssueFactsResponse {
+            metron_issue_id: 9001,
+            price: Some("3.99".into()),
+            page_count: Some(32),
+            barcode: Some("001234567890".into()),
+            variants: vec![9002],
+            reprints: vec![9100],
+        }),
+        metadata: json!({"name":"Going For It","issue_number":"1"}),
+        needs_repair: false,
+    };
+    let wire = serde_json::to_value(response(
+        mapped,
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+    ))
+    .unwrap();
+    assert_eq!(wire["metron"]["price"], "3.99");
+    assert_eq!(wire["metron"]["barcode"], "001234567890");
+    assert_eq!(wire["metron"]["variants"], json!([9002]));
+    assert_eq!(wire["metron"]["reprints"], json!([9100]));
 }
 
 #[test]
@@ -242,6 +280,7 @@ fn related_discovery_groups_render_wire_shape_with_transparent_reasons() {
         external_id: "100".into(),
         external_url: None,
         publisher: None,
+        metron: None,
         metadata: json!({
             "name":"Issue 1","issue_number":"1",
             "volume":{"id":1,"name":"Alpha"},
@@ -347,6 +386,7 @@ fn related_discovery_groups_handle_empty_metadata() {
         external_id: "100".into(),
         external_url: None,
         publisher: None,
+        metron: None,
         metadata: json!({}),
         needs_repair: false,
     };
