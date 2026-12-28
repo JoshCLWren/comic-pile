@@ -6,7 +6,7 @@ import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 
 interface UseRollResetParams {
   state: RollPageState & RollPageStateSetters
-  resetDiceMutation: { mutate: () => Promise<unknown>; isPending: boolean }
+  resetDiceMutation: { mutate: () => Promise<void>; isPending: boolean }
   /** Browser-owned pending selection (#6493); only a committed reset clears it. */
   pendingSelection: RollPendingSelectionController
   /**

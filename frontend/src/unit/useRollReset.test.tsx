@@ -38,7 +38,7 @@ function seedRollState(state: ReturnType<typeof useRollPageState>) {
   state.setErrorMessage('Roll failed')
 }
 
-function renderRollReset(mutate: () => Promise<unknown>) {
+function renderRollReset(mutate: () => Promise<void>) {
   const { result } = renderHook(() => {
     const state = useRollPageState()
     const pendingSelection = useRollPendingSelectionController(USER_ID)
@@ -80,7 +80,7 @@ beforeEach(() => {
 })
 
 it('a successful reset clears the Roll state and the pending selection', async () => {
-  const mutate = vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined)
+  const mutate = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
   const result = renderRollReset(mutate)
   expect(readRollPendingSelection(USER_ID)).not.toBeNull()
 
@@ -102,7 +102,7 @@ it('a successful reset clears the Roll state and the pending selection', async (
 })
 
 it('a successful reset is a dismissal even after a failed save intent', async () => {
-  const mutate = vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined)
+  const mutate = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
   const result = renderRollReset(mutate)
   result.current.exitIntentRef.current = 'committed'
 
@@ -115,7 +115,7 @@ it('a successful reset is a dismissal even after a failed save intent', async ()
 
 it('a failed reset shows the error and keeps the selection', async () => {
   const mutate = vi
-    .fn<() => Promise<unknown>>()
+    .fn<() => Promise<void>>()
     .mockRejectedValue({ response: { data: { detail: 'Die reset failed.' } } })
   const result = renderRollReset(mutate)
   const pendingBefore = readRollPendingSelection(USER_ID)
@@ -138,7 +138,7 @@ it('a failed reset shows the error and keeps the selection', async () => {
 
 it('a retry after a failure clears the previous error line', async () => {
   const mutate = vi
-    .fn<() => Promise<unknown>>()
+    .fn<() => Promise<void>>()
     .mockRejectedValueOnce({ response: { data: { detail: 'Nope.' } } })
     .mockResolvedValueOnce(undefined)
   const result = renderRollReset(mutate)
@@ -156,6 +156,6 @@ it('a retry after a failure clears the previous error line', async () => {
 })
 
 it('reports the mutation pending flag for the Reset control', async () => {
-  const result = renderRollReset(vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined))
+  const result = renderRollReset(vi.fn<() => Promise<void>>().mockResolvedValue(undefined))
   expect(result.current.reset.resetDicePending).toBe(false)
 })
