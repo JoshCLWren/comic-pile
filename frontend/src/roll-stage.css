@@ -411,3 +411,37 @@
   outline-offset: 2px;
   border-radius: 3px;
 }
+
+/* Framework placeholder for non-die selection animations (#8120). Real
+   animations land in sibling issues; this keeps the slot visible and
+   accessible without inventing a second visual dialect. */
+.roll-selection-animation-placeholder {
+  width: min(var(--roll-hero-size), 100%);
+  aspect-ratio: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-bg-panel);
+  color: var(--theme-text-primary);
+  text-align: center;
+}
+
+.roll-selection-animation-placeholder:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 3px;
+}
+
+.roll-selection-animation-placeholder-label {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.roll-selection-animation-placeholder-status {
+  font-size: 0.875rem;
+  color: var(--theme-text-muted);
+}
