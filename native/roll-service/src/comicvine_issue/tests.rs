@@ -381,7 +381,7 @@ fn parity_issue_intelligence_output_from_typed_projection() {
         "publisher":"DC Comics",
         "issue_number":"6",
         "name":"Going For It",
-        "description":"John faces danger .",
+        "description":"John faces danger.",
         "image_url":"https://img.example/cover.jpg",
         "cover_date":"1988-03-01",
         "store_date":"1988-03-24",
