@@ -422,3 +422,60 @@ async fn malformed_rows_abort_before_anything_is_copied() {
     drop(client);
     db.drop_database().await;
 }
+
+/// #7657 step 1: a new archive row leaves the journal's `row_data` NULL
+/// (the trigger no longer fills it) while the typed archive copy is written.
+#[tokio::test]
+async fn new_archive_rows_leave_the_journal_row_data_null() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    let migrations = real_migrations();
+    run_before_target(&mut client, &migrations, i32::MAX).await;
+
+    client
+        .batch_execute(
+            "INSERT INTO public.users (id, username) VALUES (9001, 'row-data-owner'); \
+             INSERT INTO public.threads \
+               (id, user_id, title, format, issues_remaining, queue_position, status) \
+             VALUES (9002, 9001, 'Row data thread', 'Comic', 1, 1, 'active');",
+        )
+        .await
+        .unwrap();
+
+    // Deleting the thread archives it: the trigger writes the journal row
+    // without row_data (#7657 step 1) and still copies the typed row.
+    client
+        .execute("DELETE FROM public.threads WHERE id = 9002", &[])
+        .await
+        .unwrap();
+
+    let row_data: Option<String> = client
+        .query_one(
+            "SELECT r.row_data::text FROM public.reader_history_records r \
+             WHERE r.source_table = 'threads' AND r.source_id = 9002",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        row_data,
+        None,
+        "the #7657 step 1 trigger no longer fills row_data"
+    );
+
+    let typed_copies: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.reader_history_threads t \
+             JOIN public.reader_history_records r ON r.id = t.history_record_id \
+             WHERE r.source_table = 'threads' AND r.source_id = 9002",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(typed_copies, 1, "the typed archive row is still written");
+
+    drop(client);
+    db.drop_database().await;
+}
