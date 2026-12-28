@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './src/test',
-  testMatch: '**/roll-issue-7827.audit.ts',
+  testMatch: '**/tmp-7827-explore.spec.ts',
   fullyParallel: false,
   retries: 0,
   workers: 1,
@@ -23,7 +23,7 @@ export default defineConfig({
   },
   expect: { timeout: 15000 },
   projects: [
-    { name: 'chromium-ui-audit-phone', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, launchOptions: { executablePath: '/usr/bin/chromium' } } },
+    { name: 'chromium-ui-audit-phone', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true, launchOptions: { executablePath: '/usr/bin/chromium' } } },
     { name: 'chromium-ui-audit-desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, launchOptions: { executablePath: '/usr/bin/chromium' } } },
   ],
 })
