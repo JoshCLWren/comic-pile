@@ -218,10 +218,8 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
     def test_flags_reader_history_row_data_in_insert_column_list(self) -> None:
         """`row_data,` in a reader_history_records insert list."""
         source = (
-            'let sql = "INSERT INTO reader_history_records \
-'
-            "     (source_table, row_data) \
-"
+            'let sql = "INSERT INTO reader_history_records \\\n'
+            "     (source_table, row_data) \\\n"
             '     VALUES ($1, $2::jsonb)";'
         )
         hits = self.hits(source)
