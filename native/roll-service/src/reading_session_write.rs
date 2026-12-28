@@ -48,7 +48,7 @@ pub(crate) async fn event_pending_offer(
                SELECT 1 FROM events c
                 WHERE c.user_id = $1 AND c.id > n.id
                   AND (c.type = 'reset_dice'
-                       OR (COALESCE(c.event_source, c.context->>'source') = 'roll_offer'
+                       OR (c.context->>'source' = 'roll_offer'
                            AND (c.issue_id = n.issue_id
                                 OR (n.issue_id IS NULL
                                     AND c.thread_id = n.thread_id)))))",
@@ -176,14 +176,13 @@ pub(crate) async fn persist_reading_mode(
         "suggested": state.suggested,
     });
     tx.execute(
-        "INSERT INTO events (type,user_id,context,timestamp,event_source)
-         VALUES ($1,$2,$3::text::json,NOW(),$4)",
+        "INSERT INTO events (type,user_id,context,timestamp)
+         VALUES ($1,$2,$3::text::json,NOW())",
         &[
             &READING_MODE_EVENT,
             &user.id(),
             &serde_json::to_string(&context)
                 .map_err(|_| ApiError::Internal("Invalid reading-mode state".to_string()))?,
-            &state.source.as_deref(),
         ],
     )
     .await

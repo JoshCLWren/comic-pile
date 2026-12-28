@@ -13,10 +13,7 @@ import { hasProperty, isNumber, isObject, isString } from '../utils/runtimeCheck
  */
 type RollOfferPayload = components['schemas']['RollOfferRequest']
 
-type RollOfferResponse = RollResponse & {
-  snoozed_thread_id?: number | null
-  snoozed_thread_ids?: number[] | null
-}
+type RollOfferResponse = RollResponse & { snoozed_thread_id?: number | null }
 
 /** Normalize a published `RollOfferResponse` to the internal `RollOfferResponse`. */
 function normalizeOfferResponse(
@@ -33,7 +30,6 @@ function normalizeOfferResponse(
     explanation: raw.explanation ?? null,
     last_rolled_result: raw.last_rolled_result ?? null,
     snoozed_thread_id: raw.snoozed_thread_id ?? null,
-    snoozed_thread_ids: raw.snoozed_thread_ids ?? null,
     result_view: raw.result_view ?? null,
   }
 }
@@ -229,9 +225,7 @@ export function createRollApi(client: HttpClient) {
     )
     if (unresolvedOffer?.key === key) unresolvedOffer = null
     clearPendingOfferKey(key)
-    if (response.snoozed_thread_ids != null) {
-      writeRollSnoozes(response.snoozed_thread_ids)
-    } else if (response.snoozed_thread_id) {
+    if (response.snoozed_thread_id) {
       writeRollSnoozes([...readRollSnoozes(), response.snoozed_thread_id])
     }
     return response

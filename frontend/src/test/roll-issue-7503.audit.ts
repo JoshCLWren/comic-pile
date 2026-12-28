@@ -187,10 +187,9 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   await expect(die).toBeEnabled({ timeout: 15_000 })
   // The 3D faces can still settle after the button is enabled; clicking before
   // the idle model is stable makes Playwright fail the actionability check on a
-  // slow phone viewport (main Rendered UI Audit race). The lazy dice chunk can
-  // also still be mounting on a contended phone run, so allow the full load.
-  await expect(dieModel).toHaveAttribute('data-motion', 'idle', { timeout: 30_000 })
-  await expect(dieModel.locator('img[data-die-face="1"][data-state="loaded"]')).toHaveCount(1, { timeout: 30_000 })
+  // slow phone viewport (main Rendered UI Audit race).
+  await expect(dieModel).toHaveAttribute('data-motion', 'idle', { timeout: 15_000 })
+  await expect(dieModel.locator('img[data-die-face="1"][data-state="loaded"]')).toHaveCount(1, { timeout: 15_000 })
   const dieBox = await die.boundingBox()
   expect(dieBox).not.toBeNull()
   expect(dieBox!.width).toBeGreaterThan(40)

@@ -1,37 +1,13 @@
 import { expect, test } from './fixtures'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
-test('the reader sees the consequences, saves, and undoes the exact rating', async ({ page }, info) => {
+test('the reader sees the exact comic, queue change and die before saving', async ({ page }, info) => {
   const viewport = page.viewportSize()
   if (!viewport) throw new Error('The Roll audit requires a viewport')
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
   await page.route('**/api/v2/roll/offer', async route => { await held; await route.fallback() })
-  const die = { value: 6 }
-  const snapshotId = 907
-  await page.route('**/api/v2/issues/10', async route => {
-    if (route.request().method() !== 'PATCH') return route.fallback()
-    die.value = 4
-    return route.fulfill({ json: {
-      issue: {
-        issue_id: 10, issue_number: '1', thread_title: 'Stage Comic 1',
-        status: 'read', rating: 5, read_at: '2026-12-20T00:00:00Z',
-      },
-      thread: { thread_id: 1, issues_remaining: 1, status: 'active', last_rating: 5 },
-      read_event_created: true,
-      die_after: die.value,
-      undo_snapshot_id: snapshotId,
-    } })
-  })
-  await page.route('**/api/v2/undo/snapshots/*/restore', async route => {
-    expect(route.request().method()).toBe('POST')
-    expect(new URL(route.request().url()).pathname).toBe(`/api/v2/undo/snapshots/${snapshotId}/restore`)
-    die.value = 6
-    await route.fulfill({ status: 204 })
-  })
-  await openRollPage(page, viewport, die, { coverUrl: FIXTURE_COVER_URL })
-  const dieSize = page.getByTestId('roll-die-size-trigger')
-  await expect(dieSize).toHaveText('d6')
+  await openRollPage(page, viewport, { value: 6 }, { coverUrl: FIXTURE_COVER_URL })
   await page.clock.install()
   const requested = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/api/v2/roll/offer')
   await page.getByTestId('main-die-3d').click()
@@ -59,17 +35,5 @@ test('the reader sees the consequences, saves, and undoes the exact rating', asy
   await card.getByTestId('save-and-continue').click()
   expect((await saved).postDataJSON()).toMatchObject({ status: 'read', rating: 5, source: 'roll_offer' })
   await expect(card).toHaveCount(0)
-  await expect(dieSize).toHaveText('d4')
-  const prompt = page.getByTestId('post-rate-copy-prompt')
-  await expect(prompt).toContainText('Stage Comic 1')
-  await expect(prompt).toContainText('5/5')
-  const restored = page.waitForResponse(response =>
-    response.request().method() === 'POST'
-    && new URL(response.url()).pathname === `/api/v2/undo/snapshots/${snapshotId}/restore`
-  )
-  await prompt.getByRole('button', { name: 'Undo this rating' }).click()
-  expect((await restored).status()).toBe(204)
-  await expect(prompt).toHaveCount(0)
-  await expect(dieSize).toHaveText('d6')
   await info.attach('offer-delay.json', { body: JSON.stringify({ viewport, elapsed }), contentType: 'application/json' })
 })

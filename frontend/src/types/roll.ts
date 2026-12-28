@@ -114,8 +114,6 @@ export interface RollResponse extends RollFaceSequence, RollWriteThrough {
   offset: number;
   /** The exact prior series snoozed by this committed offer, if any. */
   snoozed_thread_id?: number | null;
-  /** Active, non-expired snoozed thread ids from the server (#7907). */
-  snoozed_thread_ids?: number[] | null;
   /** Number of threads that were snoozed */
   snoozed_count: number;
   /** ID of the selected issue (null if no issues) */

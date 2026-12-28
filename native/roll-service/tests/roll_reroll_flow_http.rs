@@ -523,6 +523,82 @@ async fn multiple_snoozes_and_blocked_ranks_do_not_consume_faces() {
 }
 
 #[tokio::test]
+async fn undo_rating_restores_die_status_and_order_and_the_next_roll_snoozes_nothing() {
+    let (reader, threads) = reader_with_series(12).await;
+    reader.manual(10).await;
+    let offer = reader.offer(&[]).await;
+    let rolled = offer["thread_id"].as_i64().unwrap() as i32;
+    let issue_id = offer["issue_id"].as_i64().unwrap();
+    let (status, rated) = reader
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            Some(json!({"status": "read", "rating": 3.0, "idempotency_key": key("rate-"), "source": "roll_offer"})),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "rate: {rated}");
+    assert_eq!(rated["die_after"], 12);
+    assert_eq!(reader.die().await, 12);
+
+    let (snapshot_id, description) = reader.newest_snapshot().await;
+    assert_eq!(description, "After rating");
+    let (status, undone) = reader
+        .send(
+            "POST",
+            &format!("/api/v2/undo/snapshots/{snapshot_id}/restore"),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "undo: {undone}");
+
+    // A reload reads the restored die from every resource.
+    assert_eq!(reader.die().await, 10, "undo restores the pre-rating die");
+    let eligible = reader.eligible(&[]).await;
+    assert_eq!(eligible["die"], 10);
+    let ids = ints(&eligible, "thread_ids");
+    assert_eq!(ids, window(&threads, 10, &[]));
+    assert!(
+        ids.contains(&rolled),
+        "the undone series is in play, not snoozed"
+    );
+    let status: String = reader
+        .state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT status FROM threads WHERE id = $1", &[&rolled])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        status, "active",
+        "undoing the completing rating reactivates the series"
+    );
+    assert_eq!(
+        reader.snooze_events().await,
+        0,
+        "undo never snoozes the series"
+    );
+    assert_eq!(
+        reader.pending().await,
+        None,
+        "undo does not resurrect the offer"
+    );
+
+    // The next Roll after undo + reload is a fresh roll: it snoozes nothing
+    // and keeps the restored die (#6026: it used to snooze the undone series
+    // and step d10 to d12).
+    let next = reader.offer(&[]).await;
+    assert!(next["snoozed_thread_id"].is_null(), "{next}");
+    assert_eq!(next["die_size"], 10);
+    assert_eq!(reader.die().await, 10);
+    assert_eq!(reader.snooze_events().await, 0);
+}
+
+#[tokio::test]
 async fn undo_rating_restores_event_derived_die_after_manual_select() {
     let (reader, _threads) = reader_with_series(12).await;
     reader.manual(10).await;

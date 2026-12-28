@@ -13,10 +13,7 @@ import type { RateMutationOutcome } from '../../hooks/useRate'
 import { buildRatingThread, createExplosion } from './utils'
 import { DEFAULT_ESTIMATE } from './ratingPrediction'
 import { useRollRatingPrediction } from './useRollRatingPrediction'
-import { undoApi } from '../../services/api-undo'
-import { queryClient } from '../../query/queryClient'
-import { invalidateAfterRecoveryUndo } from '../../query/recoveryCacheEffects'
-import { removeRollSnooze } from '../../services/api-roll'
+
 interface UseRollRatingParams {
   state: RollPageState & RollPageStateSetters
   rateMutation: { mutate: (payload: RatePayload) => Promise<RateMutationOutcome>; isPending: boolean }
@@ -37,6 +34,7 @@ interface UseRollRatingParams {
   /** Canonical issue id paired with `coverUrl` for shared-cache publication. */
   issueId?: number | null
 }
+
 /**
  * Owns the retained rating feature: entering the rating view from a roll,
  * pending read, stale read, or migration, plus submission, refresh, and
@@ -75,28 +73,15 @@ export function useRollRating({
     setShowSimpleMigration,
     setThreadToMigrate,
   } = state
+
   const [lastRated, setLastRated] = useState<PostRateReference | null>(null)
-  const [undoPending, setUndoPending] = useState(false)
   const [readingContextRequested, setReadingContextRequested] = useState(false)
   const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
   // A held Enter/Space repeats the button's click before React can re-render it
   // disabled, and an interrupted submission may resolve twice. The guard is
   // synchronous and releases only on a retryable failure (#6638).
   const submitGuardRef = useRef(false)
-  const handleUndoLastRating = useCallback(async () => {
-    if (lastRated?.undoSnapshotId == null || undoPending) return
-    setUndoPending(true)
-    try {
-      await undoApi.undo(lastRated.undoSnapshotId)
-      if (lastRated.threadId != null) removeRollSnooze(lastRated.threadId)
-      setLastRated(null)
-      await invalidateAfterRecoveryUndo(queryClient)
-    } catch (error: unknown) {
-      setErrorMessage(getApiErrorDetail(error))
-    } finally {
-      setUndoPending(false)
-    }
-  }, [lastRated, undoPending, setErrorMessage])
+
   // Reading orders and connected-thread metadata belong to the Reading Context
   // surface only, so they stay disabled until that surface is requested. The
   // Reading Boundaries surface uses its own canonical explanation query, not
@@ -111,22 +96,28 @@ export function useRollRating({
     isError: readingOrdersIsError,
     error: readingOrdersError,
   } = useReadingOrdersForThread(activeRatingThread?.id ?? null, readingContextRequested)
+
   const {
     connectedThreads,
     isPending: connectedThreadsPending,
     isError: connectedThreadsIsError,
     error: connectedThreadsError,
   } = useConnectedThreads(activeRatingThread?.id ?? null, readingContextRequested)
+
   const readingOrdersIsLoading = readingContextRequested && readingOrdersPending
   const connectedThreadsIsLoading = readingContextRequested && connectedThreadsPending
+
   // The prediction seeds a pristine rating and always yields to a reader pick
   // (#7751); its read is scoped to the open rating area (#7491).
   const prediction = useRollRatingPrediction({ activeRatingThread, isRatingView, isRolling: state.isRolling, setRating })
   const { markPicked, resetPicked } = prediction
+
   const clearLastRated = useCallback(() => setLastRated(null), [])
+
   const fetchReadingContext = useCallback((_threadId: number | null) => {
     setReadingContextRequested(true)
   }, [])
+
   const fetchReadingBoundaries = useCallback(() => {
     setReadingBoundariesRequested(true)
   }, [])
@@ -377,12 +368,17 @@ export function useRollRating({
         })
       }
 
+      // Capture the just-rated comic reference before the thread state is cleared
+      // so the post-rate notice can offer the clipboard string and the exact
+      // cover URL the rating card already loaded (#6111).
       setLastRated({
         title: activeRatingThread.title,
-        issueNumber: activeRatingThread.next_issue_number ?? activeRatingThread.issue_number ?? '',
+        issueNumber:
+          activeRatingThread.next_issue_number ?? activeRatingThread.issue_number ?? '',
         rating: pickedRating,
-        coverUrl, issueId, threadId: activeRatingThread.id,
-        undoSnapshotId: rateResponse?.undo_snapshot_id ?? null,
+        coverUrl,
+        issueId,
+        threadId: activeRatingThread.id,
       })
       setIsRolling(false)
       setIsRatingView(false)
@@ -467,11 +463,12 @@ export function useRollRating({
       setErrorMessage,
     ],
   )
+
   return {
     readingOrders,
     connectedThreads,
     lastRated,
-    clearLastRated, undoLastRating: handleUndoLastRating, undoPending,
+    clearLastRated,
     readingContextRequested,
     readingBoundariesRequested,
     readerContextRequested: readingContextRequested,

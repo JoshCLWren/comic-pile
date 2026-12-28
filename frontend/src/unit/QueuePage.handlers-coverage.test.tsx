@@ -418,7 +418,7 @@ describe('QueuePage callback coverage', () => {
         blockers: [{ kind: 'prerequisite', origin: 'reader_prerequisite', reason: 'Finish Saga', waiting_on: [] }],
       }],
     ])
-    renderQueue(); fireEvent.click(await screen.findByRole('button', { name: /^Show details for / }))
+    renderQueue()
     expect(await screen.findByTestId('queue-thread-blocked-detail')).toBeInTheDocument()
     expect(await screen.findByText('Finish Saga')).toBeInTheDocument()
     await user.click((await screen.findAllByRole('button', { name: /^add back to my comics$/i }))[0]!)

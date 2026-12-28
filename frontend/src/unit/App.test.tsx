@@ -301,7 +301,6 @@ test.each([
 ])('routes %s to the %s at %s', async (entry, location, heading) => {
   signIn()
   renderWithAuth(entry)
-  await settleAuthenticatedRoute()
   await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
   expect(screen.getByTestId('location-path')).toHaveTextContent(location)
 })

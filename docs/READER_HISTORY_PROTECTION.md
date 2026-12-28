@@ -37,15 +37,7 @@ remain.
 
 `reader_history_records` is an append-only journal with no foreign keys, so an
 archived fact survives deletion of the issue, thread, mapping or user it
-describes. Since #7640 (`U1798310287__reader_history_archive_tables.sql`), the
-same trigger also writes a typed row into one archive table per source type
-(`reader_history_issues`, `reader_history_threads` with child tables for the
-blocked id lists and manual credits, `reader_history_events_archive`,
-`reader_history_issue_mappings`, `reader_history_series_mappings`, and the
-metadata-correction and read-operation-item archives). Reads use those typed
-tables; `reader_history_records.row_data` stays the dual-written rollback copy
-until drop issue #7657. `reader_history_events` projects the archived activity
-events from `reader_history_events_archive`.
+describes. `reader_history_events` projects the archived activity events.
 Triggers copy the pre-mutation row before:
 
 - an `events` row is deleted or its issue/thread association, rating, type,

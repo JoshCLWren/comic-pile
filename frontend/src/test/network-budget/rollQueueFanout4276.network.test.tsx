@@ -274,21 +274,23 @@ describe('#4276 Roll and Queue request budget', () => {
       `GET /api/v2/threads?collection=completed&page_size=${COMPLETED_PAGE_SIZE}&sort=created x1`,
       `GET /api/v2/threads?collection=excluded&page_size=${EXCLUDED_PAGE_SIZE}&sort=created x1`,
       `GET /api/v2/threads?page_size=${QUEUE_PAGE_SIZE}&sort=position x1`,
+      'POST /api/v2/issues/cards x1',
       'POST /api/v2/reading-boundaries x1',
     ])
     expectNoForbiddenRows(queueRows)
-    // The boundary batch asks only about the visible rows, far under the server
-    // 200-id ceiling. A blocked row fetches its detail cards only when expanded
-    // (#7827), so the collapsed Queue mount requests none.
+    // The batches ask only about the visible rows (the blocked row's one recovery
+    // issue is the sole card asked for), far under the server 200-id ceilings.
     expectBody(queueRequests, 'POST /api/v2/reading-boundaries', { thread_ids: [44, 45] })
+    expectBody(queueRequests, 'POST /api/v2/issues/cards', { issue_ids: [401] })
     expect(responseBytesByRow(queueRequests)).toEqual({
       'GET /api/v2/reading-graph': 157,
       [`GET /api/v2/threads?collection=completed&page_size=${COMPLETED_PAGE_SIZE}&sort=created`]: 413,
       [`GET /api/v2/threads?collection=excluded&page_size=${EXCLUDED_PAGE_SIZE}&sort=created`]: 509,
       [`GET /api/v2/threads?page_size=${QUEUE_PAGE_SIZE}&sort=position`]: 1281,
+      'POST /api/v2/issues/cards': 472,
       'POST /api/v2/reading-boundaries': 917,
     })
-    expect(totalResponseBytes(queueRequests)).toBe(3277)
+    expect(totalResponseBytes(queueRequests)).toBe(3749)
 
     // Active rows keep server cursor order and carry their counts and covers.
     const activeCards = screen.getAllByTestId('queue-thread-item')
@@ -301,11 +303,6 @@ describe('#4276 Roll and Queue request budget', () => {
     const [sagaCard, paperCard] = activeCards
     expect(within(sagaCard).getByText('#1')).toBeInTheDocument()
     expect(within(sagaCard).getByText('Next #5')).toBeInTheDocument()
-    // Collapsed rows keep detail data out of the row until it expands (#7827).
-    expect(within(sagaCard).queryByText('3 issues remaining')).not.toBeInTheDocument()
-    await app.perform('expand Saga details', () => {
-      fireEvent.click(within(sagaCard).getByRole('button', { name: 'Show details for Saga' }))
-    })
     expect(within(sagaCard).getByText('3 issues remaining')).toBeInTheDocument()
     expect(within(sagaCard).getByText('2012')).toBeInTheDocument()
     expect(within(sagaCard).getByText('Vol. 1')).toBeInTheDocument()
@@ -331,16 +328,6 @@ describe('#4276 Roll and Queue request budget', () => {
     // Paper Girls is blocked on Saga #5: boundary summary, named requirement,
     // the editor link, and the recovery action all render from the one batch.
     expect(within(paperCard).getByText('Blocked')).toBeInTheDocument()
-    const blockedMark = app.ledger.mark()
-    await app.perform('expand Paper Girls details', () => {
-      fireEvent.click(within(paperCard).getByRole('button', { name: 'Show details for Paper Girls' }))
-    })
-    const blockedRequests = app.ledger.since(blockedMark)
-    // Expanding the blocked row asks for its one recovery issue card, bounded
-    // well under the server 200-id ceiling.
-    expect(app.rows(blockedRequests)).toEqual(['POST /api/v2/issues/cards x1'])
-    expectBody(blockedRequests, 'POST /api/v2/issues/cards', { issue_ids: [401] })
-    expect(responseBytesByRow(blockedRequests)).toEqual({ 'POST /api/v2/issues/cards': 472 })
     const blockedDetail = screen.getByTestId('queue-thread-blocked-detail')
     expect(blockedDetail).toHaveTextContent('Paper Girls #1 waits for Saga #5')
     expect(blockedDetail).toHaveTextContent('Read Saga #5 first.')

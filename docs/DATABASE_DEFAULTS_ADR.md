@@ -432,7 +432,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 23 | `issue_duplicate_reconciliations.details` | jsonb | Payload | Undo details; column dropped by `drop_retired_json_columns` (#7662) |
 | 24 | `issue_duplicate_reconciliations.undo_snapshot` | jsonb | Payload | Undo payload; column dropped by `drop_retired_json_columns` (#7662) |
 | 25 | `issue_external_identity_mappings.evidence_json` | json | Payload | Written as evidence (`release_sync.rs:407`), no key predicate #7658: the app no longer writes or reads this column. Typed `mapping_evidence` rows hold the data, and a later change drops the column. |
-| 26 | `reader_history_records.row_data` | jsonb | Payload | Normalized into typed per-source archive tables (`reader_history_issues`, `reader_history_threads`, `reader_history_events_archive`, `reader_history_issue_mappings`, `reader_history_series_mappings`, plus correction and read-item tables) (#7640); reads come from the typed rows and JSON stays as the dual-written rollback copy until drop issue #7657 |
+| 26 | `reader_history_records.row_data` | jsonb | Payload | Archive copy of a row, read whole by the history view |
 | 27 | `reading_abandonment_operations.preview` | json | Payload | Normalized into `reading_abandonment_preview_*` (#7652); column dropped by `drop_retired_json_columns` (#7662) |
 | 28 | `recommendation_contexts.candidate_factors` | json | Payload | Normalized into `recommendation_candidates` / `recommendation_candidate_factors` (#7646, #7670); column dropped by `drop_recommendation_candidate_factors` (#7660) |
 | 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655); column dropped by `drop_retired_json_columns` (#7662) |

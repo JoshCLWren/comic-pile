@@ -164,7 +164,7 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     const response = await rateResponse
     expect(response.ok()).toBeTruthy()
 
-    const summary = page.getByTestId('post-rate-floating-panel')
+    const summary = page.getByTestId('last-read-floating-panel')
     await expect(summary).toBeVisible()
     await expect(summary).toContainText('Mobile Rate Thread')
     const nav = page.getByRole('navigation', { name: 'Mobile navigation' })

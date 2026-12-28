@@ -109,9 +109,6 @@ test.describe('Queue card text overflow (#1637)', () => {
       await page.goto('/queue', { waitUntil: 'domcontentloaded' });
       await waitForQueueReady(page);
       await expect(page.getByTestId('queue-thread-item')).toHaveCount(2);
-      for (const title of ['Comic With Long URL Notes', 'Neighbouring Card']) {
-        await page.getByRole('button', { name: `Show details for ${title}` }).click();
-      }
 
       const urlCards = page
         .locator('[data-testid="queue-thread-item"]')
