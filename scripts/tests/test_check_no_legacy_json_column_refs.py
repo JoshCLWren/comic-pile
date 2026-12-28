@@ -1,4 +1,4 @@
-"""Regression coverage for the legacy JSON column reference guard (#7656, #7660, #7662)."""
+"""Regression coverage for the legacy JSON column reference guard (#7656, #7660, #7657, #7662)."""
 
 from __future__ import annotations
 
@@ -203,6 +203,48 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
             'let sql = "SELECT public.snapshot_thread_states_json(id) AS thread_state_doc, '
             "public.snapshot_session_state_json(id) AS session_state_doc "
             'FROM snapshots WHERE id = $1";'
+        )
+        self.assertEqual(self.hits(source), [])
+
+    def test_flags_reader_history_row_data(self) -> None:
+        """`row_data` next to `reader_history_records` is a legacy read."""
+        hits = self.hits(
+            'let sql = "SELECT row_data FROM reader_history_records '
+            'WHERE id = $1";'
+        )
+        self.assertEqual(len(hits), 1)
+        self.assertIn("reader_history_records.row_data", hits[0])
+
+    def test_flags_reader_history_row_data_in_insert_column_list(self) -> None:
+        """`row_data,` in a reader_history_records insert list."""
+        source = (
+            'let sql = "INSERT INTO reader_history_records \
+'
+            "     (source_table, row_data) \
+"
+            '     VALUES ($1, $2::jsonb)";'
+        )
+        hits = self.hits(source)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("reader_history_records.row_data", hits[0])
+
+    def test_flags_reader_history_events_row_data(self) -> None:
+        """`row_data` next to the `reader_history_events` view is a legacy read."""
+        hits = self.hits(
+            'let sql = "SELECT row_data FROM reader_history_events '
+            'WHERE history_id = $1";'
+        )
+        self.assertEqual(len(hits), 1)
+        self.assertIn("reader_history_events.row_data", hits[0])
+
+    def test_allows_reader_history_typed_reads(self) -> None:
+        """The typed archive tables and the view's typed columns pass."""
+        source = (
+            'let sql = "SELECT id FROM reader_history_issues '
+            "WHERE history_record_id = $1;\n"
+            'let sql = "SELECT history_id FROM reader_history_events '
+            "WHERE event_id = $1;\n"
+            'let other = "SELECT row_data FROM reader_history_issues";'
         )
         self.assertEqual(self.hits(source), [])
 
