@@ -165,8 +165,8 @@ def pick(
     """Return (selected test names, report lines)."""
     all_names = sorted({name for _, name in pairs})
     modules = changed_modules(paths)
-    deps = dependents(modules - BROAD_MODULES, root)
     users = table_users(paths, root)
+    deps = dependents((modules | users) - BROAD_MODULES, root)
     wanted = modules | deps | users
     selected: set[str] = set()
     reasons: dict[str, str] = {}
