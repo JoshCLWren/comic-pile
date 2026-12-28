@@ -21,7 +21,7 @@ fn project(owner: &str, predicate: &str) -> String {
                 to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),
                 (SELECT e.rating FROM events e WHERE e.user_id={owner} AND e.issue_id=i.id
                     AND e.type='rate' AND e.rating IS NOT NULL
-                    AND e.context->>'undone_by_snapshot_id' IS NULL
+                    AND e.undone_by_snapshot_id IS NULL
                     ORDER BY e.timestamp DESC, e.id DESC LIMIT 1),
                 COALESCE(mapping.status, 'unmapped'), mapping.external_id,
                 mapping.provider_issue_number,
