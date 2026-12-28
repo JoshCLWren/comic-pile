@@ -78,8 +78,11 @@ test('explore long list expand menu and touch', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Move to front' }).click()
   await expect(firstRow.getByTestId('queue-thread-details')).toBeVisible()
   // scroll to bottom row and expand
+  await page.evaluate(() => {
+    const root = document.getElementById('root')
+    if (root) root.scrollTop = root.scrollHeight
+  })
   const lastToggle = page.getByRole('button', { name: 'Show details for Series 60', exact: true })
-  await lastToggle.scrollIntoViewIfNeeded()
   await expect(lastToggle).toBeVisible()
   const lastRow = rowFor(page, 'Series 60')
   await lastToggle.click()
