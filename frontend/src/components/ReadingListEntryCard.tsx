@@ -225,7 +225,7 @@ export default function ReadingListEntryCard({
               alias editor for this surface (#6736). */}
           {canonicalIssueId != null && (
             <div className="border-t border-[var(--theme-border)] pt-3">
-              <p className="text-xs font-semibold text-[var(--theme-text-primary)]">Read, rate or map this exact issue</p>
+              <p className="text-xs font-semibold text-[var(--theme-text-primary)]">Read, rate or match this exact issue</p>
               <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Reading and ComicVine match actions here apply to this exact issue, not to the list draft above.</p>
               <div className="mt-2">
                 <ComicIssueReadingCard

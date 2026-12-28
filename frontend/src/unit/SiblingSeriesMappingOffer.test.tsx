@@ -273,7 +273,7 @@ describe('SiblingSeriesMappingOffer commit error', () => {
     fireEvent.click(await screen.findByTestId('sibling-mapping-approve'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not map the sibling issues. Nothing else was changed.',
+      'Could not match the sibling issues. Nothing else was changed.',
     )
   })
 
@@ -317,7 +317,7 @@ describe('SiblingSeriesMappingOffer commit error', () => {
     await waitFor(() => expect(commitCalls()).toHaveLength(1))
 
     expect(previewCalls()).toHaveLength(previewsBefore)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not map the sibling issues. Nothing else was changed.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not match the sibling issues. Nothing else was changed.')
   })
 })
 

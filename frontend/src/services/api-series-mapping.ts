@@ -231,7 +231,7 @@ export function seriesMappingScopeMessage(basis: string | null): string {
     case 'queue_thread_bootstrap_volume_identity_mismatch':
       return 'This ComicVine volume does not match this series. Choose a different volume. Nothing was changed.'
     case 'thread_has_no_issues':
-      return 'This series has no tracked issues to map. Nothing was changed.'
+      return 'This series has no tracked issues to match. Nothing was changed.'
     case 'origin_issue_not_found':
     case 'origin_issue_without_thread':
       return 'The issue used to check this series is no longer available. Close this dialog and reopen Match series. Nothing was changed.'

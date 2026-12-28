@@ -503,7 +503,7 @@ export default function QueueMapSeriesDialog({
             )}
             {originQuery.isSuccess && originQuery.data === null && (
               <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
-                This series has no tracked issues to map.
+                This series has no tracked issues to match.
               </p>
             )}
             {hasSearchText && isSearchFetching && searchResults.length === 0 && (

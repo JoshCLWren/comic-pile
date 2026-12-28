@@ -134,7 +134,7 @@ export default function SiblingSeriesMappingOffer({
       // Approving again replays the same idempotency key, so retrying is safe.
       return 'Could not confirm the ComicVine match result. Any saved siblings are safe; approve again to replay the request.'
     }
-    return 'Could not map the sibling issues. Nothing else was changed.'
+    return 'Could not match the sibling issues. Nothing else was changed.'
   })()
 
   const toggleRow = (rowId: string, checked: boolean) => {

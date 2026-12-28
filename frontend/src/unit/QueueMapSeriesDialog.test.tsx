@@ -500,7 +500,7 @@ describe('QueueMapSeriesDialog', () => {
     expect(commitCalls()).toEqual([])
   })
 
-  it('explains when the series has no tracked issues to map', async () => {
+  it('explains when the series has no tracked issues to match', async () => {
     listFallback = { data: {
       issues: [],
       total_count: 0,
@@ -509,7 +509,7 @@ describe('QueueMapSeriesDialog', () => {
     } }
     renderDialog()
 
-    expect(await screen.findByText('This series has no tracked issues to map.')).toBeInTheDocument()
+    expect(await screen.findByText('This series has no tracked issues to match.')).toBeInTheDocument()
   })
 
   it('does not search when the thread title has no usable text', async () => {
@@ -1059,7 +1059,7 @@ describe('QueueMapSeriesDialog', () => {
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       expect(
-        await screen.findByText('This series has no tracked issues to map.'),
+        await screen.findByText('This series has no tracked issues to match.'),
       ).toBeInTheDocument()
       await user.click(screen.getByTestId('queue-map-series-skip'))
 
