@@ -9,23 +9,12 @@ import type { RatingExitIntent } from '../pages/RollPage/rateTransition'
 import {
   readRollPendingSelection,
   useRollPendingSelectionController,
-  writeRollPendingSelection,
 } from '../state/rollPendingSelection'
 
 const USER_ID = 42
 
 function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-}
-
-function seedPendingSelection() {
-  writeRollPendingSelection(USER_ID, {
-    threadId: 7,
-    title: 'Saga',
-    result: 3,
-    dieSize: 6,
-    issuesRemaining: 4,
-  })
 }
 
 function seedRollState(state: ReturnType<typeof useRollPageState>) {
