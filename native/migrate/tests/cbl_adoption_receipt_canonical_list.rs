@@ -198,3 +198,36 @@ async fn test_canonical_receipt_replay_uses_custom_cbl_list_id() {
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
+    run_migrations(&mut client, &prior).await;
+
+    // Apply the canonical list migration
+    client
+        .batch_execute(include_str!(
+            "../../migrate/migrations/U1797253709__cbl_adoption_receipt_canonical_list.sql"
+        ))
+        .await
+        .unwrap();
+
+    // Seed fixture
+    seed_canonical_fixture(&client).await;
+
+    // Verify the receipt can be replayed
+    let response = receipt_scratch::replay_cbl_adoption_receipt(
+        &client,
+        user_id=7000,
+        list_id=700401,
+        fingerprint="canonical-fingerprint",
+    )
+    .await
+    .unwrap();
+
+    // Should return a valid replay response with the canonical list
+    assert!(response.is_some(), "receipt replay should return Some for valid receipt");
+    let response = response.unwrap();
+    assert_eq!(response.custom_cbl_list_id, 700101, "replayed receipt should have correct custom_cbl_list_id");
+    assert!(response.list_version > 0, "replayed receipt should have a list version");
+    assert!(!response.name.is_empty(), "replayed receipt should have a name");
+
+    drop(client);
+    db.drop_database().await;
+}
