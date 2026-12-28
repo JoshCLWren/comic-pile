@@ -122,16 +122,52 @@ pub fn authed(
 
 pub type Conn = deadpool_postgres::Object;
 
+async fn insert_manual_credits(conn: &Conn, thread_id: i32, manual: &Value) {
+    let Some(items) = manual.as_array() else {
+        return;
+    };
+    let mut position: i32 = 0;
+    for item in items {
+        let Some(object) = item.as_object() else {
+            continue;
+        };
+        let Some(name) = object.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let roles: Vec<Option<String>> = match object.get("roles").and_then(Value::as_array) {
+            Some(roles) if !roles.is_empty() => roles
+                .iter()
+                .map(|role| role.as_str().map(str::to_owned))
+                .collect(),
+            _ => vec![None],
+        };
+        for role in roles {
+            conn.execute(
+                "INSERT INTO thread_manual_credits \
+                 (thread_id, name, role, person_comicvine_id, \"position\") \
+                 VALUES ($1, $2, $3, NULL, $4)",
+                &[&thread_id, &name.to_owned(), &role, &position],
+            )
+            .await
+            .unwrap();
+            position += 1;
+        }
+    }
+}
+
 pub async fn thread(conn: &Conn, user_id: i32, title: &str, manual: Option<Value>) -> i32 {
     let manual = manual.unwrap_or_else(|| json!([]));
-    conn.query_one(
-        "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id, \
-         manual_creator_credits) VALUES ($1, 0, 1, 'active', $2, $3) RETURNING id",
-        &[&title, &user_id, &manual],
-    )
-    .await
-    .unwrap()
-    .get(0)
+    let id: i32 = conn
+        .query_one(
+            "INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
+             VALUES ($1, 0, 1, 'active', $2) RETURNING id",
+            &[&title, &user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    insert_manual_credits(conn, id, &manual).await;
+    id
 }
 
 pub async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status: &str) -> i32 {
@@ -217,12 +253,12 @@ pub async fn rate(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rati
 }
 
 /// A rating already undone by a snapshot (#7223 acceptance): the event
-/// carries `undone_by_snapshot_id` in its context, so no effective rating
-/// survives for the issue and a stale rate can never re-enter a population.
+/// carries `undone_by_snapshot_id` in the typed column and context, so no
+/// effective rating survives and a stale rate can never re-enter a population.
 pub async fn rate_undone(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rating: f64) {
     conn.execute(
-        "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id, context) \
-         VALUES ('rate', NOW(), $1, $2, $3, $4, $5::text::json)",
+        "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id, context, \
+         undone_by_snapshot_id) VALUES ('rate', NOW(), $1, $2, $3, $4, $5::text::json, 1)",
         &[
             &thread_id,
             &issue_id,

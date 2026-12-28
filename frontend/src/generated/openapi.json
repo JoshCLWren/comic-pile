@@ -1312,6 +1312,13 @@
           "name": {
             "type": "string"
           },
+          "preview_covers": {
+            "description": "Up to three distinct catalog covers in source order (#7359).",
+            "items": {
+              "$ref": "#/components/schemas/CBLPreviewCover"
+            },
+            "type": "array"
+          },
           "revision_sha": {
             "type": "string"
           },
@@ -1320,6 +1327,22 @@
           },
           "source_repository": {
             "type": "string"
+          },
+          "year_end": {
+            "description": "Latest declared publication year, when known.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "year_start": {
+            "description": "Earliest declared publication year, when known.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1391,6 +1414,35 @@
           "folders",
           "direct_list_count",
           "total_list_count"
+        ],
+        "type": "object"
+      },
+      "CBLPreviewCover": {
+        "description": "One shared-catalog cover for a source list row.",
+        "properties": {
+          "cover_image_url": {
+            "description": "Stored provider cover. Only safe URLs reach the response.",
+            "type": "string"
+          },
+          "issue_number": {
+            "description": "Issue number the source list declares for that entry.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Position in the source list, starting at 1, of the first entry with this image.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "series_name": {
+            "description": "Series name the source list declares for that entry.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "series_name",
+          "issue_number",
+          "cover_image_url"
         ],
         "type": "object"
       },
@@ -9518,6 +9570,14 @@
           },
           "thread": {
             "$ref": "#/components/schemas/ThreadProgress"
+          },
+          "undo_snapshot_id": {
+            "description": "Exact pre-action undo snapshot for this rating (#7544). Restoring it\nreturns rating/read state, die and queue position to before this save.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -9854,7 +9914,7 @@
         "type": "object"
       },
       "ManualCreatorCredit": {
-        "description": "One manual creator credit as carried on a thread response.\n\nReaders rebuild this shape from `thread_manual_credits`, which the trigger\ndual-writes from `threads.manual_creator_credits` (#7586). The published\ncontract pins `name` and `roles` instead of an arbitrary value.",
+        "description": "One manual creator credit as carried on a thread response.\n\nReaders rebuild this shape from `thread_manual_credits` (#7586, #7776). The\npublished contract pins `name` and `roles` instead of an arbitrary value.",
         "properties": {
           "name": {
             "type": "string"
@@ -11757,6 +11817,19 @@
           "sort_order": {
             "format": "int32",
             "type": "integer"
+          },
+          "source_merge_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_pr_number": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "summary": {
             "type": "string"
@@ -14872,6 +14945,40 @@
         ],
         "type": "object"
       },
+      "RecordedSourceIdentity": {
+        "properties": {
+          "source_merge_sha": {
+            "type": "string"
+          },
+          "source_pr_number": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_pr_number",
+          "source_merge_sha"
+        ],
+        "type": "object"
+      },
+      "RecordedSourceIdentityResponse": {
+        "properties": {
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedSourceIdentity"
+            },
+            "type": "array"
+          },
+          "since": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identities",
+          "since"
+        ],
+        "type": "object"
+      },
       "RefreshTokenRequest": {
         "description": "Optional request body for token refresh; the refresh cookie is also accepted.",
         "properties": {
@@ -16177,6 +16284,17 @@
                 "format": "int32",
                 "type": [
                   "integer",
+                  "null"
+                ]
+              },
+              "snoozed_thread_ids": {
+                "description": "This reader's active, non-expired snoozed thread ids, ascending.\nThe browser replaces its cookie with this refreshed cache (#7907).",
+                "items": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "type": [
+                  "array",
                   "null"
                 ]
               },
@@ -29370,6 +29488,62 @@
           }
         },
         "summary": "`GET /api/v2/releases` — public, newest-first published release notes.",
+        "tags": [
+          "releases"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/releases/sourceIdentities": {
+      "get": {
+        "description": "Source PR number and merge SHA for every recorded release row in a bounded window, including internal and retracted rows. No release text is returned. No reader credential is needed.",
+        "operationId": "releases_recorded_sources",
+        "parameters": [
+          {
+            "description": "Source repository (owner/name)",
+            "in": "query",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Window start as ISO-8601 with timezone, within the last 720 hours",
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedSourceIdentityResponse"
+                }
+              }
+            },
+            "description": "Recorded source identities in the window"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid repository or window"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "summary": "`GET /api/v2/releases/sourceIdentities` — recorded source identities in a\nbounded release-time window, including hidden rows, with no release text.",
         "tags": [
           "releases"
         ],

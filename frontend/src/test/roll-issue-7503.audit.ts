@@ -183,8 +183,14 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
 
   // The die is visible, sized and clickable before the roll.
   const die = page.getByTestId('main-die-3d')
-  await expect(die).toBeVisible({ timeout: 15_000 })
+  const dieModel = die.locator('.dice-3d')
   await expect(die).toBeEnabled({ timeout: 15_000 })
+  // The 3D faces can still settle after the button is enabled; clicking before
+  // the idle model is stable makes Playwright fail the actionability check on a
+  // slow phone viewport (main Rendered UI Audit race). The lazy dice chunk can
+  // also still be mounting on a contended phone run, so allow the full load.
+  await expect(dieModel).toHaveAttribute('data-motion', 'idle', { timeout: 30_000 })
+  await expect(dieModel.locator('img[data-die-face="1"][data-state="loaded"]')).toHaveCount(1, { timeout: 30_000 })
   const dieBox = await die.evaluate((el) => {
     const r = el.getBoundingClientRect()
     return { x: r.x, y: r.y, width: r.width, height: r.height }
@@ -197,7 +203,13 @@ test('#7503 predicted rating names the offered issue and stays usable at this vi
   const offer = page.getByRole('region', { name: 'Your next comic' })
   const readIt = offer.getByRole('button', { name: 'Read it' })
   try {
-    await die.click()
+    // Use a real pointer at the measured button center. A synthetic click skips
+    // pointerdown (the tap timestamp) and can activate an obscured control.
+    const x = dieBox!.x + dieBox!.width / 2
+    const y = dieBox!.y + dieBox!.height / 2
+    expect(await die.evaluate((button, point) =>
+      button.contains(document.elementFromPoint(point.x, point.y)), { x, y })).toBe(true)
+    await page.mouse.click(x, y)
     await offers[0].requested
     await page.clock.fastForward(OFFER_DELAY_MS)
     await expect(readIt).toHaveCount(0)

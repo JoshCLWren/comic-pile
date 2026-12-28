@@ -135,6 +135,14 @@ for (const look of LOOKS) {
       await expect.poll(() => page.locator('.roll-rate-art img').evaluateAll(images =>
         images.length > 0 && images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
       )).toBe(true)
+      // Measure the settled screen, not the intentional reduced-motion entrance.
+      const stage = page.getByTestId('roll-rate-stage')
+      await stage.evaluate(async element => {
+        await Promise.all(element.getAnimations()
+          .filter(animation => animation instanceof CSSAnimation && animation.animationName === 'reduced-die-appear')
+          .map(animation => animation.finished))
+      })
+      await expect(stage).toHaveCSS('opacity', '1')
       await expectReadable(page, `rating over a ${cover} cover`, '[data-testid="rating-region-comic"]')
       await page.evaluate(() => window.scrollTo(0, 0))
       const back = await measureTextContrast(page, '[data-testid="roll-rate-back-to-queue"], [data-testid="roll-back-to-queue"]')
@@ -143,3 +151,13 @@ for (const look of LOOKS) {
     }
   })
 }
+
+test('#8015 measuring a surface does not fade its text for the next reading', async ({ page }) => {
+  // A long CSS transition makes an accidentally started fade observable without waiting for it.
+  await page.setContent('<style>button { color: #222; background: white; transition: color 60s linear }</style><button>Go to My Comics</button>')
+  const before = await measureTextContrast(page, 'button')
+  const after = await measureTextContrast(page, 'button')
+  expect(before).toHaveLength(1)
+  expect(hardToRead(before)).toEqual([])
+  expect(after).toEqual(before)
+})

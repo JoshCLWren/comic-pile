@@ -91,10 +91,10 @@ async fn seed_thread(ctx: &Ctx, title: &str, queue_position: i32, total_issues: 
         .unwrap()
         .query_one(
             "INSERT INTO threads (user_id, title, issues_remaining, total_issues,
-                                  queue_position, status, manual_creator_credits,
+                                  queue_position, status,
                                   is_test, is_blocked, queue_position_is_manual,
                                   created_at)
-             VALUES ($1, $2, $3, $3, $4, 'active', '[]'::json, false, false, false,
+             VALUES ($1, $2, $3, $3, $4, 'active', false, false, false,
                      NOW() - make_interval(mins => $4))
              RETURNING id",
             &[&ctx.user_id, &title, &total_issues, &queue_position],

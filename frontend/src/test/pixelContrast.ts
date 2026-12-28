@@ -13,6 +13,7 @@ export interface TextContrast {
   needed: number
 }
 
+const FREEZE_TRANSITIONS = '*, *::before, *::after { transition: none !important; }'
 const HIDE_TEXT = `*, *::before, *::after {
   color: transparent !important; -webkit-text-fill-color: transparent !important;
   text-decoration-color: transparent !important; text-shadow: none !important;
@@ -66,8 +67,24 @@ export async function measureTextContrast(page: Page, selector: string): Promise
   }, selector)
 
   const style = await page.addStyleTag({ content: HIDE_TEXT })
-  const screenshot = await page.screenshot({ scale: 'css' })
-  await style.evaluate(element => element.parentNode?.removeChild(element))
+  // Let the browser paint the hidden-text state (and any in-flight cover decode)
+  // before sampling the background pixels the reader actually sees.
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.all(Array.from(document.images).map(image => image.decode().catch(() => {})))
+    for (let frame = 0; frame < 4; frame += 1) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    }
+  })
+  const screenshot = await page.screenshot({ scale: 'css' }).finally(() =>
+    style.evaluate((element, freeze) => {
+      // Restore the ink before re-enabling transitions. Otherwise the audit starts
+      // a fade from transparent, and the next reading samples its own animation.
+      element.textContent = freeze
+      document.documentElement.getBoundingClientRect()
+      element.parentNode?.removeChild(element)
+    }, FREEZE_TRANSITIONS),
+  )
 
   return page.evaluate(async ({ measured, png }) => {
     const bytes = Uint8Array.from(atob(png), character => character.charCodeAt(0))

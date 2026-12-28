@@ -17,7 +17,7 @@ async fn upsert_global_issue_confirmed_preserves_user_1_authority_under_race() {
     first
         .batch_execute(
             r#"INSERT INTO users (id, username, created_at, is_admin, can_edit_comicvine) VALUES (1, 'authority-user-1', now(), true, true), (5, 'authority-user-5', now(), true, true);
-                INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, created_at, is_blocked, is_test, manual_creator_credits, queue_position_is_manual) VALUES (10, 1, 'Authority Race Thread', 1, 1, 'active', 1, now(), false, false, '[]', false);
+                INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, created_at, is_blocked, is_test, queue_position_is_manual) VALUES (10, 1, 'Authority Race Thread', 1, 1, 'active', 1, now(), false, false, false);
                 INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES (100, 10, '1', 'unread', now(), 1);
                 INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) VALUES (100, 'comicvine', 'issue', 'issue-100', 'https://comicvine.example/issue-100', '{"name":"Race Issue","issue_number":"1"}'::jsonb, now(), now());"#,
         )

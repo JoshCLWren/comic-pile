@@ -50,13 +50,14 @@ These are the required Chromium paths that must continue to run:
   regression lane uses). The audit build sets `BUILD_DICE_PLAYGROUND=1` so
   inventory specs that navigate to the dice playground page can run; production
   builds never set it.
-  CI: the `ui-audit` job installs only the pinned Chromium binaries via
+  CI: the nightly `rendered-audit` job in `.github/workflows/e2e-chromium-regression.yml`
+  (via `.github/actions/ui-audit`) installs only the pinned Chromium binaries via
   `pnpm --filter frontend exec playwright install chromium`. It deliberately does
   **not** use `--with-deps`: that path runs `apt-get install` for fonts/xfonts from
-  `security.ubuntu.com`, whose 503 responses broke the job on every PR. The
+  `security.ubuntu.com`, whose 503 responses broke the former PR job. The
   `ubuntu-24.04` runner already provides the browser system libraries, so no apt
   access is needed at runtime. The same rule applies to the
-  `e2e-chromium-regression` workflow.
+  `chromium-regression` job in that workflow.
 - Full E2E suite: `make verify-e2e` → `pnpm --filter frontend run test:e2e` (use focused Playwright specs locally; full suites run in CI unless explicitly requested).
 - P0 Chromium suite: `pnpm --filter frontend run test:e2e:p0`
   (`playwright.p0.config.ts`).
