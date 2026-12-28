@@ -25,7 +25,7 @@ async fn seed_identity(
         .execute(
             "INSERT INTO external_identities \
                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ($1, 'comicvine', 'issue', $2, $3::json, NOW(), NOW())",
+             VALUES ($1, 'comicvine', 'issue', $2, $3::text::json, NOW(), NOW())",
             &[&identity_id, &external_id, &metadata],
         )
         .await

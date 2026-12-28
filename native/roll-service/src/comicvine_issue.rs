@@ -165,7 +165,7 @@ SELECT jsonb_build_object(
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
    'metadata',metadata, 'needs_repair',needs_repair,
-   'publisher',publisher) FROM freshness)
+   'publisher',publisher, 'metron',metron) FROM freshness)
 )::text
 "#
 );
@@ -415,7 +415,7 @@ SELECT jsonb_build_object(
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
    'metadata',metadata, 'needs_repair',needs_repair,
-   'publisher',publisher) FROM freshness),
+   'publisher',publisher, 'metron',metron) FROM freshness),
  'arcs', COALESCE((SELECT jsonb_agg(jsonb_build_object(
    'id',arc_id,'reference',reference,'total',(SELECT total FROM arc_totals t WHERE t.arc_id=a.arc_id))
    ORDER BY ordinality) FROM arc_refs a),'[]'::jsonb),
