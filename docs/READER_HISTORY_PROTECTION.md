@@ -43,9 +43,10 @@ same trigger also writes a typed row into one archive table per source type
 blocked id lists and manual credits, `reader_history_events_archive`,
 `reader_history_issue_mappings`, `reader_history_series_mappings`, and the
 metadata-correction and read-operation-item archives). Reads use those typed
-tables; `reader_history_records.row_data` stays the dual-written rollback copy
-until drop issue #7657. `reader_history_events` projects the archived activity
-events from `reader_history_events_archive`.
+tables; `reader_history_records.row_data` stays the rollback copy for rows
+archived before #7657 step 1, but new archive rows no longer fill it. The
+column is dropped by the drop issue #7657 step 2. `reader_history_events`
+projects the archived activity events from `reader_history_events_archive`.
 Triggers copy the pre-mutation row before:
 
 - an `events` row is deleted or its issue/thread association, rating, type,
