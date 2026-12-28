@@ -144,6 +144,7 @@ async fn drop_refuses_incomplete_backfill_then_succeeds_with_cascades() {
 
     let tx = client.transaction().await.unwrap();
     tx.batch_execute(EXPAND).await.unwrap();
+    tx.batch_execute("SAVEPOINT before_drop").await.unwrap();
     // Seed valid elements that were never backfilled into the join table.
     tx.batch_execute(
         "INSERT INTO public.issue_duplicate_reconciliation_duplicate_issues
@@ -161,24 +162,27 @@ async fn drop_refuses_incomplete_backfill_then_succeeds_with_cascades() {
         message.contains("missing from the join table"),
         "unexpected guard error: {message}"
     );
-    tx.rollback().await.unwrap();
+    tx.batch_execute("ROLLBACK TO SAVEPOINT before_drop")
+        .await
+        .unwrap();
     assert_eq!(
-        join_rows(&client).await,
-        vec![(1, 101)],
-        "unbackfilled valid elements stopped the drop"
+        join_rows(&tx).await,
+        Vec::<(i64, i32)>::new(),
+        "guard rollback left the join table untouched"
     );
 
     // Restore the complete backfill; the drop then reports the discarded
     // NULL/orphan elements and preserves every valid join row.
-    client
-        .batch_execute(
-            "INSERT INTO public.issue_duplicate_reconciliation_duplicate_issues
-                 (reconciliation_id, issue_id)
-             VALUES (2, 102);",
-        )
-        .await
-        .unwrap();
-    let tx = client.transaction().await.unwrap();
+    tx.batch_execute(
+        "INSERT INTO public.issue_duplicate_reconciliations
+             (id, user_id, canonical_issue_id, duplicate_issue_ids, preview_token)
+         VALUES (2, 1, 100, ARRAY[102]::integer[], 'tok2');
+         INSERT INTO public.issue_duplicate_reconciliation_duplicate_issues
+             (reconciliation_id, issue_id)
+         VALUES (1, 101), (2, 102);",
+    )
+    .await
+    .unwrap();
     tx.batch_execute(DROP).await.unwrap();
     let column_count: i64 = tx
         .query_one(
