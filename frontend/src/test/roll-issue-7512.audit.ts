@@ -228,12 +228,18 @@ for (const viewport of VIEWPORTS) {
       // with its saved rating.
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await expect(page.getByTestId('roll-rate-stage')).toBeHidden()
+      // Just rated temporarily covers Last read so the saved rating can be undone.
+      const savedNotice = page.getByTestId('post-rate-floating-panel')
+      await expect(savedNotice).toContainText('Stage Comic 1')
+      await savedNotice.getByRole('button', { name: 'Dismiss rating saved notice' }).click()
       const lastReadPanel = page.getByTestId('last-read-floating-panel')
       await expect(lastReadPanel).toBeVisible()
       await expect(lastReadPanel).toContainText('Stage Comic 1')
       await expect(lastReadPanel).toContainText('Saved rating 4/5')
       // The rated issue's card in the pool reflects the saved read.
       await expect(page.getByTestId(`issue-card-trigger-${ISSUE_ID}`)).toBeVisible()
+
+      expect(followUps).toEqual(['GET /api/v2/roll/eligible-issue-ids'])
 
       const sinceSave = await msSincePageTimer(page, 'save')
       expect(sinceSave, 'the page saw the save click').toBeGreaterThan(0)
