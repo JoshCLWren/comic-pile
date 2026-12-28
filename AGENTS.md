@@ -69,7 +69,6 @@ the rule here.
 | Exactly one static Vercel API catch-all to the Rust function | `node scripts/check_static_vercel_routing.mjs` |
 | Only API file committed: `frontend/src/generated/openapi.json`. On conflict never hand-merge it. Run `pnpm run generate:api-contract` from the merged Rust source in the same PR | `pnpm run check:api-contract` |
 | Docs links, anchors, stale runtime claims, root sprawl | `python3 scripts/check_markdown_docs.py`, `node scripts/check_doc_code_paths.mjs` |
-| No ad-hoc overlays. Dialogs/menus use approved primitives | `frontend/src/unit/OverlayConformance.test.tsx` |
 | Tests and helpers never sleep. Delete a test that does ([ADR](docs/TEST_DEFAULTS_ADR.md)) | `python3 scripts/check_test_determinism.py` |
 | Frozen changelog is not edited; agent-instruction size and duplication | `python3 scripts/check_agent_context.py --base origin/main` |
 

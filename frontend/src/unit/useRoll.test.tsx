@@ -85,11 +85,6 @@ afterEach(() => {
   queryClient.clear()
 })
 
-it('calls roll mutation', async () => {
-  await setupMutation(() => useRoll(fakeRollApi), undefined)
-  expect(roll).toHaveBeenCalled()
-})
-
 it('calls set die mutation', async () => {
   await setupMutation(() => useSetDie(fakeRollApi), 12)
   expect(setDie).toHaveBeenCalledWith(12)

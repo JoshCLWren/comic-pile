@@ -176,13 +176,13 @@ describe('CreatorDetailPage', () => {
     expect(screen.getByRole('heading', { name: /Read, not rated/ })).toBeInTheDocument()
     // Issue rows deep-link to the exact canonical issue inside its thread
     // (#3626); the accessible name states what the link opens.
-    const ratedLink = screen.getByRole('link', { name: 'Open Series A #1 in its thread' })
+    const ratedLink = screen.getByRole('link', { name: 'Open Series A #1 in its series' })
     expect(ratedLink.getAttribute('href')).toBe('/thread/1?issue=11#issue-11')
-    expect(screen.getByRole('link', { name: 'Open Series B #3 in its thread' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Series B #3 in its series' })).toHaveAttribute(
       'href',
       '/thread/2?issue=13#issue-13',
     )
-    expect(screen.getByRole('link', { name: 'Open Series C #4 in its thread' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Series C #4 in its series' })).toHaveAttribute(
       'href',
       '/thread/3?issue=14#issue-14',
     )
@@ -526,7 +526,7 @@ describe('CreatorDetailPage highlights (#3092)', () => {
     // #3626: the card names the issue it opens instead of looking like a
     // series-only link.
     expect(screen.getByRole('link', { name: /Best Run #7/ })).toHaveAccessibleName(
-      'Open Best Run #7 in its thread',
+      'Open Best Run #7 in its series',
     )
   })
 
@@ -739,7 +739,7 @@ describe('CreatorDetailPage population scopes (#3579)', () => {
         'All verified credits. 2 rated issues back this average; each issue counts once even when several roles are credited.',
       ),
     ).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: 'Open Series A #2 in its thread' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Open Series A #2 in its series' })).toHaveAttribute(
       'href',
       '/thread/1?issue=12#issue-12',
     )

@@ -49,10 +49,10 @@ function countOccurrences(haystack: string, needle: string): number {
 }
 
 describe('SEO HTML generation', () => {
-  test('CBL Sources page has correct title and metadata', () => {
+  test('Shared Reading Lists page has correct title and metadata', () => {
     const route: RouteSeoEntryInput = {
       pattern: '/cbl-sources',
-      title: 'CBL Sources — Comic Pile',
+      title: 'Shared Reading Lists — Comic Pile',
       description: 'Browse trusted reading-order sources and add them to Reading Lists you own in ComicPile.',
       canonicalPath: null,
       visibility: 'private',
@@ -60,10 +60,10 @@ describe('SEO HTML generation', () => {
 
     const html = generateRouteHtml(route, BUILT_INDEX_HTML)
 
-    expect(html).toContain('<title>CBL Sources — Comic Pile</title>')
+    expect(html).toContain('<title>Shared Reading Lists — Comic Pile</title>')
     expect(html).toContain('Browse trusted reading-order sources and add them to Reading Lists you own in ComicPile.')
     expect(html).toContain('<meta name="robots" content="noindex, nofollow" />')
-    expect(html).toContain('<meta property="og:title" content="CBL Sources — Comic Pile" />')
+    expect(html).toContain('<meta property="og:title" content="Shared Reading Lists — Comic Pile" />')
     expect(html).toContain('<meta property="og:description" content="Browse trusted reading-order sources and add them to Reading Lists you own in ComicPile." />')
     expect(html).toContain('<meta property="og:url" content="https://comic-pile.vercel.app/cbl-sources" />')
     // Private routes carry neither a canonical link nor JSON-LD, including the
@@ -174,6 +174,6 @@ describe('SEO HTML generation', () => {
     expect(parsed['@graph'][1].name).toBe('ComicPile')
     expect(parsed['@graph'][1].featureList).toContain('Weighted by your history')
     expect(structuredData).toContain('"@context":"https://schema.org"')
-    expect(structuredData).toContain('continuity-aware and self-hosted')
+    expect(structuredData).toContain('reading-order aware and self-hosted')
   })
 })

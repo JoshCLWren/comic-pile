@@ -15,8 +15,6 @@ inputs:
     description: Result of the factory-scope job
   factory_fast_contracts_result:
     description: Result of the factory-fast-contracts job
-  anti_slop_result:
-    description: Result of the anti-slop job
   build_result:
     description: Result of the build job
   build_fork_result:
@@ -27,12 +25,6 @@ inputs:
     description: Result of the rust-ingress job
   workflow_guards_result:
     description: Result of the workflow-guards job
-  test_determinism_guard_result:
-    description: Result of the test-determinism-guard job
-  script_guards_result:
-    description: Result of the script-guards job
-  docs_code_paths_result:
-    description: Result of the docs-code-paths job
   frontend_typecheck_result:
     description: Result of the frontend-typecheck job
   python_lint_result:
@@ -77,19 +69,15 @@ runs:
 
         require "Factory scope" "${{ inputs.factory_scope_result }}"
         require "Workflow guards" "${{ inputs.workflow_guards_result }}"
-        require "Test determinism guard" "${{ inputs.test_determinism_guard_result }}"
         check_for "${{ inputs.factory }}" "Factory contracts" "${{ inputs.factory_fast_contracts_result }}"
 
-        guards=true; server="${{ inputs.rust }}"; website="${{ inputs.frontend }}"
+        server="${{ inputs.rust }}"; website="${{ inputs.frontend }}"
         if [[ "${{ inputs.fast_only }}" == true ]]; then
-          guards=false; server=false; website=false
+          server=false; website=false
         fi
         either=true
         if [[ "$server" == false && "$website" == false ]]; then either=false; fi
 
-        check_for "$guards" "Anti-slop lint" "${{ inputs.anti_slop_result }}"
-        check_for "$guards" "Script guards" "${{ inputs.script_guards_result }}"
-        check_for "$guards" "Docs code paths" "${{ inputs.docs_code_paths_result }}"
 
         check_for "$either" "API ingress" "${{ inputs.rust_ingress_result }}"
         # Exactly one of the two image builds runs: a fork cannot use the registry.

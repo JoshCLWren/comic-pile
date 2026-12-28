@@ -98,11 +98,11 @@ function mappingDetailSegment(mapping?: ComicVineMappingHealth | null): string {
     return `${metadataMissing} ${metadataMissing === 1 ? 'issue is' : 'issues are'} missing details`
   }
   if (mapping.status === 'partial') {
-    return `${mapping.confirmed_issue_count} of ${mapping.tracked_issue_count} mapped`
+    return `${mapping.confirmed_issue_count} of ${mapping.tracked_issue_count} matched`
   }
   return mapping.needs_mapping_count > 0
-    ? `${mapping.needs_mapping_count} issues need mapping`
-    : 'Mapping needed'
+    ? `${mapping.needs_mapping_count} issues need a ComicVine match`
+    : 'ComicVine match needed'
 }
 
 /**

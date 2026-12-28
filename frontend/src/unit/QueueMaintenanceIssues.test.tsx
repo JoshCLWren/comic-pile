@@ -120,17 +120,17 @@ describe('QueueMaintenanceIssues', () => {
     )
 
     expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent('2 matching issues')
-    expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent('1 unmapped')
+    expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent('1 not matched')
     expect(
       screen.getByTestId('queue-maintenance-issues'),
-    ).toHaveTextContent('1 mapped without art')
+    ).toHaveTextContent('1 matched without art')
     expect(screen.getByText('Read')).toBeInTheDocument()
-    expect(screen.getByText('Not mapped to ComicVine yet')).toBeInTheDocument()
-    expect(screen.getByText('Mapped, but no usable cover is stored')).toBeInTheDocument()
+    expect(screen.getByText('Not matched to ComicVine yet')).toBeInTheDocument()
+    expect(screen.getByText('Matched to ComicVine, but no usable cover is stored')).toBeInTheDocument()
     // The real mapping action replaces the former stub: its own status and
     // Map control for the exact unmapped issue.
-    expect(await screen.findByTestId('comic-mapping-map')).toHaveTextContent('Map')
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
+    expect(await screen.findByTestId('comic-mapping-map')).toHaveTextContent('Match')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not matched')
     expect(screen.getByRole('button', { name: 'Retry cover' })).toBeInTheDocument()
     expect(screen.getByTestId('queue-maintenance-limit')).toHaveTextContent(
       `Showing the first 2 matching issues for ${THREAD_TITLE}.`,
@@ -141,7 +141,7 @@ describe('QueueMaintenanceIssues', () => {
     renderIssues(maintenanceSummary({ unmapped_issue_count: 0 }))
 
     expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent('1 matching issue')
-    expect(screen.queryByText(/unmapped/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/not matched/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('queue-maintenance-limit')).not.toBeInTheDocument()
   })
 
@@ -181,7 +181,7 @@ describe('QueueMaintenanceIssues', () => {
 
   it.each([
     ['no_credits', /listed no creator credits/],
-    ['not_confirmed', /no longer has a confirmed ComicVine identity/],
+    ['not_confirmed', /no longer has a confirmed ComicVine match/],
     ['provider_not_configured', /not configured here/],
   ] as const)('treats %s as a terminal outcome', async (outcome, expected) => {
     const user = userEvent.setup()
@@ -198,7 +198,7 @@ describe('QueueMaintenanceIssues', () => {
     ['rate_limited', /wait 45s before retrying/],
     ['timeout', /timed out/],
     ['provider_unavailable', /unavailable right now/],
-    ['invalid_response', /metadata we could not use/],
+    ['invalid_response', /comic details we could not use/],
     ['persist_failed', /could not be saved/],
   ] as const)('keeps a retry for the retryable %s outcome', async (outcome, expected) => {
     const user = userEvent.setup()

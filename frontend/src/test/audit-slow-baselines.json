@@ -1,0 +1,7 @@
+{
+  "_comment": "Stored slow thresholds (ms) from recent audit runs. Update with: node frontend/scripts/update-audit-slow-baselines.mjs <playwright-json-report>. Values come from recent runs and can go down as well as up.",
+  "baselines": {
+    "die acknowledges the tap": 1000,
+    "#7520 result-hidden-and-inert": 150
+  }
+}

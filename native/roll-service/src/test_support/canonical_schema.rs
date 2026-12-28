@@ -68,6 +68,10 @@ fn load_canonical_schema() -> String {
         })
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
+        // `__seed_` migrations only load data, which the test template
+        // truncates. The catalog seed is 19 MB of a 20 MB schema, and every
+        // test process read and hashed it.
+        .filter(|path| !path.to_string_lossy().contains("__seed_"))
         .collect();
     let version = |path: &std::path::PathBuf| {
         path.file_name()

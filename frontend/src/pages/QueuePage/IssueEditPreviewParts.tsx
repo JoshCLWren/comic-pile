@@ -35,7 +35,7 @@ export function PreviewIssueRow({ item }: { item: IssuePreviewItem }) {
         <div className="flex flex-wrap gap-1 text-[var(--theme-text-muted)]">
           {item.is_read && <span data-testid="preview-read">Read</span>}
           {item.has_rating && <span data-testid="preview-rating">Rated</span>}
-          {item.is_mapped && <span data-testid="preview-mapped">Identity mapped</span>}
+          {item.is_mapped && <span data-testid="preview-mapped">Matched to ComicVine</span>}
           {item.frontier_label && <span data-testid="preview-frontier">{item.frontier_label}</span>}
           {item.is_duplicate && (
             <span className="text-[var(--theme-danger)]" data-testid="preview-duplicate">Possible physical duplicate</span>
@@ -64,7 +64,7 @@ export function AliasOfferList({
     >
       <div className="text-sm font-bold">Alias instead of a duplicate</div>
       <p className="text-xs text-[var(--theme-text-muted)]">
-        These numbers already exist as identity-mapped issues in another series. Accepting an
+        These numbers already exist as issues matched to ComicVine in another series. Accepting an
         alias skips that number here: the existing issue keeps its own series and is not added
         to this one, so no physical duplicate is created and nothing new is pending.
       </p>

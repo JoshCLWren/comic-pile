@@ -270,7 +270,7 @@ export function RollDiceButton({
         {!announcement && focused && !isRolling && (
           <>
             <span className="roll-dice-caption-meta">
-              {!hasRolled && 'In the pool'}
+              {!hasRolled && 'In this roll'}
               <span className={hasRolled ? undefined : 'sr-only'}>{!hasRolled && ': '}Face {focused.face} of {displaySides}</span>
             </span>
             <span className="roll-dice-caption-title" data-face-kind={focusedAction ? 'action' : 'comic'}>

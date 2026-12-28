@@ -28,9 +28,9 @@ type RefusedReasonCode =
 
 const REFUSED_REASON_LABEL: Record<RefusedReasonCode, string> = {
   row_not_approvable: 'the row is no longer safe to approve',
-  row_identity_changed: 'the provider identity changed after preview',
-  confirmed_mapping_conflict: 'the issue already has a different confirmed mapping',
-  duplicate_identity: 'two approved rows point at the same provider issue',
+  row_identity_changed: 'the ComicVine match changed after preview',
+  confirmed_mapping_conflict: 'the issue already has a different confirmed ComicVine match',
+  duplicate_identity: 'two approved rows point at the same ComicVine issue',
   provider_mismatch: 'the row belongs to a different provider',
   row_not_applicable: 'the issue is no longer available',
 }
@@ -102,10 +102,10 @@ export default function QueueMapSeriesOutcome({
       className="rounded-lg border border-[var(--theme-primary-action)]/40 bg-[var(--theme-bg-panel)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
     >
       {saved} {saved === 1 ? 'issue' : 'issues'}{' '}
-      {includesMetadataRefresh ? 'updated from' : 'mapped to'} {seriesName}.
+      {includesMetadataRefresh ? 'updated from' : 'matched to'} {seriesName}.
       {unresolved > 0 && ` ${unresolved} unresolved and left for review.`}
       {unchanged > 0 && ` ${unchanged} already linked and left unchanged.`}
-      {conflict > 0 && ` ${conflict} blocked by a conflicting confirmed mapping.`}
+      {conflict > 0 && ` ${conflict} blocked by a conflicting confirmed ComicVine match.`}
       {withoutCover.length > 0 &&
         ` ${withoutCover.length} saved without a cover (${coverReasons.join('; ')}).`}
       {refusedOther.length > 0 &&

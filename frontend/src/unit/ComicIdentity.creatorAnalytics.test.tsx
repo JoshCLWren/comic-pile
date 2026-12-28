@@ -213,7 +213,7 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
     }, { ratings_complete: false, upcoming_complete: true }))
 
     renderIdentity()
-    await waitFor(() => expect(screen.getByLabelText(/partial coverage — lower bound/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByLabelText(/partial coverage — the real number may be higher/)).toBeInTheDocument())
     expect(screen.getByText('17+ rated')).toBeInTheDocument()
     expect(screen.getByLabelText(/Average rating 3\.8.*partial coverage/)).toBeInTheDocument()
   })

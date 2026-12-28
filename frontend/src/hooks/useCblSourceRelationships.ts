@@ -13,7 +13,7 @@ export function useCblSourceRelationships(sourceId: number | null) {
   return useQuery({
     queryKey: queryKeys.cblSources.readingListRelationships(sourceId ?? 0),
     queryFn: () => {
-      if (sourceId === null) throw new Error('Choose a CBL source first.')
+      if (sourceId === null) throw new Error('Choose a shared reading list first.')
       return cblSourcesApi.readingListRelationships(sourceId)
     },
     enabled,

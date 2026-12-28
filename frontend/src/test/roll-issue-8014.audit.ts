@@ -218,7 +218,7 @@ test('#8014 Roll stays readable and usable over near-white and near-black covers
       await expect(page.getByTestId('creator-showcase-meta')).toContainText('First Creator')
       await expectOneWall(page, 'first', `${look.palette} ${look.mode} ${viewport.width}px`)
       const lines = await measureTextContrast(page, 'main')
-      expect(lines.map(line => line.text)).toEqual(expect.arrayContaining(['Candidates', 'Browse the pool']))
+      expect(lines.map(line => line.text)).toEqual(expect.arrayContaining(['Comics in this roll', 'Browse creators']))
       expect(hardToRead(lines), `${look.palette} ${look.mode} ${viewport.width}px: text on the wall`).toEqual([])
     }
 

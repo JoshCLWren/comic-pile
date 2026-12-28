@@ -82,7 +82,7 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let archived_events: i64 = conn
         .query_one(
             "SELECT count(*) FROM reader_history_events \
-             WHERE (row_data->>'thread_id')::int = $1 AND reason = 'event_deleted'",
+             WHERE thread_id = $1 AND reason = 'event_deleted'",
             &[&seeded.thread_id],
         )
         .await
@@ -96,7 +96,7 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let archived_ratings: i64 = conn
         .query_one(
             "SELECT count(*) FROM reader_history_events \
-             WHERE (row_data->>'thread_id')::int = $1 AND event_type = 'rate' AND rating IS NOT NULL",
+             WHERE thread_id = $1 AND event_type = 'rate' AND rating IS NOT NULL",
             &[&seeded.thread_id],
         )
         .await
@@ -106,8 +106,8 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
 
     let archived_issue_ids: Vec<i32> = conn
         .query(
-            "SELECT DISTINCT (row_data->>'issue_id')::int AS issue_id FROM reader_history_events \
-             WHERE (row_data->>'thread_id')::int = $1 AND event_type = 'rate' ORDER BY issue_id",
+            "SELECT DISTINCT issue_id FROM reader_history_events \
+             WHERE thread_id = $1 AND event_type = 'rate' ORDER BY issue_id",
             &[&seeded.thread_id],
         )
         .await

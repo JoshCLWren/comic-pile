@@ -114,7 +114,7 @@ describe('Reading List viewport save bar', () => {
     expect(within(bar).getByRole('button', { name: 'Discard changes' })).toBeDisabled()
     expect(screen.getByTestId('reading-list-save-bar-spacer')).toHaveAttribute('aria-hidden', 'true')
     // The bar is not part of the entry list that the reader scrolls through.
-    const ordered = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = screen.getByRole('list', { name: 'Custom list ordered issues' })
     expect(ordered).not.toContainElement(bar)
   })
 
@@ -169,7 +169,7 @@ describe('Reading List viewport save bar', () => {
     await screen.findByText('Series 01 #1')
     const bar = await openBar()
 
-    const ordered = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = screen.getByRole('list', { name: 'Custom list ordered issues' })
     // The ordered list's own pager is the sibling right after it; the finder
     // above has a second Next 30 for search results.
     // SAFETY: the list renders its pager div as the next element sibling whenever
