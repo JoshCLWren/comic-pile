@@ -22,7 +22,7 @@ def test_selection_animations_spec_covers_required_decisions() -> None:
 
     # pool-size-to-animation selection rule including die-matching case
     assert "Pool-size-to-animation selection rule" in text
-    assert "Supported die sizes are the fixed set **{4, 6, 8, 10, 12, 20}**" in text
+    assert "Supported die sizes are the fixed set **{2, 4, 6, 8, 10, 12, 20}**" in text
     assert "Pool size matches a supported die size" in text
 
     # unlock/progression and preference/rotation with no unresolved TBDs
