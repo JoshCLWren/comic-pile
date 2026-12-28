@@ -48,15 +48,15 @@ function generateStructuredData() {
         "@type": "WebSite",
         name: "ComicPile",
         url: productionOrigin,
-        description: "ComicPile is a dice-driven reading queue for your comic collection. Build your stack, roll the die, and read what comes up — continuity-aware and self-hosted.",
+        description: "ComicPile is a dice-driven reading stack for your comic collection. Build your stack, roll the die, and read what comes up — reading-order aware and self-hosted.",
       },
       {
         "@type": "SoftwareApplication",
         name: "ComicPile",
         url: productionOrigin,
-        description: "ComicPile is a dice-driven reading queue for your comic collection. Build your stack, roll the die, and read what comes up — continuity-aware and self-hosted.",
+        description: "ComicPile is a dice-driven reading stack for your comic collection. Build your stack, roll the die, and read what comes up — reading-order aware and self-hosted.",
         applicationCategory: "WebApplication",
-        featureList: ["Weighted by your history", "Continuity-aware", "No external dependencies", "Built for the long stack"],
+        featureList: ["Weighted by your history", "Reading-order aware", "Self-hosted by design", "Built for the long stack"],
       },
     ],
   })

@@ -139,44 +139,34 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(screen.getByText('Your Reading Boundaries')).toBeInTheDocument(),
+      expect(screen.getByText('Your Reading Order')).toBeInTheDocument(),
     )
-    expect(within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByText('Blocked by Animal Man')).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Your Reading Order' })).getByText('Blocked by Animal Man')).toBeVisible()
   })
 
   it('suppresses empty panels when no edges exist', async () => {
     renderPillar(baseContext)
 
-    expect(screen.queryByText('Your Reading Boundaries')).not.toBeInTheDocument()
+    expect(screen.queryByText('Your Reading Order')).not.toBeInTheDocument()
   })
 
-  it('labels mixed-direction dependency edges as Prerequisites', async () => {
+  it('uses a neutral heading when reading order links run both ways', async () => {
     const context: ReaderContextResponse = {
       ...baseContext,
       local_chain: {
         issues: [
-          {
-            issue_id: 101,
-            issue_number: '2',
-            position: 2,
-            status: 'unread',
-            relation: 'current',
-            rating: null,
-            crossover_memberships: [],
-          },
+          { issue_id: 101, issue_number: '2', position: 2, status: 'unread', relation: 'current', rating: null, crossover_memberships: [] },
         ],
         edges: [
           {
-            id: 11,
-            kind: 'dependency',
-            source_issue_id: 98,
-            target_issue_id: 102,
-            source_thread_id: 7,
-            target_thread_id: 8,
-            source_label: 'Source',
-            target_label: 'Target',
-            note: null,
-            explanation: 'A dependency',
+            id: 11, kind: 'dependency', source_issue_id: 98, target_issue_id: 101,
+            source_thread_id: 7, target_thread_id: 1, source_label: 'Earlier issue',
+            target_label: 'Current issue', note: null, explanation: null,
+          },
+          {
+            id: 12, kind: 'dependency', source_issue_id: 101, target_issue_id: 102,
+            source_thread_id: 1, target_thread_id: 8, source_label: 'Current issue',
+            target_label: 'Later issue', note: null, explanation: null,
           },
         ],
       },
@@ -184,9 +174,10 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
 
     renderPillar(context)
 
-    await waitFor(() =>
-      expect(screen.getByText('Prerequisites:')).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(screen.getByText('Reading order links:')).toBeInTheDocument())
+    expect(screen.getAllByText('Earlier issue')[0]).toBeVisible()
+    expect(screen.getAllByText('Later issue')[0]).toBeVisible()
+    expect(screen.queryByText('Read first:')).not.toBeInTheDocument()
   })
 
   it('renders edge endpoint as a span when threadId is null', async () => {
@@ -224,9 +215,9 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(screen.getByText('Your Reading Boundaries')).toBeInTheDocument(),
+      expect(screen.getByText('Your Reading Order')).toBeInTheDocument(),
     )
-    const boundaries = within(screen.getByRole('region', { name: 'Your Reading Boundaries' }))
+    const boundaries = within(screen.getByRole('region', { name: 'Your Reading Order' }))
     expect(boundaries.getByText('Orphan A')).toBeVisible()
     expect(boundaries.getByText('Orphan B')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Open series for Orphan A' })).not.toBeInTheDocument()
@@ -267,7 +258,7 @@ describe('ReadingContextPillar dependency and continuity edges', () => {
     renderPillar(context)
 
     await waitFor(() =>
-      expect(within(screen.getByRole('region', { name: 'Your Reading Boundaries' })).getByText('fallback note text')).toBeInTheDocument(),
+      expect(within(screen.getByRole('region', { name: 'Your Reading Order' })).getByText('fallback note text')).toBeInTheDocument(),
     )
   })
 })

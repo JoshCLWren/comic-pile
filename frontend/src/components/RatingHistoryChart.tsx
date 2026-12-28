@@ -432,7 +432,7 @@ export function RatingHistoryChart({ ratedIssues, totalRatings, className = '' }
               <th scope="col">Issue</th>
               <th scope="col">Rating</th>
               <th scope="col">Date</th>
-              <th scope="col">Thread</th>
+              <th scope="col">Series</th>
             </tr>
           </thead>
           <tbody>

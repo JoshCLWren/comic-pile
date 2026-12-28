@@ -167,7 +167,7 @@ export function IssueCreatePreviewModal({
             Nothing will be added to {response.thread_title}
             {skippedNumbers.length > 0 ? ` (${skippedNumbers.join(', ')} skipped)` : ''}. The
             accepted {skippedNumbers.length === 1 ? 'alias stays' : 'aliases stay'} in the
-            series that already holds the identity mapping, so no issue is created here and
+            series where the issue is already matched to ComicVine, so no issue is created here and
             there is nothing to undo or remove.
           </p>
         )}

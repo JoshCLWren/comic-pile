@@ -363,7 +363,7 @@ describe('formatImportConflictMessage', () => {
 
     expect(
       formatImportConflictMessage(error, { seriesName: 'Astonishing X-Men', issueNumber: '1' }),
-    ).toBe('Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that thread instead of adding a duplicate.')
+    ).toBe('Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that series instead of adding a duplicate.')
   })
 
   it('names the existing series thread for an occupied issue number', () => {

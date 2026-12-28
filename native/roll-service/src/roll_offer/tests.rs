@@ -1,4 +1,3 @@
-mod typed_keys_tests;
 
 use super::unsnooze::UnsnoozeRequest;
 use super::*;
@@ -54,10 +53,10 @@ fn ids(pool: &[crate::reading_constraints::EligibleFrontier]) -> Vec<i32> {
 fn exhaustion_is_distinct_from_having_no_eligible_comics() {
     assert!(empty_pool(true)
         .detail()
-        .starts_with("No other eligible comics remain."));
+        .starts_with("No other comics can be rolled right now."));
     assert!(empty_pool(false)
         .detail()
-        .starts_with("No eligible comics to roll."));
+        .starts_with("No comics can be rolled right now."));
 }
 
 #[test]

@@ -69,7 +69,7 @@ export function useArrivalReset({
       focusedIssueRef.current = null
       setDeepLinkedIssueId(null)
       if (hasIssueParam) {
-        setDeepLinkNotice("That issue isn't in this thread.")
+        setDeepLinkNotice("That issue isn't in this series.")
       } else {
         setDeepLinkNotice(null)
       }
@@ -176,7 +176,7 @@ export function useDeepLinkArrival({
       setDeepLinkedIssueId(null)
       focusedIssueRef.current = null
       if (hasIssueParam && requestedIssueId === 0) {
-        setDeepLinkNotice("That issue isn't in this thread.")
+        setDeepLinkNotice("That issue isn't in this series.")
       }
       return
     }
@@ -189,7 +189,7 @@ export function useDeepLinkArrival({
         // Pagination exhausted or failed without finding the target; clear any
         // stale highlight from a previous navigation.
         setDeepLinkedIssueId(null)
-        setDeepLinkNotice("That issue isn't in this thread.")
+        setDeepLinkNotice("That issue isn't in this series.")
       }
       return
     }

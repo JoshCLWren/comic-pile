@@ -63,8 +63,8 @@ describe('RollRecoveryCard', () => {
     fireEvent.click(summary)
 
     expect(details).toHaveAttribute('open')
-    expect(screen.getByRole('list', { name: 'Dependency path 1' })).toHaveTextContent('Event Alpha')
-    expect(screen.getByRole('list', { name: 'Dependency path 2' })).toHaveTextContent('Parallel branch')
+    expect(screen.getByRole('list', { name: 'Read-first path 1' })).toHaveTextContent('Event Alpha')
+    expect(screen.getByRole('list', { name: 'Read-first path 2' })).toHaveTextContent('Parallel branch')
     expect(screen.getAllByText('Readable now')).toHaveLength(2)
     expect(screen.getAllByText('crossover')).toHaveLength(2)
   })
@@ -82,7 +82,7 @@ describe('RollRecoveryCard', () => {
       />,
     )
 
-    expect(screen.getByRole('alert')).toHaveTextContent('contains a cycle')
+    expect(screen.getByRole('alert')).toHaveTextContent('contains a loop')
   })
 
   it('shows depth-limit diagnostics instead of presenting a truncated chain as complete', () => {
@@ -98,7 +98,7 @@ describe('RollRecoveryCard', () => {
       />,
     )
 
-    expect(screen.getByRole('alert')).toHaveTextContent('deeper than ComicPile can safely traverse')
+    expect(screen.getByRole('alert')).toHaveTextContent('deeper than ComicPile can safely follow')
   })
 
   it('shows recommendations without a mutating action before safe replacement exists', () => {
@@ -136,7 +136,7 @@ describe('RollRecoveryCard', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'Original Roll' })).toBeInTheDocument()
-    expect(screen.getByText(/No readable prerequisite is available yet/)).toBeInTheDocument()
+    expect(screen.getByText(/No read-first comic is available to start yet/)).toBeInTheDocument()
   })
 
   it('shows a non-destructive loading state while recovery guidance is being resolved', () => {

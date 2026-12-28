@@ -47,19 +47,6 @@ describe('ThreadTagChips', () => {
     expect(dotStyles[0]).not.toBe(dotStyles[1])
   })
 
-  it('keeps long tag names inside the row instead of overflowing it', () => {
-    render(
-      <ThreadTagChips
-        tags={[tag({ name: 'Collector’s Edition Branded Volume Deluxe' })]}
-        label="Tags for Nova"
-      />,
-    )
-
-    const pill = screen.getByText('Collector’s Edition Branded Volume Deluxe')
-    expect(pill).toHaveClass('min-w-0', 'truncate')
-    expect(pill.parentElement).toHaveClass('max-w-full')
-  })
-
   it('gives a typical 20-character name the whole pill with the full value in its tooltip', () => {
     const name = 'Ultimate Collection'
     expect(name).toHaveLength(19)

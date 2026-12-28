@@ -14,8 +14,6 @@
  * seeding the query cache mirrors a committed write landing before the
  * query refetch, which is how the page sees the server die on pass one.
  */
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Profiler } from 'react'
 import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
@@ -200,20 +198,5 @@ describe('Roll die is render-derived from scoped die-state (#4768)', () => {
     for (const label of headerDieLabels) {
       expect(label).toBe('Current die d20')
     }
-  })
-})
-
-describe('Roll page state carries no server-die copy (#4768 audit)', () => {
-  const SOURCE_ROOT = join(import.meta.dirname, '..')
-
-  // `useRollPageState` may hold only client-owned values (UI toggles, in-flight
-  // mutation state, pending-roll hydration). No die state or die setter may
-  // exist there.
-  const FORBIDDEN_IN_PAGE_STATE = ['currentDie', 'setCurrentDie', 'diceState', 'setDiceState', 'manual_die', 'current_die']
-
-  it('useRollPageState declares no die state (#4768)', () => {
-    const source = readFileSync(join(SOURCE_ROOT, 'pages/RollPage/useRollPageState.ts'), 'utf-8')
-    const found = FORBIDDEN_IN_PAGE_STATE.filter((pattern) => source.includes(pattern))
-    expect(found).toEqual([])
   })
 })

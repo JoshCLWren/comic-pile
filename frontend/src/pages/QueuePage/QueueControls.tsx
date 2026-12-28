@@ -8,7 +8,7 @@ const SEARCH_DEBOUNCE_MS = 400
 
 const BROWSE_FILTERS: readonly { value: QueueBrowseFilter; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'unmapped', label: 'Unmapped' },
+  { value: 'unmapped', label: 'Not matched' },
   { value: 'missing_cover', label: 'Missing covers' },
   { value: 'upcoming', label: 'Upcoming' },
   { value: 'blocked', label: 'Blocked' },

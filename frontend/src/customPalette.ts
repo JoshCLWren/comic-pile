@@ -36,7 +36,7 @@ export const CUSTOM_PALETTE_ROLE_META: Record<CustomPaletteRole, CustomPaletteRo
   },
   order: {
     label: 'Reading-order accent',
-    description: 'Continuity, dependencies and reading-order emphasis.',
+    description: 'Reading order and read-first emphasis.',
   },
 }
 

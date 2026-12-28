@@ -37,16 +37,16 @@ describe('CustomCBLBuilder', () => {
   it('says so when a global CBL source search matches nothing instead of rendering silently (#5485)', async () => {
     server.discover.mockResolvedValue([])
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     await screen.findByText('Starman #55')
-    fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-    fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Batman' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Replace using a shared reading list' }))
+    fireEvent.change(screen.getByLabelText('Search shared reading lists'), { target: { value: 'Batman' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find reading lists' }))
     expect(await screen.findByRole('status')).toHaveTextContent(
-      /No active global CBL sources match .Batman./,
+      /No shared reading lists match .Batman./,
     )
-    expect(screen.queryByLabelText('Global CBL source candidates')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Shared reading list results')).not.toBeInTheDocument()
   })
   it('explains a Create cycle with named comics and an owned prerequisite editor link', async () => {
     server.create.mockRejectedValueOnce(new HttpFailure(422, { detail: {
@@ -59,17 +59,17 @@ describe('CustomCBLBuilder', () => {
         }],
       } }))
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(screen.getByLabelText('New custom CBL name'), { target: { value: 'My new list' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(screen.getByLabelText('New custom list name'), { target: { value: 'My new list' } })
     fireEvent.click(screen.getByRole('button', { name: /^Create$/ }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('A reading cycle prevents creating this list')
     expect(alert).toHaveTextContent('X-Force/Champions Annual 1998 → X-Force #85')
     expect(alert).toHaveTextContent('No new list was saved')
     expect(alert).not.toHaveTextContent('1002365')
-    expect(screen.getByLabelText('New custom CBL name')).toHaveValue('My new list')
-    expect(screen.getByRole('link', { name: 'Review prerequisites for X-Force #85' })).toHaveAttribute('href', '/thread/12?prerequisites=1')
-    fireEvent.change(screen.getByLabelText('Custom CBL'), { target: { value: '9' } })
+    expect(screen.getByLabelText('New custom list name')).toHaveValue('My new list')
+    expect(screen.getByRole('link', { name: 'Review what to read first for X-Force #85' })).toHaveAttribute('href', '/thread/12?prerequisites=1')
+    fireEvent.change(screen.getByLabelText('Custom list'), { target: { value: '9' } })
     await waitFor(() => expect(screen.queryByText(/A reading cycle/)).not.toBeInTheDocument())
   })
   const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
@@ -123,8 +123,8 @@ describe('CustomCBLBuilder', () => {
     server.get.mockResolvedValue(longList)
     server.update.mockResolvedValue(longList)
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     await screen.findByText('Hellboy and the B.P.R.D.: The Long Night #1')
     expect(screen.getAllByTestId('reading-list-entry')).toHaveLength(30)
     await waitFor(() => expect(fetchCards).toHaveBeenCalledWith(entries.slice(0, 30).map((entry) => entry.issue_id)))
@@ -167,8 +167,8 @@ describe('CustomCBLBuilder', () => {
     }))
     server.get.mockResolvedValue({ ...existingList, issue_count: entries.length, entries })
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     await screen.findByText('Mobile Reading Series #1')
     const navigation = screen.getByLabelText('Reading List navigation')
     const scrollTo = vi.fn()
@@ -196,9 +196,9 @@ describe('CustomCBLBuilder', () => {
       { issue_id: 40003, thread_id: 9103, series_name: 'Starman', issue_number: '1', status: 'unread', cover_image_url: null },
     ])
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    await user.type(await screen.findByLabelText('Search issues for custom CBL'), 'Mutant X #1{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    await user.selectOptions(await screen.findByLabelText('Custom list'), '9')
+    await user.type(await screen.findByLabelText('Search issues for this custom list'), 'Mutant X #1{Enter}')
     expect(await screen.findByRole('button', { name: /Mutant X #1\s*Series ID 9101/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Mutant X #1\s*Series ID 9102/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Starman #1\s*Series ID 9103/ })).toBeInTheDocument()
@@ -211,9 +211,9 @@ describe('CustomCBLBuilder', () => {
       { issue_id: 30003, thread_id: 9002, series_name: 'Fantastic Four', issue_number: '2', status: 'unread' },
     ])
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    const input = await screen.findByLabelText('Search issues for custom CBL')
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    await user.selectOptions(await screen.findByLabelText('Custom list'), '9')
+    const input = await screen.findByLabelText('Search issues for this custom list')
     await user.type(input, 'Fantastic Four{Enter}')
     await waitFor(() => expect(server.searchIssues).toHaveBeenCalledWith('Fantastic Four'))
     const first = await screen.findByRole('button', { name: /Fantastic Four #1/ })
@@ -235,7 +235,7 @@ describe('CustomCBLBuilder', () => {
     await user.keyboard('{Enter}')
     expect(input).toHaveFocus()
     expect(screen.getByRole('status')).toHaveTextContent('Added Fantastic Four #1 to this list.')
-    const ordered = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = screen.getByRole('list', { name: 'Custom list ordered issues' })
     expect(ordered).toHaveTextContent('Fantastic Four #1')
     expect(ordered).not.toHaveTextContent('Fantastic Four #2')
     expect(first).not.toBeInTheDocument()
@@ -243,9 +243,9 @@ describe('CustomCBLBuilder', () => {
   it('hides results from the previous query while a different search is being typed', async () => {
     const user = userEvent.setup()
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
-    const input = await screen.findByLabelText('Search issues for custom CBL')
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    await user.selectOptions(await screen.findByLabelText('Custom list'), '9')
+    const input = await screen.findByLabelText('Search issues for this custom list')
     await user.type(input, 'JSA{Enter}')
     await waitFor(() => expect(server.searchIssues).toHaveBeenCalledWith('JSA'))
     expect(await screen.findByRole('button', { name: /JSA #1/ })).toBeVisible()
@@ -276,12 +276,12 @@ describe('CustomCBLBuilder', () => {
     }
     server.update.mockResolvedValue(saved)
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    const select = await screen.findByLabelText('Custom CBL')
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    const select = await screen.findByLabelText('Custom list')
     fireEvent.change(select, { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expect(screen.getByText('All-Star Comics #1')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Search issues for custom CBL'), {
+    fireEvent.change(screen.getByLabelText('Search issues for this custom list'), {
       target: { value: 'JSA' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Find issues' }))
@@ -317,15 +317,15 @@ describe('CustomCBLBuilder', () => {
     server.create.mockResolvedValue(created)
     server.get.mockResolvedValue(created)
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(screen.getByLabelText('New custom CBL name'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(screen.getByLabelText('New custom list name'), {
       target: { value: '  Cosmic detour  ' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => {
       expect(server.create).toHaveBeenCalledWith({ name: 'Cosmic detour', issue_ids: [] })
     })
-    expect(await screen.findByText('This custom CBL is empty. Search for issues above to build it.')).toBeInTheDocument()
+    expect(await screen.findByText('This custom list is empty. Search for issues above to build it.')).toBeInTheDocument()
   })
   it('reorders, removes, saves, exports, and deletes an existing custom CBL', async () => {
     const onlyAllStar = {
@@ -352,13 +352,13 @@ describe('CustomCBLBuilder', () => {
       value: vi.fn(),
     })
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expandEntry('All-Star Comics #1'); fireEvent.click(screen.getByRole('button', { name: 'Move All-Star Comics #1 earlier' }))
     expandEntry('Starman #55'); fireEvent.click(screen.getByRole('button', { name: 'Remove Starman #55 from this list' }))
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: '   ' } })
-    expect(screen.getByText('Save this custom CBL before applying or exporting it.')).toBeInTheDocument()
+    expect(screen.getByText('Save this custom list before applying or exporting it.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
       expect(server.update).toHaveBeenCalledWith(9, {
@@ -383,35 +383,35 @@ describe('CustomCBLBuilder', () => {
     // not a native window.confirm the harness auto-dismisses.
     const deleteButton = screen.getByRole('button', { name: 'Delete' })
     fireEvent.click(deleteButton)
-    expect(screen.getByRole('dialog', { name: 'Delete custom CBL' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Delete custom list' })).toBeInTheDocument()
     expect(server.delete).not.toHaveBeenCalled()
     // Cancelling keeps the saved list exactly as it is.
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete custom CBL' })).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete custom CBL' })).not.toBeInTheDocument())
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete custom list' })).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete custom list' })).not.toBeInTheDocument())
     expect(server.delete).not.toHaveBeenCalled()
-    expect(screen.getByLabelText('Custom CBL')).toHaveValue('9')
+    expect(screen.getByLabelText('Custom list')).toHaveValue('9')
     fireEvent.click(deleteButton)
-    fireEvent.click(screen.getByRole('button', { name: 'Delete custom CBL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete custom list' }))
     await waitFor(() => expect(server.delete).toHaveBeenCalledWith(9))
-    expect(await screen.findByRole('status')).toHaveTextContent('Custom CBL deleted.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Custom list deleted.')
     anchorClick.mockRestore()
   })
   it('keeps the delete confirmation open with a visible error when deletion fails', async () => {
     server.delete.mockRejectedValue(new Error('Deletion unavailable'))
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete custom CBL' }))
-    const dialog = screen.getByRole('dialog', { name: 'Delete custom CBL' })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete custom list' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete custom list' })
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Deletion unavailable')
     // The list survives the failed deletion and stays loaded for a retry.
     expect(screen.getByText('Starman #55')).toBeInTheDocument()
     // Reopening must not resurrect the previous failure as if it just happened.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    const reopened = screen.getByRole('dialog', { name: 'Delete custom CBL' })
+    const reopened = screen.getByRole('dialog', { name: 'Delete custom list' })
     expect(within(reopened).queryByRole('alert')).not.toBeInTheDocument()
   })
   it('saves strict mode with positional gates and list-local skips', async () => {
@@ -424,8 +424,8 @@ describe('CustomCBLBuilder', () => {
       ],
     })
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('All-Star Comics #1')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), { target: { value: 'after_previous' } })
@@ -449,13 +449,13 @@ describe('CustomCBLBuilder', () => {
   it('warns when overriding a strict list to loose or any-order reading', async () => {
     server.get.mockResolvedValue({ ...existingList, mode: 'strict' })
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /^Strict/ })).toBeChecked()
     // #7229: leaving strict removes the continuity waits for either softer
     // mode, so the warning names both and no longer says "Loose order".
-    const warning = /Changing away from strict order removes continuity waits that keep spoilers behind earlier issues/
+    const warning = /Changing away from strict order removes reading-order waits that keep spoilers behind earlier issues/
     fireEvent.click(screen.getByRole('radio', { name: /^Loose/ }))
     expect(screen.getByText(warning)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Any order/ }))
@@ -482,8 +482,8 @@ describe('CustomCBLBuilder', () => {
         entries: [existingList.entries[0], { ...existingList.entries[1], gate: 'after_previous' }],
       })
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
       target: { value: 'after_previous' },
@@ -526,8 +526,8 @@ describe('CustomCBLBuilder', () => {
           },
         }))
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
       target: { value: 'after_previous' },
@@ -568,8 +568,8 @@ describe('CustomCBLBuilder', () => {
           },
         }))
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
       target: { value: 'after_previous' },
@@ -587,8 +587,8 @@ describe('CustomCBLBuilder', () => {
   })
   it('preserves unsaved gate and skip edits when the selected list refreshes', async () => {
     const { client } = renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     await screen.findByText('Starman #55')
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
       target: { value: 'after_previous' },
@@ -669,8 +669,8 @@ describe('CustomCBLBuilder', () => {
           },
         }))
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    const select = await screen.findByLabelText('Custom CBL')
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    const select = await screen.findByLabelText('Custom list')
     fireEvent.change(select, { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expandEntry('All-Star Comics #1'); fireEvent.change(screen.getByLabelText('Wait behavior for All-Star Comics #1'), {
@@ -694,8 +694,8 @@ describe('CustomCBLBuilder', () => {
       warnings: ['Strict list omits 2 unread Issues from Golden Path Series: #2, #3'],
     })
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Strict/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))

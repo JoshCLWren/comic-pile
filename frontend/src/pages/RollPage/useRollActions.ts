@@ -24,6 +24,9 @@ import {
   type RollLandingAnnouncement,
 } from './rollLandingTypes'
 
+import { chooseSelectionAnimation, isDieSelectionAnimation } from './selectionAnimations'
+import { useSelectionAnimationPlayback } from './selectionAnimations/useSelectionAnimationPlayback'
+
 export { ROLL_ACTION_ANNOUNCE_MS, ROLL_SETTLE_TIMEOUT_MS, type RollLandingAnnouncement } from './rollLandingTypes'
 
 /**
@@ -44,6 +47,9 @@ export function useRollActions({
   onSeriesSnoozed,
   getFaceArt = () => null,
   getDieSides = () => 6,
+  getPoolSize,
+  getSelectionAnimationPreference,
+  getSelectionAnimationUnlock,
   reducedMotion = false,
 }: UseRollActionsParams) {
   const {
@@ -61,9 +67,6 @@ export function useRollActions({
   const refreshPool = rollMutation.refreshPoolAfterResult
   const { handleThreadClick, handleShufflePool, performShuffle, handleAction, handleSetDie } =
     useRollThreadActions({ state, pendingSelection, navigate, mutations, onSnoozeRefreshFailed })
-
-  const recoverPendingRollConflict = () =>
-    recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
 
   // A native button disables after the first click re-renders, but two taps in
   // the same tick would otherwise start two roll intervals before that render.
@@ -94,42 +97,39 @@ export function useRollActions({
   const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
-
   const sequenceRef = useRef<(PendingRollSequence & { passedComic: string }) | null>(null)
+  const { selectionAnimation, setSelectionAnimation, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
 
   const clearSettleTimeout = useCallback(() => {
-    if (settleTimeoutRef.current) {
-      clearTimeout(settleTimeoutRef.current)
-      settleTimeoutRef.current = null
-    }
+    if (settleTimeoutRef.current) { clearTimeout(settleTimeoutRef.current); settleTimeoutRef.current = null }
   }, [])
-
   const clearAnnounceTimeout = useCallback(() => {
-    if (announceTimeoutRef.current) {
-      clearTimeout(announceTimeoutRef.current)
-      announceTimeoutRef.current = null
-    }
+    if (announceTimeoutRef.current) { clearTimeout(announceTimeoutRef.current); announceTimeoutRef.current = null }
   }, [])
   const clearSequence = useCallback(() => {
     // A committed landing dropped before its reveal still reads the pool once (#7511).
     if (sequenceRef.current != null) refreshPool?.()
     sequenceRef.current = null
+    clearNonDieReveal()
     clearSettleTimeout()
     clearAnnounceTimeout()
     setLandingAnnouncement(null)
-  }, [clearSettleTimeout, clearAnnounceTimeout, refreshPool])
+  }, [clearSettleTimeout, clearAnnounceTimeout, clearNonDieReveal, refreshPool])
 
   // A rating view opened by another path (pending recovery, Rate, Roll Again)
   // supersedes any sequence still waiting for a renderer settle. Leaving Rate
   // does the same: an old offer must never reopen after its view was dismissed.
   useEffect(() => {
     const seq = sequenceRef.current
+    const nonDie = nonDieRevealRef.current
     // Roll Again deliberately keeps the previous rating selection mounted
     // while its new offer is animating above it. The response has a different
     // thread id by design, so the normal stale-sequence guard must not cancel
     // this in-flight reroll (#7435).
     if (rerollInFlightRef.current) return
-    if (seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id) {
+    const stale = (seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id)
+      || (nonDie != null && selectedThreadId != null && selectedThreadId !== nonDie.response.thread_id)
+    if (stale) {
       clearSequence()
       clearRerollPresentation()
       setIsRolling(false)
@@ -290,23 +290,17 @@ export function useRollActions({
 
   function failOffer(message: string, options: { suppressPending?: boolean; restorePending?: boolean } = {}) {
     const { suppressPending = false, restorePending = false } = options
-    clearSequence()
-    clearRerollPresentation()
-    rollGuardRef.current = false
-    suppressPendingAutoOpenRef.current = suppressPending
-    setIsRolling(false)
-    launchRef.current = null
-    setLaunch(null)
-    setSpin(null)
-    setErrorMessage(message)
+    clearSequence(); clearRerollPresentation(); rollGuardRef.current = false
+    suppressPendingAutoOpenRef.current = suppressPending; setIsRolling(false)
+    launchRef.current = null; setLaunch(null); setSpin(null); setErrorMessage(message)
     if (restorePending) {
       const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
-      if (pending) {
-        void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
-        setErrorMessage(message) // enterRatingView clears it; keep the failure visible.
-      }
+      if (pending) { void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending)); setErrorMessage(message) }
     }
   }
+
+  const recoverPendingRollConflict = () =>
+    recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
 
   const recoverReroll = (passedThreadId: number) =>
     recoverCommittedReroll({ pendingSelection, enterRatingView }, passedThreadId)
@@ -341,6 +335,30 @@ export function useRollActions({
         ? await rollMutation.mutate()
         : await rerollMutation.mutate(passedThreadId)
       if (attemptRef.current !== attempt) return
+
+      const choice = isReroll
+        ? ({ id: 'die', reason: 'die-matching-pool' } as const)
+        : chooseSelectionAnimation({ poolSize: getPoolSize?.() ?? getDieSides(), preference: getSelectionAnimationPreference?.() ?? 'auto', unlock: getSelectionAnimationUnlock?.() ?? null })
+
+      // Non-die animations play the pre-decided server result (response is already in hand).
+      if (!isReroll && !isDieSelectionAnimation(choice)) {
+        setSelectionAnimation(choice)
+        pendingSelection?.seedFromOffer(response)
+        const pending = { token: ++spinTokenRef.current, response, passedComic }
+        nonDieRevealRef.current = pending; setRolledResult(response.result ?? null)
+        launchRef.current = null; setLaunch(null); setSpin(null)
+        const reveal = () => {
+          if (nonDieRevealRef.current?.token !== pending.token) return
+          nonDieRevealRef.current = null; nonDieRevealTimeoutRef.current = null; setIsRolling(false)
+          void enterRatingView(pending.response.thread_id, pending.response.result, pending.response)
+          if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
+          requestAnimationFrame(() => refreshPool?.())
+        }
+        if (reducedMotion) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, 900)
+        return
+      }
+      setSelectionAnimation(choice)
+
       // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
         ? { faceArt: withoutSnoozedSeries(getFaceArt(), response.snoozed_thread_id), sides: response.die_size }
@@ -380,38 +398,20 @@ export function useRollActions({
     } catch (error: unknown) {
       if (attemptRef.current !== attempt) return
       const status = getApiErrorStatus(error)
-      // Without a status the detail is a raw network message, never for readers.
       const detail = status == null ? null : getApiErrorDetail(error)
       const lost = 'That roll did not go through. Tap the die to try again.'
       if (status === 409 || isAmbiguousNetworkFailure(error)) {
         try {
-          const recovered = passedThreadId === undefined
-            ? await recoverPendingRollConflict()
-            : await recoverReroll(passedThreadId)
-          if (recovered) {
-            clearRerollPresentation()
-            setIsRolling(false)
-            launchRef.current = null
-            setLaunch(null)
-            return
-          }
+          const recovered = passedThreadId === undefined ? await recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool) : await recoverReroll(passedThreadId)
+          if (recovered) { clearRerollPresentation(); setIsRolling(false); launchRef.current = null; setLaunch(null); return }
         } catch (recoveryError: unknown) {
-          failOffer(getApiErrorDetail(recoveryError) || 'The roll could not be refreshed.', {
-            suppressPending: isReroll,
-          })
-          return
+          failOffer(getApiErrorDetail(recoveryError) || 'The roll could not be refreshed.', { suppressPending: isReroll }); return
         }
-        const message = isReroll
-          ? 'Roll Again may have committed, but its result could not be confirmed. Refresh before rolling again.'
-          : status == null ? lost : 'A roll is already pending. Rate, snooze, or cancel it before rolling again.'
-        failOffer(detail || message, { suppressPending: isReroll })
-        return
+        const message = isReroll ? 'Roll Again may have committed, but its result could not be confirmed. Refresh before rolling again.' : status == null ? lost : 'A roll is already pending. Rate, snooze, or cancel it before rolling again.'
+        failOffer(detail || message, { suppressPending: isReroll }); return
       }
       console.error(isReroll ? 'Roll Again failed:' : 'Roll failed:', error)
-      // Definite failure: restore Rate for retry; unverified stays suppressed (#7387).
-      failOffer(detail || (isReroll ? 'Failed to roll again' : lost), {
-        restorePending: isReroll,
-      })
+      failOffer(detail || (isReroll ? 'Failed to roll again' : lost), { restorePending: isReroll })
     }
   }
 
@@ -433,9 +433,7 @@ export function useRollActions({
   useUnseenLanding({ pendingSelection, busyRef: suppressPendingAutoOpenRef, isRatingView, sides: getDieSides, land: landKnownOffer })
   function handleRoll(launchContext?: DiceLaunchContext) {
     if (isRolling || rollGuardRef.current) return
-    rollGuardRef.current = true
-    setErrorMessage('')
-    navigator.vibrate?.(15)
+    rollGuardRef.current = true; setErrorMessage(''); navigator.vibrate?.(15)
     const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
     if (pending && !suppressPendingAutoOpenRef.current) {
       void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
@@ -448,9 +446,7 @@ export function useRollActions({
     if (!isRatingView || isRolling || rerollInFlightRef.current) return
     const expectedThreadId = passedThreadId ?? state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId
     if (expectedThreadId == null) return
-    rollGuardRef.current = true
-    setErrorMessage('')
-    navigator.vibrate?.(15)
+    rollGuardRef.current = true; setErrorMessage(''); navigator.vibrate?.(15)
     await playOffer(undefined, expectedThreadId)
   }
 
@@ -474,6 +470,7 @@ export function useRollActions({
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
       if (settleTimeoutRef.current) clearTimeout(settleTimeoutRef.current)
       if (announceTimeoutRef.current) clearTimeout(announceTimeoutRef.current)
+      if (nonDieRevealTimeoutRef.current) clearTimeout(nonDieRevealTimeoutRef.current)
     }
   }, [rollIntervalRef, rollTimeoutRef])
 
@@ -496,5 +493,6 @@ export function useRollActions({
     revealResolvedSettle,
     isResolvingSettle,
     landingAnnouncement,
+    selectionAnimation,
   }
 }
