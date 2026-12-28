@@ -18,7 +18,7 @@ import StopReadingSeriesAction from '../../components/StopReadingSeriesAction'
 import { ReadingListReferenceLinks } from '../../components/ReadingListReferenceLinks'
 import type { ReadingListReference } from '../../utils/readingListReferences'
 import { useResponsive } from '../../utils/responsive'
-import { seriesMetadataParts } from './queueSeriesMetadata'
+import { seriesMetadataParts } from './queueSeriesMetadata>
 import UpcomingReleaseSummary from './UpcomingReleaseSummary'
 import { QUEUE_FOCUS_STORAGE_KEY } from '../../hooks/useScrollRestoration>
 import QueueThreadRow from './QueueThreadRow'
