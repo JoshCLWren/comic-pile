@@ -6,7 +6,6 @@ import { rollPoolThreadByTitle } from './helpers'
 // Both Rendered UI Audit viewports exercise the real Roll screen. The backend
 // HTTP parity test separately proves the mutation payload equals native GETs.
 test('#7515 saving a tag filter changes the pool without a follow-up GET', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await installFixtures(page, { value: 6 }, { eligibleCount: 2 })
   const tag = { id: 71, name: 'Skip series', normalized_name: 'skip series', scope: 'private', owner_user_id: 1, color: '#DC2626', created_at: '', updated_at: '' }
   const neutral = { active: false, include_mode: 'any', include_tags: [], exclude_tags: [] }
@@ -58,6 +57,7 @@ test('#7515 saving a tag filter changes the pool without a follow-up GET', async
   })
   const die = page.locator('#main-die-3d')
   const title = page.getByTestId('comic-header-title')
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await page.clock.pauseAt(new Date('2026-01-01T00:10:00Z'))
   await die.evaluate(button => button.addEventListener('click', () => {
     document.documentElement.dataset.auditClick = String(performance.now())
@@ -75,8 +75,12 @@ test('#7515 saving a tag filter changes the pool without a follow-up GET', async
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
-    await page.clock.fastForward(5_000)
+    // The response can arrive after this turn; let its landing animation finish.
+    await page.clock.resume()
   }
   expect((await response).ok()).toBe(true)
+  // The app schedules the post-response throw after the XHR resolves, so only
+  // advance the fake clock once the response has arrived (#7515).
+  await page.clock.runFor(5_000)
   await expect(title).toContainText('Stage Comic 1')
 })

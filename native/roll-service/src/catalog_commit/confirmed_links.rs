@@ -204,10 +204,9 @@ mod tests {
                  VALUES (1, 'reused-canonical-test', now(), false);
                  INSERT INTO threads
                      (id, user_id, title, issues_remaining, queue_position, status,
-                      total_issues, created_at, is_blocked, is_test, manual_creator_credits,
+                      total_issues, created_at, is_blocked, is_test,
                       queue_position_is_manual)
-                 VALUES (10, 1, 'Test Series', 2, 1, 'active', 2, now(), false, false,
-                         '[]', false);
+                 VALUES (10, 1, 'Test Series', 2, 1, 'active', 2, now(), false, false, false);
                  -- Issue 100: first issue with issue_number '1'
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, created_at, position)
@@ -380,10 +379,9 @@ mod tests {
                  VALUES (1, 'concurrent-confirmed-links', now(), false);
                  INSERT INTO threads
                      (id, user_id, title, issues_remaining, queue_position, status,
-                      total_issues, created_at, is_blocked, is_test, manual_creator_credits,
+                      total_issues, created_at, is_blocked, is_test,
                       queue_position_is_manual)
-                 VALUES (10, 1, 'Concurrent Series', 1, 1, 'active', 1, now(), false, false,
-                         '[]', false);
+                 VALUES (10, 1, 'Concurrent Series', 1, 1, 'active', 1, now(), false, false, false);
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, created_at, position)
                  VALUES (100, 10, '1', 'unread', now(), 1);

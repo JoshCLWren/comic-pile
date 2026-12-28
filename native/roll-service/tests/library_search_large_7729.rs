@@ -174,8 +174,8 @@ FROM issues i JOIN external_identities e ON e.external_id = (772900000000 + i.id
     let dense = tag(conn, "Dense", owner).await;
     let inherited = tag(conn, "Inherited", owner).await;
     conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         SELECT $1, 'Issue', i.id, now()
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+         SELECT $1, now(), i.id, NULL, NULL
          FROM issues i JOIN threads t ON t.id = i.thread_id
          WHERE t.user_id IN ($2, $3) AND i.position % 4 = 0",
         &[&dense, &owner, &stranger],
@@ -183,8 +183,8 @@ FROM issues i JOIN external_identities e ON e.external_id = (772900000000 + i.id
     .await
     .unwrap();
     conn.execute(
-        "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
-         SELECT $1, 'Thread', t.id, now()
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
+         SELECT $1, now(), NULL, t.id, NULL
          FROM threads t WHERE t.user_id = $2 AND t.queue_position % 7 = 0",
         &[&inherited, &owner],
     )

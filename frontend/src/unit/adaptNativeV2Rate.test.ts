@@ -6,10 +6,11 @@ import { cast } from '../utils/cast'
 type IssueReadRateResponse = components['schemas']['IssueReadRateResponse']
 
 describe('adaptNativeV2Rate', () => {
-  it('preserves the committed Roll die for cache reconciliation', () => {
+  it('preserves the committed Roll die and exact Undo snapshot', () => {
     // SAFETY: only the progress and identity fields consumed by the adapter are provided.
     const native = cast<IssueReadRateResponse>({
       die_after: 12,
+      undo_snapshot_id: 907,
       issue: {
         issue_id: 31,
         issue_number: '5',
@@ -28,6 +29,6 @@ describe('adaptNativeV2Rate', () => {
       read_event_created: true,
     })
 
-    expect(adaptNativeV2Rate(native).die_after).toBe(12)
+    expect(adaptNativeV2Rate(native)).toMatchObject({ die_after: 12, undo_snapshot_id: 907 })
   })
 })

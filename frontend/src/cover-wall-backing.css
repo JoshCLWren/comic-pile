@@ -11,7 +11,10 @@
 }
 
 .cover-wall-backing {
+  /* Keep the page colour intact; color-mix with transparent would blend in
+     transparent black and darken the backing over dark cover stripes. */
   background: color-mix(in srgb, var(--theme-bg-page) 90%, transparent);
+  background: rgb(from var(--theme-bg-page) r g b / 0.9);
   border-radius: 0.5rem;
 }
 

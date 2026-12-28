@@ -74,7 +74,8 @@ a partial delivery.
 This applies whenever the PR changes what a user sees. Follow
 [the frontend visual grammar](FRONTEND_VISUAL_GRAMMAR.md) as well.
 
-The Rendered UI Audit auto-runs every `frontend/src/test/**/*.audit.ts` at
+The Rendered UI Audit runs nightly, not on pull requests, so run your own audit
+file locally. It runs every `frontend/src/test/**/*.audit.ts` at
 **390px and 1440px**, with **2s of injected latency on `POST /api/v2/roll/offer`**
 (each audit test delays that route, then falls through to the real response).
 Each UI issue adds its own `frontend/src/test/roll-issue-<N>.audit.ts`; the
