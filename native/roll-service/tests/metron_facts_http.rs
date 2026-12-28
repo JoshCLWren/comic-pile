@@ -79,24 +79,22 @@ async fn metron_facts_are_owner_scoped_bounded_and_within_the_comic_details_budg
             )
             .await
             .unwrap();
-        for n in 1..=150_i64 {
-            connection
-                .execute(
-                    "INSERT INTO metron_issue_variants (external_identity_id, variant_metron_issue_id) \
-                     VALUES ($1, $2)",
-                    &[&IDENTITY_ID, &(9000 + n)],
-                )
-                .await
-                .unwrap();
-            connection
-                .execute(
-                    "INSERT INTO metron_issue_reprints (external_identity_id, reprint_metron_issue_id) \
-                     VALUES ($1, $2)",
-                    &[&IDENTITY_ID, &(9100 + n)],
-                )
-                .await
-                .unwrap();
-        }
+        connection
+            .execute(
+                "INSERT INTO metron_issue_variants (external_identity_id, variant_metron_issue_id) \
+                 SELECT $1, 9000 + n FROM generate_series(1, 150) AS n",
+                &[&IDENTITY_ID],
+            )
+            .await
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO metron_issue_reprints (external_identity_id, reprint_metron_issue_id) \
+                 SELECT $1, 9100 + n FROM generate_series(1, 150) AS n",
+                &[&IDENTITY_ID],
+            )
+            .await
+            .unwrap();
     }
 
     let facts = library

@@ -13,6 +13,16 @@ export function comicVineSource(comicVineIssueId?: string | number | null): Data
   }
 }
 
+/** Metron's publishing facts are CC BY-SA 4.0 except where noted (#7808). */
+export const METRON_LICENCE_URL = 'https://creativecommons.org/licenses/by-sa/4.0/'
+
+export function metronSource(): DataSource {
+  return {
+    name: 'Metron (CC BY-SA 4.0)',
+    href: METRON_LICENCE_URL,
+  }
+}
+
 interface DataSourceCreditProps {
   sources: DataSource[]
   className?: string
