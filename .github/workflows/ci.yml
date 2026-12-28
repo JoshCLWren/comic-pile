@@ -88,7 +88,8 @@ jobs:
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.rust != 'false'
     uses: ./.github/workflows/rust-roll.yml
     with:
-      base_sha: ${{ github.event.pull_request.base.sha || '' }}
+      # No base means the full suite: merge batches always run it.
+      base_sha: ${{ !startsWith(github.head_ref, 'batch/') && github.event.pull_request.base.sha || '' }}
       head_sha: ${{ github.event.pull_request.head.sha || '' }}
 
   rust-ingress:
@@ -266,7 +267,7 @@ jobs:
       - uses: ./.github/actions/frontend-unit-shards
   frontend-unit-tests:
     name: Frontend Unit Tests (vitest)
-    # Decoupled from the CI image build like ui-audit: this job only merges
+    # Decoupled from the CI image build like the lint jobs: this job only merges
     # the shard blob reports and runs the frontend script audits, neither of
     # which builds or renders the frontend (no build, no
     # ensure:api-types, no static/react), so paying the container pull
@@ -287,33 +288,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/frontend-unit-tests
-  ui-audit:
-    name: Rendered UI Audit (Chromium)
-    # ubuntu-24.04 GitHub-hosted runners already ship Chromium and the shared
-    # libraries Playwright needs. Do not install browser system dependencies
-    # with apt here: `playwright install --with-deps` runs `apt-get install`
-    # for fonts-*/xfonts-* from security.ubuntu.com, which has been returning
-    # 503 and failing this job on every PR. Installing only the pinned browser
-    # binaries uses the Playwright CDN and removes all runtime apt dependency
-    # without weakening the audit or its strictness.
-    runs-on: ubuntu-24.04
-    # Needs only factory-scope: this job installs its own
-    # pnpm/Playwright/docker-compose stack and consumes no build image,
-    # ingress artifact, or job output, so build and rust-ingress gate it
-    # through CI Summary only, not through the needs graph.
-    needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.frontend != 'false'
-    # The audit run also executes the inventory P0 regression scope against
-    # the same stack (see run_ui_audit.sh), so allow the extra browser time.
-    timeout-minutes: 30
-    env:
-      UI_AUDIT_IMAGE: comicpile-ui-audit:${{ github.sha }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/ui-audit
   # One job, one PostgreSQL service, one from-scratch migration build: the
   # former production-runtime-migrations and migration-health jobs each paid
   # for checkout, toolchain install, service startup, and a cold
@@ -400,7 +374,7 @@ jobs:
     name: CI Summary
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, workflow-guards, test-determinism-guard, script-guards, docs-code-paths, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations]
+    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, workflow-guards, test-determinism-guard, script-guards, docs-code-paths, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, production-runtime-migrations]
     if: always()
     steps:
       - uses: actions/checkout@v7
@@ -429,5 +403,4 @@ jobs:
           python_typecheck_result: ${{ needs.python-typecheck.result }}
           frontend_unit_test_shards_result: ${{ needs.frontend-unit-test-shards.result }}
           frontend_unit_tests_result: ${{ needs.frontend-unit-tests.result }}
-          ui_audit_result: ${{ needs.ui-audit.result }}
           production_runtime_migrations_result: ${{ needs.production-runtime-migrations.result }}

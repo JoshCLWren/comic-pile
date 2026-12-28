@@ -164,6 +164,10 @@ pub struct IssueReadRateResponse {
     /// save created a read event, so a rating correction cannot replace a newer record (#7512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_read: Option<RollLastRead>,
+    /// Exact pre-action undo snapshot for this rating (#7544). Restoring it
+    /// returns rating/read state, die and queue position to before this save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo_snapshot_id: Option<i32>,
 }
 
 /// Fill the last-read projection only when this save read the issue.
@@ -526,7 +530,7 @@ async fn insert_rating_snapshot(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     snapshot: RatingSnapshot<'_>,
-) -> Result<(), ApiError> {
+) -> Result<i32, ApiError> {
     let after = thread_pre_states(tx, user).await?;
     let mut queue_changes = serde_json::Map::new();
     let mut blocked_changes = serde_json::Map::new();
@@ -579,7 +583,8 @@ async fn insert_rating_snapshot(
     )
     .await
     .map_err(db::query_error)?;
-    crate::undo_apply::purge_expired_snapshots(tx, user.id()).await
+    crate::undo_apply::purge_expired_snapshots(tx, user.id()).await?;
+    Ok(snapshot_id)
 }
 
 /// Apply the exact issue action inside an existing owner-serialized transaction.
@@ -667,7 +672,7 @@ pub(crate) async fn persist(
     let existing = tx
         .query_opt(
             "SELECT context::text FROM events
-         WHERE user_id=$1 AND context->>'issue_command_key'=$2
+         WHERE user_id=$1 AND COALESCE(issue_command_key, context->>'issue_command_key')=$2
          ORDER BY id DESC LIMIT 1",
             &[&user.id(), &request.idempotency_key],
         )
@@ -738,7 +743,7 @@ pub(crate) async fn persist(
         .query_opt(
             "SELECT rating FROM events
          WHERE user_id=$1 AND issue_id=$2 AND type='rate' AND rating IS NOT NULL
-           AND context->>'undone_by_snapshot_id' IS NULL
+           AND undone_by_snapshot_id IS NULL
          ORDER BY timestamp DESC,id DESC LIMIT 1",
             &[&user.id(), &issue_id],
         )
@@ -919,8 +924,9 @@ pub(crate) async fn persist(
         .query_one(
             "INSERT INTO events
             (user_id,type,timestamp,thread_id,issue_id,issue_number,
-             rating,issues_read,die_after,source_roll_event_id,rating_dice_event_id,context)
-         VALUES ($1,$2,NOW(),$3,$4,$5,$6,$7,$8,$9,$10,$11::text::json) RETURNING id",
+             rating,issues_read,die_after,source_roll_event_id,rating_dice_event_id,context,
+             issue_command_key,event_source)
+         VALUES ($1,$2,NOW(),$3,$4,$5,$6,$7,$8,$9,$10,$11::text::json,$12,$13) RETURNING id",
             &[
                 &user.id(),
                 &event_type,
@@ -933,13 +939,15 @@ pub(crate) async fn persist(
                 &source_roll_event_id,
                 &rating_dice_event_id,
                 &context.to_string(),
+                &request.idempotency_key.as_str(),
+                &source,
             ],
         )
         .await
         .map_err(db::query_error)?
         .get(0);
 
-    let result = IssueReadRateResponse {
+    let mut result = IssueReadRateResponse {
         issue: card(tx, user, issue_id).await?,
         thread: progress(tx, thread_id).await?,
         read_event_created: newly_read,
@@ -950,7 +958,24 @@ pub(crate) async fn persist(
         die_state: None,
         pool_version: None,
         last_read: None,
+        undo_snapshot_id: None,
     };
+    // Unconditional: every completed issue action leaves its bounded,
+    // event-keyed undo delta (#3230), whether or not a reading session exists.
+    let undo_snapshot_id = insert_rating_snapshot(
+        tx,
+        user,
+        RatingSnapshot {
+            event_id,
+            thread_id,
+            thread_state: thread_pre_state,
+            issue_state,
+            pre_positions: &pre_positions,
+            pre_die,
+        },
+    )
+    .await?;
+    result.undo_snapshot_id = Some(undo_snapshot_id);
     let mut saved = context;
     saved["issue_command_receipt"] = serde_json::to_value(&result).map_err(|e| {
         tracing::debug!(
@@ -971,22 +996,6 @@ pub(crate) async fn persist(
     // pending selection, die, or queue state as a side effect of a manual Save.
     // #3230: the completion event above (context.source = 'roll_offer') is
     // what retires the event-derived pending offer; the bridge is not written.
-
-    // Unconditional: every completed issue action leaves its bounded,
-    // event-keyed undo delta (#3230), whether or not a reading session exists.
-    insert_rating_snapshot(
-        tx,
-        user,
-        RatingSnapshot {
-            event_id,
-            thread_id,
-            thread_state: thread_pre_state,
-            issue_state,
-            pre_positions: &pre_positions,
-            pre_die,
-        },
-    )
-    .await?;
     Ok(result)
 }
 
@@ -1061,6 +1070,7 @@ fn issue_cards_documentation() {}
 #[cfg(test)]
 mod tests {
     mod card_plan;
+    mod event_context_backfill_tests;
 
     use super::*;
     use axum::http::StatusCode;

@@ -121,7 +121,8 @@ for (const viewport of VIEWPORTS) {
       await page.clock.fastForward(OFFER_DELAY_MS)
     } finally {
       offer.release()
-      await page.clock.fastForward(5_000)
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
     }
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20_000 })
 

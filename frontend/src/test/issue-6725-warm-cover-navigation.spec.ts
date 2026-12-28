@@ -266,6 +266,7 @@ test.describe('Issue #6725: warm cover navigation', () => {
 
     await page.getByRole('link', { name: 'My Comics page' }).click()
     await expect(page).toHaveURL(/\/queue$/)
+    await page.getByRole('button', { name: /^Show details for / }).first().click()
     await page.getByTestId('queue-maintenance-toggle').click()
     const retry = page.getByTestId(`queue-maintenance-refresh-${WARM_IDS[0]}`)
 

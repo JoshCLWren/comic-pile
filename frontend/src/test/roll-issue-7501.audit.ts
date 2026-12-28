@@ -94,7 +94,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(page.getByTestId('read-offer')).toHaveCount(0)
       } finally {
         offers[0].release()
-        await page.clock.runFor(5_000)
+        // Resume so post-response timers/RAF fire when the real fallback response arrives.
+        await page.clock.resume()
       }
       await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
       const elapsed = await msSincePageTimer(page, 'activation')

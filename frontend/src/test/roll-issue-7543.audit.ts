@@ -54,7 +54,8 @@ async function rollOnce(page: Page, offer: Awaited<ReturnType<typeof gateRollOff
     await page.clock.fastForward(OFFER_DELAY_MS)
   } finally {
     offer.release()
-    await page.clock.fastForward(5_000)
+    // Resume so post-response timers/RAF fire when the real fallback response arrives.
+    await page.clock.resume()
   }
   await page.getByRole('button', { name: 'Read it' }).click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 30_000 })

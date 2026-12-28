@@ -7,7 +7,18 @@ on:
     types: [submitted]
   schedule:
     - cron: '2-57/15 * * * *'
+  # A green CI verdict can make an already-approved, synchronized PR ready
+  # without producing another review event. The called workflow re-verifies
+  # every live gate from trusted main, never from workflow_run artifacts.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   workflow_dispatch:
+    inputs:
+      current-head-race:
+        description: Select the first green approved PR based on current main
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths:
@@ -23,8 +34,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   rotisserie:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     cache-mode: read
     uses: JoshCLWren/rotisserie/.github/workflows/factory-ready-merge-drain.yml@main
+    # Owner-approved adopter override; reinstalling the generic caller
+    # template restores its legacy false default.
+    with:
+      current-head-race: ${{ github.event_name != 'workflow_dispatch' || inputs.current-head-race == true }}
     secrets:
       FACTORY_READER_APP_ID: ${{ secrets.FACTORY_READER_APP_ID }}
       FACTORY_READER_APP_PRIVATE_KEY: ${{ secrets.FACTORY_READER_APP_PRIVATE_KEY }}

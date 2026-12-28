@@ -1,4 +1,4 @@
-"""Server test picker (#8022 part 2): just enough, doubt runs everything."""
+"""Server test picker (#8022 part 2): a pull request runs what it touches."""
 import sys
 import tempfile
 import unittest
@@ -31,7 +31,7 @@ def _root(tmp: str, files: dict[str, str]) -> Path:
 
 
 class PickerTests(unittest.TestCase):
-    """Picker selection and fail-closed cases."""
+    """Picker selection cases."""
     def test_one_module_picks_its_tests_dependents_and_smoke(self) -> None:
         """One module picks its tests, dependents and smoke, under a third."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -119,33 +119,22 @@ class PickerTests(unittest.TestCase):
         self.assertNotIn("unrelated_second", selected)
         self.assertIn("  snoozed_is_hidden (integration binary for queue_exclusions)", report)
 
-    def test_broad_and_unknown_run_full(self) -> None:
-        """Broad, shared and unknown paths run everything."""
-        all_names = sorted({n for _, n in PAIRS})
-        for path in (
-            "native/roll-service/src/db.rs",
-            "native/roll-service/src/db/pool.rs",
-            "native/roll-service/src/auth/session.rs",
-            "native/roll-service/src/lib.rs",
-            "native/migrate/migrations/U1__x.sql",
-            "native/roll-service/tests/support.rs",
-            "Cargo.lock",
-            ".github/workflows/rust-roll.yml",
-            "scripts/rust_test_picker.py",
-            "native/roll-service/Cargo.toml",
+    def test_shared_and_non_server_changes_stay_small(self) -> None:
+        """Foundations, migrations and tooling do not pull in the whole suite."""
+        pairs = PAIRS + [
+            ("roll-service", "db::tests::pool"),
+            ("comicpile-migrate", "applies_in_order"),
+        ]
+        smoke, _ = pick([], pairs, Path("."))
+        for path, extra in (
+            ("native/roll-service/src/db/pool.rs", "db::tests::pool"),
+            ("native/migrate/migrations/U1__x.sql", "applies_in_order"),
+            (".github/workflows/rust-roll.yml", None),
         ):
             with self.subTest(path=path), tempfile.TemporaryDirectory() as tmp:
-                selected, _ = pick([path], PAIRS, Path(tmp))
-                self.assertEqual(selected, all_names)
-
-    def test_module_without_tests_runs_full(self) -> None:
-        """A module with no discovered tests runs everything."""
-        with tempfile.TemporaryDirectory() as tmp:
-            selected, report = pick(
-                ["native/roll-service/src/nonexistent_module.rs"],
-                PAIRS, Path(tmp))
-        self.assertEqual(len(selected), len({n for _, n in PAIRS}))
-        self.assertIn("no tests discovered", report[0])
+                selected, _ = pick([path], pairs, Path(tmp))
+                self.assertEqual(set(selected), set(smoke) | ({extra} - {None}))
+                self.assertLess(len(selected), len(pairs) / 3)
 
     def test_missing_smoke_category_runs_full(self) -> None:
         """A missing smoke category runs everything."""
@@ -166,8 +155,7 @@ class PickerTests(unittest.TestCase):
             changed_modules(["frontend/src/App.tsx", "docs/x.md",
                              "native/roll-service/src/activity.rs"]),
             frozenset({"activity"}))
-        self.assertIsNone(changed_modules(["frontend/src/App.tsx"]))
-        self.assertIsNone(changed_modules([]))
+        self.assertEqual(changed_modules(["frontend/src/App.tsx"]), frozenset())
 
 
 if __name__ == "__main__":

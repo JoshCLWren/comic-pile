@@ -177,7 +177,8 @@ for (const viewport of viewports) {
       await expect(page.getByTestId('read-offer')).toBeHidden()
 
       offers[0].release()
-      await page.clock.fastForward(5_000)
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
       await expect(page.getByTestId('read-offer')).toBeVisible()
       await expect(wall).toBeHidden()
       expect(offers.posts()).toBe(1)

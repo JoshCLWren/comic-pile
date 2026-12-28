@@ -149,7 +149,8 @@ for (const viewport of VIEWPORTS) {
       await page.clock.fastForward(OFFER_DELAY_MS)
     } finally {
       firstOffer.release()
-      await page.clock.fastForward(5_000)
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
     }
     await expect(page.getByTestId('comic-header-title')).toContainText('Daredevil', { timeout: 15000 })
     await page.getByRole('button', { name: 'Manage', exact: true }).click()
@@ -207,7 +208,8 @@ for (const viewport of VIEWPORTS) {
 
     } finally {
       reroll.release()
-      await page.clock.fastForward(5_000)
+      // Resume so post-response timers/RAF fire when the real fallback response arrives.
+      await page.clock.resume()
     }
 
     try {
