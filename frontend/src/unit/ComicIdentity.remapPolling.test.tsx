@@ -26,7 +26,6 @@ function renderWithToast(ui: ReactElement) {
 const originalAdapter = api.defaults.adapter
 const INTELLIGENCE = /^\/api\/v2\/issues\/(\d+)\/comicvine$/
 const AFFINITY = /^\/api\/v2\/issues\/(\d+)\/affinity$/
-const METRON = /^\/api\/v2\/issues\/(\d+)\/metron$/
 const REFRESH = /^\/api\/v2\/comicvine\/issues\/(\d+)\/metadata:refresh$/
 
 let ledger: NetworkLedger
@@ -60,9 +59,6 @@ function installTransport() {
       const [method, path = ''] = String(key).split(' ')
       if (method === 'GET' && INTELLIGENCE.test(path)) {
         return () => ({ data: intelligenceFor(issueIdOf(path, INTELLIGENCE)) })
-      }
-      if (method === 'GET' && METRON.test(path)) {
-        return () => ({ data: null })
       }
       if (method === 'POST' && REFRESH.test(path)) {
         return () => ({ data: refreshFor(issueIdOf(path, REFRESH)) })

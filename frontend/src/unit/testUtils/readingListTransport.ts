@@ -49,31 +49,23 @@ export function installReadingListTransport(handlers: HandlerMap = {}): ReadingL
   // which reads GET /v2/threads/{id}/release-follow. Answer any thread as
   // not eligible so the button renders nothing unless a suite stubs it.
   const followPath = /^\/api\/v2\/threads\/(\d+)\/release-follow$/
-  const metronFactsPath = /^\/api\/v2\/issues\/(\d+)\/metron$/
   const routed: HandlerMap = new Proxy(served, {
     get: (target, key: string) => {
       if (key in target) return target[key]
-      if (!key.startsWith('GET ')) return undefined
-      const path = key.slice(4)
-      const match = followPath.exec(path)
-      if (match) {
-        return () => ({
-          data: {
-            thread_id: Number(match[1]),
-            eligible: false,
-            following: false,
-            follow_id: null,
-            external_identity_id: null,
-            provider_volume_id: null,
-            provider_title: null,
-            enabled: false,
-          },
-        })
-      }
-      // Comic details optionally read Metron facts (#7808); default to none so
-      // suites that mount ComicIdentity need not stub an unrelated fact source.
-      if (metronFactsPath.test(path)) return () => ({ data: null })
-      return undefined
+      const match = key.startsWith('GET ') ? followPath.exec(key.slice(4)) : null
+      if (!match) return undefined
+      return () => ({
+        data: {
+          thread_id: Number(match[1]),
+          eligible: false,
+          following: false,
+          follow_id: null,
+          external_identity_id: null,
+          provider_volume_id: null,
+          provider_title: null,
+          enabled: false,
+        },
+      })
     },
   })
   const ledger = installNetworkLedger(api, { handlers: routed })

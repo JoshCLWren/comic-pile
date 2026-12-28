@@ -1580,15 +1580,15 @@ describe('ComicIdentity related comic discovery (#5961)', () => {
       store_date: null,
       creators: [],
       story_arcs: [],
+      metron: {
+        metron_issue_id: 9001,
+        price: '3.99',
+        page_count: 32,
+        barcode: '001234567890',
+        variants: [9002],
+        reprints: [9100],
+      },
     })
-    servedMetronFacts = {
-      metron_issue_id: 9001,
-      price: '3.99',
-      page_count: 32,
-      barcode: '001234567890',
-      variants: [9002],
-      reprints: [9100],
-    }
 
     renderWithToast(<ComicIdentity issueId={10} />)
     await waitForLoaded()
@@ -1603,6 +1603,6 @@ describe('ComicIdentity related comic discovery (#5961)', () => {
       'href',
       METRON_LICENCE_URL,
     )
-    expect(transport.calls('GET /api/v2/issues/10/metron').length).toBe(1)
+    expect(transport.calls('GET /api/v2/issues/10/comicvine').length).toBe(1)
   })
 })
