@@ -93,6 +93,7 @@ export default function QueueThreadCard({
   onCardClick,
   onDragStart,
   onDragEnd,
+  onDragOver,
   onDrop,
   onSnooze,
   optimisticPosition,
