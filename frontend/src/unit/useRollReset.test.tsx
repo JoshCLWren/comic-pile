@@ -115,7 +115,7 @@ it('a successful reset clears the Roll state and the pending selection', async (
 it('a successful reset is a dismissal even after a failed save intent', async () => {
   const mutate = vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined)
   const result = renderRollReset(mutate)
-  result.current.exitIntentRef.current = 'saved'
+  result.current.exitIntentRef.current = 'committed'
 
   await act(async () => {
     await result.current.reset.handleResetDice()
