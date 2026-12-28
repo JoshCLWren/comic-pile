@@ -10136,6 +10136,59 @@
         ],
         "type": "object"
       },
+      "MetronIssueFactsResponse": {
+        "description": "Publishing facts about one issue from Metron, displayed on the comic's\ndetails with a Metron attribution.",
+        "properties": {
+          "barcode": {
+            "description": "Barcode: UPC when known, otherwise SKU, preserving leading zeros.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metron_issue_id": {
+            "description": "Metron's remote issue identifier.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "page_count": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "price": {
+            "description": "Decimal price string (USD), preserving the stored precision.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reprints": {
+            "description": "Related Metron issue identifiers for reprints.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "variants": {
+            "description": "Related Metron issue identifiers for variants.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "metron_issue_id",
+          "variants",
+          "reprints"
+        ],
+        "type": "object"
+      },
       "MigrateToIssuesRequest": {
         "description": "Schema for migrating thread to issue tracking.",
         "properties": {
@@ -25736,6 +25789,58 @@
           }
         ],
         "summary": "`GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.",
+        "tags": [
+          "issues"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/issues/{issue_id}/metron": {
+      "get": {
+        "operationId": "issue_metron_facts",
+        "parameters": [
+          {
+            "description": "Owner-scoped ComicPile issue id",
+            "in": "path",
+            "name": "issue_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MetronIssueFactsResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Stored Metron publishing facts, or null when none are known"
+          },
+          "401": {
+            "description": "Invalid or revoked access token"
+          },
+          "404": {
+            "description": "Issue is not owned by the reader"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Metron publishing facts for one owned issue, or `null` when none exist.",
         "tags": [
           "issues"
         ],
