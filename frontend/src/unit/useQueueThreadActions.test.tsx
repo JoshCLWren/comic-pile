@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 import { useQueueThreadActions } from '../pages/QueuePage/useQueueThreadActions'
 import type { UseQueueThreadActionsDeps } from '../pages/QueuePage/useQueueThreadActions'
+import { useMoveToPosition } from '../hooks/useQueue'
 import { readRollPendingSelection } from '../state/rollPendingSelection'
 import { queryClient as sharedQueryClient } from '../query/queryClient'
 import type { ThreadListItem } from '../types'
@@ -138,6 +139,33 @@ describe('useQueueThreadActions', () => {
     ))
 
     await waitFor(() => expect(movePosition.mutate).toHaveBeenCalledWith({ id: 1, position: 2 }))
+  })
+
+  it('sends a dragged row to the target position through the real move PATCH (#7827)', async () => {
+    const moveToPositionApi = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(
+      () =>
+        useQueueThreadActions(
+          {
+            restoreSeriesActionsFocus: vi.fn(),
+          },
+          buildDeps({
+            // The real mutation with only its queue API substituted, so the
+            // PATCH URL, body and cache path stay production code.
+            moveToPositionHook: () => useMoveToPosition({ api: { moveToPosition: moveToPositionApi } }),
+          }),
+        ),
+      { wrapper },
+    )
+
+    // SAFETY: the drag-start handler reads only the stubbed dataTransfer members
+    act(() => result.current.handleDragStart(1)({ dataTransfer: { effectAllowed: '', setData: vi.fn() } } as never))
+    // SAFETY: the drag handler reads only the stubbed preventDefault member
+    act(() => result.current.handleDrop(2, [makeThread({ id: 1, queue_position: 5 }), makeThread({ id: 2, queue_position: 2 })])(
+      { preventDefault: vi.fn() } as never,
+    ))
+
+    await waitFor(() => expect(moveToPositionApi).toHaveBeenCalledWith(1, 2))
   })
 
   it('reports move-to-position failures as a reorder error without crashing', async () => {

@@ -138,15 +138,13 @@ beforeEach(() => {
   moveRequests = []
   transport = installReadingListTransport({
     'POST /api/v2/reading-boundaries': () => ({ data: { evaluator: 'enabled', threads: {} } }),
-    // Every row's move is recorded, not only the dragged row's, so the row
-    // menu's write is asserted through the same transport the drag uses.
+    // Every row's move is recorded, not only the tested one, so no queue write
+    // leaves the transport unaccounted for.
     ...Object.fromEntries(threads.map((thread) => [
       `PATCH /api/v2/queue-entries/${thread.id}`,
       (request: RecordedRequest) => {
         const body = JSON.parse(request.body ?? '{}') as { position: number }
         moveRequests.push({ threadId: thread.id, position: body.position })
-        // A reply without the write-through page exercises the same cache path
-        // a real move takes; the rows keep rendering from the harness fixture.
         return { data: { thread_id: thread.id, position: body.position, ordering_version: 2 } }
       },
     ])),
@@ -195,7 +193,7 @@ describe('Reorder and row menu with expanded rows (#7827)', () => {
     expect(screen.getByRole('menuitem', { name: 'Move to back' })).toBeVisible()
 
     await user.click(screen.getByRole('menuitem', { name: 'Move to front' }))
-    // The menu wrote the real move for the expanded row, at position 1.
+    // The expanded row's menu wrote its real move to position 1.
     await waitFor(() => expect(moveRequests).toEqual([{ threadId: 2, position: 1 }]))
     expect(within(expandedRow).getByTestId('queue-thread-details')).toBeVisible()
   })
