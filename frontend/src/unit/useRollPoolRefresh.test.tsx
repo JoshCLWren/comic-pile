@@ -5,7 +5,7 @@ import { useRollPoolRefresh } from '../pages/RollPage/useRollPoolRefresh'
 import { queryClient } from '../query/queryClient'
 
 function renderPoolRefresh(snoozeMutation: {
-  mutate?: () => unknown
+  mutate?: () => void
   retryRefresh: () => Promise<boolean>
 }) {
   return renderHook(() => useRollPoolRefresh({ queryClient, snoozeMutation }), {
