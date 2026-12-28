@@ -35,16 +35,16 @@ Indexes: PK; `(kind, normalized_name)` for review/lookup (not unique). A name al
 | --- | --- |
 | `id` | `bigint` PK |
 | `entity_id` | `bigint NOT NULL REFERENCES entities(id) ON DELETE CASCADE` |
-| `source_kind` | `metadata_source_kind` enum (`comicvine`, `gcd`, `metron`, `file_scan`, `admin`) |
+| `source_kind` | `metadata_source_kind` enum (`comicvine`, `gcd`, `metron`, `file_scan`, `admin`) — this table stores provider/file-scan source identities, so its rows use `comicvine`, `gcd`, `metron`, or `file_scan`; admin-created entities have no `entity_source_ids` row (`source_kind='admin'` is not a valid row in this table). |
 | `comicvine_entity_kind` / `comicvine_entity_id` | nullable; FK to `comicvine_entities(kind, comicvine_id)` when present |
 | `gcd_entity_kind` / `gcd_entity_id` | nullable; real FK to GCD feed entity table(s) when present (same exclusive-arc shape as ComicVine; added with the GCD feed) |
 | `metron_entity_kind` / `metron_entity_id` | nullable; real FK to Metron feed entity table(s) when present |
-| `external_ref` | `text` nullable, for `file_scan`/sources without a local feed row; only valid for source kinds that declare it |
+| `external_ref` | `text` nullable, for `file_scan` and for sources without a local feed entity table (including GCD today); only valid for source kinds that declare it |
 | `source_record_id` | `text` nullable provider-native record id (opaque) |
 | `last_seen_at` | `timestamptz NOT NULL` |
 | `created_by_user_id` | `integer NULL REFERENCES users(id) ON DELETE SET NULL` (set for admin/manual links) |
 
-Constraints/indexes: exclusive arc enforces exactly one source payload per row (e.g. `comicvine_*` pair all set and others null for `comicvine`, etc.) via `CHECK` + `num_nonnulls`. Unique per source identity (`UNIQUE (source_kind, comicvine_entity_kind, comicvine_entity_id)` where comicvine; equivalent partial/arc uniques per source) so one provider id maps to one entity. Index `entity_id`. An entity may have zero source ids (admin-created) or many (same real-world entity confirmed across sources).
+Constraints/indexes: exclusive arc enforces exactly one source payload per row via `CHECK` + `num_nonnulls`: `comicvine` sets the `comicvine_*` pair; `metron` sets the `metron_*` pair when a Metron feed entity table exists; `gcd` sets the `gcd_*` pair when a GCD feed entity table exists, or sets `external_ref` when no local GCD feed entity table exists (the current case, e.g. a GCD creator/character key carried by tags or `comicpile_tags.py`); `file_scan` sets `external_ref`. No other column is set for that row. Unique per source identity (`UNIQUE (source_kind, comicvine_entity_kind, comicvine_entity_id)` where comicvine; equivalent partial/arc uniques per source, including `UNIQUE (source_kind, external_ref)` for ref-based kinds) so one provider id maps to one entity. Index `entity_id`. An entity may have zero source ids (admin-created) or many (same real-world entity confirmed across sources). <!-- docs-path-check: ignore -->
 
 ### `facts` (each fact once)
 
@@ -72,10 +72,11 @@ Constraints/indexes: subject exclusive arc `CHECK (num_nonnulls(subject_catalog_
 | `source_kind` | `metadata_source_kind` NOT NULL |
 | `comicvine_issue_external_identity_id` | `integer NULL REFERENCES external_identities(id) ON DELETE CASCADE` (the ComicVine feed row that asserted an issue fact) |
 | `comicvine_series_external_identity_id` | `integer NULL REFERENCES external_identities(id) ON DELETE CASCADE` (the ComicVine feed row that asserted a series fact; only one of issue/series origin is set per row) |
-| `gcd_source_row_id` / `metron_source_row_id` | nullable real FKs to the source's own feed row(s) |
+| `gcd_source_ref` | `text` nullable origin of a GCD assertion (the GCD record key, e.g. a `metron_issue_facts.gcd_issue_key` value or a tag-carried GCD key). No local GCD feed table exists today, so GCD uses a text ref rather than a feed-row FK; when a GCD feed table is added, a migration may add a `gcd_source_row_id` FK as an alternative origin and backfill. |
+| `metron_source_row_id` | nullable real FK to the source's own Metron feed row(s) (when present) |
 | `file_scan_ref` | `text` nullable origin of a `file_scan` row |
 | `admin_user_id` | `integer NULL REFERENCES users(id) ON DELETE SET NULL` (the actor of an admin row. It is **not** an origin column) |
-| `source_record_ref` | `text` nullable stable provider record key. `NOT NULL` on each row that is not an admin row (the writer copies the key from the feed record or from `file_scan_ref`) |
+| `source_record_ref` | `text` nullable stable provider record key. `NOT NULL` on each row that is not an admin row (the writer copies the key from the feed record or from the text origin ref) |
 | `last_seen_at` | `timestamptz NOT NULL` |
 | `is_correction` | `boolean NOT NULL DEFAULT false` (admin correction/hide marker; see Corrections) |
 | `target_source_kind` | `metadata_source_kind` nullable (correction rows only: the source whose assertion is wrong) |
@@ -84,9 +85,9 @@ Constraints/indexes: subject exclusive arc `CHECK (num_nonnulls(subject_catalog_
 
 Constraints/indexes:
 
-- Origin rule. A row with `source_kind = 'admin'` has no origin column: the source kind is the origin. All feed columns and `file_scan_ref` are `NULL` on that row. Each other row has exactly one of the four feed columns or `file_scan_ref`, and that column agrees with `source_kind`. A `CHECK` enforces this. A user delete sets `admin_user_id` to `NULL` and the row stays valid, so `purge_account` does not fail.
+- Origin rule. A row with `source_kind = 'admin'` has no origin column: the source kind is the origin. All origin columns (`comicvine_issue_external_identity_id`, `comicvine_series_external_identity_id`, `gcd_source_ref`, `metron_source_row_id`, `file_scan_ref`) are `NULL` on that row. Every other row has exactly one origin column, and that column agrees with `source_kind`: `comicvine` uses one of the two ComicVine feed-row FKs (issue or series, never both), `metron` uses `metron_source_row_id` (a real FK to a Metron feed row), `gcd` uses `gcd_source_ref` (the GCD record key text ref; no local GCD feed table exists today, so a feed-row FK is not possible until a GCD feed table is added by migration), and `file_scan` uses `file_scan_ref`. A `CHECK` enforces this. A user delete sets `admin_user_id` to `NULL` and the row stays valid, so `purge_account` does not fail.
 - `UNIQUE` per fact and origin, so a source asserts a fact once. `last_seen_at` updates on re-seen. A partial unique index allows one plain admin assertion per fact.
-- Index `fact_id` and each source FK column.
+- Index `fact_id` and each origin column.
 - Retention. A feed row delete removes its support rows (`CASCADE`). An admin can remove an assertion. Facts do not expire with time.
 
 **Correction rows (`is_correction = true`) are durable.** A correction is an admin row, so no feed delete removes it. It does not point at a feed row. It copies its target into `target_source_kind` and `target_record_ref`:
@@ -133,13 +134,13 @@ Field-level corrections change any provider field by name (e.g. title, date) on 
 ## Semantics
 
 - **Sources, not a source.** ComicVine and GCD both crediting Dave Stewart as colorist = one `facts` row + two `fact_sources` rows. Disagreeing sources are both shown, each attributed. Agreement is rendered as one fact listing all its sources.
-- **Source removal.** When a source stops asserting a fact, delete only that source's `fact_sources` row (keyed by its own feed row/id). The fact remains while any other source still supports it. When the last supporting source row is removed, delete the fact in the same transaction (unless an admin `fact_sources` row exists).
+- **Source removal.** When a source stops asserting a fact, delete only that source's `fact_sources` row (keyed by its own feed row FK or text origin ref). The fact remains while any other source still supports it. When the last supporting source row is removed, delete the fact in the same transaction (unless an admin `fact_sources` row exists).
 - **Corrections always win.** An admin correction is a `fact_sources` row with `source_kind='admin', is_correction=true`. It names one wrong source record, or it hides the whole fact. The shared query excludes a fact (or a specific wrong assertion) that has an active admin correction; corrections are shown as "corrected by admin" with actor/time, never silently dropped. Corrections are per-fact (shared), not per-reader. If a provider later clears and re-adds the same wrong assertion, the correction stays active and the reasserted assertion remains suppressed until an admin explicitly retracts the correction; the reasserted source row is retained for audit but does not reappear.
 - **No personal versions.** No per-reader correction, no approval queue, no user metadata shadow tables. Reader-owned tags/ratings/reading order/progress are not metadata and remain private.
 
 ## How facts get in
 
-1. **Provider feeds (ComicVine, Metron, later GCD).** Keep `comicvine_*` (and future `metron_*`/`gcd_*`) as feed tables filled by their own importers. Feed importers upsert only their own feed rows and then upsert `entity_source_ids` + `facts` + `fact_sources` for the facts they assert; they never delete another source's `fact_sources`. ComicVine refresh becomes "upsert this source's rows and delete only this source's stale `fact_sources` for facts it no longer asserts" - never "delete and rebuild the comic's facts".
+1. **Provider feeds (ComicVine, Metron, later GCD).** Keep `comicvine_*` (and future `metron_*`/`gcd_*`) as feed tables filled by their own importers. Feed importers upsert only their own feed rows and then upsert `entity_source_ids` + `facts` + `fact_sources` for the facts they assert; they never delete another source's `fact_sources`. ComicVine refresh becomes "upsert this source's rows and delete only this source's stale `fact_sources` for facts it no longer asserts" - never "delete and rebuild the comic's facts". GCD has no local feed table today, so GCD-only facts (including tag-carried GCD facts and `comicpile_tags.py` ingest) are asserted with `source_kind='gcd'` using `gcd_source_ref` / `source_record_ref` text keys until a GCD feed table exists. <!-- docs-path-check: ignore -->
 2. **Admin API (shared).** Add an admin-only write API that creates/links entities and adds/removes facts with an explicit source (`admin` or a named external source ref) in one transaction, recording `created_by_user_id`/actor and writing an audit event. Bulk routes never take a user id; they act on shared catalog subjects.
 3. **comic-ripper / `comicpile_tags.py`.** `comicpile_tags.py` (comic-ripper) currently writes tags; it must switch to the admin/facts API (or a dedicated admin ingest endpoint) that writes `fact_sources` with `source_kind='gcd'` (or `file_scan` as appropriate) and real source refs. Until it switches, new GCD facts would keep appearing as tags - the migration plan includes cutting it over before retiring tag-carried GCD facts. <!-- docs-path-check: ignore -->
 4. **File scan / other sources.** Same path as (2): assert facts with a source kind; no new table set.
@@ -168,7 +169,6 @@ Today `catalog_issues.canonical_external_identity_id` and `catalog_series.canoni
 | location | what it stores per reader | retirement |
 | --- | --- | --- |
 | `issue_metadata_corrections` (issue_id -> user-owned issue, `user_id`/owner via issue) | per-user metadata correction payload (field_name, canonical_value for any provider field such as title or date) | replace with shared admin field corrections (`catalog_field_corrections`) keyed by catalog subject id + field_name + source ref; migrate any admin-worthy corrections, then drop |
-| `comicvine_metadata_refresh_requests.user_id` / per-user refresh state (if present) | per-user refresh request/metadata action | remove; refresh becomes an admin/shared feed action with audit |
 | tag assignments used as metadata proxies (`writer:`, `character:`, etc. per user thread/issue via tags) | per-reader copied metadata facts (~178k rows) | replaced by shared `facts`; delete only after name-by-name comparison finds nothing missing (child issue 3) |
 | `issue_external_identity_mappings` | per-user confirmed issue -> external identity links (ComicVine); live writes in `catalog_commit/confirmed_links.rs` | redirect confirmed-link writes to shared `catalog_issue_external_identities`, migrate curatable links, then drop | <!-- docs-path-check: ignore -->
 | `thread_external_series_mappings` | per-user confirmed series -> external identity links; live writes in `catalog_commit/confirmed_links.rs` (`confirmed_links::persist`) | same replacement path as issue mappings (to `catalog_series_external_identities`); stop per-user writes once the shared helper serves reads, then drop | <!-- docs-path-check: ignore -->
