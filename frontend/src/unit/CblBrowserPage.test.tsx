@@ -78,7 +78,7 @@ describe('CblBrowserPage catalog', () => {
       pageSize: 50,
     })
     expect(screen.getByText('Ultimate Universe')).toBeInTheDocument()
-    expect(screen.getByText('4 issues')).toBeInTheDocument()
+    expect(screen.getByText(/JoshCLWren\/CBL-ReadingLists/)).toBeInTheDocument()
     // #3939: the raw .cbl path stays out of the default search row.
     expect(screen.queryByText('Ultimate.cbl')).not.toBeInTheDocument()
   })
@@ -99,7 +99,7 @@ describe('CblBrowserPage catalog', () => {
     })
     // #3939: the whole path is provenance now, shown only under "Source details".
     expect(screen.queryByText('Marvel/Ultimate.cbl')).not.toBeInTheDocument()
-    expect(screen.getByText('4 issues')).toBeInTheDocument()
+    expect(screen.getByText('JoshCLWren/CBL-ReadingLists · 4 issues')).toBeInTheDocument()
     expect(document.body.textContent).not.toContain('/mnt/bigdata')
   })
 
