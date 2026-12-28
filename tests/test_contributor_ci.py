@@ -30,10 +30,6 @@ FULL_PATH_REQUIRED_JOBS = (
     "native-rust-roll",
     "rust-ingress",
     "workflow-guards",
-    "test-determinism-guard",
-    "docs-code-paths",
-    "script-guards",
-    "anti-slop",
     "frontend-typecheck",
     "python-lint",
     "python-typecheck",
@@ -315,6 +311,17 @@ def test_rust_backend_checks_run_on_fork_pull_requests() -> None:
     assert "factory-scope" in caller["needs"]
     assert "fast_only != 'true'" in str(caller["if"])
     assert "secrets." not in str(caller)
+
+
+def test_one_runner_runs_every_small_guard() -> None:
+    """The guards share a runner; none of them may drop out of it or be skipped."""
+    job = _workflow(CI_WORKFLOW)["jobs"]["workflow-guards"]
+    used = [step.get("uses") for step in job["steps"]]
+    for name in ("workflow-guards", "test-determinism-guard", "anti-slop", "script-guards",
+                 "docs-code-paths"):
+        assert f"./.github/actions/{name}" in used
+    assert "if" not in job
+    assert not any("if" in step for step in job["steps"])
 
 
 def test_ci_summary_covers_every_full_path_job() -> None:
