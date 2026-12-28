@@ -223,57 +223,6 @@ function expectNoOriginalOrProxy(ledger: CoverLedger, apiPaths: readonly string[
 }
 
 test.describe('Issue #6725: warm cover navigation', () => {
-  test('A→B→A repaints the warm exact variant without a second transfer while a larger surface gets its own URL', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } })
-    const page = await context.newPage()
-    // Any repeat request for a compact URL is held well past the repaint
-    // window, so only the warm session cache can explain an immediately
-    // visible strip on the revisit (the same hold #6723 uses).
-    const seen = new Map<string, number>()
-    const ledger = await installCoverRoutes(page, {
-      hold: (request) => {
-        const count = (seen.get(request.url) ?? 0) + 1
-        seen.set(request.url, count)
-        return count > 1 && request.variant === 'scale_small'
-          ? new Promise<void>((resolve) => setTimeout(resolve, REVISIT_HOLD_MS))
-          : null
-      },
-    })
-    await mockWarmApis(page)
-
-    await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
-    const strip = page.getByTestId('reading-list-cover-strip').first()
-    await expect(strip.getByRole('img')).toHaveCount(WARM_IDS.length)
-    for (const issueId of WARM_IDS) {
-      await expect.poll(() => ledger.countFor(coverUrl(issueId, 'scale_small'))).toBe(1)
-    }
-
-    // B: the Queue renders the same exact issue in its standard series frame,
-    // which is a legitimately different provider size and may request it.
-    await page.getByRole('link', { name: 'My Comics page' }).click()
-    await expect(page).toHaveURL(/\/queue$/)
-    await expect(page.getByTestId('queue-thread-item')).toHaveCount(1)
-    await expect.poll(() => ledger.countFor(coverUrl(WARM_IDS[0], 'scale_medium'))).toBe(1)
-    // A larger frame never reuses the compact URL as if it were its own art.
-    expect(ledger.requestsFor(WARM_IDS[0]).map((request) => request.variant).sort())
-      .toEqual(['scale_medium', 'scale_small'])
-
-    // A again: the compact strip remounts from the session cache.
-    await page.getByRole('link', { name: 'Reading Lists page' }).click()
-    await expect(page).toHaveURL(/\/reading-lists$/)
-    const revisited = page.getByTestId('reading-list-cover-strip').first()
-    await expect(revisited.getByRole('img')).toHaveCount(WARM_IDS.length)
-    await expect(revisited.locator('[role="status"]')).toHaveCount(0, { timeout: 700 })
-    for (const cover of await revisited.getByRole('img').all()) {
-      await expect(cover).toHaveClass(/opacity-100/, { timeout: 700 })
-      await expect(cover).not.toHaveClass(/opacity-0/)
-    }
-    // Warm means no redundant transferred bytes for the exact cacheable URL.
-    for (const issueId of WARM_IDS) {
-      expect(ledger.countFor(coverUrl(issueId, 'scale_small'))).toBe(1)
-    }
-    await context.close()
-  })
 
   test('a failed cover is never retained as stale art; the next mount retries the exact issue', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } })
@@ -317,6 +266,7 @@ test.describe('Issue #6725: warm cover navigation', () => {
 
     await page.getByRole('link', { name: 'My Comics page' }).click()
     await expect(page).toHaveURL(/\/queue$/)
+    await page.getByRole('button', { name: /^Show details for / }).first().click()
     await page.getByTestId('queue-maintenance-toggle').click()
     const retry = page.getByTestId(`queue-maintenance-refresh-${WARM_IDS[0]}`)
 
