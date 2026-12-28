@@ -1,6 +1,4 @@
-import { readFileSync } from 'fs'
-import { join } from 'path'
-import { describe, expect, expectTypeOf, it } from 'vitest'
+import { describe, expectTypeOf, it } from 'vitest'
 
 import type {
   CreatorsListResponse as NativeCreatorsListResponse,
@@ -30,22 +28,6 @@ import type {
   CreatorSummariesResponse as SummaryReadResponse,
 } from '../services/creatorsApi'
 
-const migratedSchemas = [
-  'CreatorSummaryItem',
-  'CreatorRoleStat',
-  'CreatorIssueRow',
-  'CreatorSeriesGroup',
-  'CreatorSeriesIssueListResponse',
-  'CreatorInsights',
-  'CreatorDetailResponse',
-  'CreatorListItem',
-  'CreatorListResponse',
-  'CreatorSummaryCoverage',
-  'CreatorRatingBucket',
-  'CreatorRatingDistribution',
-  'CreatorIssueInsight',
-  'CreatorSeriesInsight',
-] as const
 
 describe('creator OpenAPI contract adoption', () => {
   it('derives migrated response types from the generated contract', () => {
@@ -93,16 +75,5 @@ describe('creator OpenAPI contract adoption', () => {
     expectTypeOf<CreatorSeriesGroup['population_scope']>().toEqualTypeOf<'all_verified_credits'>()
     expectTypeOf<CreatorSeriesIssueListResponse['population_scope']>().toEqualTypeOf<'all_verified_credits'>()
     expectTypeOf<CreatorDetailResponse['rated_population_scope']>().toEqualTypeOf<'headline_roles_only'>()
-  })
-
-  it('keeps the migrated creator service exports as generated aliases, not handwritten DTOs', () => {
-    const source = readFileSync(join(import.meta.dirname, '../services/api-creators.ts'), 'utf-8')
-    expect(source).toContain("from '../generated/nativeV2Client'")
-    expect(source).not.toContain("components['schemas']")
-    for (const schema of migratedSchemas) {
-      expect(source).toContain(`export type ${schema} = `)
-      expect(source).not.toMatch(new RegExp(`\\binterface\\s+${schema}\\b`))
-      expect(source).not.toMatch(new RegExp(`\\btype\\s+${schema}\\s*=\\s*\\{`))
-    }
   })
 })

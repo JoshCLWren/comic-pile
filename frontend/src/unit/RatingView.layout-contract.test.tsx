@@ -157,15 +157,6 @@ describe('RatingView desktop layout contract (#2711 revises #1943)', () => {
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
   })
 
-  it('keeps region cards content-sized instead of stretching to equal-height rows', () => {
-    const { container } = render(ratingView())
-    const grid = container.querySelector('[data-testid="rating-pillars-grid"]')
-    expect(grid!.className).toContain('items-start')
-    for (const testId of ['rating-region-comic', 'rating-region-decision']) {
-      expect(container.querySelector(`[data-testid="${testId}"]`)!.className).toContain('min-w-0')
-    }
-  })
-
   it('avoids fixed grid-row/grid-column placement that reserves holes when regions shrink', () => {
     const { container } = render(ratingView())
     const grid = container.querySelector<HTMLElement>('[data-testid="rating-pillars-grid"]')

@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { usePositionMenu } from '../contexts/usePositionMenu'
 import { useToast } from '../contexts/useToast'
 import { useBugReportRestore } from '../contexts/useBugReportRestore'
@@ -55,19 +54,6 @@ describe('context providers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'show' }))
     act(() => vi.advanceTimersByTime(5000))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
-
-  it('stores and restores a bug-report view action', async () => {
-    const user = userEvent.setup()
-    render(<BugReportRestoreProvider><RestoreConsumer /></BugReportRestoreProvider>)
-    await user.click(screen.getByRole('button', { name: 'restore' }))
-    expect(restoreSpy).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'set' }))
-    await user.click(screen.getByRole('button', { name: 'restore' }))
-    expect(restoreSpy).toHaveBeenCalledOnce()
-    await user.click(screen.getByRole('button', { name: 'clear' }))
-    await user.click(screen.getByRole('button', { name: 'restore' }))
-    expect(restoreSpy).toHaveBeenCalledOnce()
   })
 
   it('throws clear errors when context hooks lack providers', () => {

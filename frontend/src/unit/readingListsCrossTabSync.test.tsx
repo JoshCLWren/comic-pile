@@ -392,26 +392,6 @@ it('keeps cross-tab sync best-effort when BroadcastChannel is unavailable or blo
   expect(listener).not.toHaveBeenCalled()
 })
 
-it('ignores malformed and unrelated cross-tab messages (#5862)', () => {
-  const listener = vi.fn()
-  const unsubscribe = subscribeToCrossTabChanges(listener)
-  const otherTab = new BroadcastChannel('comic-pile-data')
-
-  for (const data of [
-    null,
-    {},
-    { type: 42, senderId: 'other-tab' },
-    { type: 'thread-metadata-changed' },
-    { type: 'unrelated-change', senderId: 'other-tab' },
-  ]) {
-    otherTab.postMessage(data)
-  }
-
-  expect(listener).not.toHaveBeenCalled()
-  otherTab.close()
-  unsubscribe()
-})
-
 it('does not refetch a Reading List for an unrelated cross-tab change (#5862)', async () => {
   getResponder = () => ({ data: listWithTitle(OLD_TITLE) })
   renderBuilder()

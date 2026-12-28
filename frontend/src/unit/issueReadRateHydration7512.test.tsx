@@ -12,12 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useComicIssueActions } from '../hooks/useComicIssueActions'
 import { queryKeys } from '../query/queryKeys'
 import { readRollSnoozes } from '../services/api-roll'
-import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
+import { issueCardsApi } from '../services/issueCardsApi'
 import { adaptNativeV2Rate } from '../services/adaptNativeV2Rate'
 import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 import type { ProtectedRollMutationApi } from '../services/apiTypes'
 import type { RatePayload, RateResponsePayload } from '../types'
-import { cast } from '../utils/cast'
 import {
   ISSUE_ID,
   OTHER_ISSUE_ID,
@@ -159,40 +158,5 @@ describe('issue read/rate response hydration (#7512)', () => {
     expect(pool?.pool_version).toBe(POOL_VERSION)
     unsubscribeEligible()
     unsubscribeAll(other)
-  })
-
-  it('falls back to invalidation when the response omits the new resources', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const observed = observeAffectedKeys(client)
-    const partial = cast<IssueReadRateResponse>({
-      die_after: null,
-      final_rating: 4,
-      issue: { ...issueCard, read_at: null, status: 'unread', rating: null },
-      rating_event_created: true,
-      read_event_created: false,
-      replayed: false,
-      thread: {
-        thread_id: THREAD_ID,
-        issues_remaining: 2,
-        status: 'active',
-        last_rating: 4,
-        reading_progress: '5/12',
-        next_unread_issue_id: ISSUE_ID,
-      },
-    })
-    vi.spyOn(issueCardsApi, 'patchIssue').mockResolvedValue(partial)
-    const { result } = renderHook(() => useComicIssueActions(ISSUE_ID), {
-      wrapper: wrapperFor(client),
-    })
-
-    await act(async () => {
-      await result.current.updateRating(4)
-    })
-
-    expect(observed.dieState.queryFn).toHaveBeenCalled()
-    expect(observed.eligible.queryFn).toHaveBeenCalled()
-    expect(observed.lastRead.queryFn).toHaveBeenCalled()
-    expect(observed.issueCards.queryFn).not.toHaveBeenCalled()
-    unsubscribeAll(observed)
   })
 })

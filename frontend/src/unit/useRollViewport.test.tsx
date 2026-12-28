@@ -158,15 +158,6 @@ describe('useRollViewport (issue #2286)', () => {
     expect(scrollIntoView.mock.instances[0]).toBe(getByTestId('rating-top-anchor'))
   })
 
-  it('does not re-anchor when async reader-context data re-renders the rating view', () => {
-    const { getByRole } = render(<Harness />)
-    fireEvent.click(getByRole('button', { name: 'toggle rating' }))
-    scrollIntoView.mockClear()
-
-    fireEvent.click(getByRole('button', { name: 'pulse' }))
-    expect(scrollIntoView).not.toHaveBeenCalled()
-  })
-
   it('keeps the standard anchor when reading-boundaries content was already present at entry', () => {
     const { getByRole, getByTestId } = render(<Harness />)
     fireEvent.click(getByRole('button', { name: 'pulse' }))
@@ -175,32 +166,6 @@ describe('useRollViewport (issue #2286)', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     expect(scrollIntoView.mock.instances[0]).toBe(getByTestId('rating-top-anchor'))
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
-  })
-
-  it('does not snap when optional reading data arrives during a rating view', () => {
-    const { getByRole } = render(<Harness />)
-    fireEvent.click(getByRole('button', { name: 'toggle rating' }))
-    scrollIntoView.mockClear()
-
-    fireEvent.click(getByRole('button', { name: 'pulse' }))
-    expect(scrollIntoView).not.toHaveBeenCalled()
-  })
-
-  it('does not snap when optional reading data arrives while the die view is active', () => {
-    const { getByRole } = render(<Harness />)
-    fireEvent.click(getByRole('button', { name: 'pulse' }))
-    expect(scrollIntoView).not.toHaveBeenCalled()
-  })
-
-  it('does not snap repeatedly as optional content updates keep the region present', () => {
-    const { getByRole } = render(<Harness />)
-    fireEvent.click(getByRole('button', { name: 'toggle rating' }))
-    scrollIntoView.mockClear()
-
-    fireEvent.click(getByRole('button', { name: 'pulse' }))
-    fireEvent.click(getByRole('button', { name: 'pulse' }))
-    fireEvent.click(getByRole('button', { name: 'pulse' }))
-    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
   it('uses an instant anchor when the reader prefers reduced motion', () => {

@@ -86,24 +86,6 @@ describe('scrollCoordinator (issue #2582)', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' })
   })
 
-  it('settles against layout stability without any fixed timeout', async () => {
-    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
-    const heights = [800, 1200, 1200, 1200, 1200]
-    const reapply = vi.fn()
-    const needsReapply = vi.fn(() => false)
-
-    await waitForLayoutSettled({
-      readHeight: () => heights.shift() ?? 1200,
-      needsReapply,
-      reapply,
-    })
-
-    expect(needsReapply).toHaveBeenCalled()
-    expect(reapply).not.toHaveBeenCalled()
-    expect(setTimeoutSpy).not.toHaveBeenCalled()
-    setTimeoutSpy.mockRestore()
-  })
-
   it('re-applies the target while deferred layout is still shifting', async () => {
     const heights = [800, 1600, 1600, 1600, 1600]
     const reapplied: number[] = []

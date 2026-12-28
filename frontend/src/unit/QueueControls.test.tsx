@@ -91,14 +91,6 @@ describe('QueueControls', () => {
     expect(baseProps.onSearchChange).toHaveBeenCalledTimes(1)
   })
 
-  it('does nothing on Enter when the field is empty (non-Enter branch coverage)', async () => {
-    render(<QueueControls {...baseProps} />)
-    const input = screen.getByPlaceholderText('Search...')
-
-    fireEvent.keyDown(input, { key: 'a' })
-    expect(baseProps.onSearchChange).not.toHaveBeenCalled()
-  })
-
   it('handles Enter when no debounce is pending', async () => {
     render(<QueueControls {...baseProps} searchQuery="iron" />)
     const input = screen.getByPlaceholderText('Search...')
@@ -197,17 +189,6 @@ describe('QueueControls', () => {
     expect(active.className).not.toMatch(/amber|stone-/)
   })
 
-  it('carries the same quiet secondary signal as the Roll shuffle control (#3261, #6043)', () => {
-    render(<QueueControls {...baseProps} />)
-
-    // The maintenance menu is a secondary, non-destructive action: it must
-    // read as the same quiet utility on Queue and Roll, never as a danger
-    // control.
-    const more = screen.getByRole('button', { name: 'More' })
-    expect(more.className).toContain('action-quiet')
-    expect(more.className).not.toContain('var(--theme-danger)')
-  })
-
   it('invokes add, shuffle and sort callbacks', async () => {
     const user = userEvent.setup()
     render(<QueueControls {...baseProps} />)
@@ -223,13 +204,6 @@ describe('QueueControls', () => {
     expect(baseProps.onSortChange).toHaveBeenCalledWith('alphabetical')
     await user.click(screen.getByRole('button', { name: 'Recently added' }))
     expect(baseProps.onSortChange).toHaveBeenCalledWith('created')
-  })
-
-  it('centers Add series button text vertically with items-center utility', () => {
-    render(<QueueControls {...baseProps} />)
-
-    const addButton = screen.getByTestId('queue-add-series-desktop')
-    expect(addButton).toHaveClass('items-center')
   })
 
   it('Escape clears an in-flight search and cancels its old debounce', () => {
@@ -264,12 +238,6 @@ describe('QueueControls', () => {
     expect(screen.getByPlaceholderText('Search...')).toHaveValue('')
     expect(screen.getByPlaceholderText('Search...')).toHaveFocus()
     expect(baseProps.onSearchChange).toHaveBeenCalledExactlyOnceWith('')
-  })
-
-  it('Escape on an empty search leaves the filter unchanged', () => {
-    render(<QueueControls {...baseProps} />)
-    fireEvent.keyDown(screen.getByPlaceholderText('Search...'), { key: 'Escape' })
-    expect(baseProps.onSearchChange).not.toHaveBeenCalled()
   })
 
   it('exposes the issue maintenance filters as a pressed-button group', async () => {

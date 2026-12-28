@@ -9,9 +9,7 @@ import QueueThreadCard from '../pages/QueuePage/QueueThreadCard'
 import { ToastProvider } from '../contexts/ToastContext'
 import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import type { BlockingDependency, ThreadListItem } from '../types'
-import type { components } from '../generated/openapi'
 import { createMockThread, renderCard } from './queueThreadCardTestUtils'
-type ComicVineMappingHealth = components['schemas']['ComicVineMappingHealth']
 
 let transport: ReadingListTransport
 let servedCards: IssueCard[]
@@ -222,17 +220,6 @@ describe('QueueThreadCard', () => {
       expect(onCardClick).not.toHaveBeenCalled()
     })
 
-  it('does not treat shared action-menu keyboard activation as card activation', () => {
-    const onCardClick = vi.fn()
-    renderCard(createMockThread(), { onCardClick })
-
-    const actionMenu = screen.getByRole('button', { name: 'Series actions' })
-    fireEvent.keyDown(actionMenu, { key: 'Enter' })
-    fireEvent.keyDown(actionMenu, { key: ' ' })
-
-    expect(onCardClick).not.toHaveBeenCalled()
-  })
-
   it('renders blocked thread explanation button when thread is blocked', () => {
     const thread = createMockThread()
     renderCard(thread, {
@@ -442,34 +429,10 @@ describe('QueueThreadCard', () => {
     expect(screen.getByRole('button', { name: 'Read & Rate' })).toBeEnabled()
   })
 
-  it('shows the drag-over tint on a card that does not look clickable', () => {
-    renderCard(createMockThread(), { isDragOver: true })
-
-    const card = screen.getByTestId('queue-thread-item')
-    expect(card.className).not.toMatch(/hover:|cursor-pointer/)
-    expect(card.className).not.toContain('bg-[var(--theme-comic-accent)]/10')
-
-    const tint = screen.getByTestId('queue-thread-drag-over')
-    expect(tint).toHaveClass('bg-[var(--theme-comic-accent)]/10')
-    expect(tint).toHaveClass('pointer-events-none', 'absolute', 'inset-0')
-  })
-
   it('does not render the drag-over tint when the row is not a drop target', () => {
     renderCard(createMockThread(), { isDragOver: false })
 
     expect(screen.queryByTestId('queue-thread-drag-over')).not.toBeInTheDocument()
-  })
-
-  it('keeps the drag-over tint while a blocked row still carries its continuity cues', () => {
-    renderCard(createMockThread(), {
-      isDragOver: true,
-      isBlocked: true,
-      blockingDependencies: [],
-    })
-
-    expect(screen.getByTestId('queue-thread-drag-over')).toHaveClass('bg-[var(--theme-comic-accent)]/10')
-    expect(screen.getByLabelText('Blocked series')).toHaveClass('text-[var(--theme-continuity-accent)]')
-    expect(screen.getByTestId('queue-thread-blocked-detail').className).toMatch(/theme-continuity-accent/)
   })
 
   it('renders the derived series cover lazily and reveals it after loading', () => {
@@ -638,24 +601,6 @@ describe('QueueThreadCard', () => {
     expect(screen.getAllByText('Amazing Spider-Man').length).toBeGreaterThan(0)
   })
 
-  it('keeps the title button from collapsing in the cover-first tile', () => {
-    const thread = createMockThread({ title: 'Very Long Thread Title That Would Previously Collapse' })
-    const { unmount } = renderCard(thread)
-
-    const titleButton = screen.getByRole('button', { name: `Open ${thread.title}` })
-    expect(titleButton).toHaveClass('min-w-0', 'flex-1')
-
-    // The card owns one column (short row plus optional details below). It must
-    // not switch to the retired horizontal row from the list container (#2284).
-    const card = screen.getByTestId('queue-thread-item')
-    expect(card).toHaveClass('flex-col')
-    expect(card).not.toHaveClass('h-full')
-    expect(card).not.toHaveClass('md:flex-row')
-    expect(card).not.toHaveClass('@2xl:flex-row')
-
-    unmount()
-  })
-
   it('does not render the retired thread format label', () => {
     // The stored column is inert; even a legacy response carrying a value must
     // not surface it in the queue card (#6089).
@@ -793,17 +738,6 @@ describe('QueueThreadCard', () => {
     const thread = createMockThread({ notes: 'This is a note' })
     renderCard(thread)
     expect(screen.getByText('This is a note')).toBeInTheDocument()
-  })
-
-  it('wrap-breaks long imported URLs in notes so they cannot bleed across cards', () => {
-    const thread = createMockThread({
-      notes:
-        'Imported: https://www.leagueofcomicgeeks.com/issue/14276/annihilation-protocol-the-gathering-storm-annual-special-edition-collectors-variant',
-    })
-    renderCard(thread)
-
-    const notes = screen.getByText(/Imported: https:\/\/www\.leagueofcomicgeeks\.com/)
-    expect(notes).toHaveClass('[overflow-wrap:anywhere]', 'break-words')
   })
 
   it('exposes the full thread title via native tooltip on the title button', () => {

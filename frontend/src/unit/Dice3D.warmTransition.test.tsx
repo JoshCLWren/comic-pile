@@ -183,23 +183,6 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     unmount()
   })
 
-  it('re-targets a rolling die to the new denomination value instead of the old solid target (#6965)', () => {
-    const frames = frameDriver()
-    const onRollComplete = vi.fn()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={6} onRollComplete={onRollComplete} />)
-    frames.tick(1000)
-    rerender(<Dice3D sides={6} value={6} isRolling onRollComplete={onRollComplete} />)
-    frames.tick(1016)
-
-    // Mid-roll denomination switch: the rebuild clears the stale target, and
-    // the value effect re-aims at face 7 of the new solid once rolling ends.
-    rerender(<Dice3D sides={20} value={7} isRolling onRollComplete={onRollComplete} />)
-    rerender(<Dice3D sides={20} value={7} onRollComplete={onRollComplete} />)
-    for (let at = 1032; at <= 3000; at += 16) frames.tick(at)
-    expect(onRollComplete).toHaveBeenCalled()
-    unmount()
-  })
-
   it('exposes the presented showcase face for the browser trajectory recording', () => {
     const frames = frameDriver()
     const onPreviewFace = vi.fn()

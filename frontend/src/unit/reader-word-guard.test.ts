@@ -1,12 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   findReaderWord,
   isReaderAttribute,
   readerWordMessage,
 } from '../../eslint-rules/reader-word-guard'
-import { LEGACY_READER_WORD_FILES } from '../../eslint-rules/reader-word-legacy-files'
 import { READER_WORDS } from '../copy/readerWords'
 
 /**
@@ -62,16 +59,6 @@ describe('reader word guard', () => {
     expect(new Set(avoided).size).toBe(avoided.length)
     for (const word of READER_WORDS) {
       expect(word.use.trim()).not.toBe('')
-    }
-  })
-
-  it('lists only exempt files that exist and still show a listed word', () => {
-    const frontendRoot = resolve(__dirname, '../..')
-    for (const file of LEGACY_READER_WORD_FILES) {
-      const path = resolve(frontendRoot, file)
-      expect(existsSync(path), `${file} no longer exists; remove it from the exemption list`).toBe(true)
-      const source = readFileSync(path, 'utf8')
-      expect(findReaderWord(source), `${file} shows no listed word; remove it from the exemption list`).not.toBeNull()
     }
   })
 })

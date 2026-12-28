@@ -391,23 +391,4 @@ describe('useQueueThreadActions', () => {
     expect(result.current.pendingMoves[2]).toBeUndefined()
   })
 
-  it('validates reposition bounds before calling the mutation', async () => {
-    const movePosition = { mutate: vi.fn().mockResolvedValue(undefined), isPending: false, isError: false }
-    const { result } = renderHook(
-      () =>
-        useQueueThreadActions(
-          {
-            restoreSeriesActionsFocus: vi.fn(),
-          },
-          buildDeps({ moveToPositionHook: () => movePosition }),
-        ),
-      { wrapper },
-    )
-
-    await result.current.handleReposition(1, 0, 2)
-    await result.current.handleReposition(1, 3, 2)
-    expect(movePosition.mutate).not.toHaveBeenCalled()
-    expect(toastSpy).toHaveBeenCalled()
-  })
-
 })

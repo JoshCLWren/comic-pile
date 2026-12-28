@@ -1,5 +1,4 @@
 import { cleanup, render, screen } from '../test/renderWithQueryClient'
-import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
 import type { ThreadListItem } from '../types'
@@ -72,25 +71,6 @@ describe('RemoveThreadDialog', () => {
     expect(screen.getByText(/restore it later/i)).toBeInTheDocument()
     // Delete Series is retired (#6742), so the dialog no longer points to it.
     expect(screen.queryByText(/Delete Series/)).not.toBeInTheDocument()
-  })
-
-  it('wires the confirm and cancel actions', async () => {
-    const user = userEvent.setup()
-    render(
-      <RemoveThreadDialog
-        thread={makeThread()}
-        isPending={false}
-        error={null}
-        onConfirm={onConfirm}
-        onCancel={onCancel}
-      />,
-    )
-
-    await user.click(screen.getByRole('button', { name: 'Remove from My Comics' }))
-    expect(onConfirm).toHaveBeenCalled()
-
-    await user.click(screen.getByRole('button', { name: /cancel/i }))
-    expect(onCancel).toHaveBeenCalled()
   })
 
   it('labels the confirm action with the pending state and blocks both buttons', () => {

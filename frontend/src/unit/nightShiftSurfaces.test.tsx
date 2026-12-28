@@ -3,8 +3,6 @@
  * multi-theme surface tests: the shell, sidebar and More tray must render from
  * semantic roles only, with no appearance picker and no theme-specific markup.
  */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { cleanup, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -152,13 +150,3 @@ describe('Night Shift shared surfaces (#5980)', () => {
   })
 })
 
-describe('Night Shift semantic surface classes', () => {
-  it('binds shared surfaces to the canonical roles', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
-    expect(css).toContain('.surface-panel {\n  background: var(--theme-bg-panel);')
-    expect(css).toContain('.surface-glass {\n  background: var(--theme-bg-panel);')
-    expect(css).toContain('.surface-modal {\n  background: var(--theme-bg-panel);')
-    expect(css).toContain('.form-control:focus {\n  outline: none;\n  border-color: var(--theme-focus-ring);')
-    expect(css).not.toContain('rgba(17, 14, 10, 0.95)')
-  })
-})

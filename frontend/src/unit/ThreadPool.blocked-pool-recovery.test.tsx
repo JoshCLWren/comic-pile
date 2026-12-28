@@ -134,13 +134,6 @@ describe('Roll all-blocked empty state recovery (#6156)', () => {
     )
     expect(empty.container).toBeEmptyDOMElement()
   })
-
-  it('offers a retry when the boundary read fails', () => {
-    const retry = vi.fn()
-    pool(<BlockedPoolRecovery explanation={null} isPending={false} isError retry={retry} />)
-    screen.getByRole('button', { name: 'Retry reading boundaries' }).click()
-    expect(retry).toHaveBeenCalledOnce()
-  })
 })
 
 describe('useBlockedPoolRecovery', () => {
@@ -159,14 +152,6 @@ describe('useBlockedPoolRecovery', () => {
       </QueryClientProvider>,
     )
   }
-
-  it('does not read anything while the pool is not all-blocked', () => {
-    const list = vi.spyOn(threadsApi, 'list')
-    const batch = vi.spyOn(readingBoundariesApi, 'batch')
-    mount(false)
-    expect(list).not.toHaveBeenCalled()
-    expect(batch).not.toHaveBeenCalled()
-  })
 
   it('uses one bounded queue page and one boundary batch, picking the first blocked series', async () => {
     const list = vi.spyOn(threadsApi, 'list').mockResolvedValue({

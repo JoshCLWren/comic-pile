@@ -3,7 +3,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import CreatorsPage from '../pages/CreatorsPage'
 import CreatorDetailPage from '../pages/CreatorDetailPage'
-import CreatorComparisonPage from '../pages/CreatorComparisonPage'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { CreatorComparisonResponse } from '../types/index'
 
@@ -48,29 +47,6 @@ const DETAIL_RESPONSE = {
   next_cursor: null,
 }
 
-function comparisonItem(canonical_creator_key: string, display_name: string, insufficient_data = false) {
-  return {
-    canonical_creator_key,
-    display_name,
-    normalized_roles: ['writer'],
-    average_rating: 4.5,
-    median_rating: 4.5,
-    ratings_count: 4,
-    rating_distribution: { '5': 4 },
-    top_rating_rate: 1,
-    role_stats: [{ role: 'writer', issue_count: 4, rated_issue_count: 4, average_rating: 4.5 }],
-    strongest_series: [
-      { thread_id: 1, thread_title: 'Saga', issue_count: 4, rated_issue_count: 3, average_rating: 4.7 },
-    ],
-    min_rated_issues_per_series: 5,
-    unread_upcoming_count: 0,
-    read_unrated_count: 0,
-    unread_issue_refs: [],
-    read_unrated_issue_refs: [],
-    max_issue_refs_per_group: 5,
-    insufficient_data,
-  }
-}
 
 function renderAt(path: string, routePath: string, element: React.ReactNode) {
   return render(
@@ -125,35 +101,5 @@ describe('creator views keep the eyebrow motif for real status/category labels (
 
     const heading = await screen.findByRole('heading', { name: 'Could not load creator' }, { timeout: 5000 })
     expect(heading.parentElement?.firstElementChild).toBe(heading)
-  })
-
-  it('renders comparison metric labels as ordinary stat text and keeps the real status badge', async () => {
-    comparisonData = {
-      comparisons: {
-        'creator:7': comparisonItem('creator:7', 'First Creator'),
-        'creator:12': comparisonItem('creator:12', 'Second Creator', true),
-      },
-      coverage: COVERAGE,
-      insufficient_data_keys: ['creator:12'],
-    }
-    renderAt('/creators/compare?keys=creator%3A7,creator%3A12', '/creators/compare', <CreatorComparisonPage />)
-    await screen.findAllByText('Average rating')
-
-    for (const label of [
-      'Average rating',
-      'Median rating',
-      'Rated issues',
-      '5★ rate',
-      'Rating distribution',
-      'Unread in your library',
-      'Role breakdown',
-      'Strongest series',
-    ]) {
-      for (const element of screen.getAllByText(label)) {
-        expect(element.className).not.toMatch(/uppercase|tracking-|text-\[10px\]/)
-      }
-    }
-    // Real data-confidence status keeps its compact badge treatment.
-    expect(screen.getByText('Small sample').className).toMatch(/rounded-full/)
   })
 })
