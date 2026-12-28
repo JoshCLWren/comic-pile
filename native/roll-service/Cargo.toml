@@ -5,6 +5,8 @@ edition = "2021"
 rust-version = "1.88"
 publish = false
 build = "build.rs"
+# `build.rs` gathers `tests/*.rs` into the eight programs below.
+autotests = false
 
 [dependencies]
 bytes = "1"
@@ -51,6 +53,38 @@ url = "2"
 [[bin]]
 name = "cbl_ingest"
 path = "src/bin/cbl_ingest.rs"
+
+[[test]]
+name = "suite_0"
+path = "tests/suites/suite_0.rs"
+
+[[test]]
+name = "suite_1"
+path = "tests/suites/suite_1.rs"
+
+[[test]]
+name = "suite_2"
+path = "tests/suites/suite_2.rs"
+
+[[test]]
+name = "suite_3"
+path = "tests/suites/suite_3.rs"
+
+[[test]]
+name = "suite_4"
+path = "tests/suites/suite_4.rs"
+
+[[test]]
+name = "suite_5"
+path = "tests/suites/suite_5.rs"
+
+[[test]]
+name = "suite_6"
+path = "tests/suites/suite_6.rs"
+
+[[test]]
+name = "suite_7"
+path = "tests/suites/suite_7.rs"
 
 [dev-dependencies]
 log = "0.4"
