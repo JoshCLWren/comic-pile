@@ -42,7 +42,7 @@ async fn seed(client: &Client) {
         .unwrap();
 }
 
-async fn join_rows(client: &Client) -> Vec<(i64, i32)> {
+async fn join_rows(client: &impl tokio_postgres::GenericClient) -> Vec<(i64, i32)> {
     client
         .query(
             "SELECT reconciliation_id, issue_id
@@ -126,7 +126,10 @@ async fn migrated_schema_has_only_the_join_table_and_cascades() {
         .batch_execute("DELETE FROM public.issues WHERE id = 9004")
         .await
         .unwrap();
-    assert!(join_rows(&client).await.is_empty(), "issue cascade removes link");
+    assert!(
+        join_rows(&client).await.is_empty(),
+        "issue cascade removes link"
+    );
     client
         .batch_execute(
             "INSERT INTO public.issue_duplicate_reconciliation_duplicate_issues
@@ -136,7 +139,10 @@ async fn migrated_schema_has_only_the_join_table_and_cascades() {
         )
         .await
         .unwrap();
-    assert!(join_rows(&client).await.is_empty(), "reconciliation cascade removes link");
+    assert!(
+        join_rows(&client).await.is_empty(),
+        "reconciliation cascade removes link"
+    );
 
     drop(client);
     db.drop_database().await;
