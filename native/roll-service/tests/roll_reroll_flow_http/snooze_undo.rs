@@ -51,23 +51,24 @@ async fn snooze_and_unsnooze_return_what_a_fresh_read_returns() {
     assert_written_through(&reader, &undo, &[]).await;
 }
 
-/// A fresh Roll snoozes nothing, so it carries none of the write-through
-/// fields and the browser keeps its existing reads.
+/// A fresh Roll snoozes nothing, so it carries no write-through die/pool
+/// fields. It does carry the active snooze list so the browser can refresh
+/// its cookie cache (#7907).
 #[tokio::test]
 async fn a_fresh_roll_carries_no_write_through_fields() {
     let (reader, _) = reader_with_series(3).await;
     let fresh = reader.fresh_offer(&[]).await;
-    for field in [
-        "die_state",
-        "eligible_issue_ids",
-        "pool_version",
-        "snoozed_thread_ids",
-    ] {
+    for field in ["die_state", "eligible_issue_ids", "pool_version"] {
         assert!(
             fresh.get(field).is_none(),
             "{field} on a fresh roll: {fresh}"
         );
     }
+    assert_eq!(
+        ints(&fresh, "snoozed_thread_ids"),
+        Vec::<i32>::new(),
+        "active snooze list on a fresh roll: {fresh}"
+    );
 }
 
 async fn assert_written_through(reader: &super::Reader, body: &serde_json::Value, snoozed: &[i32]) {
