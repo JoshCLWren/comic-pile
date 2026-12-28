@@ -6,6 +6,17 @@
 //! normalize trigger fill the typed tables, loads affinity through the real
 //! loader, and compares the resulting features. Any accepted difference is
 //! listed with its reason.
+//!
+//! Known divergences that pre-date this PR (introduced by #7577 and #8060),
+//! are not exercised by the fixtures below, and are out of scope for this
+//! parity guard:
+//! (a) a creator id present in both `creator_credits` and `person_credits`:
+//!     legacy precedence uses a single list, while the typed path reads
+//!     `comicvine_issue_entities`, which the normalize trigger fills by
+//!     unioning roles across all three person lists;
+//! (b) the same semantic (kind, id) under different names in different lists:
+//!     legacy is first-seen-wins, while the typed path takes
+//!     `comicvine_entities.name` ordered by (site_url NULLS LAST, name).
 
 use super::*;
 use crate::affinity::AffinityFeature;
@@ -209,10 +220,11 @@ fn variants() -> Vec<(i32, i32, serde_json::Value)> {
 }
 
 fn normalize_for_compare(features: Vec<AffinityFeature>) -> BTreeSet<(String, String, String)> {
-    // Ignore source-label differences for semantic features only where the
-    // typed loader reports a stable source name (`comicvine_issue_entities`)
-    // while the JSON reference reports the originating key. The identity
-    // (namespace + stable id + label) is the parity contract.
+    // Drop the source label for every feature: the typed loader reports a
+    // stable source name (`comicvine_issue_entities`) while the JSON reference
+    // reports the originating metadata key, so the two sides legitimately
+    // differ on source even when the entity matches. The parity contract is
+    // the semantic identity (namespace + stable id + label), not the source.
     features.into_iter().map(|f| (f.namespace, f.stable_id, f.display_label)).collect()
 }
 
