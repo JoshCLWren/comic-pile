@@ -89,8 +89,12 @@ JOB_OVERHEAD_RESERVE_SECONDS = 480
 # 90 tests over 60s of which 75 were unmeasured, while the median
 # measured duration is 0.8s. Planning unmeasured tests at the median
 # would re-choose one shard and time out again, so plan them as slow
-# until a main run measures them.
-UNMEASURED_WEIGHT_MS = 60_000
+# until a main run measures them. 60s was still too optimistic: the
+# same workload's 2-shard plan timed out at 25 minutes (run 52204209675)
+# because unknown DB migration tests actually ran 150-250s and
+# contended on the shared Postgres service, so 120s is the conservative
+# floor.
+UNMEASURED_WEIGHT_MS = 120_000
 
 ANSI_RE = re.compile(r"(?:\x1b|\^\[)\[[0-9;]*m")
 LOG_LINE_RE = re.compile(

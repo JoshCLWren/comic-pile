@@ -244,15 +244,16 @@ class PlanTests(unittest.TestCase):
         Distilled from that run: 195 picked names, 62 measured (some
         150s), 133 unmeasured whose real wall timed the single shard out
         at the 25-minute job timeout. Serialized prediction: 10*150s +
-        52*2s + 133*60s = 9,584s; one shard's budget is
-        (1500-480)*8 = 8,160s serialized, so the plan must split, and
-        two shards (max sum 4,792s) fit.
+        52*2s + 133*120s = 17,564s; one shard's budget is
+        (1500-480)*8 = 8,160s serialized, so the plan must split. Two
+        shards (max sum 8,782s) still exceed budget because unknown DB
+        tests run long, so three shards (max sum 5,855s) are chosen.
         """
         durations: dict[str, int] = {f"measured_slow_{i}": 150_000 for i in range(10)}
         durations.update({f"measured_fast_{i}": 2_000 for i in range(52)})
         names = [f"unmeasured_{i}" for i in range(133)] + sorted(durations)
         count = plan_shard_count(names, durations, job_timeout_s=1500, test_threads=8)
-        self.assertEqual(count, 2)
+        self.assertEqual(count, 3)
 
     def test_small_pick_stays_on_one_shard(self) -> None:
         """Thirty unmeasured tests fit one shard's budget comfortably."""
