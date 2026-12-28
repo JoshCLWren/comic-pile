@@ -309,7 +309,6 @@ export default function QueueThreadCard({
                       : `Show ${maintenance.affected_issue_count} matching comics`}
                 </button>
               )}
-              {!isBlocked && <span className="queue-compact-status hidden text-sm">{thread.status}</span>}
               {thread.issues_remaining !== null && (
                 <span className="text-sm font-medium text-[var(--theme-text-muted)]">
                   {`${thread.issues_remaining} issue${thread.issues_remaining === 1 ? '' : 's'} remaining`}
