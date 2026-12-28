@@ -99,6 +99,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Reject any database-test skip setting
+        run: |
+          if [[ -n "${RUST_ROLL_ALLOW_DB_SKIP+x}" ]]; then
+            echo "::error::RUST_ROLL_ALLOW_DB_SKIP is forbidden in CI and factory tests."
+            exit 1
+          fi
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2.9.3
