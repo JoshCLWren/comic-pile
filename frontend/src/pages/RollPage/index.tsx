@@ -71,6 +71,7 @@ import { readRateRect, resolveSettleSignal, withExitTransition } from './rateTra
 import type { RatingExitIntent } from './rateTransition'
 import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
+import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
@@ -217,30 +218,12 @@ export default function RollPage() {
     snoozeMutation,
   })
 
-  const [resetDiceError, setResetDiceError] = useState('')
-
-  const handleResetDice = useCallback(async () => {
-    setResetDiceError('')
-    try {
-      await resetDiceMutation.mutate()
-      // Explicit Reset is one of only two unconditional clears (#6493); a
-      // failed reset falls into the catch below and keeps the selection.
-      pendingSelection.clear()
-      // Reset is a dismissal, never a committed save (#7301), even if a
-      // previous save attempt failed and left its intent behind.
-      ratingExitIntentRef.current = 'dismissed'
-      state.setIsRolling(false)
-      state.setIsRatingView(false)
-      state.setRolledResult(null)
-      state.setSelectedThreadId(null)
-      state.setActiveRatingThread(null)
-      state.setErrorMessage('')
-      return true
-    } catch (error: unknown) {
-      setResetDiceError(getApiErrorDetail(error))
-      return false
-    }
-  }, [resetDiceMutation, state, pendingSelection])
+  const reset = useRollReset({
+    state,
+    resetDiceMutation,
+    pendingSelection,
+    ratingExitIntentRef,
+  })
 
   // Pending-roll consumers (hydration, the die tap that re-opens a pending
   // roll, the pending-only snooze guard) read the browser-owned selection
@@ -550,7 +533,7 @@ export default function RollPage() {
           <RollErrorNotice
             message={state.errorMessage}
             className="pt-2 md:pt-4"
-            onResetDice={() => { void handleResetDice() }}
+            onResetDice={() => { void reset.handleResetDice() }}
           />
         )}
       </div>
@@ -714,9 +697,9 @@ export default function RollPage() {
               onUnsnooze={snooze.handleUnsnooze}
               onToggleSnoozed={() => state.setSnoozedExpanded(!state.snoozedExpanded)}
               unsnoozeIsPending={false}
-              onResetDice={handleResetDice}
-              resetDicePending={resetDiceMutation.isPending}
-              resetDiceError={resetDiceError}
+              onResetDice={reset.handleResetDice}
+              resetDicePending={reset.resetDicePending}
+              resetDiceError={reset.resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
                 dieSlot: (
@@ -793,9 +776,9 @@ export default function RollPage() {
           onCloseDieModal={() => state.setIsDieModalOpen(false)}
           currentDie={effectiveDie}
           onSetDie={actions.handleSetDie}
-          onResetDice={handleResetDice}
-          resetDicePending={resetDiceMutation.isPending}
-          resetDiceError={resetDiceError}
+          onResetDice={reset.handleResetDice}
+          resetDicePending={reset.resetDicePending}
+          resetDiceError={reset.resetDiceError}
           setDiePending={setDieMutation.isPending}
           isActionSheetOpen={state.isActionSheetOpen}
           selectedThread={state.selectedThread}
