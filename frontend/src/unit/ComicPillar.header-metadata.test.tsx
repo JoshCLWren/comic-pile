@@ -21,6 +21,7 @@ const INTELLIGENCE = 'GET /api/v2/issues/77/comicvine'
 const IDENTITY = 'GET /api/v2/comicvine/issues/77/identity'
 const EFFECTIVE_TAGS = 'GET /api/v2/tags/effective/issues/77'
 const AFFINITY = 'GET /api/v2/issues/77/affinity'
+const METRON = 'GET /api/v2/issues/77/metron'
 const originalAdapter = api.defaults.adapter
 
 const STORE_DATE = '1993-06-15'
@@ -97,6 +98,7 @@ describe('Roll header metadata hierarchy (#3011)', () => {
     ledger = installNetworkLedger(api, {
       handlers: {
         [INTELLIGENCE]: () => ({ data: intelligence }),
+        [METRON]: () => ({ data: null }),
         [IDENTITY]: () => ({ data: identity }),
         [EFFECTIVE_TAGS]: () => ({
           data: { target_type: 'Issue', target_id: 77, direct_tags: [], effective_tags: [] },
