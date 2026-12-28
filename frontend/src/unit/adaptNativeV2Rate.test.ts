@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { adaptNativeV2Rate } from '../services/adaptNativeV2Rate'
-import type { IssueReadRateResponse } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
 import { cast } from '../utils/cast'
+
+type IssueReadRateResponse = components['schemas']['IssueReadRateResponse']
 
 describe('adaptNativeV2Rate', () => {
   it('preserves the committed Roll die and exact Undo snapshot', () => {

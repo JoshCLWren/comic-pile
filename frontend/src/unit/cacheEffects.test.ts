@@ -242,6 +242,7 @@ const thread: Thread = {
   notes: null,
   is_test: false,
   created_at: '2026-08-03T00:00:00Z',
+  manual_creator_credits: [],
 }
 
 describe('affinity refresh non-blocking', () => {

@@ -94,6 +94,7 @@ const cachedLastRead: RateResponsePayload = {
   notes: null,
   is_test: false,
   created_at: '2024-05-01T00:00:00Z',
+  manual_creator_credits: [],
   roll_reconciliation: {
     last_read: {
       issue_id: 10,

@@ -13,26 +13,27 @@
       "frontend/src/services/api-reading-graph.ts"
     ]
   },
-  "operations": [
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources/browse",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/issue\\-identity/cbl\\-sources/browse$",
-      "runtime": "native-rust",
-      "status": "target",
-      "exclude_from_inventory": true
-    },
-    {
-      "bucket": "v1_operations",
-      "method": "GET",
-      "path": "/api/v1/issue-identity/cbl-sources/folders",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v1/issue\\-identity/cbl\\-sources/folders$",
-      "runtime": "native-rust",
-      "status": "target",
-      "exclude_from_inventory": true
-    }
-  ]
+  "operations": [],
+  "v1_dispositions": {
+    "retired_cross_references": [
+      {
+        "issue": 4843,
+        "method": "GET",
+        "path": "/api/v1/issue-identity/cbl-sources/browse",
+        "status": "not-live",
+        "disposition": "v2 CBL discovery routes",
+        "notes": "#6766: retired the v1 CBL catalog browse read; canonical discovery lives under the v2 CBL routes. No v1 shim remains.",
+        "retired_by_issue": 6766
+      },
+      {
+        "issue": 4843,
+        "method": "GET",
+        "path": "/api/v1/issue-identity/cbl-sources/folders",
+        "status": "not-live",
+        "disposition": "v2 CBL discovery routes",
+        "notes": "#6766: retired the v1 CBL catalog folders read; canonical discovery lives under the v2 CBL routes. No v1 shim remains.",
+        "retired_by_issue": 6766
+      }
+    ]
+  }
 }

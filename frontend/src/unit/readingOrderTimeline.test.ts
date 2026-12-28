@@ -20,6 +20,7 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
     last_rating: overrides.last_rating ?? null,
     is_test: overrides.is_test ?? false,
     created_at: overrides.created_at ?? '2024-01-01T00:00:00Z',
+    manual_creator_credits: overrides.manual_creator_credits ?? [],
   }
 }
 

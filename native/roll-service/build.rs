@@ -39,7 +39,7 @@ fn main() {
     let routes_dir = Path::new("src/routes");
     let crate_root =
         env::current_dir().expect("Cargo sets the current directory to the crate root");
-    let mut families: Vec<(String, String, bool, bool, bool)> = fs::read_dir(routes_dir)
+    let mut families: Vec<(String, String, bool, bool)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
         .filter_map(|entry| {
             let entry = entry.expect("read an entry in src/routes");
@@ -84,21 +84,11 @@ fn main() {
             // decision is co-located with the handler instead of a central skip
             // list. Optional, exactly like `openapi`.
             let has_undocumented = build_route_scan::declares_fn(&source, "undocumented_v2_paths");
-            // Same-path families self-register their retained v1 / unversioned
-            // contract the same way, via a `same_path_openapi` fn, so
-            // `same_path_openapi.rs` never hand-lists a merge again.
-            let has_same_path_openapi = build_route_scan::declares_fn(&source, "same_path_openapi");
             // Only the file name is emitted. It is resolved by `mod.rs`
             // relative to `src/routes/`, so it must never grow a checkout
             // prefix.
             let file = name.replace('\\', "\\\\").replace('"', "\\\"");
-            Some((
-                family,
-                file,
-                has_openapi,
-                has_undocumented,
-                has_same_path_openapi,
-            ))
+            Some((family, file, has_openapi, has_undocumented))
         })
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
@@ -108,7 +98,7 @@ fn main() {
     // identifier (see `normalized_family_name`) would generate the
     // same `pub(crate) mod` twice.
     let mut seen_normalized: BTreeMap<&str, &str> = BTreeMap::new();
-    for (family, _, _, _, _) in &families {
+    for (family, _, _, _) in &families {
         let normalized = normalized_family_name(family);
         if let Some(previous) = seen_normalized.get(normalized) {
             panic!(
@@ -133,7 +123,7 @@ fn main() {
     out.push_str(
         "macro_rules! for_each_mounted_route_family {\n    ($callback:ident $(, $arg:ident)*) => {\n",
     );
-    for (family, file, _, _, _) in &families {
+    for (family, file, _, _) in &families {
         out.push_str(&format!(
             "        $callback!({family}, \"{file}\" $(, $arg)*);\n"
         ));
@@ -148,26 +138,11 @@ fn main() {
     out.push_str("#[allow(clippy::let_and_return)]\n");
     out.push_str("pub(crate) fn openapi_all() -> utoipa::openapi::OpenApi {\n");
     out.push_str("    let mut doc = utoipa::openapi::OpenApi::default();\n");
-    for (family, _, has_openapi, _, _) in &families {
+    for (family, _, has_openapi, _) in &families {
         if !*has_openapi {
             continue;
         }
         out.push_str(&format!("    doc = doc.merge_from({family}::openapi());\n"));
-    }
-    out.push_str("    doc\n}\n\n");
-    // Same-path families self-register their retained contracts exactly like
-    // the v2 families self-register via `openapi_all()`. The aggregate merges
-    // each declaring family's `same_path_openapi()`, so adding a same-path
-    // family touches only that family's file and never a central merge list.
-    out.push_str("pub(crate) fn same_path_openapi_all() -> utoipa::openapi::OpenApi {\n");
-    out.push_str("    let mut doc = utoipa::openapi::OpenApi::default();\n");
-    for (family, _, _, _, has_same_path_openapi) in &families {
-        if !*has_same_path_openapi {
-            continue;
-        }
-        out.push_str(&format!(
-            "    doc = doc.merge_from({family}::same_path_openapi());\n"
-        ));
     }
     out.push_str("    doc\n}\n\n");
     out.push_str("#[cfg(test)]\n#[allow(unused_mut)]\n");
@@ -175,7 +150,7 @@ fn main() {
         "pub(crate) fn undocumented_v2_paths_all() -> ::std::collections::BTreeSet<&'static str> {\n",
     );
     out.push_str("    let mut paths = ::std::collections::BTreeSet::new();\n");
-    for (family, _, _, has_undocumented, _) in &families {
+    for (family, _, _, has_undocumented) in &families {
         if !*has_undocumented {
             continue;
         }

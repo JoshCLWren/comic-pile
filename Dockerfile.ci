@@ -67,10 +67,10 @@ RUN pnpm install --frozen-lockfile
 
 # Stage 4: Frontend build.
 FROM frontend-deps AS frontend-build
-# The pre-build hook renders frontend/src/generated/openapi.ts and
-# nativeV2Client.ts from the committed snapshot openapi.json with Node only
-# (#6751), using just these four generator scripts; no cargo is involved.
-COPY scripts/export_openapi_schema.mjs scripts/generate_native_client.mjs scripts/generate_openapi_types.mjs scripts/generate_api_artifacts.mjs scripts/
+# The pre-build hook renders frontend/src/generated/openapi.ts from the
+# committed snapshot openapi.json with Node only (#6751), using just these
+# generator scripts; no cargo is involved.
+COPY scripts/generate_openapi_types.mjs scripts/generate_api_artifacts.mjs scripts/
 COPY frontend/ frontend/
 # Local API forwarding derives from production ingress, which must be present
 # when Vite evaluates its configuration inside this isolated Docker stage.

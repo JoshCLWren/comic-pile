@@ -1,7 +1,7 @@
 import { adaptNativeV2Rate } from './adaptNativeV2Rate'
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 import type { RatePayload, RateResponsePayload } from '../types'
-import type { IssueReadRateRequest, IssueReadRateResponse } from '../generated/nativeV2Client'
 
 const RECOVERY_CONFIG = { skipAuthRedirect: true }
 
@@ -54,17 +54,16 @@ export function createNativeRollMutationApi(client: HttpClient) {
           : newRatingKey()
       unresolved = { issueId: data.issue_id, rating: data.rating, key }
 
-      const body: IssueReadRateRequest['body'] = {
-        status: 'read',
-        rating: data.rating,
-        idempotency_key: key,
-        source: data.source,
-      }
-      const response = await client.patch<IssueReadRateResponse, typeof body>(
-        `/v2/issues/${encodeURIComponent(String(data.issue_id))}`,
-        body,
-        RECOVERY_CONFIG,
-      )
+      const response = await typedOperation(client, 'patch', '/api/v2/issues/{issue_id}', {
+        path: { issue_id: data.issue_id },
+        body: {
+          status: 'read',
+          rating: data.rating,
+          idempotency_key: key,
+          source: data.source,
+        },
+        config: RECOVERY_CONFIG,
+      })
       if (unresolved?.key === key) unresolved = null
 
       return adaptNativeV2Rate(response)

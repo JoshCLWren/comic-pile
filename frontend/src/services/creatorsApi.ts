@@ -1,9 +1,9 @@
+import type { components } from '../generated/openapi'
 import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
-import type { CreatorsSummariesResponse as NativeCreatorSummariesResponse } from '../generated/nativeV2Client'
 
 const RECOVERY_CONFIG = { skipAuthRedirect: true }
 
-export type CreatorSummariesResponse = NativeCreatorSummariesResponse
+export type CreatorSummariesResponse = components['schemas']['CreatorSummariesResponse']
 export type CreatorSummaryItem = CreatorSummariesResponse['summaries'][string]
 export type CreatorSummaryCoverage = CreatorSummariesResponse['coverage']
 

@@ -38,11 +38,15 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             delete(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
         // #5972: the v1 thread detail read is retired. The POST action
-        // dispatcher still owns this path for the open #5707 migrations, so GET
-        // needs an explicit 404 pin instead of axum's 405 method fallback.
+        // dispatcher was retired in #8142; keep explicit 404 pins so method
+        // fallback never answers 405 for this retired path.
         .route(
             "/api/v1/threads/{thread_id}",
             get(|| async { ApiError::NotFound("Not Found".to_string()) }),
+        )
+        .route(
+            "/api/v1/threads/{thread_id}",
+            post(|| async { ApiError::NotFound("Not Found".to_string()) }),
         )
         // #6502: the v1 CBL source comparison POST and the v1 reading-list
         // candidate read are retired; the canonical operations are

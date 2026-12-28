@@ -308,47 +308,6 @@ mod tests {
             doc["paths"]["/api/v1/threads/{thread_id}/connected"].is_null(),
             "the retired v1 alias must not be published in the canonical v2 contract"
         );
-
-        // The same-path document publishes the canonical v2 connections
-        // operation. The v1 `connected` alias retired in #5979, and no v1
-        // `connections` spelling is introduced.
-        let same_path = serde_json::to_value(crate::same_path_openapi::same_path_openapi())
-            .expect("same-path OpenAPI document");
-        let paths = same_path["paths"].as_object().expect("paths");
-        let connections = &paths["/api/v2/threads/{thread_id}/connections"]["get"];
-        assert_eq!(connections["operationId"], "list_thread_connections");
-        assert_eq!(
-            connections["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ThreadConnectedResponse"
-        );
-        for error in ["401", "404", "422", "503"] {
-            assert!(
-                connections["responses"][error].is_object(),
-                "v2 connections must document {error}"
-            );
-        }
-        assert!(
-            !paths.contains_key("/api/v1/threads/{thread_id}/connected"),
-            "the retired v1 connected alias must not be published"
-        );
-        assert!(
-            !paths.contains_key("/api/v1/threads/{thread_id}/connections"),
-            "no v1 connections alias may be published"
-        );
-        let info = &same_path["components"]["schemas"]["ConnectedThreadInfo"]["properties"];
-        for field in [
-            "thread_id",
-            "title",
-            "connection_type",
-            "dependency_id",
-            "issue_number",
-            "is_circular",
-        ] {
-            assert!(
-                info[field].is_object(),
-                "ConnectedThreadInfo must expose {field} on the wire"
-            );
-        }
     }
 
     /// #6756: both v2 thread reads are registered from their handlers, and

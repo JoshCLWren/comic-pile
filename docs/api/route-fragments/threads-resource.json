@@ -54,14 +54,6 @@
       ]
     },
     {
-      "bucket": "unversioned_operations",
-      "method": "GET",
-      "path": "/api/threads/{thread_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/threads/[0-9]+$",
-      "exclude_from_inventory": true
-    },
-    {
       "bucket": "v1_operations",
       "method": "PUT",
       "path": "/api/v1/threads/{thread_id}",
@@ -165,6 +157,15 @@
         "disposition": "GET /api/v2/threads/{thread_id}",
         "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress because the POST action dispatcher still owns the path.",
         "retired_by_issue": 5972
+      },
+      {
+        "issue": 6766,
+        "method": "GET",
+        "path": "/api/threads/{thread_id}",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}",
+        "notes": "#6766: retired the unversioned thread detail alias with the remaining v1/unversioned thread mounts; no shim remains.",
+        "retired_by_issue": 6766
       }
     ]
   }
