@@ -6,7 +6,7 @@
 mod pre_drop_migration_db;
 
 /// #7661 drops `snapshot_json`, which V13 writes. Replay V13 on the pre-drop schema.
-const DROP_JSON: i32 = 1798446560;
+const DROP_JSON: i32 = 1798317672;
 
 async fn setup() -> pre_drop_migration_db::ScratchDb {
     pre_drop_migration_db::ScratchDb::migrated_before(DROP_JSON).await

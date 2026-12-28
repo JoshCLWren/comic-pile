@@ -11,7 +11,7 @@ use tokio_postgres::Client;
 mod migration_scratch;
 
 /// #7661 drops `snapshot_json`, which these fixtures write.
-const DROP_JSON: i32 = 1798446560;
+const DROP_JSON: i32 = 1798317672;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 

@@ -9,7 +9,7 @@ mod comicvine;
 mod migration_scratch;
 
 /// #7661 drops `snapshot_json`, which these fixtures write.
-const DROP_JSON: i32 = 1798446560;
+const DROP_JSON: i32 = 1798317672;
 
 const MIGRATION: &str = include_str!("../migrations/U1797958347__fk_global_cbl_snapshot_owner.sql");
 

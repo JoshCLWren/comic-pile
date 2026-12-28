@@ -33,7 +33,7 @@ const TABLES: i32 = 1797826685;
 const COPY: i32 = 1797826686;
 /// #7661 drops the JSON columns that these tests write and compare, so every
 /// run in this file stops before it.
-const DROP_JSON: i32 = 1798446560;
+const DROP_JSON: i32 = 1798317672;
 
 async fn before_json_drop() -> Scratch {
     let db = Scratch::create().await;

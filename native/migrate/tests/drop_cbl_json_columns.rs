@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! DB-backed proof for the #7661 drop of the CBL snapshot, receipt and
-//! source-link JSON columns (U1798446560).
+//! source-link JSON columns (U1798317672).
 //!
 //! - A migration snapshot written as JSON with a matching typed copy keeps
 //!   its typed copy, and the rebuild function still returns its document
@@ -18,7 +18,7 @@ use refinery::{Migration, Runner};
 use serde_json::Value;
 use tokio_postgres::Client;
 
-const DROP_JSON: i32 = 1798446560;
+const DROP_JSON: i32 = 1798317672;
 const USER: i32 = 7965601;
 const LIST: i32 = 7965630;
 const SNAPSHOT: i32 = 7965640;
