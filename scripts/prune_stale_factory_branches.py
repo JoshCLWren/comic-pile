@@ -44,9 +44,9 @@ TRANSIENT_API_ERRORS = (
     "bad gateway", "service unavailable", "timed out", "timeout", "tls handshake",
     "connection reset", "connection refused", "temporarily unavailable", "unexpected eof",
 )
-# Older factory versions wrote this onto the linked issue when an attempt was
-# retired; keep protecting it while any writer may still emit it. Policy says
-# "Never delete the branch" for retired work, so keep it out of cleanup.
+# Written by .github/scripts/factory_no_progress_retirement.py onto the linked
+# issue when an attempt is retired. Policy says "Never delete the branch" for
+# retired work, so a branch linked to such an issue is kept out of cleanup.
 RETIRE_MARKER = "comic-pile-factory-no-progress-retired-v1"
 
 
@@ -972,7 +972,7 @@ def build_execution_summary(
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line argument parser.
-    
+
     Returns:
         Configured argument parser for the pruning command.
     """
@@ -996,14 +996,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--all-branches", action="store_true",
         help="Evaluate all remote branches, not just factory/local/backup scope",
-    )
-    p.add_argument(
-        "--board-instructions",
-        help="Path to JSON file containing board instructions",
-    )
-    p.add_argument(
-        "--short-name",
-        help="Short name to select for board address (e.g., kimi-1)",
     )
     return p
 
