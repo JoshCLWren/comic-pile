@@ -193,7 +193,9 @@ mod guard_db_tests {
                 (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
             VALUES
                 (8001, 'comicvine', 'series', '4050-1000', '{}'::json, NOW(), NOW()),
-                (8101, 'comicvine', 'issue', '4000-1', '{}'::json, NOW(), NOW());
+                (8101, 'comicvine', 'issue', '4000-1', '{}'::json, NOW(), NOW()),
+                (8201, 'comicvine', 'issue', '4000-2', '{"volume_id": "2000"}'::json, NOW(), NOW()),
+                (8202, 'comicvine', 'series', '4000-2000', '{}'::json, NOW(), NOW());
             INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
             VALUES (1001, 8001, NOW(), NOW());
             INSERT INTO catalog_issues
@@ -317,6 +319,48 @@ mod guard_db_tests {
         );
 
         tx.rollback().await.expect("rollback guard transaction");
+    }
+
+    /// #7917: the guard reads volume hints from the typed ComicVine tables,
+    /// not from `external_identities.metadata_json`. Identity 8201's metadata
+    /// hints at volume `2000` (bare digits), but its typed rows place it in
+    /// volume 2000 whose external spelling is `4000-2000`. Bare digits would
+    /// normalize to `2000` and miss a `4000-2000` exclusion spelling, so the
+    /// guard volume set must match the typed volume spelling.
+    #[tokio::test]
+    async fn guard_volume_hint_comes_from_typed_comicvine_tables() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("guard connection");
+        let tx = conn
+            .build_transaction()
+            .read_only(true)
+            .start()
+            .await
+            .expect("guard transaction");
+
+        let fact = json!({
+            "external_issue_identity_id": 8201
+        })
+        .as_object()
+        .expect("object")
+        .clone();
+        let typed = vec![fact];
+        let typed_state = load_collection_guard_state(&tx, 9101, &typed)
+            .await
+            .expect("typed guard state");
+        assert!(typed_state
+            .identity_volumes
+            .get(&8201)
+            .is_some_and(|v| v.contains(&("comicvine".to_string(), "4000-2000".to_string()))));
+        assert!(
+            typed_state
+                .identity_volumes
+                .get(&8201)
+                .is_some_and(|v| !v.contains(&("comicvine".to_string(), "2000".to_string()))),
+            "bare-digit metadata hint must not override the typed volume spelling"
+        );
+
+        tx.rollback().await.expect("rollback");
     }
 
     /// Counts `DbExec` statements so the rehearsal can prove the guard loader
