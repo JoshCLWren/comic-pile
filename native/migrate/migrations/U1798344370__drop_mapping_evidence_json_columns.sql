@@ -150,7 +150,8 @@ BEGIN
     SELECT count(*), min(r.id) INTO bad, first_id
     FROM public.global_cbl_definition_unresolved_references r
     LEFT JOIN public.mapping_evidence e ON e.unresolved_reference_id = r.id
-    WHERE r.evidence_json::jsonb <> '{}'::jsonb
+    WHERE r.evidence_json IS NOT NULL
+      AND r.evidence_json::jsonb <> '{}'::jsonb
       AND pg_temp.mapping_evidence_drop_canonical(r.evidence_json::JSONB)
           IS DISTINCT FROM pg_temp.mapping_evidence_drop_canonical(
               public.mapping_evidence_as_json(e.id));
