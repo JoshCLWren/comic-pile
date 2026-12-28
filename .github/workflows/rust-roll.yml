@@ -205,10 +205,9 @@ jobs:
         run: |
           set -euo pipefail
           : > "$RUNNER_TEMP/all-shard-tests.txt"
-          # A small selection does not need six runners, except migration tests:
-          # they take minutes each and overrun the job timeout on one.
+          # A small selection does not need six runners.
           count=6
-          if [[ "$(wc -l < "$RUNNER_TEMP/selected-tests.sorted.txt")" -lt 600 ]] && ! grep -qsz '^native/migrate/' "$RUNNER_TEMP/changed-paths"; then count=1; fi
+          if [[ "$(wc -l < "$RUNNER_TEMP/selected-tests.sorted.txt")" -lt 600 ]]; then count=1; fi
           echo "shards=$(seq -s, 1 "$count" | sed 's/.*/[&]/')" >> "$GITHUB_OUTPUT"
           for shard in $(seq 1 "$count"); do
             python3 scripts/rust_test_shards.py --list-json "$RUNNER_TEMP/nextest-list.json" --only-file "$RUNNER_TEMP/selected-tests.sorted.txt" --shard "$shard" --shard-count "$count" > "$RUNNER_TEMP/shard-${shard}.txt"

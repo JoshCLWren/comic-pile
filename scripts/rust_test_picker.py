@@ -30,6 +30,7 @@ from rust_test_shards import parse_list_output
 
 SRC = "native/roll-service/src/"
 TESTS = "native/roll-service/tests/"
+MIGRATIONS = "native/migrate/migrations/"
 
 # Shared foundations: nearly everything references these.
 BROAD_MODULES = frozenset({
@@ -90,6 +91,32 @@ def _commented_crate_path(text: str) -> bool:
     return bool(re.search(r"\bcrate(?:\s*::)?\s*(?:/\*|//)", text))
 
 
+_SQL_TABLE = re.compile(
+    r"(?i)\b(?:table(?:\s+if\s+(?:not\s+)?exists)?|into|update|from|join|references|on)"
+    r"\s+(?:only\s+)?(?:public\.)?([a-z_][a-z0-9_]*)"
+)
+
+
+def table_users(paths: list[str], root: Path) -> frozenset[str]:
+    """Server modules and test files that query a table a migration touches."""
+    tables: set[str] = set()
+    for path in paths:
+        file = root / path
+        if path.startswith(MIGRATIONS) and file.is_file():
+            tables.update(name.lower() for name in _SQL_TABLE.findall(file.read_text("utf-8")))
+    if not tables:
+        return frozenset()
+    names = "|".join(sorted(map(re.escape, tables)))
+    query = re.compile(rf"(?i)\b(?:from|join|into|update)\s+(?:public\.)?(?:{names})\b")
+    users: set[str] = set()
+    for folder in (root / SRC, root / TESTS):
+        for file in folder.rglob("*.rs"):
+            if query.search(file.read_text(encoding="utf-8", errors="replace")):
+                relative = file.relative_to(root).as_posix()
+                users.add(_module_of(relative) or file.stem)
+    return frozenset(users)
+
+
 def dependents(modules: frozenset[str], root: Path) -> frozenset[str]:
     """Modules whose source references a changed module via ``crate::``."""
     found: set[str] = set()
@@ -139,7 +166,8 @@ def pick(
     all_names = sorted({name for _, name in pairs})
     modules = changed_modules(paths)
     deps = dependents(modules - BROAD_MODULES, root)
-    wanted = modules | deps
+    users = table_users(paths, root)
+    wanted = modules | deps | users
     selected: set[str] = set()
     reasons: dict[str, str] = {}
     binary_patterns = {
@@ -173,6 +201,7 @@ def pick(
     report = [
         f"changed modules: {', '.join(sorted(modules)) or 'none'}",
         f"dependent modules: {', '.join(sorted(deps)) or 'none'}",
+        f"users of changed tables: {', '.join(sorted(users)) or 'none'}",
         f"selected {len(selected)} of {len(all_names)} server tests",
     ]
     report += [f"  {name} ({reasons[name]})" for name in sorted(selected)]
