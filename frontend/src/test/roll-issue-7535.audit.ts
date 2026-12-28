@@ -64,6 +64,9 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
+    // runFor flushes timer-driven promise chains so React re-renders the
+    // offered comic before the title assertion runs (matches #8162 / #7515).
+    await page.clock.runFor(5_000)
   }
   expect((await response).ok()).toBe(true)
   await page.clock.runFor(5_000)
