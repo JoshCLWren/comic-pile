@@ -160,7 +160,7 @@ test('Stop reading shows pending, closes the sheet, updates Candidates, and offe
   })
 
   const sheet = await openStageCandidate(page, info.project.name)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
   await sheet.getByRole('button', { name: 'Stop reading Stage Comic 1', exact: true }).click()
   await page.getByRole('button', { name: 'Stop reading “Stage Comic 1”', exact: true }).click()
 
@@ -168,17 +168,17 @@ test('Stop reading shows pending, closes the sheet, updates Candidates, and offe
   await expect(page.getByRole('button', { name: 'Stopping…', exact: true })).toBeDisabled()
   expect(stopPosts).toBe(1)
   await expect(sheet).toBeVisible()
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
   await expect(page.getByText('Stopped Stage Comic 1.')).toHaveCount(0)
 
   releaseStop?.()
   await expect(sheet).toHaveCount(0)
   expect(stopPosts).toBe(1)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (5)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (5)')
   await expect(page.getByText('Stopped Stage Comic 1.')).toBeVisible()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect.poll(() => resumePosts).toBe(1)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
 })
 
 test('Mark read shows pending, closes the sheet, updates Candidates, and offers Undo', async ({ page }, info) => {
@@ -232,7 +232,7 @@ test('Mark read shows pending, closes the sheet, updates Candidates, and offers 
   })
 
   const sheet = await openStageCandidate(page, info.project.name)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
   await sheet.getByRole('button', { name: 'Rate / Mark read' }).click()
   const panel = sheet.getByTestId('comic-issue-rating-editor')
   await panel.getByRole('slider').press('ArrowRight')
@@ -242,15 +242,15 @@ test('Mark read shows pending, closes the sheet, updates Candidates, and offers 
   await expect(panel.getByRole('button', { name: 'Saving…', exact: true })).toBeDisabled()
   expect(patchPosts).toBe(1)
   await expect(sheet).toBeVisible()
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
   await expect(page.getByText('Marked Stage Comic 1 #1 read.')).toHaveCount(0)
 
   releasePatch?.()
   await expect(sheet).toHaveCount(0)
   expect(patchPosts).toBe(1)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (5)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (5)')
   await expect(page.getByText('Marked Stage Comic 1 #1 read.')).toBeVisible()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect.poll(() => patchPosts).toBe(2)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
 })

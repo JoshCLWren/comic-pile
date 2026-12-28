@@ -1260,7 +1260,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
       {selectedDepsIssue && (
         <Modal
           isOpen={selectedDepsIssue !== null}
-          title={`Dependencies for Issue #${selectedDepsIssue.issue_number}`}
+          title={`Reading order for Issue #${selectedDepsIssue.issue_number}`}
           onClose={() => setSelectedDepsIssue(null)}
           data-testid="dependency-modal"
         >
@@ -1295,10 +1295,10 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
               dependencies[selectedDepsIssue.id].incoming.length === 0) &&
               (!dependencies[selectedDepsIssue.id]?.outgoing ||
                 dependencies[selectedDepsIssue.id].outgoing.length === 0) && (
-                <p className="text-xs text-[var(--theme-text-dim)]">No dependencies found</p>
+                <p className="text-xs text-[var(--theme-text-dim)]">No read-first requirements found</p>
               )}
             <div className="pt-2 border-t border-[var(--theme-border)]">
-              <p className="text-[10px] font-bold text-[var(--theme-text-dim)] mb-2">Manage dependencies</p>
+              <p className="text-[10px] font-bold text-[var(--theme-text-dim)] mb-2">Manage reading order</p>
               {onOpenDependencies ? (
                 <button
                   type="button"
@@ -1309,11 +1309,11 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                   className="w-full py-2 rounded-lg border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] transition-colors text-left"
                   data-testid="open-dependency-builder"
                 >
-                  Open Dependency Builder →
+                  Open reading order builder →
                 </button>
               ) : (
                 <p className="text-xs text-[var(--theme-text-dim)]">
-                  Save a Reading List or use the Dependency Builder from My Comics to create and manage prerequisites.
+                  Save a Reading List or use the reading order builder from My Comics to choose which comics to read first.
                 </p>
               )}
             </div>

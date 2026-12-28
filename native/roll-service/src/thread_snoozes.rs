@@ -27,6 +27,22 @@ pub(crate) async fn active_exclusions(
         .collect())
 }
 
+/// This reader's active, non-expired snoozed thread ids, ascending (#7907).
+pub(crate) async fn active_ids(
+    conn: &impl deadpool_postgres::GenericClient,
+    user_id: i32,
+) -> Result<Vec<i32>, ApiError> {
+    let rows = conn
+        .query(
+            "SELECT thread_id FROM thread_snoozes \
+             WHERE user_id = $1 AND snoozed_until > now() ORDER BY thread_id ASC",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows.iter().map(|row| row.get::<_, i32>(0)).collect())
+}
+
 /// Union this reader's active snoozes into the parsed exclusion set.
 ///
 /// One indexed statement: the reader's username resolves to `users.id`, then

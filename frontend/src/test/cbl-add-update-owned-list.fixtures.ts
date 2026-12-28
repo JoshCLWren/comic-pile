@@ -169,7 +169,7 @@ export async function installCblRoutes(
         scope: 'folder',
         folder: '',
         query: null,
-        breadcrumbs: [{ name: 'All CBLs', path: '' }],
+        breadcrumbs: [{ name: 'All shared reading lists', path: '' }],
         folders: [],
         items: [source],
         page: 1,

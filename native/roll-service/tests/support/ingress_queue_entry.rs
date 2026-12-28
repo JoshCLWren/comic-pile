@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::{ingress_queue_support::call_app, ingress_support::TEST_ROLL_STATE};
+use super::{ingress_queue_support::call_app, ingress_support::TEST_ROLL_STATE};
 use axum::{
     body::Body,
     http::{header, Request, StatusCode},

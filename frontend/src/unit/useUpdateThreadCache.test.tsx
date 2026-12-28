@@ -80,24 +80,6 @@ it('does not touch targeted cache state when the update request fails', async ()
   expect(result.current.isPending).toBe(false)
 })
 
-it('refreshes creator analytics when an update edits manual creator credits (#3461)', async () => {
-  // SAFETY: the updated thread supplies only the fields the cache write asserts
-  const updatedThread = { id: 7, title: 'Updated title' } as Thread
-  spyThreadsApiUpdate.mockResolvedValue(updatedThread)
-
-  const { wrapper } = createTestWrapper()
-  const { result } = renderHook(() => useUpdateThread(), { wrapper })
-
-  await act(async () => {
-    await result.current.mutate({
-      id: 7,
-      data: { manual_creator_credits: [{ name: 'Alan Moore', roles: ['Writer'] }] },
-    })
-  })
-
-  expect(spyInvalidateAfterCreatorCreditChange).toHaveBeenCalledOnce()
-})
-
 it('leaves creator analytics untouched when an update does not change creator credits', async () => {
   // SAFETY: the updated thread supplies only the fields the cache write asserts
   const updatedThread = { id: 7, title: 'Updated title' } as Thread

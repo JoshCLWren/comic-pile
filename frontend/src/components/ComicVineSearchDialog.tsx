@@ -430,7 +430,7 @@ export default function ComicVineSearchDialog({
         await comicVineApi.confirmIdentity(issueId, targetIssue.comicvine_issue_id)
       }
     } catch {
-      setError('Failed to confirm identity. Please try again.')
+      setError('Failed to confirm the ComicVine match. Please try again.')
       setIsConfirming(false)
       return
     }
@@ -506,9 +506,9 @@ export default function ComicVineSearchDialog({
       : step === 'select-issue'
         ? 'Select Issue'
         : step === 'complete'
-          ? 'Mapping complete'
+          ? 'ComicVine match complete'
           : step === 'siblings'
-            ? 'Map Sibling Issues'
+            ? 'Match Sibling Issues'
             : 'Confirm Match'
 
   return (
@@ -711,8 +711,8 @@ export default function ComicVineSearchDialog({
               </div>
               <p className="text-xs text-[var(--theme-text-muted)]">
                 {directIssue
-                  ? `You pasted the ComicVine URL for this issue. Confirming will map ${threadTitle} ${targetIssueLabel} to it.`
-                  : `This will confirm ${threadTitle} ${targetIssueLabel} maps to this ComicVine issue.`}
+                  ? `You pasted the ComicVine URL for this issue. Confirming will match ${threadTitle} ${targetIssueLabel} to it.`
+                  : `This will confirm ${threadTitle} ${targetIssueLabel} matches this ComicVine issue.`}
               </p>
             </div>
             <button
@@ -721,7 +721,7 @@ export default function ComicVineSearchDialog({
               disabled={isConfirming}
               className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-primary-action-text)] bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] transition disabled:opacity-50"
             >
-              {isConfirming ? 'Confirming...' : 'Confirm Identity'}
+              {isConfirming ? 'Confirming...' : 'Confirm Match'}
             </button>
           </>
         )}
@@ -733,7 +733,7 @@ export default function ComicVineSearchDialog({
                 {threadTitle}
                 {targetIssueLabel ? ` ${targetIssueLabel}` : ''}
               </span>{' '}
-              is mapped to ComicVine.
+              is matched to ComicVine.
             </p>
             <p className="text-sm text-[var(--theme-text-muted)]">
               This comic is done. You can close now, or review other issues from the same series separately.
@@ -745,7 +745,7 @@ export default function ComicVineSearchDialog({
                 data-testid="comicvine-map-only"
                 className="w-full min-h-11 rounded-xl px-4 text-sm font-bold text-[var(--theme-primary-action-text)] bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] transition"
               >
-                Map this comic only
+                Match this comic only
               </button>
               {siblingScope && (
                 <button

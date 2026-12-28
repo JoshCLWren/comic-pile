@@ -8,11 +8,11 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await openRollPage(page, viewport, { value: 6 }, { eligibleCount: 3 })
   const status = page.getByTestId('roll-status-line')
-  const count = page.getByText('3 comics in the pool', { exact: true })
+  const count = page.getByText('3 comics in this roll', { exact: true })
   await expect(count).toHaveCount(1)
-  await expect(status.getByText('3 comics in the pool', { exact: true })).toBeVisible()
+  await expect(status.getByText('3 comics in this roll', { exact: true })).toBeVisible()
 
-  const details = status.getByText('Pool details', { exact: true })
+  const details = status.getByText('Roll details', { exact: true })
   const faces = status.getByText('3 of 6 faces in play', { exact: true })
   await expect(faces).toBeHidden()
   await details.click()
@@ -21,7 +21,7 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
   await expect(faces).toBeHidden()
 
   const candidates = page.getByTestId('roll-candidates-trigger')
-  await expect(candidates).toHaveAccessibleName('Candidates (3)')
+  await expect(candidates).toHaveAccessibleName('Comics in this roll (3)')
   await expect(candidates.locator('.sr-only')).toHaveText('(3)')
 
   // Keep the die's face count accessible, not visible. Playwright considers a
@@ -58,12 +58,15 @@ test('#7535 Ready shows one pool count, with other numbers behind details', asyn
   try {
     await die.click()
     await offerRequested
-    await page.clock.fastForward(2000)
+    await page.clock.runFor(2000)
     const elapsed = await page.evaluate(() => performance.now() - Number(document.documentElement.dataset.auditRollClick))
     expect(elapsed).toBeGreaterThanOrEqual(2000)
     await expect(title).toBeHidden()
   } finally {
     releaseOffer()
+    // runFor flushes timer-driven promise chains so React re-renders the
+    // offered comic before the title assertion runs (matches #8162 / #7515).
+    await page.clock.runFor(5_000)
   }
   expect((await response).ok()).toBe(true)
   await page.clock.runFor(5_000)

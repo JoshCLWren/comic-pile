@@ -92,7 +92,7 @@ describe('reader-facing card rating header provider label (#6193)', () => {
     renderMappedCard({}, true)
     // The mapping controls still name the provider number for correction.
     expect(
-      screen.getByRole('button', { name: 'Change ComicVine mapping for issue #46 [CV #18]' }),
+      screen.getByRole('button', { name: 'Change ComicVine match for issue #46 [CV #18]' }),
     ).toBeVisible()
     expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #83111')
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
@@ -104,7 +104,7 @@ describe('reader-facing card rating header provider label (#6193)', () => {
       { has_confirmed_identity: false, mapping_state: 'unmapped', comicvine_issue_id: null, provider_issue_number: null },
       true,
     )
-    expect(screen.getByRole('button', { name: 'Map issue #46 to ComicVine' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Match issue #46 to ComicVine' })).toBeVisible()
     expect(screen.queryByTestId('comic-issue-provider-identity')).not.toBeInTheDocument()
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()

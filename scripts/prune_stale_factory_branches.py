@@ -44,9 +44,9 @@ TRANSIENT_API_ERRORS = (
     "bad gateway", "service unavailable", "timed out", "timeout", "tls handshake",
     "connection reset", "connection refused", "temporarily unavailable", "unexpected eof",
 )
-# Written by .github/scripts/factory_no_progress_retirement.py onto the linked
-# issue when an attempt is retired. Policy says "Never delete the branch" for
-# retired work, so a branch linked to such an issue is kept out of cleanup.
+# Older factory versions wrote this onto the linked issue when an attempt was
+# retired; keep protecting it while any writer may still emit it. Policy says
+# "Never delete the branch" for retired work, so such a branch is kept.
 RETIRE_MARKER = "comic-pile-factory-no-progress-retired-v1"
 
 

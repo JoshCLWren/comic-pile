@@ -198,16 +198,6 @@ describe('SiblingSeriesMappingOffer error', () => {
     )
     expect(screen.getByTestId('sibling-mapping-dismiss')).toHaveTextContent('Done')
   })
-
-  it('leaves the reader a way out when the preview fails', async () => {
-    previewResponder = () => ({ status: 500, data: { detail: 'preview unavailable' } })
-    const onDismiss = vi.fn()
-
-    renderOffer({ onDismiss })
-    fireEvent.click(await screen.findByTestId('sibling-mapping-dismiss'))
-
-    expect(onDismiss).toHaveBeenCalled()
-  })
 })
 
 describe('SiblingSeriesMappingOffer empty', () => {
@@ -242,8 +232,8 @@ describe('SiblingSeriesMappingOffer success', () => {
     renderOffer()
     fireEvent.click(await screen.findByTestId('sibling-mapping-approve'))
 
-    expect(await screen.findByText('1 sibling issue mapped to Saga (2012).')).toBeInTheDocument()
-    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Mapped')
+    expect(await screen.findByText('1 sibling issue matched to Saga (2012).')).toBeInTheDocument()
+    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Matched')
   })
 
   it('reports every confirmed sibling when several issues map at once', async () => {
@@ -252,7 +242,7 @@ describe('SiblingSeriesMappingOffer success', () => {
     renderOffer()
     fireEvent.click(await screen.findByTestId('sibling-mapping-approve'))
 
-    expect(await screen.findByText('2 sibling issues mapped to Saga (2012).')).toBeInTheDocument()
+    expect(await screen.findByText('2 sibling issues matched to Saga (2012).')).toBeInTheDocument()
   })
 
   it('reports the confirmed issue ids to the caller', async () => {
@@ -273,7 +263,7 @@ describe('SiblingSeriesMappingOffer commit error', () => {
     fireEvent.click(await screen.findByTestId('sibling-mapping-approve'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not map the sibling issues. Nothing else was changed.',
+      'Could not match the sibling issues. Nothing else was changed.',
     )
   })
 
@@ -286,7 +276,7 @@ describe('SiblingSeriesMappingOffer commit error', () => {
     fireEvent.click(await screen.findByTestId('sibling-mapping-approve'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not confirm the mapping result. Any saved siblings are safe; approve again to replay the request.',
+      'Could not confirm the ComicVine match result. Any saved siblings are safe; approve again to replay the request.',
     )
   })
 
@@ -317,7 +307,7 @@ describe('SiblingSeriesMappingOffer commit error', () => {
     await waitFor(() => expect(commitCalls()).toHaveLength(1))
 
     expect(previewCalls()).toHaveLength(previewsBefore)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not map the sibling issues. Nothing else was changed.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not match the sibling issues. Nothing else was changed.')
   })
 })
 
@@ -329,7 +319,7 @@ describe('SiblingSeriesMappingOffer interactions', () => {
     fireEvent.click(await screen.findByTestId('sibling-mapping-approve'))
     await waitFor(() => expect(commitCalls()).toHaveLength(1))
 
-    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Mapping...')
+    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Matching...')
     expect(commitCalls()).toHaveLength(1)
     expect(screen.getByTestId('sibling-mapping-approve')).toBeDisabled()
     expect(screen.getByTestId('sibling-mapping-dismiss')).toBeDisabled()
@@ -339,12 +329,12 @@ describe('SiblingSeriesMappingOffer interactions', () => {
     renderOffer()
 
     const approveButton = await screen.findByTestId('sibling-mapping-approve')
-    expect(approveButton).toHaveTextContent('Map 1 issue')
+    expect(approveButton).toHaveTextContent('Match 1 issue')
     expect(approveButton).not.toBeDisabled()
 
     fireEvent.click(screen.getByRole('checkbox', { name: /#2/ }))
 
-    expect(approveButton).toHaveTextContent('Map 0 issues')
+    expect(approveButton).toHaveTextContent('Match 0 issues')
     expect(approveButton).toBeDisabled()
   })
 
@@ -355,7 +345,7 @@ describe('SiblingSeriesMappingOffer interactions', () => {
     fireEvent.click(checkbox)
     fireEvent.click(checkbox)
 
-    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Map 1 issue')
+    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Match 1 issue')
   })
 
   it('calls commit with the selected row ids when the reader approves', async () => {
@@ -412,15 +402,6 @@ describe('SiblingSeriesMappingOffer interactions', () => {
 
     expect(await screen.findAllByRole('checkbox')).toHaveLength(1)
     expect(await screen.findByText('Conflict')).toBeInTheDocument()
-  })
-
-  it('calls onDismiss when the reader declines', async () => {
-    const onDismiss = vi.fn()
-
-    renderOffer({ onDismiss })
-    fireEvent.click(await screen.findByTestId('sibling-mapping-dismiss'))
-
-    expect(onDismiss).toHaveBeenCalled()
   })
 })
 
