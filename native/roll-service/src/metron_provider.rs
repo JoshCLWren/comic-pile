@@ -396,41 +396,35 @@ fn issue_facts_from_value(value: &Value) -> Option<MetronIssueFacts> {
     })
 }
 
-/// Resolve one Metron issue by ComicVine issue id, then read its detail.
+/// Resolve one Metron issue id by ComicVine issue id.
 /// `Ok(None)` is a real no-match answer (the caller persists it).
-pub(crate) async fn lookup_issue_by_comicvine_id(
+pub(crate) async fn lookup_issue_id_by_comicvine_id(
     outbound: &Arc<dyn OutboundHttp>,
     api_key: &str,
     comicvine_issue_id: u32,
-) -> Result<Option<MetronIssueFacts>, MetronFailure> {
+) -> Result<Option<i64>, MetronFailure> {
     let listing = get_json(
         outbound,
         &format!("issue/?cv_id={comicvine_issue_id}"),
         api_key,
     )
     .await?;
-    let rows = result_rows(&listing);
-    let Some(id) = rows.iter().find_map(|row| positive_id(row)) else {
-        return Ok(None);
-    };
-    let detail = get_json(outbound, &format!("issue/{id}/"), api_key).await?;
+    Ok(result_rows(&listing).iter().find_map(|row| positive_id(row)))
+}
+
+/// Fetch one Metron issue's publishing facts by Metron issue id.
+pub(crate) async fn get_issue_facts(
+    outbound: &Arc<dyn OutboundHttp>,
+    api_key: &str,
+    metron_issue_id: i64,
+) -> Result<MetronIssueFacts, MetronFailure> {
+    let detail = get_json(outbound, &format!("issue/{metron_issue_id}/"), api_key).await?;
     let matching = result_rows(&detail)
         .into_iter()
-        .find(|row| positive_id(row) == Some(id))
+        .find(|row| positive_id(row) == Some(metron_issue_id))
         .cloned();
     let detail_row = matching.unwrap_or(detail);
-    Ok(issue_facts_from_value(&detail_row).or(Some(MetronIssueFacts {
-        metron_issue_id: id,
-        price: None,
-        page_count: None,
-        upc: None,
-        sku: None,
-        order_cutoff_date: None,
-        store_date: None,
-        gcd_issue_key: None,
-        variant_metron_issue_ids: Vec::new(),
-        reprint_metron_issue_ids: Vec::new(),
-    })))
+    issue_facts_from_value(&detail_row).ok_or(MetronFailure::InvalidResponse)
 }
 
 #[cfg(test)]
