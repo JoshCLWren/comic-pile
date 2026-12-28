@@ -2,12 +2,12 @@ import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { gateRollOffers } from './gatedRollOffers'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
-import { warnWhenSlow } from './waitForState'
+import { slowBaselineMs, warnWhenSlow } from './warnWhenSlow'
 
 /** The test holds the offer and moves the fake page clock this far. */
 const OFFER_DELAY_MS = 2000
 /** Above this the tap acknowledgement emits a slow warning. It never fails. */
-const ACK_SLOW_MS = 1000
+const ACK_SLOW_MS = slowBaselineMs('die acknowledges the tap') ?? 1000
 
 declare global {
   interface Window {
