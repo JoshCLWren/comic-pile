@@ -9152,6 +9152,17 @@
           "metadata_status": {
             "type": "string"
           },
+          "metron": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetronIssueFactsResponse",
+                "description": "Metron publishing facts for this exact issue, when known (#7808)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": [
               "string",
@@ -25789,58 +25800,6 @@
           }
         ],
         "summary": "`GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.",
-        "tags": [
-          "issues"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/issues/{issue_id}/metron": {
-      "get": {
-        "operationId": "issue_metron_facts",
-        "parameters": [
-          {
-            "description": "Owner-scoped ComicPile issue id",
-            "in": "path",
-            "name": "issue_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/MetronIssueFactsResponse"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              }
-            },
-            "description": "Stored Metron publishing facts, or null when none are known"
-          },
-          "401": {
-            "description": "Invalid or revoked access token"
-          },
-          "404": {
-            "description": "Issue is not owned by the reader"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Read Metron publishing facts for one owned issue, or `null` when none exist.",
         "tags": [
           "issues"
         ],
