@@ -1312,6 +1312,13 @@
           "name": {
             "type": "string"
           },
+          "preview_covers": {
+            "description": "Up to three distinct catalog covers in source order (#7359).",
+            "items": {
+              "$ref": "#/components/schemas/CBLPreviewCover"
+            },
+            "type": "array"
+          },
           "revision_sha": {
             "type": "string"
           },
@@ -1320,6 +1327,22 @@
           },
           "source_repository": {
             "type": "string"
+          },
+          "year_end": {
+            "description": "Latest declared publication year, when known.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "year_start": {
+            "description": "Earliest declared publication year, when known.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1391,6 +1414,35 @@
           "folders",
           "direct_list_count",
           "total_list_count"
+        ],
+        "type": "object"
+      },
+      "CBLPreviewCover": {
+        "description": "One shared-catalog cover for a source list row.",
+        "properties": {
+          "cover_image_url": {
+            "description": "Stored provider cover. Only safe URLs reach the response.",
+            "type": "string"
+          },
+          "issue_number": {
+            "description": "Issue number the source list declares for that entry.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Position in the source list, starting at 1, of the first entry with this image.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "series_name": {
+            "description": "Series name the source list declares for that entry.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "series_name",
+          "issue_number",
+          "cover_image_url"
         ],
         "type": "object"
       },
@@ -9518,6 +9570,14 @@
           },
           "thread": {
             "$ref": "#/components/schemas/ThreadProgress"
+          },
+          "undo_snapshot_id": {
+            "description": "Exact pre-action undo snapshot for this rating (#7544). Restoring it\nreturns rating/read state, die and queue position to before this save.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -16224,6 +16284,17 @@
                 "format": "int32",
                 "type": [
                   "integer",
+                  "null"
+                ]
+              },
+              "snoozed_thread_ids": {
+                "description": "This reader's active, non-expired snoozed thread ids, ascending.\nThe browser replaces its cookie with this refreshed cache (#7907).",
+                "items": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "type": [
+                  "array",
                   "null"
                 ]
               },
