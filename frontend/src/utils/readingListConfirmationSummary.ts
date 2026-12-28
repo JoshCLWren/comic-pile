@@ -244,7 +244,7 @@ export function summarizeWaitConfirmation(input: WaitConfirmationInput): WaitCon
   }
   cautionLines.push('Read history and ratings are not changed.')
   if (input.changes.length > 0) {
-    cautionLines.push('Other titles can still wait on prerequisites set outside this list; this does not resolve them.')
+    cautionLines.push('Other titles can still be waiting on comics marked read first outside this list; this does not change that.')
   }
 
   return { headline, intentLines, waitLines, cautionLines }

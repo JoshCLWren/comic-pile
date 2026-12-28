@@ -61,10 +61,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
 
       await openRollPage(page, viewport, { value: DIE })
       expect(eligibleReads).toBeGreaterThanOrEqual(1)
-      await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Candidates (${DIE})`)
+      await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Comics in this roll (${DIE})`)
 
       await page.getByTestId('roll-candidates-trigger').click()
-      const dialog = page.getByRole('dialog', { name: 'Roll candidates' })
+      const dialog = page.getByRole('dialog', { name: 'Comics in this roll' })
       await expect(dialog).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()

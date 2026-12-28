@@ -316,7 +316,7 @@ describe('QueueMapSeriesDialog', () => {
     renderDialog()
     await userEvent.click(await screen.findByTestId('queue-map-series-result'))
     expect(await screen.findByText(/1 issue already links to this volume/)).toBeInTheDocument()
-    expect(screen.queryByText(/could not establish a safe mapping scope/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/could not establish a safe ComicVine match/)).not.toBeInTheDocument()
     expect(screen.getByTestId('queue-map-series-approve')).toBeDisabled()
   })
 
@@ -338,7 +338,7 @@ describe('QueueMapSeriesDialog', () => {
       provider_series_external_id: '20764',
       scope_mode: 'queue_thread_bootstrap',
     })
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 1 issue')
     expect(screen.getByText('Needs review')).toBeInTheDocument()
     expect(screen.getByTestId('queue-map-series-provider-inventory')).toHaveTextContent(
       '1 other issue is in this volume but not in your library',
@@ -362,8 +362,8 @@ describe('QueueMapSeriesDialog', () => {
     await screen.findByTestId('queue-map-series-preview')
 
     expect(jsonBody(previewCalls().at(-1)!)).toMatchObject({ scope_mode: 'queue_thread_bootstrap' })
-    // The reported bug: the approval button read "Map 0 issues" for a matching miniseries.
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 5 issues')
+    // The reported bug: the approval button read "Match 0 issues" for a matching miniseries.
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 5 issues')
     expect(screen.getByTestId('queue-map-series-approve')).toHaveClass('text-[var(--theme-primary-action-text)]')
     expect(screen.queryByTestId('queue-map-series-provider-inventory')).not.toBeInTheDocument()
   })
@@ -381,7 +381,7 @@ describe('QueueMapSeriesDialog', () => {
       idempotency_key: 'queue-mapping-7-1-20764-1700000000',
       approved_row_ids: ['issue:2'],
     })
-    expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
+    expect(await screen.findByRole('status')).toHaveTextContent('1 issue matched to Saga')
     expect(onMapped).toHaveBeenCalledWith([2])
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({ queryKey: queryKeys.creators.showcase(), exact: true })
@@ -422,7 +422,7 @@ describe('QueueMapSeriesDialog', () => {
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
 
-    expect(await screen.findByText('The mapping plan could not be loaded. Nothing was changed.')).toBeInTheDocument()
+    expect(await screen.findByText('The ComicVine match plan could not be loaded. Nothing was changed.')).toBeInTheDocument()
     expect(screen.getByTestId('queue-map-series-retry')).toHaveTextContent('Try again')
     expect(screen.getByTestId('queue-map-series-retry')).toHaveClass('text-[var(--theme-primary-action-text)]')
     await user.click(screen.getByTestId('queue-map-series-dismiss'))
@@ -438,12 +438,12 @@ describe('QueueMapSeriesDialog', () => {
     renderDialog()
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
-    await screen.findByText('The mapping plan could not be loaded. Nothing was changed.')
+    await screen.findByText('The ComicVine match plan could not be loaded. Nothing was changed.')
 
     await user.click(screen.getByTestId('queue-map-series-retry'))
 
     expect(await screen.findByTestId('queue-map-series-preview')).toBeInTheDocument()
-    expect(await screen.findByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+    expect(await screen.findByTestId('queue-map-series-approve')).toHaveTextContent('Match 1 issue')
     expect(previewCalls()).toHaveLength(2)
     expect(jsonBody(previewCalls().at(-1)!)).toEqual({
       origin_issue_id: 1,
@@ -494,13 +494,13 @@ describe('QueueMapSeriesDialog', () => {
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
 
-    expect(await screen.findByText(/could not establish a safe mapping scope/)).toBeInTheDocument()
+    expect(await screen.findByText(/could not establish a safe ComicVine match/)).toBeInTheDocument()
     await user.click(screen.getByTestId('queue-map-series-dismiss'))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(commitCalls()).toEqual([])
   })
 
-  it('explains when the series has no tracked issues to map', async () => {
+  it('explains when the series has no tracked issues to match', async () => {
     listFallback = { data: {
       issues: [],
       total_count: 0,
@@ -509,7 +509,7 @@ describe('QueueMapSeriesDialog', () => {
     } }
     renderDialog()
 
-    expect(await screen.findByText('This series has no tracked issues to map.')).toBeInTheDocument()
+    expect(await screen.findByText('This series has no tracked issues to match.')).toBeInTheDocument()
   })
 
   it('does not search when the thread title has no usable text', async () => {
@@ -691,13 +691,13 @@ describe('QueueMapSeriesDialog', () => {
 
     await user.click(await screen.findByTestId('queue-map-series-result'))
     const approve = await screen.findByTestId('queue-map-series-approve')
-    expect(approve).toHaveTextContent('Map 2 issues')
+    expect(approve).toHaveTextContent('Match 2 issues')
 
     const checkboxes = screen.getAllByRole('checkbox')
     expect(checkboxes).toHaveLength(2)
 
     await user.click(checkboxes[0])
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 1 issue')
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 1 issue')
     expect(screen.getByTestId('queue-map-series-approve')).not.toBeDisabled()
 
     await user.click(screen.getAllByRole('checkbox')[1])
@@ -705,7 +705,7 @@ describe('QueueMapSeriesDialog', () => {
 
     await user.click(screen.getAllByRole('checkbox')[0])
     await user.click(screen.getAllByRole('checkbox')[1])
-    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Map 2 issues')
+    expect(screen.getByTestId('queue-map-series-approve')).toHaveTextContent('Match 2 issues')
   })
 
   it('labels rows without an issue number as Unnumbered and omits missing titles', async () => {
@@ -742,7 +742,7 @@ describe('QueueMapSeriesDialog', () => {
     renderDialog()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This series could not be loaded for mapping. Please try again.',
+      'This series could not be loaded for a ComicVine match. Please try again.',
     )
     expect(screen.getByTestId('queue-map-series-result')).toBeDisabled()
   })
@@ -756,7 +756,7 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not map the series. Nothing was changed.',
+      'Could not match the series. Nothing was changed.',
     )
     expect(onMapped).not.toHaveBeenCalled()
     expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
@@ -773,7 +773,7 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not map the series. Nothing was changed.',
+      'Could not match the series. Nothing was changed.',
     )
     expect(refused.onMapped).not.toHaveBeenCalled()
     refused.unmount()
@@ -783,9 +783,9 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
+    expect(await screen.findByRole('status')).toHaveTextContent('1 issue matched to Saga')
     expect(saved.onMapped).toHaveBeenCalledWith([2])
-    expect(screen.queryByText('Could not map the series. Nothing was changed.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Could not match the series. Nothing was changed.')).not.toBeInTheDocument()
     // The follow-up refresh was still attempted; only the commit result won.
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
   })
@@ -801,7 +801,7 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
+    expect(await screen.findByRole('status')).toHaveTextContent('1 issue matched to Saga')
     expect(commitCalls()).toHaveLength(2)
     // A gateway timeout may occur after the server has committed. Replay the
     // complete request unchanged, especially its preview and idempotency key.
@@ -826,7 +826,7 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not confirm the mapping result. Any saved mappings are safe; map again to replay the request.',
+      'Could not confirm the ComicVine match result. Any saved matches are safe; match again to replay the request.',
     )
     expect(commitCalls()).toHaveLength(4)
     // Three automatic replays exhaust the retry budget; a subsequent manual
@@ -840,7 +840,7 @@ describe('QueueMapSeriesDialog', () => {
 
     queueCommit(COMMIT_SUCCESS)
     await user.click(screen.getByTestId('queue-map-series-approve'))
-    expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
+    expect(await screen.findByRole('status')).toHaveTextContent('1 issue matched to Saga')
     expect(commitCalls()).toHaveLength(5)
     expect(commitBody(4)).toEqual(originalRequest)
     expect(onMapped).toHaveBeenCalledWith([2])
@@ -875,7 +875,7 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('2 issues mapped to Saga')
+    expect(await screen.findByRole('status')).toHaveTextContent('2 issues matched to Saga')
     expect(screen.getByRole('status')).toHaveTextContent('2 unresolved and left for review.')
     expect(screen.getByTestId('queue-map-series-dismiss')).toHaveTextContent('Done')
     expect(screen.queryByTestId('queue-map-series-approve')).not.toBeInTheDocument()
@@ -893,7 +893,7 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
+    expect(await screen.findByRole('status')).toHaveTextContent('1 issue matched to Saga')
     expect(screen.queryByText(/still need/)).not.toBeInTheDocument()
   })
 
@@ -929,11 +929,11 @@ describe('QueueMapSeriesDialog', () => {
     await user.click(await screen.findByTestId('queue-map-series-result'))
     await user.click(await screen.findByTestId('queue-map-series-approve'))
 
-    expect(await screen.findByRole('button', { name: 'Mapping...' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Matching...' })).toBeInTheDocument()
     expect(screen.getByTestId('queue-map-series-dismiss')).toBeDisabled()
 
     heldCommit.resolve(COMMIT_SUCCESS)
-    expect(await screen.findByRole('status')).toHaveTextContent('1 issue mapped to Saga')
+    expect(await screen.findByRole('status')).toHaveTextContent('1 issue matched to Saga')
   })
 
   it('counts provider inventory in plural when several rows are not owned', async () => {
@@ -1020,7 +1020,7 @@ describe('QueueMapSeriesDialog', () => {
         'Series 3 of 44',
       )
       expect(screen.getByTestId('queue-map-series-batch-counts')).toHaveTextContent(
-        '2 mapped · 1 skipped · 0 failed',
+        '2 matched · 1 skipped · 0 failed',
       )
     })
 
@@ -1038,10 +1038,10 @@ describe('QueueMapSeriesDialog', () => {
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'This series could not be loaded for mapping.',
+        'This series could not be loaded for a ComicVine match.',
       )
       const advance = screen.getByTestId('queue-map-series-skip')
-      expect(advance).toHaveTextContent('Could not map — skip this series')
+      expect(advance).toHaveTextContent('Could not match — skip this series')
       await user.click(advance)
 
       expect(onFailed).toHaveBeenCalledWith('origin_unavailable')
@@ -1059,7 +1059,7 @@ describe('QueueMapSeriesDialog', () => {
       const { onSkip, onFailed } = renderBulkSeriesDialog()
 
       expect(
-        await screen.findByText('This series has no tracked issues to map.'),
+        await screen.findByText('This series has no tracked issues to match.'),
       ).toBeInTheDocument()
       await user.click(screen.getByTestId('queue-map-series-skip'))
 
@@ -1074,11 +1074,11 @@ describe('QueueMapSeriesDialog', () => {
 
       await user.click(await screen.findByTestId('queue-map-series-result'))
       expect(
-        await screen.findByText('The mapping plan could not be loaded. Nothing was changed.'),
+        await screen.findByText('The ComicVine match plan could not be loaded. Nothing was changed.'),
       ).toBeInTheDocument()
 
       const advance = screen.getByTestId('queue-map-series-skip')
-      expect(advance).toHaveTextContent('Could not map — skip this series')
+      expect(advance).toHaveTextContent('Could not match — skip this series')
       await user.click(advance)
 
       expect(onFailed).toHaveBeenCalledWith('preview_unavailable')
@@ -1093,7 +1093,7 @@ describe('QueueMapSeriesDialog', () => {
       await user.click(await screen.findByTestId('queue-map-series-result'))
       await user.click(await screen.findByTestId('queue-map-series-approve'))
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Could not map the series. Nothing was changed.',
+        'Could not match the series. Nothing was changed.',
       )
 
       await user.click(screen.getByTestId('queue-map-series-skip'))
@@ -1113,7 +1113,7 @@ describe('QueueMapSeriesDialog', () => {
       await user.click(await screen.findByTestId('queue-map-series-result'))
       await user.click(await screen.findByTestId('queue-map-series-approve'))
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Could not confirm the mapping result. Any saved mappings are safe; map again to replay the request.',
+        'Could not confirm the ComicVine match result. Any saved matches are safe; match again to replay the request.',
       )
 
       const advance = screen.getByTestId('queue-map-series-skip')

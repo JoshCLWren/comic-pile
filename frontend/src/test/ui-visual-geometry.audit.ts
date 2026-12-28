@@ -90,7 +90,7 @@ async function waitForRollDiceMounted(page: Page): Promise<void> {
   // snapshot resolves the offer against, so the press below is deterministic.
   await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
   // The fixture creates three threads (see authenticatedWithThreadsPage).
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (3)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (3)')
 }
 
 async function enterDeterministicRatingState(page: Page): Promise<void> {

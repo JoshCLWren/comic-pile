@@ -81,7 +81,7 @@ describe('ThreadPool Component', () => {
     renderPool()
     openCandidates()
 
-    expect(screen.getByText('2 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('2 comics in this roll')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /die face/i }).length).toBeGreaterThan(0)
   })
 

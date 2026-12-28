@@ -67,10 +67,10 @@ const UNMAPPED_STATES = new Set(['unmapped', 'candidate', 'provisional'])
 /** Human-readable name for each existing control, keyed by recovery kind. */
 export const RECOVERY_LABELS: Readonly<Record<RecoveryKind, string>> = {
   'review-reading-order': 'Review reading order',
-  'map-exact-issue': 'Map exact issue',
+  'map-exact-issue': 'Match exact issue',
   'fix-number-alias': 'Compare issue numbers',
   'undo-bulk-action': 'Undo last bulk action',
-  'edit-blocked-prerequisite': 'Edit blocked prerequisite',
+  'edit-blocked-prerequisite': 'Edit blocked reading step',
 }
 
 /**

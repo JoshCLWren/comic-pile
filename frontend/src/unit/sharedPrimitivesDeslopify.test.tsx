@@ -92,12 +92,12 @@ describe('shared primitive source guard (#6453)', () => {
 describe('shared primitive behavior (#6453)', () => {
   it('does not force a dialog title to uppercase', () => {
     render(
-      <Modal isOpen title="Delete custom CBL" onClose={vi.fn()}>
+      <Modal isOpen title="Delete custom list" onClose={vi.fn()}>
         <p>This cannot be undone.</p>
       </Modal>,
     )
 
-    const title = screen.getByRole('heading', { name: 'Delete custom CBL' })
+    const title = screen.getByRole('heading', { name: 'Delete custom list' })
     expect(title.className).not.toMatch(/uppercase|tracking-widest/)
   })
 
@@ -161,7 +161,7 @@ describe('shared primitive behavior (#6453)', () => {
     render(
       <ConfirmDialog
         isOpen
-        title="Delete custom CBL"
+        title="Delete custom list"
         confirmLabel="Delete"
         isPending={false}
         onConfirm={vi.fn()}

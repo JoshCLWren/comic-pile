@@ -193,7 +193,7 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
     expect(ledger.count('GET', '/api/v2/threads') - before.queuePages).toBe(2)
 
     // Mutation feedback stays reserved for failures.
-    await expect(page.getByText(/failed to snooze thread/i).first()).not.toBeVisible()
+    await expect(page.getByText(/failed to snooze series/i).first()).not.toBeVisible()
   })
 })
 

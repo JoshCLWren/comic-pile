@@ -385,7 +385,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
   it('labels every supported source type with a reader-facing noun', () => {
     expect(
       sourceLabel({ target_type: 'Thread', target_id: 3, display_name: 'Saga' }),
-    ).toBe('Thread: Saga')
+    ).toBe('Series: Saga')
     expect(sourceLabel({ target_type: 'ReadingList', target_id: 9, display_name: 'Mignolaverse' })).toBe('Reading list: Mignolaverse')
     expect(
       sourceLabel({
@@ -422,7 +422,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
     )
 
     const sources = screen.getByRole('list', { name: /sources for horror/i })
-    expect(within(sources).getByText('Thread: B.P.R.D.')).toBeInTheDocument()
+    expect(within(sources).getByText('Series: B.P.R.D.')).toBeInTheDocument()
     expect(within(sources).getByText('Legacy source: Mignolaverse')).toBeInTheDocument()
     expect(within(sources).queryByText(/ContinuityPlan/)).toBeNull()
   })
@@ -446,7 +446,7 @@ describe('inheritance source self-links (issue #3428, #3557, #4332)', () => {
     // would be a no-op. The source stays navigable and opens that thread's tag
     // editor, where the inherited assignment can actually be edited.
     expect(
-      within(sources).getByRole('link', { name: /edit tags on thread: b\.p\.r\.d\./i }),
+      within(sources).getByRole('link', { name: /edit tags on series: b\.p\.r\.d\./i }),
     ).toHaveAttribute('href', '/thread/3?tagEditor=thread')
     // A retired Reading Plan source has no destination, so it is not a link.
     expect(within(sources).queryByRole('link', { name: /mignolaverse/i })).toBeNull()
@@ -466,7 +466,7 @@ describe('inheritance source self-links (issue #3428, #3557, #4332)', () => {
 
     expect(
       within(screen.getByRole('list', { name: /sources for horror/i })).getByRole('link', {
-        name: /open thread: b\.p\.r\.d\./i,
+        name: /open series: b\.p\.r\.d\./i,
       }),
     ).toHaveAttribute('href', '/thread/3?tagEditor=thread')
   })

@@ -55,7 +55,7 @@ describe('#4657 recovery deep links', () => {
     expect(link).not.toHaveTextContent('12')
   })
 
-  it('links Edit blocked prerequisite to the Thread dependency editor', () => {
+  it('links Edit blocked reading step to the Thread dependency editor', () => {
     renderLinks({
       ...BASE,
       reasons: ['Reader prerequisite: waiting on Other #55'],
@@ -100,7 +100,7 @@ describe('#4657 recovery deep links', () => {
     expect(screen.queryByTestId('recovery-edit-blocked-prerequisite')).not.toBeInTheDocument()
   })
 
-  it('routes a prerequisite-only blocker only to Edit blocked prerequisite', () => {
+  it('routes a prerequisite-only blocker only to Edit blocked reading step', () => {
     renderLinks({
       ...BASE,
       blockers: [{
@@ -141,7 +141,7 @@ describe('#4657 recovery deep links', () => {
     },
   )
 
-  it('links Map exact issue to the canonical issue deep link', () => {
+  it('links Match exact issue to the canonical issue deep link', () => {
     renderLinks({ ...BASE, mappingState: 'unmapped', hasConfirmedIdentity: false })
     const link = screen.getByTestId('recovery-map-exact-issue')
     expect(link).toHaveTextContent(RECOVERY_LABELS['map-exact-issue'])

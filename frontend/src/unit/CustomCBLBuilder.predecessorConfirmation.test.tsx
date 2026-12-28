@@ -107,8 +107,8 @@ function withSeriesSkipped(list: CustomCBL): CustomCBL {
 }
 
 async function openEditorWithList(list: CustomCBL) {
-  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-  fireEvent.change(await screen.findByLabelText('Custom CBL'), {
+  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+  fireEvent.change(await screen.findByLabelText('Custom list'), {
     target: { value: String(list.id) },
   })
   await screen.findByText('Ultimate Black Panther #1')
@@ -269,7 +269,7 @@ describe('Reading List wait confirmation', () => {
     await openEditorWithList(list)
     skipWholeReportedSeries()
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await screen.findByText('Custom CBL saved.')
+    await screen.findByText('Custom list saved.')
 
     currentList = skipped
     fireEvent.click(await screen.findByRole('button', { name: 'Undo last save' }))

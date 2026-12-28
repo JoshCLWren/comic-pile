@@ -28,7 +28,7 @@ function renderCanonicalBuilder() {
   )
 }
 
-describe('canonical Custom CBL deletion accessibility', () => {
+describe('canonical Custom list deletion accessibility', () => {
   const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
   beforeEach(() => {
@@ -67,13 +67,13 @@ describe('canonical Custom CBL deletion accessibility', () => {
     })
 
     renderCanonicalBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    const dialog = screen.getByRole('dialog', { name: 'Delete custom CBL' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom CBL' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete custom list' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom list' }))
     await waitFor(() => expect(deletes()).toHaveLength(1))
 
     await waitFor(() => {
@@ -96,9 +96,9 @@ describe('canonical Custom CBL deletion accessibility', () => {
     await act(async () => {
       finishListRefresh?.()
     })
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Custom CBL deleted.'))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Custom list deleted.'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Custom CBLs' })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: 'Custom lists' })).toHaveFocus()
   })
 
   it('reports a delete authority conflict without linking the retired Plan relink route', async () => {
@@ -111,13 +111,13 @@ describe('canonical Custom CBL deletion accessibility', () => {
     })
 
     renderCanonicalBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    const dialog = screen.getByRole('dialog', { name: 'Delete custom CBL' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom CBL' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete custom list' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom list' }))
     await waitFor(() => expect(deletes()).toHaveLength(1))
 
     expect(await within(dialog).findByText(/authoritative for Reading Plan/)).toBeInTheDocument()

@@ -133,7 +133,7 @@ export function ReadingPathPanel({
               className="space-y-1"
               aria-label={
                 prerequisiteLanes.length > 1
-                  ? `Prerequisite path ${laneIndex + 1} of ${prerequisiteLanes.length}`
+                  ? `Read-first path ${laneIndex + 1} of ${prerequisiteLanes.length}`
                   : undefined
               }
             >
@@ -230,12 +230,12 @@ export function ReadingPathPanel({
       )}
 
       {later.length > 0 && (
-        <div className="mt-3 space-y-2 opacity-75" aria-label="Later continuity">
+        <div className="mt-3 space-y-2 opacity-75" aria-label="Later reading order">
           <div
             className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
             style={readingContextType('statLabel')}
           >
-            Later continuity
+            Later reading order
           </div>
           <p className="text-[var(--theme-text-muted)]" style={readingContextType('metaLabel')}>
             These unlock after your current read — they don&apos;t block {anchorLabel}.
@@ -248,7 +248,7 @@ export function ReadingPathPanel({
 
       {prerequisiteLanes.length === 0 && fromCurrent.length === 0 && later.length === 0 && (
         <p className="mt-2 text-[var(--theme-text-muted)]" style={readingContextType('bodyCopy')}>
-          No continuity prerequisites are recorded around {anchorLabel}.
+          No reading-order links are recorded around {anchorLabel}.
         </p>
       )}
     </section>

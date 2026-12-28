@@ -115,7 +115,7 @@ export default function RegisterPage() {
               Email
             </label>
             <p id="email-hint" className="text-xs text-[var(--theme-text-dim)]">
-              Recovery and contact identity — used for password recovery, never to sign in.
+              Recovery and contact email — used for password recovery, never to sign in.
             </p>
             <input
               id="email"

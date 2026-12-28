@@ -102,7 +102,7 @@ describe('CblBrowseResults catalog covers (#7359)', () => {
     })
 
     const rows = within(
-      screen.getByRole('list', { name: 'Source candidates' }),
+      screen.getByRole('list', { name: 'Shared reading list results' }),
     ).getAllByRole('button')
     expect(rows).toHaveLength(2)
 
@@ -216,7 +216,7 @@ describe('CblBrowseResults catalog covers (#7359)', () => {
     })
 
     const rows = within(
-      screen.getByRole('list', { name: 'Source candidates' }),
+      screen.getByRole('list', { name: 'Shared reading list results' }),
     ).getAllByRole('button')
     await user.click(rows[1])
     expect(onOpenSource).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }))
@@ -252,7 +252,7 @@ describe('CblBrowseResults catalog covers (#7359)', () => {
       }),
     })
 
-    const results = screen.getByRole('list', { name: 'Source candidates' })
+    const results = screen.getByRole('list', { name: 'Shared reading list results' })
     expect(results).toHaveClass('grid')
     expect(results).not.toHaveClass(/grid-cols-/)
 

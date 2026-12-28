@@ -47,12 +47,12 @@ async function openReview() {
       <MemoryRouter><CustomCBLBuilder /></MemoryRouter>
     </QueryClientProvider>,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-  fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+  fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
   await screen.findByText('Starman #55')
-  fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-  fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Replace using a shared reading list' }))
+  fireEvent.change(screen.getByLabelText('Search shared reading lists'), { target: { value: 'Starman' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Find reading lists' }))
   fireEvent.click(await screen.findByRole('button', { name: /Global Starman CBL/ }))
   await screen.findByTestId('confirm-replace')
 }
@@ -167,7 +167,7 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
   })
 
   it.each([
-    ['cbl_source_revision_stale', 'CBL source changed'],
+    ['cbl_source_revision_stale', 'shared reading list changed'],
     ['manual_entry_removal_requires_confirmation', 'manual comics would be dropped'],
   ])('shows the %s rejection and writes nothing', async (code, text) => {
     await openReview()

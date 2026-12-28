@@ -185,19 +185,19 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
 
   it('supports rapid browsing and wraps the pool', async () => {
     // #7536: the Ready wireframe keeps prev/pause/next off screen. The single
-    // allowed "Browse the pool" control advances the slideshow; the pause
+    // allowed "Browse creators" control advances the slideshow; the pause
     // semantics it used to expose live in useShowcaseSlideshow.test.tsx.
     vi.useFakeTimers()
     renderWall(makeShowcase([SCENE_A, SCENE_B, SCENE_C]))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse creators' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse creators' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Creator C' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse creators' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
   })
@@ -220,12 +220,12 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
 
-    fireEvent.focus(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.focus(screen.getByRole('button', { name: 'Browse creators' }))
     act(() => {
       vi.advanceTimersByTime(30000)
     })
     expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
-    fireEvent.blur(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.blur(screen.getByRole('button', { name: 'Browse creators' }))
   })
 
   it('uses immediate atomic swaps under reduced motion and still allows manual navigation', async () => {
@@ -240,7 +240,7 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
       vi.advanceTimersByTime(30000)
     })
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse creators' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
     expect(screen.getByTestId('ambient-cover-canvas')).not.toHaveClass('creator-exhibit-enter')
@@ -339,7 +339,7 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse creators' }))
     const failed = screen.getByTestId('creator-exhibit-staging').querySelector('img')
     expect(failed).not.toBeNull()
     fireEvent.error(failed!)

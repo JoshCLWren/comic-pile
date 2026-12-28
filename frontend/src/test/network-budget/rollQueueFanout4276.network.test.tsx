@@ -326,7 +326,7 @@ describe('#4276 Roll and Queue request budget', () => {
     })
     expect(app.rows(app.ledger.since(maintenanceMark))).toEqual([])
     expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent('1 matching issue')
-    expect(screen.getByText('Mapped, but no usable cover is stored')).toBeInTheDocument()
+    expect(screen.getByText('Matched to ComicVine, but no usable cover is stored')).toBeInTheDocument()
 
     // Paper Girls is blocked on Saga #5: boundary summary, named requirement,
     // the editor link, and the recovery action all render from the one batch.
@@ -345,11 +345,11 @@ describe('#4276 Roll and Queue request budget', () => {
     expect(blockedDetail).toHaveTextContent('Paper Girls #1 waits for Saga #5')
     expect(blockedDetail).toHaveTextContent('Read Saga #5 first.')
     expect(screen.getByTestId('recovery-edit-blocked-prerequisite')).toHaveTextContent(
-      'Edit blocked prerequisite',
+      'Edit blocked reading step',
     )
     // Its partial mapping surfaces the Map-series repair entry.
-    expect(within(paperCard).getByTestId('queue-mapping-health-indicator')).toHaveTextContent('1 of 3 mapped')
-    expect(within(paperCard).getByRole('button', { name: 'Map series' })).toBeInTheDocument()
+    expect(within(paperCard).getByTestId('queue-mapping-health-indicator')).toHaveTextContent('1 of 3 matched')
+    expect(within(paperCard).getByRole('button', { name: 'Match series' })).toBeInTheDocument()
 
     // Finished series: a bounded first page, then one cursor continuation.
     expect(screen.getByText('Finished Series')).toBeInTheDocument()

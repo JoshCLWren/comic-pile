@@ -219,7 +219,7 @@ describe('buildReadingOrderTimelineEntries', () => {
     }
     const entries = buildReadingOrderTimelineEntries({ thread, dependencies: [dependency] })
     const gate = entries.find((entry) => entry.kind === 'gate')
-    expect(gate?.kind === 'gate' && gate.gate.targetLabel).toBe('Issue gate')
+    expect(gate?.kind === 'gate' && gate.gate.targetLabel).toBe('This issue')
     expect(gate?.kind === 'gate' && gate.gate.prerequisiteLabels).toEqual(['Prerequisite'])
   })
 

@@ -59,7 +59,7 @@ describe('RollRecoveryCard mobile', () => {
     render(<RollRecoveryCard recovery={{ ...recovery, readable_prerequisites: [] }} />)
 
     expect(screen.getByText('Original Roll')).toBeVisible()
-    expect(screen.getByText(/No readable prerequisite is available yet/)).toBeVisible()
+    expect(screen.getByText(/No read-first comic is available to start yet/)).toBeVisible()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 

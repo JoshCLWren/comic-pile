@@ -77,7 +77,7 @@ interface Props {
   editorial?: boolean
 }
 
-const UNAVAILABLE = <p className="text-sm text-[var(--theme-text-muted)]">Reading boundaries are unavailable.</p>
+const UNAVAILABLE = <p className="text-sm text-[var(--theme-text-muted)]">Reading order is unavailable.</p>
 
 function CompactReadingRequirements({
   primaryIssue, editor, allRequirements, cardsByIssue, coversFromBatch, coversSettled,
@@ -112,8 +112,8 @@ function CompactReadingRequirements({
 export function ReadingBoundaryExplanation({
   explanation, isPending, isError, onRetry, fallback, compact = false, showNext = true, editorial = false, cardsByIssue, coversFromBatch = false, coversSettled,
 }: Props) {
-  if (isError) return <div role="alert" className="text-sm text-[var(--theme-error)]"><p>Reading boundaries could not be loaded.</p><button type="button" className="min-h-11 underline" onClick={onRetry}>Retry reading boundaries</button></div>
-  if (isPending) return <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading reading boundaries…</p>
+  if (isError) return <div role="alert" className="text-sm text-[var(--theme-error)]"><p>Reading order could not be loaded.</p><button type="button" className="min-h-11 underline" onClick={onRetry}>Retry reading order</button></div>
+  if (isPending) return <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading reading order…</p>
   if (!explanation || explanation.state === 'unavailable') return <>{fallback ?? UNAVAILABLE}</>
   const references = readingListReferencesFromBoundary(explanation)
   const blockers = explanation.blockers ?? []
@@ -152,7 +152,7 @@ export function ReadingBoundaryExplanation({
       )}
     </>
   )
-  const prerequisiteReferences = <ReadingListReferenceLinks references={blockerReferences} heading="Reading lists for prerequisite comics" label="Reading lists for prerequisite comics" />
+  const prerequisiteReferences = <ReadingListReferenceLinks references={blockerReferences} heading="Reading lists for comics to read first" label="Reading lists for comics to read first" />
   const requirements = (
     <>
       {compact && explanation.state === 'blocked' && primaryIssue ? (
@@ -169,7 +169,7 @@ export function ReadingBoundaryExplanation({
           <h4 className="font-bold">Anything to read first?</h4>
           {prerequisiteReferences}
           {requirements}
-          {blockers.length === 0 && explanation.state === 'available' && <p>No prerequisites to read first.</p>}
+          {blockers.length === 0 && explanation.state === 'available' && <p>Nothing to read first.</p>}
           <h4 className="font-bold">What’s next?</h4>
           {nextReferences}
           {nextComic}

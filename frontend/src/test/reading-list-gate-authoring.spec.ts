@@ -39,19 +39,19 @@ test.describe('Reading List gate authoring', () => {
     await openReadingListEditor(page)
 
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await page.getByLabel('New custom CBL name').fill(listName)
+    await page.getByLabel('New custom list name').fill(listName)
     await page.getByRole('button', { name: 'Create' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
 
     const seriesNames = ['Gate First Series', 'Gate Skipped Series', 'Gate Last Series']
     for (const [index, series] of seriesNames.entries()) {
       await page.setViewportSize(index === 0 ? { width: 390, height: 844 } : { width: 820, height: 1180 })
-      await page.getByLabel('Search issues for custom CBL').fill(series)
+      await page.getByLabel('Search issues for this custom list').fill(series)
       await page.getByRole('button', { name: 'Find issues' }).click()
       const result = page.getByRole('button', { name: new RegExp(`${series} #1`) })
       await expect(result).toBeVisible()
       if (index < 2) {
-        const search = page.getByLabel('Search issues for custom CBL')
+        const search = page.getByLabel('Search issues for this custom list')
         await search.focus()
         await search.press(index === 0 ? 'ArrowDown' : 'ArrowUp')
         await expect(result).toBeFocused()
@@ -64,7 +64,7 @@ test.describe('Reading List gate authoring', () => {
       } else {
         await result.click()
       }
-      await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(`${series} #1`)
+      await expect(builder.getByRole('list', { name: 'Custom list ordered issues' })).toContainText(`${series} #1`)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     }
 
@@ -109,14 +109,14 @@ test.describe('Reading List gate authoring', () => {
     }
     await confirmation.getByRole('button', { name: 'Confirm and save' }).click()
 
-    await expect(builder.getByRole('status')).toContainText('Custom CBL saved.')
+    await expect(builder.getByRole('status')).toContainText('Custom list saved.')
 
     await page.reload({ waitUntil: 'domcontentloaded' })
     const reloadedBuilder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
 
-    await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate First Series #1')
-    await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText('Gate Last Series #1')
-    await expect(reloadedBuilder.getByRole('list', { name: 'Custom CBL ordered issues' })).not.toContainText('Gate Skipped Series #1')
+    await expect(reloadedBuilder.getByRole('list', { name: 'Custom list ordered issues' })).toContainText('Gate First Series #1')
+    await expect(reloadedBuilder.getByRole('list', { name: 'Custom list ordered issues' })).toContainText('Gate Last Series #1')
+    await expect(reloadedBuilder.getByRole('list', { name: 'Custom list ordered issues' })).not.toContainText('Gate Skipped Series #1')
     await expect(reloadedBuilder.getByRole('radio', { name: /^Strict/ })).toBeChecked()
     const reloadedLastCard = reloadedBuilder.getByTestId('reading-list-entry').filter({ hasText: 'Gate Last Series #1' })
     await reloadedLastCard.getByRole('button', { name: 'Show settings for Gate Last Series #1' }).click()
@@ -140,10 +140,10 @@ test.describe('Reading List gate authoring', () => {
     const fixtureSuffix = `${created.id}-${Date.now()}`
     await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await page.getByLabel('New custom CBL name').fill(`Phone Long Title ${fixtureSuffix}`)
+    await page.getByLabel('New custom list name').fill(`Phone Long Title ${fixtureSuffix}`)
     await page.getByRole('button', { name: 'Create' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
-    await page.getByLabel('Search issues for custom CBL').fill(longName)
+    await page.getByLabel('Search issues for this custom list').fill(longName)
     await page.getByRole('button', { name: 'Find issues' }).click()
     await page.getByRole('button', { name: /Hellboy and the B\.P\.R\.D\.: The Very Long/ }).click()
 

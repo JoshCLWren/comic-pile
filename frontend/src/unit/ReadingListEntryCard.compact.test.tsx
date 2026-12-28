@@ -229,7 +229,7 @@ describe('ReadingListEntryCard compact rows (#6736)', () => {
     expect(within(wolverineRow).getByRole('button', { name: 'Move Ultimate Wolverine #1 earlier' })).toBeInTheDocument()
     expect(within(wolverineRow).getByRole('button', { name: 'Insert before' })).toBeInTheDocument()
     expect(within(wolverineRow).getByRole('button', { name: 'Read now' })).toBeInTheDocument()
-    expect(within(wolverineRow).getByText('Not mapped')).toBeInTheDocument()
+    expect(within(wolverineRow).getByText('Not matched')).toBeInTheDocument()
     expect(screen.getAllByText('Ultimate Wolverine #1')).toHaveLength(1)
     expect(within(wolverineRow).getAllByTestId('comic-issue-cover')).toHaveLength(1)
     expect(within(wolverineRow).queryByRole('button', { name: 'Add alias' })).not.toBeInTheDocument()

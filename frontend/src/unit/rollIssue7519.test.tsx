@@ -250,7 +250,7 @@ describe('Roll Again result screen issue binding (#7519)', () => {
   it('hides the old result while pending and binds the new result and save to B', async () => {
     renderRollPage()
     await waitFor(() =>
-      expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent('Candidates (6)'),
+      expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent('Comics in this roll (6)'),
     )
 
     // Roll A: Daredevil #174, ComicVine #21508.

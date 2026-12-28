@@ -42,7 +42,7 @@ describe('RegisterPage signup copy (issue #2756)', () => {
     renderRoute(<RegisterPage />)
     expect(
       screen.getByText((content) =>
-        content.includes('Recovery and contact identity') &&
+        content.includes('Recovery and contact email') &&
           content.includes('never to sign in'),
       ),
     ).toBeInTheDocument()

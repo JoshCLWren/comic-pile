@@ -78,7 +78,7 @@ export default function AddToComicPileDialog({
     }
     const parsedComicvineIssueId = Number.parseInt(comicvineIssueId, 10)
     if (!Number.isFinite(parsedComicvineIssueId)) {
-      setError('This issue has no usable ComicVine identity to preserve')
+      setError('This issue has no usable ComicVine match to keep')
       return
     }
     const normalizedVolumeId = normalizeComicVineVolumeId(comicvineVolumeId)
@@ -161,7 +161,7 @@ export default function AddToComicPileDialog({
 
         <div>
           <label htmlFor="add-thread-title" className="block text-sm font-medium text-[var(--theme-text-primary)] mb-1.5">
-            Thread Title
+            Series Title
           </label>
           <input
             id="add-thread-title"

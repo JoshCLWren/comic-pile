@@ -129,14 +129,14 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
-    if (!screen.queryByRole('button', { name: 'Confirm Identity' })) {
+    if (!screen.queryByRole('button', { name: 'Confirm Match' })) {
       // A non-matching authored number (e.g. X-Men #96) lands on the issue picker.
       fireEvent.click(screen.getByText('#1'))
     }
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Confirm Match' })).toBeInTheDocument(),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
   }
 
   it('confirms an unread non-frontier X-Men #96 without sibling or read/rating/queue/die side effects', async () => {

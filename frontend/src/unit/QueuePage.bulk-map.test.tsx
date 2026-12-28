@@ -415,7 +415,7 @@ describe('QueuePage bulk mapping wiring', () => {
 
     // Close mid-preparation: nothing was captured, so reopening is a fresh
     // run and the preparing dialog re-arms instead of resuming a batch.
-    await user.click(within(screen.getByRole('dialog', { name: 'Map Series' })).getByLabelText('Close modal'))
+    await user.click(within(screen.getByRole('dialog', { name: 'Match Series' })).getByLabelText('Close modal'))
     await waitFor(() => expect(screen.queryByTestId('queue-bulk-map-series-preparing')).not.toBeInTheDocument())
 
     await openBulkMap(user)

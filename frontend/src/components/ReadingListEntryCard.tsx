@@ -131,7 +131,7 @@ export default function ReadingListEntryCard({
             <button
               type="button"
               aria-label={`Remove ${label} from this list`}
-              title="Removes only this list's membership. It does not remove the ComicVine mapping or the issue from your collection."
+              title="Removes only this list's membership. It does not remove the ComicVine match or the issue from your collection."
               onClick={() => onRemove()}
               disabled={disabled}
               className="min-h-11 rounded-lg border border-[var(--theme-danger)] px-3 text-xs font-bold text-[var(--theme-danger)] disabled:opacity-50"
@@ -145,7 +145,7 @@ export default function ReadingListEntryCard({
               className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
             >Stop reading this series</button>
           </div>
-          <p className="text-xs text-[var(--theme-text-muted)]">List edits above apply only to this Reading List. Removing membership does not remove the ComicVine mapping below or the issue from your collection.</p>
+          <p className="text-xs text-[var(--theme-text-muted)]">List edits above apply only to this Reading List. Removing membership does not remove the ComicVine match below or the issue from your collection.</p>
           <div className="flex flex-wrap items-end gap-3">
             <label className="w-full text-xs text-[var(--theme-text-muted)] sm:w-auto">
               <span className="block font-semibold text-[var(--theme-text-primary)]">Wait behavior</span>
@@ -225,8 +225,8 @@ export default function ReadingListEntryCard({
               alias editor for this surface (#6736). */}
           {canonicalIssueId != null && (
             <div className="border-t border-[var(--theme-border)] pt-3">
-              <p className="text-xs font-semibold text-[var(--theme-text-primary)]">Read, rate or map this exact issue</p>
-              <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Reading and ComicVine mapping here apply to this exact issue, not to the list draft above.</p>
+              <p className="text-xs font-semibold text-[var(--theme-text-primary)]">Read, rate or match this exact issue</p>
+              <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Reading and ComicVine match actions here apply to this exact issue, not to the list draft above.</p>
               <div className="mt-2">
                 <ComicIssueReadingCard
                   issueId={canonicalIssueId}

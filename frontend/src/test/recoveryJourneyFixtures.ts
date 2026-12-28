@@ -247,7 +247,7 @@ export interface RecoveryJourneyState {
   comicvineVolume: RecoveryComicvineVolume | null
   /** ComicVine issue candidates offered for the selected volume. */
   comicvineIssues: RecoveryComicvineIssue[]
-  /** Series-mapping preview response for the Queue Map series dialog. */
+  /** Series-mapping preview response for the Queue Match series dialog. */
   mappingPreview: RecoveryMappingPreview | null
   /** Persisted bulk read operations discoverable from History. */
   bulkOperations: Array<{ threadId: number; operation: RecoveryBulkOperationRecord }>

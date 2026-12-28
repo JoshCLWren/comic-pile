@@ -207,10 +207,10 @@ export function formatImportConflictMessage(
           ? detail.existing_issue_id
           : null
       if (threadTitle && existingIssueId) {
-        return `${label} is already in "${threadTitle}" (Issue ${existingIssueId}). Open that thread instead of adding a duplicate.`
+        return `${label} is already in "${threadTitle}" (Issue ${existingIssueId}). Open that series instead of adding a duplicate.`
       }
       if (threadTitle) {
-        return `${label} is already in "${threadTitle}". Open that thread instead of adding a duplicate.`
+        return `${label} is already in "${threadTitle}". Open that series instead of adding a duplicate.`
       }
       return `${label} is already in your ComicPile.`
     }

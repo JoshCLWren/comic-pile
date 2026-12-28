@@ -44,8 +44,8 @@ export function catalogSourceCount(
  */
 export function catalogTotalLabel(total: number, folderCount: number): string {
   const sources = `${total} ${total === 1 ? 'source' : 'sources'}`
-  if (folderCount <= 0) return `${sources} in the shared CBL catalog`
-  return `${sources} in the shared CBL catalog across ${folderCount} ${folderCount === 1 ? 'folder' : 'folders'}`
+  if (folderCount <= 0) return `${sources} in the shared reading lists catalog`
+  return `${sources} in the shared reading lists catalog across ${folderCount} ${folderCount === 1 ? 'folder' : 'folders'}`
 }
 
 /**

@@ -414,7 +414,7 @@ test.describe('Roll desktop layout packs regions into the viewport (issue #1943)
 
     await expect(page.getByTestId('rating-region-reading-context')).toHaveCount(0)
     await expect(page.getByTestId('rating-region-your-context')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Your Reading Boundaries', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Your Reading Order', exact: true })).toHaveCount(0)
 
     const g = await readRatingGeometry(page)
     expect(g.comic).not.toBeNull()

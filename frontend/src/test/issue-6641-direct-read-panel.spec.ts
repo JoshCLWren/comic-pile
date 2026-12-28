@@ -145,7 +145,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
     await expect(panel.getByText(/History unavailable/)).toBeVisible()
     // Identity is absent for an unmapped issue: the mapping stays actionable
     // instead of pretending a confirmed link.
-    await expect(panel.getByTestId('comic-mapping-status')).toHaveText('Not mapped')
+    await expect(panel.getByTestId('comic-mapping-status')).toHaveText('Not matched')
     await expect(panel.getByTestId('comic-mapping-map')).toBeVisible()
     // Missing provider art keeps the stable cover placeholder and the direct
     // actions; history is unknown, not empty.
@@ -240,7 +240,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
     })
 
     const panel = await openQueueManualRead(page, THREAD_TITLE)
-    await expect(panel.getByTestId('comic-mapping-status')).toHaveText('Mapped')
+    await expect(panel.getByTestId('comic-mapping-status')).toHaveText('Matched')
     const before = await panel.getByTestId('direct-read-series-publisher').innerText()
 
     await press(panel.getByTestId('comic-mapping-change'))
@@ -254,7 +254,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
     await removeDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(removeDialog).toHaveCount(0)
 
-    await expect(panel.getByTestId('comic-mapping-status')).toHaveText('Mapped')
+    await expect(panel.getByTestId('comic-mapping-status')).toHaveText('Matched')
     expect(await panel.getByTestId('direct-read-series-publisher').innerText()).toBe(before)
     expect(writes).toEqual([])
   })

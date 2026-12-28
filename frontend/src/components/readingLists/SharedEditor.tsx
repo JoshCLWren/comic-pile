@@ -66,10 +66,13 @@ export function SharedOrder({ definition, list }: { definition: SharedDefinition
     <p>Default for new adoptions: {definition.mode}</p>
     <p>{definition.description}</p>
     <ol aria-label="Shared order" className="list-decimal pl-6">
-      {rows.map(({ entry, issue, label }) => <li key={entry.id}>{label} · {issue?.status} {issue?.skipped && '· Skipped'} · Gate: {entry.gate}</li>)}
+      {rows.map(({ entry, issue, label }) => {
+        const waitingRule = entry.gate === 'hold' ? 'Hold' : entry.gate === 'after_previous' ? 'After previous' : 'None'
+        return <li key={entry.id}>{label} · {issue?.status} {issue?.skipped && '· Skipped'} · Waiting rule: {waitingRule}</li>
+      })}
     </ol>
     {definition.unresolved_references.map(ref => <p key={ref.id}>Unresolved at {ref.position + 1}: {ref.series_name} #{ref.issue_number}</p>)}
-    <button className={action} onClick={exportOrder}>Export shared order and my mapping</button>
+    <button className={action} onClick={exportOrder}>Export shared order and my ComicVine match</button>
   </section>
 }
 
@@ -276,7 +279,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
       <button className={action} disabled={!index} onClick={() => move(index, index - 1)}>Move up</button>
       <button className={action} disabled={index === current.entries.length - 1} onClick={() => move(index, index + 1)}>Move down</button>
       <button className={action} disabled={current.entries.length === 1} onClick={() => update({ entries: renumber(current.entries.filter(entry => entry.id !== item.id)) })}>Remove entry</button>
-      <label>Gate <select className={field} value={item.gate} onChange={e => edit(index, { gate: e.target.value })}>
+      <label>Waiting rule <select className={field} value={item.gate} onChange={e => edit(index, { gate: e.target.value })}>
         <option value="none">None</option><option value="hold">Hold</option><option value="after_previous">After previous</option>
       </select></label>
     </div>)}
@@ -289,7 +292,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     {preview.isError && <p role="alert">Unable to preview replacement.</p>}
     {preview.data && <div><p>Replace the shared template order. Existing personal lists are unchanged. {preview.data.unresolved_count} unresolved; {preview.data.omitted_manual_issue_ids.length} manual entries omitted.</p>
       {preview.data.after.filter(item => !item.manual).map(item => <p key={item.issue_id}>{item.series_name} #{item.issue_number}</p>)}
-      {!sourceOrder.length && <p role="alert">No unambiguous shared order. Check the source issue mappings before replacing the template.</p>}
+      {!sourceOrder.length && <p role="alert">No unambiguous shared order. Check the source issue matches before replacing the template.</p>}
       <button className={action} disabled={!!preview.data.unresolved_count || !sourceOrder.length} onClick={() => {
         if (sourceOrder.length) update({ entries: sourceOrder })
       }}>Use reviewed order</button></div>}

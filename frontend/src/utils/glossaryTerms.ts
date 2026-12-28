@@ -35,11 +35,12 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
   },
   {
     term: 'Ready to read',
-    def: 'Series that can be picked for your next roll right now, because nothing earlier in their reading order is waiting. The Roll page labels this pool count as "N in play".',
+    def: 'Series that can be rolled right now, because nothing earlier in their reading order is waiting. The Roll page labels this count as "N in play".',
   },
   {
-    term: 'Roll pool',
+    term: 'Comics in this roll',
     def: 'The in-play series a roll picks from.',
+    aliases: ['roll-pool'],
   },
   {
     term: 'Auto-adjust',
@@ -62,7 +63,7 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
   },
   {
     term: 'Snoozed',
-    def: 'Temporarily excluded from rolling — won’t appear in the roll pool.',
+    def: 'Temporarily excluded from rolling — won’t appear in this roll.',
   },
   {
     term: 'Pos',
@@ -78,22 +79,22 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
     def: 'A series you have read to the end. Finished series stay out of My Comics until you add new issues — use the "Add back to My Comics" action to bring one back.',
   },
   {
-    term: 'Prerequisite',
-    def: 'A hard “read this first” requirement. The next unread issue stays out of Roll while any unread prerequisite remains. Source reading order is not a prerequisite by itself.',
-    aliases: ['dependency', 'dependency-rule'],
+    term: 'Read first',
+    def: 'A hard “read this first” requirement. The next unread issue stays out of Roll while any unread read-first requirement remains. Source reading order is not a read-first requirement by itself.',
+    aliases: ['prerequisite', 'dependency', 'dependency-rule'],
   },
   {
     term: 'Blocked',
-    def: 'A comic with an unsatisfied hard prerequisite stays out of the roll pool until that prerequisite is read. Roll is the authority for what can be selected; the product does not ask a second subsystem whether the selected item is ready.',
+    def: 'A comic with an unsatisfied read-first requirement stays out of the roll until that requirement is read. Roll is the authority for what can be selected; the product does not ask a second subsystem whether the selected item is ready.',
     aliases: ['readiness'],
   },
   {
     term: 'Crossover',
-    def: 'A named group of comics or issues that share one story. Membership labels the group so its continuity is easy to recognize across ComicPile — it does not create a reading block by itself.',
+    def: 'A named group of comics or issues that share one story. Membership labels the group so its place in the reading order is easy to recognize across ComicPile — it does not create a reading block by itself.',
   },
   {
     term: 'Reading List',
-    def: 'Your named reading project: ordered comics, a strict or loose reading mode, optional waits, gates, and exclusions. Prerequisites already on the comics still apply. Progress comes from each comic’s read state everywhere it appears.',
+    def: 'Your named reading project: ordered comics, a strict or loose reading mode, optional waits, read-first requirements, and exclusions. Read-first requirements already on the comics still apply. Progress comes from each comic’s read state everywhere it appears.',
     // Retired Reading Plan deep links land on the List that replaced it (#3678).
     aliases: ['reading-plan', 'continuity-plan', 'ordering-mode'],
   },
@@ -102,8 +103,9 @@ const DEFINITIONS: GlossaryTermDefinition[] = [
     def: 'The saved sequence used to pick what you read. Issues join it as soon as everything before them has been read.',
   },
   {
-    term: 'Dependency Builder',
-    def: 'The editable surface for creating, viewing, and removing issue-level dependency rules. Access it from any My Comics card (Dependencies in the series actions menu) or from the dependency dialog inside an issue list.',
+    term: 'Read first builder',
+    def: 'The editable surface for creating, viewing, and removing issue-level read-first rules. Access it from any My Comics card (Read first in the series actions menu) or from the read-first dialog inside an issue list.',
+    aliases: ['dependency-builder'],
   },
   {
     term: 'Small sample',

@@ -104,8 +104,8 @@ export function buildReadingOrderTimelineEntries({ thread, dependencies }: Build
       issueNumberText,
       issueNumberValue,
       orderValue,
-      targetLabel: dep.target_label ?? 'Issue gate',
-      prerequisiteLabel: dep.source_label ?? 'Prerequisite',
+      targetLabel: dep.target_label ?? 'This issue',
+      prerequisiteLabel: dep.source_label ?? 'Earlier issue',
     }
   })
 

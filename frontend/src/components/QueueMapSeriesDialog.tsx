@@ -332,9 +332,9 @@ export default function QueueMapSeriesDialog({
     if (commitOutcomeUnknown) {
       // A lost response does not prove nothing changed: the mappings may have committed.
       // Approving again replays the same idempotency key, so retrying is safe.
-      return 'Could not confirm the mapping result. Any saved mappings are safe; map again to replay the request.'
+      return 'Could not confirm the ComicVine match result. Any saved matches are safe; match again to replay the request.'
     }
-    return 'Could not map the series. Nothing was changed.'
+    return 'Could not match the series. Nothing was changed.'
   })()
 
   // The reason this series cannot be mapped in the current step, when one
@@ -385,7 +385,7 @@ export default function QueueMapSeriesDialog({
     failureReason === 'commit_outcome_unknown'
       ? 'Could not confirm — leave for review'
       : canReportFailure
-        ? 'Could not map — skip this series'
+        ? 'Could not match — skip this series'
         : 'Skip / needs review'
 
   const toggleRow = (rowId: string, checked: boolean) => {
@@ -418,7 +418,7 @@ export default function QueueMapSeriesDialog({
     )
   }
 
-  const dialogTitle = step === 'search' ? 'Map Series' : 'Review Series Mapping'
+  const dialogTitle = step === 'search' ? 'Match Series' : 'Review ComicVine Match'
 
   return (
     <Modal isOpen={isOpen} title={dialogTitle} onClose={onClose} size="large">
@@ -430,7 +430,7 @@ export default function QueueMapSeriesDialog({
             className="mb-3 rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-bg-panel)] p-3 text-sm text-[var(--theme-text-primary)]"
           >
             Part of My Comics could not be loaded, so this run may not cover every series that
-            needs a ComicVine match. Reopen Map Series once My Comics finishes loading to include
+            needs a ComicVine match. Reopen Match Series once My Comics finishes loading to include
             the rest.
           </p>
         )}
@@ -448,7 +448,7 @@ export default function QueueMapSeriesDialog({
                 className="text-xs text-[var(--theme-text-muted)]"
                 data-testid="queue-map-series-batch-counts"
               >
-                {batchProgress.mapped} mapped · {batchProgress.skipped} skipped ·{' '}
+                {batchProgress.mapped} matched · {batchProgress.skipped} skipped ·{' '}
                 {batchProgress.failed} failed
               </p>
             </div>
@@ -469,7 +469,7 @@ export default function QueueMapSeriesDialog({
             <p className="text-sm text-[var(--theme-text-muted)]">
               Find the ComicVine volume for{' '}
               <span className="font-bold text-[var(--theme-text-primary)]">{threadTitle}</span>. Nothing changes
-              until you review and approve the mapping plan.
+              until you review and approve the ComicVine match plan.
             </p>
             <input
               type="search"
@@ -498,12 +498,12 @@ export default function QueueMapSeriesDialog({
                 role="alert"
                 className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
               >
-                This series could not be loaded for mapping. Please try again.
+                This series could not be loaded for a ComicVine match. Please try again.
               </p>
             )}
             {originQuery.isSuccess && originQuery.data === null && (
               <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
-                This series has no tracked issues to map.
+                This series has no tracked issues to match.
               </p>
             )}
             {hasSearchText && isSearchFetching && searchResults.length === 0 && (
@@ -570,7 +570,7 @@ export default function QueueMapSeriesDialog({
         {step === 'preview' && selectedSeries && (
           <div className="space-y-4" data-testid="queue-map-series-preview">
             <p className="text-sm text-[var(--theme-text-muted)]">
-              Mapping plan for{' '}
+              ComicVine match plan for{' '}
               <span className="font-bold text-[var(--theme-text-primary)]">{selectedSeries.name}</span>. Only exact
               matches are selected; review-needed rows stay untouched.
             </p>
@@ -590,7 +590,7 @@ export default function QueueMapSeriesDialog({
             </button>
 
             {preview.isPending && (
-              <div className="flex justify-center py-6" aria-label="Loading mapping plan">
+              <div className="flex justify-center py-6" aria-label="Loading ComicVine match plan">
                 <div className="w-5 h-5 border-2 border-[var(--theme-warning)]/30 border-t-[var(--theme-warning)] rounded-full animate-spin" />
               </div>
             )}
@@ -601,7 +601,7 @@ export default function QueueMapSeriesDialog({
                   role="alert"
                   className="rounded-lg bg-[var(--theme-error)]/20 border border-[var(--theme-error)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
                 >
-                  The mapping plan could not be loaded. Nothing was changed.
+                  The ComicVine match plan could not be loaded. Nothing was changed.
                 </p>
                 {/* A provider outage or a transient fetch failure is recoverable, so the
                     failing volume keeps a Try-again path instead of forcing a different
@@ -700,7 +700,7 @@ export default function QueueMapSeriesDialog({
                   <p className="rounded-lg bg-[var(--theme-bg-panel)]/40 border border-[var(--theme-border)]/50 p-3 text-sm text-[var(--theme-text-muted)]">
                     {preview.data.counts.already_confirmed > 0
                       ? `${preview.data.counts.already_confirmed} ${preview.data.counts.already_confirmed === 1 ? 'issue already links' : 'issues already link'} to this volume. Remaining rows need individual review or a different volume.`
-                      : 'No exact matches for your issues in this volume. Ambiguous and special rows are never mapped automatically.'}
+                      : 'No exact matches for your issues in this volume. Ambiguous and special rows are never matched automatically.'}
                   </p>
                 )}
 
@@ -786,8 +786,8 @@ export default function QueueMapSeriesDialog({
                       className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-primary-action-text)] bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] transition disabled:opacity-50"
                     >
                       {commit.isPending
-                        ? 'Mapping...'
-                        : `${includesMetadataRefresh ? 'Update' : 'Map'} ${selectedRowIds.length} ${selectedRowIds.length === 1 ? 'issue' : 'issues'}`}
+                        ? 'Matching...'
+                        : `${includesMetadataRefresh ? 'Update' : 'Match'} ${selectedRowIds.length} ${selectedRowIds.length === 1 ? 'issue' : 'issues'}`}
                     </button>
                   )}
                 </div>

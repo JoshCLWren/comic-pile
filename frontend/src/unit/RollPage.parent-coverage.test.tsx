@@ -334,10 +334,10 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByText('Tap the die to roll')).toBeInTheDocument()
 
     await user.click(screen.getByTestId('roll-candidates-trigger'))
-    expect(screen.getByRole('dialog', { name: 'Roll candidates' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Comics in this roll' })).toBeInTheDocument()
     expect(offers()).toHaveLength(0)
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('dialog', { name: 'Roll candidates' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Comics in this roll' })).not.toBeInTheDocument()
 
     await user.click(die)
     await waitFor(() => expect(offers()).toHaveLength(1))

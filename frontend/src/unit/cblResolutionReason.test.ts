@@ -38,7 +38,7 @@ describe('identityResolutionReason', () => {
   it('explains each unresolved identity status', () => {
     expect(
       identityResolutionReason(entry({ resolution_status: 'comicvine_identity_not_known' })),
-    ).toBe('ComicVine has not confirmed this issue identity yet.')
+    ).toBe('ComicVine has not confirmed a match for this comic yet.')
     expect(
       identityResolutionReason(
         entry({ resolution_status: 'ambiguous_title_number_multiple_matches' }),
@@ -53,7 +53,7 @@ describe('identityResolutionReason', () => {
       identityResolutionReason(
         entry({ resolution_status: 'resolved_via_comicvine_canonical_ambiguous' }),
       ),
-    ).toBe('This ComicVine identity maps to more than one owned comic.')
+    ).toBe('This ComicVine match belongs to more than one owned comic.')
   })
 
   it('explains duplicate identities and generic fallbacks', () => {
@@ -64,7 +64,7 @@ describe('identityResolutionReason', () => {
           is_duplicate_identity: true,
         }),
       ),
-    ).toBe('This ComicVine identity is already mapped to more than one comic.')
+    ).toBe('This ComicVine match is already used by more than one owned comic.')
     expect(
       identityResolutionReason(
         entry({
@@ -72,10 +72,10 @@ describe('identityResolutionReason', () => {
           comicvine_issue_id: '4000-99',
         }),
       ),
-    ).toBe('Needs identity resolution for ComicVine issue 4000-99.')
+    ).toBe('Needs a ComicVine match for issue 4000-99.')
     expect(
       identityResolutionReason(entry({ resolution_status: 'no_owned_issue_for_comicvine_id' })),
-    ).toBe('ComicPile could not uniquely identify this comic.')
+    ).toBe('ComicPile could not uniquely match this comic.')
   })
 
   it('still explains an ambiguous class even when the decision is not unresolved', () => {

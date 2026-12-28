@@ -264,7 +264,7 @@ test('phone header keeps one control row with the secondary actions in More Roll
 test('candidate picker exposes exact face buttons through the shared helper', async ({ page }) => {
   const selectedDie = { value: 6 }
   await openRollPage(page, { width: 390, height: 844 }, selectedDie)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
 
   // The retired inline board buttons now live in the picker; the shared helper
   // opens it and scopes the exact face locator (#6045 P0 migration).

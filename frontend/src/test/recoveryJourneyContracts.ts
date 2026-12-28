@@ -162,7 +162,7 @@ export interface RecoveryMappingPreviewRow {
   reason: string | null
 }
 
-/** Series-mapping preview response for the Queue Map series dialog. */
+/** Series-mapping preview response for the Queue Match series dialog. */
 export interface RecoveryMappingPreview {
   preview_token: string | null
   scope: {

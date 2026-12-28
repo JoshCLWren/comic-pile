@@ -10,7 +10,7 @@ import { getAuthToken, registerUser } from './helpers'
  * deletion" sub-step that needs a deletable list.
  */
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
-  test(`Custom CBL delete is exercisable through an in-page confirmation dialog at ${viewport.width}px`, async ({ page }, testInfo) => {
+  test(`Custom list delete is exercisable through an in-page confirmation dialog at ${viewport.width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport)
     const suffix = `${Date.now()}${viewport.width}`
     await registerUser(page, { username: `cbldelete${suffix}`, email: `cbldelete${suffix}@example.com`, password: 'CblDeleteTest123!' })
@@ -38,7 +38,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     const deleteButton = page.getByRole('button', { name: 'Delete', exact: true })
     await expect(deleteButton).toBeVisible()
     await deleteButton.click()
-    const dialog = page.getByRole('dialog', { name: 'Delete custom CBL' })
+    const dialog = page.getByRole('dialog', { name: 'Delete custom list' })
     await expect(dialog).toBeVisible()
 
     // Cancel keeps the saved list exactly as it is.
@@ -51,10 +51,10 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
 
     // Confirm actually deletes the list on the backend.
     await deleteButton.click()
-    await page.getByRole('dialog', { name: 'Delete custom CBL' })
-      .getByRole('button', { name: 'Delete custom CBL' })
+    await page.getByRole('dialog', { name: 'Delete custom list' })
+      .getByRole('button', { name: 'Delete custom list' })
       .click()
-    await expect(page.getByRole('status')).toContainText('Custom CBL deleted.')
+    await expect(page.getByRole('status')).toContainText('Custom list deleted.')
     const afterDelete = await page.request.get('/api/v2/reading-lists', { headers })
     // SAFETY: the list endpoint returns a JSON array of custom CBLs with numeric ids.
     const afterDeleteBody = await afterDelete.json() as Array<{ id: number }>

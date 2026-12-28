@@ -136,7 +136,7 @@ it('does not refresh session or threads when native reroll snooze fails', async 
   const threadsBefore = threadsRequests()
   await user.click(screen.getByRole('menuitem', { name: /^snooze$/i }))
 
-  expect(await screen.findByText('Failed to snooze thread: Roll unavailable')).toBeInTheDocument()
+  expect(await screen.findByText('Failed to snooze series: Roll unavailable')).toBeInTheDocument()
   const offers = transport.calls('POST /api/v2/roll/offer')
   expect(offers).toHaveLength(1)
   expect(jsonBody<{ expected_pending_thread_id?: number }>(offers[0]!).expected_pending_thread_id).toBe(1)

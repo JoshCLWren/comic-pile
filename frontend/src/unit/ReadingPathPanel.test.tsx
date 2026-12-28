@@ -118,8 +118,8 @@ describe('ReadingPathPanel', () => {
         onOpenThread={vi.fn()}
       />,
     )
-    expect(screen.getByText('Later continuity')).toBeInTheDocument()
-    const laterSection = screen.getByLabelText('Later continuity')
+    expect(screen.getByText('Later reading order')).toBeInTheDocument()
+    const laterSection = screen.getByLabelText('Later reading order')
     expect(laterSection.textContent).toContain('Absolute Martian Manhunter #9')
     expect(laterSection.textContent).toContain('Absolute Superman #17')
     expect(screen.getByText(/These unlock after your current read/)).toBeInTheDocument()
@@ -134,7 +134,7 @@ describe('ReadingPathPanel', () => {
         onOpenThread={vi.fn()}
       />,
     )
-    expect(screen.getByText(/No continuity prerequisites are recorded around/)).toBeInTheDocument()
+    expect(screen.getByText(/No reading-order links are recorded around/)).toBeInTheDocument()
   })
 
   it('falls back to the provided label when series identity or current marker is unavailable', () => {

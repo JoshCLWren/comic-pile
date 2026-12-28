@@ -230,7 +230,7 @@ describe('TagEditor inherited tags (issue #3426)', () => {
 
     const sources = screen.getByRole('list', { name: /sources for must read/i })
     const link = within(sources).getByRole('link', {
-      name: /open thread: the ultimates/i,
+      name: /open series: the ultimates/i,
     })
     expect(link).toHaveAttribute('href', '/thread/5?tagEditor=thread')
 

@@ -35,7 +35,7 @@ export default function ReadingListPositionSummary({ entries, savedEntries, elig
       </p>
       {dirty && <p className="text-xs text-[var(--theme-text-muted)]">Availability reflects the saved list until you save your edits.</p>}
       <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-eligible">
-        {eligible ? `Eligible now: ${firstEligible ? entryLabel(firstEligible) : 'none'}${eligible.length > 1 ? ` (+${eligible.length - 1} more)` : ''}` : eligibilityPending ? 'Checking saved availability…' : 'Saved availability is unavailable.'}
+        {eligible ? `Can be rolled now: ${firstEligible ? entryLabel(firstEligible) : 'none'}${eligible.length > 1 ? ` (+${eligible.length - 1} more)` : ''}` : eligibilityPending ? 'Checking saved availability…' : 'Saved availability is unavailable.'}
       </p>
       {next && savedNext && savedNext.status !== 'read' && (
         <p className="text-xs text-[var(--theme-text-muted)]" data-testid="reading-list-position-blockers">

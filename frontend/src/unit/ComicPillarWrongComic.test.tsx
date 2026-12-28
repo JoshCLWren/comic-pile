@@ -102,11 +102,11 @@ const confirmedThread = {
 
 /** Issue #4450: mapping actions are first-class visible controls (not overflow-only). */
 async function openReplaceMapping(): Promise<HTMLElement> {
-  return screen.findByRole('button', { name: /Change ComicVine mapping/i })
+  return screen.findByRole('button', { name: /Change ComicVine match/i })
 }
 
 async function openFirstMatch(): Promise<HTMLElement> {
-  return screen.findByRole('button', { name: /Map .* to ComicVine|Review mapping/i })
+  return screen.findByRole('button', { name: /Match .* to ComicVine|Review ComicVine match/i })
 }
 
 describe('ComicPillar Wrong comic? flow', () => {
@@ -114,7 +114,7 @@ describe('ComicPillar Wrong comic? flow', () => {
     servedIdentity = confirmedIdentity([{ comicvine_id: 36956 }])
   })
 
-  it('routes a correction opened via Change mapping to the replace endpoint', async () => {
+  it('routes a correction opened via Change ComicVine match to the replace endpoint', async () => {
     render(<ComicPillar activeRatingThread={confirmedThread} onRefreshThread={vi.fn()} />)
 
     fireEvent.click(await openReplaceMapping())
@@ -136,7 +136,7 @@ describe('ComicPillar Wrong comic? flow', () => {
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
 
     fireEvent.click(screen.getByText('#1'))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(transport.calls('POST /api/v2/comicvine/issues/43/identity:replace')).toHaveLength(1))
     expect(jsonBody(transport.calls('POST /api/v2/comicvine/issues/43/identity:replace')[0]!)).toEqual({
@@ -145,7 +145,7 @@ describe('ComicPillar Wrong comic? flow', () => {
     expect(transport.calls('POST /api/v2/comicvine/issues/43/identity:confirm')).toEqual([])
   })
 
-  it('routes a first-time match via Map comic to the confirm endpoint', async () => {
+  it('routes a first-time match via Match comic to the confirm endpoint', async () => {
     servedIdentity = { ...confirmedIdentity([]), has_confirmed_identity: false, comicvine_issue_id: null }
 
     render(<ComicPillar activeRatingThread={confirmedThread} onRefreshThread={vi.fn()} />)
@@ -169,7 +169,7 @@ describe('ComicPillar Wrong comic? flow', () => {
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
 
     fireEvent.click(screen.getByText('#1'))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(transport.calls('POST /api/v2/comicvine/issues/43/identity:confirm')).toHaveLength(1))
     expect(jsonBody(transport.calls('POST /api/v2/comicvine/issues/43/identity:confirm')[0]!)).toEqual({
@@ -187,12 +187,12 @@ describe('ComicPillar confirmed mapping display', () => {
   it('never renders the raw ComicVine mapping ID as visible text', async () => {
     render(<ComicPillar activeRatingThread={confirmedThread} onRefreshThread={vi.fn()} />)
 
-    expect(await screen.findByText('Mapped')).toBeInTheDocument()
+    expect(await screen.findByText('Matched')).toBeInTheDocument()
     expect(screen.queryByText(/ComicVine #\d+/)).not.toBeInTheDocument()
     expect(screen.queryByText(/36956/)).not.toBeInTheDocument()
   })
 
-  it('keeps Change mapping targeting the exact hidden mapping without exposing it', async () => {
+  it('keeps Change ComicVine match targeting the exact hidden mapping without exposing it', async () => {
     render(<ComicPillar activeRatingThread={confirmedThread} onRefreshThread={vi.fn()} />)
 
     expect(screen.queryByText(/ComicVine #\d+/)).not.toBeInTheDocument()
@@ -207,7 +207,7 @@ describe('ComicPillar confirmed mapping display', () => {
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
 
     fireEvent.click(screen.getByText('#1'))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() =>
       expect(transport.calls('POST /api/v2/comicvine/issues/43/identity:replace')).toHaveLength(1),

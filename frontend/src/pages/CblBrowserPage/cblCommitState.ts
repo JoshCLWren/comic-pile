@@ -22,7 +22,7 @@ export function cblCommitError(input: CblCommitErrorInput): string | null {
       : input.commitMissingListId
         ? 'ComicPile completed the save but did not return the Reading List ID. Find it under Reading Lists before trying again.'
         : input.mutationError && input.commitIsForViewedSource
-        ? errorMessage(input.mutationError, 'Unable to complete the CBL workflow.')
+        ? errorMessage(input.mutationError, 'Unable to complete this shared reading list.')
         : null
 }
 

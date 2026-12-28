@@ -132,9 +132,9 @@ export default function SiblingSeriesMappingOffer({
     if (commitOutcomeUnknown) {
       // A lost response does not prove nothing changed: the mappings may have committed.
       // Approving again replays the same idempotency key, so retrying is safe.
-      return 'Could not confirm the mapping result. Any saved siblings are safe; approve again to replay the request.'
+      return 'Could not confirm the ComicVine match result. Any saved siblings are safe; approve again to replay the request.'
     }
-    return 'Could not map the sibling issues. Nothing else was changed.'
+    return 'Could not match the sibling issues. Nothing else was changed.'
   })()
 
   const toggleRow = (rowId: string, checked: boolean) => {
@@ -238,7 +238,7 @@ export default function SiblingSeriesMappingOffer({
 
   return (
     <div className="space-y-4" data-testid="sibling-mapping-offer">
-      <section aria-label="Sibling mapping offer" className="space-y-3">
+      <section aria-label="Sibling ComicVine match offer" className="space-y-3">
         <p className="text-sm text-[var(--theme-text-primary)]">
           <span className="font-bold text-[var(--theme-text-primary)]">{seriesLabel}</span> is now matched for this
           issue. The remaining issues in the series can use the same volume.
@@ -256,7 +256,7 @@ export default function SiblingSeriesMappingOffer({
             className="rounded-lg border border-[var(--theme-primary-action)]/40 bg-[var(--theme-bg-panel)]/40 p-3 text-sm text-[var(--theme-text-primary)]"
           >
             {commit.data.confirmed_issue_ids.length} sibling{' '}
-            {commit.data.confirmed_issue_ids.length === 1 ? 'issue' : 'issues'} {includesMetadataRefresh ? 'updated from' : 'mapped to'}{' '}
+            {commit.data.confirmed_issue_ids.length === 1 ? 'issue' : 'issues'} {includesMetadataRefresh ? 'updated from' : 'matched to'}{' '}
             {seriesLabel}.
           </p>
         )}
@@ -347,10 +347,10 @@ export default function SiblingSeriesMappingOffer({
           className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-primary-action-text)] bg-[var(--theme-primary-action)] hover:bg-[var(--theme-primary-action-hover)] transition disabled:opacity-50"
         >
           {commit.isPending
-            ? 'Mapping...'
+            ? 'Matching...'
             : commit.isSuccess
-              ? 'Mapped'
-              : `${includesMetadataRefresh ? 'Update' : 'Map'} ${selectedCount} ${selectedCount === 1 ? 'issue' : 'issues'}`}
+              ? 'Matched'
+              : `${includesMetadataRefresh ? 'Update' : 'Match'} ${selectedCount} ${selectedCount === 1 ? 'issue' : 'issues'}`}
         </button>
       </div>
     </div>

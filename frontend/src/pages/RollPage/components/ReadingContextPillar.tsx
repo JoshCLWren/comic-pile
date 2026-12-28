@@ -118,9 +118,9 @@ export function ReadingContextPillar({
   const currentIssueId = readerContext?.issue_id ?? null
   const dependencyHeading = useMemo(() => {
     if (dependencyEdges.length === 0) return null
-    if (dependencyEdges.every(e => e.target_issue_id === currentIssueId)) return 'Blocked by:'
-    if (dependencyEdges.every(e => e.source_issue_id === currentIssueId)) return 'Blocks:'
-    return 'Prerequisites:'
+    if (dependencyEdges.every(e => e.target_issue_id === currentIssueId)) return 'Read first:'
+    if (dependencyEdges.every(e => e.source_issue_id === currentIssueId)) return 'Comes before:'
+    return 'Reading order links:'
   }, [dependencyEdges, currentIssueId])
 
   const openCurrentThread = () => {
@@ -342,7 +342,7 @@ export function ReadingContextPillar({
               className="font-bold text-[var(--theme-text-primary)]"
               style={readingContextType('sectionHeading')}
             >
-              Your Reading Boundaries
+              Your Reading Order
             </h3>
           </div>
 
@@ -394,7 +394,7 @@ export function ReadingContextPillar({
                   className="font-bold uppercase tracking-wider text-[var(--theme-text-muted)]"
                   style={readingContextType('statLabel')}
                 >
-                  {continuityEdges.length === 1 ? 'Continuity:' : 'Continuity edges:'}
+                  {continuityEdges.length === 1 ? 'Reading order:' : 'Reading order links:'}
                 </div>
                 {continuityEdges.map((edge) => (
                   <div

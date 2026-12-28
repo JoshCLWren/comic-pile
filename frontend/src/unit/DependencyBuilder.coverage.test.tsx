@@ -83,11 +83,11 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup(); const changed = vi.fn()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} onChanged={changed} />)
-    await waitFor(() => expect(screen.getByText('No prerequisites yet.')).toBeInTheDocument())
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Pre')
+    await waitFor(() => expect(screen.getByText('No read-first links yet.')).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Search series to read first'), 'Pre')
     await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Prerequisite/ }))
-    await waitFor(() => expect(screen.getByLabelText('Prerequisite issue')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByLabelText('Issue to read first')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Block issue/ }))
     await waitFor(() => expect(api.dependenciesApi.createDependency).toHaveBeenCalled())
     expect(toast.showToast).toHaveBeenCalledWith('dependency warning', 'warning')
@@ -154,7 +154,7 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Unm')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Unm')
     await waitFor(() => expect(screen.getByRole('button', { name: /Unmigrated/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Unmigrated/ }))
     await user.click(screen.getByRole('button', { name: 'Migrate Now' }))
@@ -175,17 +175,17 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'x')
+    await user.type(screen.getByLabelText('Search series to read first'), 'x')
     expect(screen.queryByText('No matching series found.')).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'y')
+    await user.type(screen.getByLabelText('Search series to read first'), 'y')
     await waitFor(() => expect(screen.getByText('search failed')).toBeInTheDocument())
 
     api.threadsApi.list.mockResolvedValue({ threads: [{ ...listThread, id: 2, title: 'Prerequisite', total_issues: 3 }], next_page_token: null, active_count: 0 })
-    await user.clear(screen.getByLabelText('Search prerequisite series'))
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Pre')
+    await user.clear(screen.getByLabelText('Search series to read first'))
+    await user.type(screen.getByLabelText('Search series to read first'), 'Pre')
     await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Prerequisite/ }))
-    await waitFor(() => expect(screen.getByLabelText('Prerequisite issue')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByLabelText('Issue to read first')).toBeInTheDocument())
     expect(screen.getByRole('option', { name: '#2' })).toBeInTheDocument()
     api.dependenciesApi.createDependency.mockRejectedValueOnce(new Error('save failed'))
     await user.click(screen.getByRole('button', { name: /Block issue/ }))
@@ -200,7 +200,7 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     const { rerender } = renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'late')
+    await user.type(screen.getByLabelText('Search series to read first'), 'late')
     await waitFor(() => expect(api.threadsApi.list).toHaveBeenCalled())
     // SAFETY: test fixture provides only the fields the component reads
     rerender(<DependencyBuilder thread={thread as never} isOpen={false} onClose={vi.fn()} />)
@@ -211,7 +211,7 @@ describe('DependencyBuilder', () => {
     api.issuesApi.list.mockReturnValue(new Promise((resolve) => { resolveIssues = resolve }))
     // SAFETY: test fixture provides only the fields the component reads
     rerender(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Source')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Source')
     await waitFor(() => expect(screen.getByRole('button', { name: /Source/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Source/ }))
     // SAFETY: test fixture provides only the fields the component reads
@@ -250,7 +250,7 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Source')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Source')
     await waitFor(() => expect(screen.getByRole('button', { name: /Source/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Source/ }))
     await waitFor(() => expect(screen.getByRole('button', { name: /Already added/ })).toBeDisabled())
@@ -263,7 +263,7 @@ describe('DependencyBuilder', () => {
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={{ ...thread, total_issues: null } as never} isOpen onClose={vi.fn()} />)
     api.threadsApi.list.mockResolvedValue({ threads: [{ ...listThread, id: 2, title: 'Unmigrated', total_issues: 2 }], next_page_token: null, active_count: 0 })
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Unm')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Unm')
     await waitFor(() => expect(screen.getByRole('button', { name: /Unmigrated/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Unmigrated/ }))
     await waitFor(() => expect(screen.getByRole('button', { name: /Block issue/ })).toBeEnabled())
@@ -331,7 +331,7 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Unm')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Unm')
     await waitFor(() => expect(screen.getByRole('button', { name: /Unmigrated/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Unmigrated/ }))
     await user.click(screen.getByRole('button', { name: 'Migrate Now' }))
@@ -359,7 +359,7 @@ describe('DependencyBuilder', () => {
 
     api.threadsApi.list.mockResolvedValue({ threads: [{ ...listThread, id: 2, title: 'Unread source', total_issues: 3 }], next_page_token: null, active_count: 0 })
     api.issuesApi.list.mockRejectedValue(new Error('issues failed'))
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Unread')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Unread')
     await waitFor(() => expect(screen.getByRole('button', { name: /Unread source/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Unread source/ }))
     await waitFor(() => expect(api.issuesApi.list).toHaveBeenCalled())
@@ -400,10 +400,10 @@ describe('DependencyBuilder', () => {
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Remove' }).length).toBe(2))
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Pre')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Pre')
     await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Prerequisite/ }))
-    await waitFor(() => expect(screen.getByLabelText('Prerequisite issue')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByLabelText('Issue to read first')).toBeInTheDocument())
     expect(screen.getAllByText('No unread issues available').length).toBeGreaterThan(0)
   })
 
@@ -412,7 +412,7 @@ describe('DependencyBuilder', () => {
     api.threadsApi.list.mockResolvedValue({ threads: [{ ...listThread, id: 2, title: 'Standalone' }], next_page_token: null, active_count: 0 })
     const user = userEvent.setup()
     renderBuilder(<DependencyBuilder thread={null} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Sta')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Sta')
     await waitFor(() => expect(screen.getByRole('button', { name: /Standalone/ })).toBeInTheDocument())
   })
 
@@ -426,7 +426,7 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'No ')
+    await user.type(screen.getByLabelText('Search series to read first'), 'No ')
     await waitFor(() => expect(screen.getByRole('button', { name: /No unread/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /No unread/ }))
     await waitFor(() => expect(screen.getAllByRole('option', { name: /No unread issues available/ })).toHaveLength(2))
@@ -443,7 +443,7 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'pending')
+    await user.type(screen.getByLabelText('Search series to read first'), 'pending')
     await waitFor(() => expect(screen.getByText('Searching…')).toBeInTheDocument())
   })
 
@@ -459,23 +459,23 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Pre')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Pre')
     await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Prerequisite/ }))
-    await waitFor(() => expect(screen.getByLabelText('Prerequisite issue')).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('Prerequisite issue'), '')
+    await waitFor(() => expect(screen.getByLabelText('Issue to read first')).toBeInTheDocument())
+    await user.selectOptions(screen.getByLabelText('Issue to read first'), '')
     expect(screen.getByRole('button', { name: /Block issue/ })).toBeDisabled()
 
     cleanup()
     const unmigratedTarget = { ...thread, total_issues: null }
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={unmigratedTarget as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Pre')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Pre')
     await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Prerequisite/ }))
     await waitFor(() => expect(screen.getByRole('button', { name: /Block issue/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Block issue/ }))
-    expect(screen.getByText('Target series must be migrated to issue tracking before adding issue dependencies.')).toBeInTheDocument()
+    expect(screen.getByText('Target series must be migrated to issue tracking before adding issues to read first.')).toBeInTheDocument()
   })
 
   it('covers note length validation and delete cleanup when the modal closes', async () => {
@@ -525,11 +525,11 @@ describe('DependencyBuilder', () => {
     const user = userEvent.setup()
     // SAFETY: test fixture supplies only the fields the component reads
     renderBuilder(<DependencyBuilder thread={thread as never} isOpen onClose={vi.fn()} />)
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Pre')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Pre')
     await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Prerequisite/ }))
-    await waitFor(() => expect(screen.getByLabelText('Prerequisite issue')).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('Prerequisite issue'), '8')
+    await waitFor(() => expect(screen.getByLabelText('Issue to read first')).toBeInTheDocument())
+    await user.selectOptions(screen.getByLabelText('Issue to read first'), '8')
     await user.selectOptions(screen.getByLabelText('Target issue'), '9')
     expect(screen.getByRole('button', { name: 'Already added' })).toBeDisabled()
   })
@@ -602,11 +602,11 @@ describe('DependencyBuilder', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.dependenciesApi.updateDependency).toHaveBeenCalledWith(5, null))
 
-    await user.type(screen.getByLabelText('Search prerequisite series'), 'Pre')
+    await user.type(screen.getByLabelText('Search series to read first'), 'Pre')
     await waitFor(() => expect(screen.getByRole('button', { name: /Prerequisite/ })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Prerequisite/ }))
-    await waitFor(() => expect(screen.getByLabelText('Prerequisite issue')).toBeInTheDocument())
-    fireEvent.change(screen.getByLabelText('Prerequisite issue'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getByLabelText('Issue to read first')).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Issue to read first'), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Target issue'), { target: { value: '' } })
     expect(screen.getAllByText('No unread issues available')).toHaveLength(2)
   })

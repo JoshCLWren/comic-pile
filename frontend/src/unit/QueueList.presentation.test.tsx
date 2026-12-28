@@ -138,8 +138,8 @@ describe('QueueList search states', () => {
       completedMatches: [{ id: 10, title: 'Done Saga', status: 'completed' }],
     })
 
-    expect(screen.getByText('No active series have unmapped comics.')).toBeVisible()
-    expect(screen.getByText('Completed or removed series with unmapped comics:')).toBeVisible()
+    expect(screen.getByText('No active series have comics not matched to ComicVine.')).toBeVisible()
+    expect(screen.getByText('Completed or removed series with comics not matched to ComicVine:')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show all comics' }))
     expect(onClearBrowseFilter).toHaveBeenCalledTimes(1)
   })

@@ -45,10 +45,10 @@ test('the offered comic has one Manage menu for administrative actions', async (
   await manage.click()
   const menu = page.getByRole('menu', { name: 'Manage' })
   await expect(menu.getByRole('menuitem', { name: /ComicVine #34567/i })).toHaveAttribute('href', /4000-34567/)
-  for (const name of ['Change mapping', 'Edit tags', 'Remove from My Comics', 'Stop reading this series', 'Pick manually']) {
+  for (const name of ['Change ComicVine match', 'Edit tags', 'Remove from My Comics', 'Stop reading this series', 'Pick manually']) {
     await expect(menu.getByRole('menuitem', { name, exact: true })).toBeEnabled()
   }
-  const change = menu.getByRole('menuitem', { name: 'Change mapping' })
+  const change = menu.getByRole('menuitem', { name: 'Change ComicVine match' })
   await change.click()
   const mappingDialog = page.getByRole('dialog', { name: /ComicVine/i })
   await expect(mappingDialog).toBeVisible()
@@ -61,8 +61,8 @@ test('the offered comic has one Manage menu for administrative actions', async (
   await page.keyboard.press('Escape')
   await expect(editor).toHaveCount(0)
   await manage.click()
-  await menu.getByRole('menuitem', { name: 'Remove ComicVine mapping' }).click()
-  const unlink = page.getByRole('dialog', { name: 'Remove ComicVine mapping?' })
+  await menu.getByRole('menuitem', { name: 'Remove ComicVine match' }).click()
+  const unlink = page.getByRole('dialog', { name: 'Remove ComicVine match?' })
   await expect(unlink).toBeVisible()
   await unlink.getByRole('button', { name: 'Cancel' }).click()
   await manage.click()

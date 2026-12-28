@@ -215,10 +215,10 @@ describe('QueuePage callback coverage', () => {
     await waitFor(() => expect(offers()).toHaveLength(1))
     await clickMenuItem(user, /move to front/i); await clickMenuItem(user, /move to back/i)
     await waitFor(() => expect(patchEntries()).toHaveLength(3))
-    await clickMenuItem(user, /dependencies/i)
-    expect(await screen.findByRole('heading', { name: /dependencies:/i })).toBeInTheDocument()
-    await user.click(within(screen.getByRole('dialog', { name: /dependencies:/i })).getByLabelText('Close modal'))
-    expect(screen.queryByRole('heading', { name: /dependencies:/i })).not.toBeInTheDocument()
+    await clickMenuItem(user, /manage reading order/i)
+    expect(await screen.findByRole('heading', { name: /read first:/i })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('dialog', { name: /read first:/i })).getByLabelText('Close modal'))
+    expect(screen.queryByRole('heading', { name: /read first:/i })).not.toBeInTheDocument()
   })
 
   it('covers action errors, rejected actions, and reposition validation', async () => {
@@ -228,7 +228,7 @@ describe('QueuePage callback coverage', () => {
     renderQueue()
     expect(await screen.findAllByLabelText('Read & Rate')).toHaveLength(2)
     await clickMenuItem(user, /^snooze$/i)
-    await waitFor(() => expect(screen.getByText(/failed to snooze thread/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/failed to snooze series/i)).toBeInTheDocument())
     await clickMenuItem(user, /move to front/i)
     expect(await screen.findByText(/failed to move series to front/i)).toBeInTheDocument()
     await clickMenuItem(user, /reposition/i)
@@ -271,11 +271,11 @@ describe('QueuePage callback coverage', () => {
     await openCreateDialog(user)
     setField('Title', 'Complex'); setField('Issues', 'Annual 1, 3-4')
     await user.click(screen.getByRole('button', { name: /create series/i }))
-    await waitFor(() => expect(screen.getByText(/Thread created successfully, but failed to create individual issues: issue create failed/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Series created successfully, but failed to create individual issues: issue create failed/i)).toBeInTheDocument())
     createIssuesFails = false; offerFails = true
     writeRollPendingSelection(PENDING_USER_ID, { threadId: 1, title: 'Saga' })
     await clickMenuItem(user, /^snooze$/i)
-    await waitFor(() => expect(screen.getByText(/failed to snooze thread/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/failed to snooze series/i)).toBeInTheDocument())
   })
 
   it('covers migrated edit fields, location-driven create, and migration refresh failure', async () => {

@@ -408,7 +408,7 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
           } catch (issueError: unknown) {
             console.error('Thread created but failed to create issues:', issueError)
             showToast(
-              `Thread created successfully, but failed to create individual issues: ${getApiErrorDetail(issueError)}`,
+              `Series created successfully, but failed to create individual issues: ${getApiErrorDetail(issueError)}`,
               'error',
             )
           }

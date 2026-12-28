@@ -300,7 +300,7 @@ export async function selectDie(
   // The click refetches at once: the fixture must already answer for the new die.
   selectedDie.value = die
   await page.getByRole('menuitemradio', { name: `d${die}`, exact: true }).click()
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Candidates (${die})`)
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Comics in this roll (${die})`)
 }
 
 export async function openRollPage(

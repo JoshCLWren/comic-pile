@@ -257,7 +257,7 @@ export function useComicIssueMapping({
       await onMappedRef.current?.()
     } catch (error) {
       setRemoveMappingError(
-        error instanceof Error ? error.message : 'Could not remove the ComicVine mapping.',
+        error instanceof Error ? error.message : 'Could not remove the ComicVine match.',
       )
     } finally {
       setIsRemovingMapping(false)

@@ -17,12 +17,12 @@ describe('catalogSourceCount', () => {
 
 describe('catalogTotalLabel', () => {
   it('pluralizes sources and folders', () => {
-    expect(catalogTotalLabel(1, 1)).toBe('1 source in the shared CBL catalog across 1 folder')
-    expect(catalogTotalLabel(138, 2)).toBe('138 sources in the shared CBL catalog across 2 folders')
+    expect(catalogTotalLabel(1, 1)).toBe('1 source in the shared reading lists catalog across 1 folder')
+    expect(catalogTotalLabel(138, 2)).toBe('138 sources in the shared reading lists catalog across 2 folders')
   })
 
   it('omits folder detail when none are shown', () => {
-    expect(catalogTotalLabel(137, 0)).toBe('137 sources in the shared CBL catalog')
+    expect(catalogTotalLabel(137, 0)).toBe('137 sources in the shared reading lists catalog')
   })
 })
 

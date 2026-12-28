@@ -122,7 +122,7 @@ it('thread detail breadcrumbs match the visible trail', async () => {
 
   const nav = await screen.findByRole('navigation', { name: 'Breadcrumb' })
   expect(screen.getByRole('link', { name: 'My Comics' })).toHaveAttribute('href', '/queue')
-  expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Thread')
+  expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Series')
 
   // SAFETY: script.textContent is valid JSON from the scaffolded BreadcrumbList structure
   const schema = JSON.parse(breadcrumbScript()?.textContent ?? '') as BreadcrumbList
@@ -135,12 +135,12 @@ it('thread detail breadcrumbs match the visible trail', async () => {
       name: 'My Comics',
       item: `${window.location.origin}/queue`,
     },
-    { '@type': 'ListItem', position: 2, name: 'Thread' },
+    { '@type': 'ListItem', position: 2, name: 'Series' },
   ])
 
   const visibleLabels = Array.from(nav.querySelectorAll('li')).map(
     li => li.querySelector('a, [aria-current="page"]')?.textContent ?? '',
   )
-  expect(visibleLabels).toEqual(['My Comics', 'Thread'])
+  expect(visibleLabels).toEqual(['My Comics', 'Series'])
   expect(schema.itemListElement.map(node => node.name)).toEqual(visibleLabels)
 })

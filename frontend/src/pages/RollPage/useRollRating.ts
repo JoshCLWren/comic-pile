@@ -139,7 +139,7 @@ export function useRollRating({
     ) => {
       const ratingThread = buildRatingThread(threadId, result, threadMetadata, null)
       if (!ratingThread) {
-        setErrorMessage('Unable to load the selected thread.')
+        setErrorMessage('Unable to load the selected series.')
         setIsRatingView(false)
         return
       }

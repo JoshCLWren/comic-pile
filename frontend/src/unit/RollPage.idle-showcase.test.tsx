@@ -203,7 +203,7 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     expect(screen.getByTestId('creator-showcase-issue-list')).toHaveTextContent('Grant Morrison Series #0, rated 9.0')
     // #7536: the Ready wireframe keeps prev/pause/next off screen; only the
     // single labelled browse control is allowed in their place.
-    expect(screen.getByRole('button', { name: 'Browse the pool' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Browse creators' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Previous creator' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Next creator' })).not.toBeInTheDocument()
     expect(ledger.requests().filter((request) => `${request.method} ${request.path}` === AMBIENT_POOL).length)
@@ -216,7 +216,7 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     const die = screen.getByTestId('measured-die')
     expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse creators' }))
     expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
 
@@ -227,7 +227,7 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     expect(screen.getByTestId('measured-die')).toBe(die)
 
     // Two scenes: browsing again wraps back to the first.
-    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse creators' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Jeff Lemire' })).not.toBeInTheDocument()

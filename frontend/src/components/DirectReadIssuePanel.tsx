@@ -258,7 +258,7 @@ export function DirectReadIssuePanel({
         </DirectReaderHeading>
       ) : (
         <p className="text-xs text-[var(--theme-text-muted)]">
-          Choose an owned issue to read or rate. Automatic Roll prerequisites are advisory only.
+          Choose an owned issue to read or rate. Automatic Roll advice about what to read first is advisory only.
           Nothing is saved until you select Save; your pending Roll and die are preserved.
         </p>
       )}
@@ -424,8 +424,8 @@ export function DirectReadIssuePanel({
                   )}
                 </section>
 
-                <section className="space-y-2" aria-label="Mapping" data-testid="direct-read-issue-mapping">
-                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">Mapping</h3>
+                <section className="space-y-2" aria-label="ComicVine match" data-testid="direct-read-issue-mapping">
+                  <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">ComicVine match</h3>
                   <ComicIssueMappingAction
                     issueId={issue.id}
                     threadTitle={resolvedTitle}

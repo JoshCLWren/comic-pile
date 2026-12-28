@@ -198,7 +198,7 @@ describe('RatingView Reading Boundaries optional card (#2764 restores #2519 beha
     }))
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
     expect(screen.queryByText('Crossover order')).not.toBeInTheDocument()
-    expect(screen.getByText('Reading boundaries are unavailable.')).toBeInTheDocument()
+    expect(screen.getByText('Reading order is unavailable.')).toBeInTheDocument()
   })
 
   it('offers a retry when the canonical boundaries request fails', async () => {
@@ -213,8 +213,8 @@ describe('RatingView Reading Boundaries optional card (#2764 restores #2519 beha
     await user.click(screen.getByTestId('reading-order-button'))
     expect(
       within(screen.getByTestId('reading-boundaries-content')).getByRole('alert'),
-    ).toHaveTextContent('Reading boundaries could not be loaded.')
-    await user.click(screen.getByRole('button', { name: 'Retry reading boundaries' }))
+    ).toHaveTextContent('Reading order could not be loaded.')
+    await user.click(screen.getByRole('button', { name: 'Retry reading order' }))
     expect(onRetryBoundaries).toHaveBeenCalledTimes(1)
   })
 

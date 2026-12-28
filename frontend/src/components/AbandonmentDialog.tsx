@@ -223,7 +223,7 @@ export default function AbandonmentDialog({
             {preview.reachable_issue_count > 0 && (
               <p className="text-xs text-[var(--theme-text-muted)]">
                 {preview.reachable_issue_count} downstream issue(s) reachable through
-                dependencies stay readable because they belong to another series or
+                read-first links stay readable because they belong to another series or
                 commitment.
               </p>
             )}

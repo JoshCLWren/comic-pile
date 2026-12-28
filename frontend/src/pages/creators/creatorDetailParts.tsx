@@ -68,7 +68,7 @@ export function IssueRow({
         {ratedAt && <span>{ratedAt}</span>}
         <Link
           to={threadIssueRoutePath(row.thread_id, row.issue_id)}
-          aria-label={`Open ${row.thread_title} #${row.issue_number} in its thread`}
+          aria-label={`Open ${row.thread_title} #${row.issue_number} in its series`}
           className="underline"
         >{row.thread_title} #{row.issue_number}</Link>
       </div>
@@ -105,7 +105,7 @@ export function CreatorDetailStates({
           Creator not found
         </h1>
         <p className="mt-2 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
-          This creator link is invalid. Creators without a stable identity are never linked.
+          This creator link is invalid. Creators without a stable ComicVine match are never linked.
         </p>
         <Link
           to="/"

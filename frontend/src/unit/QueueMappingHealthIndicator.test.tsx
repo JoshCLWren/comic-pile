@@ -4,12 +4,12 @@ import { render, screen } from '../test/renderWithQueryClient'
 import QueueMappingHealthIndicator from '../pages/QueuePage/QueueMappingHealthIndicator'
 
 describe('QueueMappingHealthIndicator', () => {
-  it('keeps Map series reachable for confirmed IDs with missing metadata', () => {
+  it('keeps Match series reachable for confirmed IDs with missing metadata', () => {
     render(<QueueMappingHealthIndicator mapping={{ status: 'fully_mapped', tracked_issue_count: 36,
       confirmed_issue_count: 36, needs_mapping_count: 0, needs_review_count: 0,
       metadata_missing_count: 29 }} onMapSeries={vi.fn()} />)
     expect(screen.getByText('29 issues are missing details')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Map series' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Match series' })).toBeInTheDocument()
   })
 
   it('is quiet for fully_mapped', () => {
@@ -30,14 +30,14 @@ describe('QueueMappingHealthIndicator', () => {
     expect(container.firstChild).toBeNull()
   })
 
-  it('shows unresolved count and Map series button', () => {
+  it('shows unresolved count and Match series button', () => {
     render(
       <QueueMappingHealthIndicator
         mapping={{ status: 'unresolved', tracked_issue_count: 4, confirmed_issue_count: 0, needs_mapping_count: 4, needs_review_count: 0, metadata_missing_count: 0 }}
         onMapSeries={vi.fn()}
       />,
     )
-    expect(screen.getByText('4 issues need mapping')).toBeInTheDocument()
+    expect(screen.getByText('4 issues need a ComicVine match')).toBeInTheDocument()
     expect(screen.getByTestId('queue-map-series-btn')).toBeInTheDocument()
   })
 
@@ -48,7 +48,7 @@ describe('QueueMappingHealthIndicator', () => {
         onMapSeries={vi.fn()}
       />,
     )
-    expect(screen.getByText('1 issue needs mapping')).toBeInTheDocument()
+    expect(screen.getByText('1 issue needs a ComicVine match')).toBeInTheDocument()
   })
 
   it('shows partial count without button when callback omitted', () => {
@@ -57,7 +57,7 @@ describe('QueueMappingHealthIndicator', () => {
         mapping={{ status: 'partial', tracked_issue_count: 10, confirmed_issue_count: 3, needs_mapping_count: 7, needs_review_count: 0, metadata_missing_count: 0 }}
       />,
     )
-    expect(screen.getByText('3 of 10 mapped')).toBeInTheDocument()
+    expect(screen.getByText('3 of 10 matched')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-map-series-btn')).toBeNull()
   })
 
@@ -69,7 +69,7 @@ describe('QueueMappingHealthIndicator', () => {
       />,
     )
     expect(screen.getByText('1 issue needs review')).toBeInTheDocument()
-    expect(screen.queryByText(/need mapping/)).toBeNull()
+    expect(screen.queryByText(/need a ComicVine match/)).toBeNull()
   })
 
   it('exposes status as text/ARIA, not color alone', () => {

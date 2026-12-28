@@ -163,7 +163,7 @@ describe('SiblingSeriesMappingOffer explicit selection', () => {
     fireEvent.click(checkbox)
 
     expect(checkbox).toBeChecked()
-    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Map 1 issue')
+    expect(screen.getByTestId('sibling-mapping-approve')).toHaveTextContent('Match 1 issue')
     fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
 
     await waitFor(() => expect(commitBodies).toHaveLength(1))

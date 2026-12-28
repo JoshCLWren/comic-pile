@@ -141,7 +141,7 @@ it('shows every eligible loose-list entry and distinct empty/complete states', (
       />
     </MemoryRouter>,
   )
-  expect(screen.getByText('Eligible now (2)')).toBeVisible()
+  expect(screen.getByText('Can be read now (2)')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Read Series 10 #10' })).toBeVisible()
   expect(screen.getByRole('link', { name: 'Read Series 20 #20' })).toBeVisible()
   expect(screen.queryByTestId('reading-list-next-required')).not.toBeInTheDocument()

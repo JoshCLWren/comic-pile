@@ -125,7 +125,7 @@ describe('adoption error helpers', () => {
     expect(
       adoptionErrorMessage(
         conflict(409, { code: 'already_adopted', message }),
-        'Unable to complete the CBL workflow.',
+        'Unable to complete this shared reading list.',
       ),
     ).toBe(message)
   })

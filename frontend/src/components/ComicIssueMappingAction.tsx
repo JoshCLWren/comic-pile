@@ -113,14 +113,14 @@ export default function ComicIssueMappingAction({
   const statusDot = mapping.isMapped ? 'bg-[var(--theme-comic-accent)]' : 'bg-[var(--theme-text-dim)]'
   const statusText =
     mapping.status === 'mapped'
-      ? 'Mapped'
+      ? 'Matched'
       : mapping.status === 'ambiguous'
-        ? 'Mapping needs review'
+        ? 'ComicVine match needs review'
         : mapping.status === 'error'
-          ? 'Mapping status unavailable'
+          ? 'ComicVine match status unavailable'
           : mapping.isLoading
-            ? 'Checking mapping…'
-            : 'Not mapped'
+            ? 'Checking ComicVine match…'
+            : 'Not matched'
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2" data-testid="comic-mapping-action">
@@ -153,10 +153,10 @@ export default function ComicIssueMappingAction({
           type="button"
           onClick={() => mapping.openMappingDialog('confirm')}
           data-testid="comic-mapping-map"
-          aria-label={`Map ${issueLabel} to ComicVine`}
+          aria-label={`Match ${issueLabel} to ComicVine`}
           className={`${BASE_BUTTON} border border-[var(--theme-border)] text-[var(--theme-comic-accent)] hover:bg-[var(--theme-bg-hover)]`}
         >
-          {mapping.isAmbiguous ? 'Review mapping' : compact ? 'Map' : 'Map comic'}
+          {mapping.isAmbiguous ? 'Review ComicVine match' : compact ? 'Match' : 'Match comic'}
         </button>
       )}
 
@@ -166,16 +166,16 @@ export default function ComicIssueMappingAction({
             type="button"
             onClick={() => mapping.openMappingDialog('replace')}
             data-testid="comic-mapping-change"
-            aria-label={`Change ComicVine mapping for ${issueLabel}`}
+            aria-label={`Change ComicVine match for ${issueLabel}`}
             className={`${BASE_BUTTON} border border-[var(--theme-border)] text-[var(--theme-comic-accent)] hover:bg-[var(--theme-bg-hover)]`}
           >
-            {compact ? 'Change' : 'Change mapping'}
+            {compact ? 'Change' : 'Change ComicVine match'}
           </button>
           <button
             type="button"
             onClick={mapping.openRemoveDialog}
             data-testid="comic-mapping-remove"
-            aria-label={`Remove ComicVine mapping for ${issueLabel}`}
+            aria-label={`Remove ComicVine match for ${issueLabel}`}
             className={`${BASE_BUTTON} text-[var(--theme-text-muted)] hover:text-[var(--theme-danger)]`}
           >
             Remove

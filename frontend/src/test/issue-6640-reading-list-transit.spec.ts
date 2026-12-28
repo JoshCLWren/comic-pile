@@ -449,7 +449,7 @@ for (const width of [390, 1440]) {
 
     const summary = page.getByTestId('reading-list-position-summary')
     await expect(summary).toContainText('Next unread: #50 · Ultimate Wolverine #1')
-    await expect(summary).toContainText('Eligible now: Other Series #54')
+    await expect(summary).toContainText('Can be rolled now: Other Series #54')
     await expect(summary).toContainText('Waiting for a cross-list milestone')
     await expect(page.getByText(/Waits on .*earlier comics/)).toHaveCount(0)
     // F1 (#6737): bounding-box check at load so Playwright auto-scroll cannot mask a buried summary.

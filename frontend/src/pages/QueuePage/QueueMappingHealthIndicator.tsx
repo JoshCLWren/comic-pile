@@ -41,15 +41,15 @@ export default function QueueMappingHealthIndicator({
   } else if (metadataMissing > 0) {
     label = `${metadataMissing} ${metadataMissing === 1 ? 'issue is' : 'issues are'} missing details`
   } else if (isPartial) {
-    label = `${confirmed_issue_count} of ${tracked_issue_count} mapped`
+    label = `${confirmed_issue_count} of ${tracked_issue_count} matched`
   } else {
     // unresolved
     label =
       needs_mapping_count > 0
         ? needs_mapping_count === 1
-          ? '1 issue needs mapping'
-          : `${needs_mapping_count} issues need mapping`
-        : 'Mapping needed'
+          ? '1 issue needs a ComicVine match'
+          : `${needs_mapping_count} issues need a ComicVine match`
+        : 'ComicVine match needed'
   }
 
   return (
@@ -73,10 +73,10 @@ export default function QueueMappingHealthIndicator({
             onMapSeries()
           }}
           className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-[var(--theme-text-primary)] transition-colors"
-          aria-label="Map series"
+          aria-label="Match series"
           data-testid="queue-map-series-btn"
         >
-          Map series
+          Match series
         </button>
       )}
     </span>

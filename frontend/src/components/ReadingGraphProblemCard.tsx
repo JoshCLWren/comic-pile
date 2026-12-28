@@ -130,7 +130,7 @@ export function ReadingGraphProblemCard({ enabled = true }: { enabled?: boolean 
       {problem.status === 'invalid' ? (
         <p className="mt-3 text-sm text-[var(--theme-text-primary)]">
           {problem.unresolved_reference_count} stored row references a missing issue or series.
-          Remove the affected list or prerequisite to restore the rest of the library.
+          Remove the affected list or read-first link to restore the rest of the library.
         </p>
       ) : (
         <ul className="mt-3 space-y-2">

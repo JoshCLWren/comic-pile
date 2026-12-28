@@ -45,7 +45,7 @@ export const readingRoutes: readonly RouteDeclaration[] = [
     key: 'threadDetail',
     loader: () => import('../pages/ThreadDetailView'),
     layout: 'private',
-    seo: { visibility: 'private', title: `Thread — ${APP_TITLE}` },
+    seo: { visibility: 'private', title: `Series — ${APP_TITLE}` },
   },
   {
     kind: 'component',

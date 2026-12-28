@@ -52,8 +52,8 @@ async fn snooze_and_unsnooze_return_what_a_fresh_read_returns() {
 }
 
 /// A fresh Roll snoozes nothing, so it carries no write-through die/pool
-/// fields. It does carry the active snooze list (#7907) so the browser can
-/// refresh its cookie cache from the server.
+/// fields. It does carry the active snooze list so the browser can refresh
+/// its cookie cache (#7907).
 #[tokio::test]
 async fn a_fresh_roll_carries_no_write_through_fields() {
     let (reader, _) = reader_with_series(3).await;
@@ -65,9 +65,9 @@ async fn a_fresh_roll_carries_no_write_through_fields() {
         );
     }
     assert_eq!(
-        fresh["snoozed_thread_ids"].as_array().unwrap(),
-        &Vec::<serde_json::Value>::new(),
-        "fresh roll should report an empty active snooze list: {fresh}"
+        ints(&fresh, "snoozed_thread_ids"),
+        Vec::<i32>::new(),
+        "active snooze list on a fresh roll: {fresh}"
     );
 }
 

@@ -166,7 +166,7 @@ it('does not render snoozed indicators when no snoozed threads', async () => {
   renderRollPage()
 
   await waitFor(() =>
-    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Candidates \(6\)/),
+    expect(screen.getByTestId('roll-candidates-trigger')).toHaveTextContent(/Comics in this roll \(6\)/),
   )
   // Should not show the offset indicator or snoozed text
   expect(screen.queryByText(/snoozed offset/)).not.toBeInTheDocument()

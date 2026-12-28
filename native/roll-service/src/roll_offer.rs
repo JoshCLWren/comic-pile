@@ -122,9 +122,9 @@ fn validate_key(key: &str) -> Result<(), ApiError> {
 
 fn empty_pool(has_candidates: bool) -> ApiError {
     ApiError::BadRequest(if has_candidates {
-            "No other eligible comics remain. Reset Dice to clear temporary snoozes, or wait until tomorrow."
+            "No other comics can be rolled right now. Reset Dice to clear temporary snoozes, or wait until tomorrow."
         } else {
-            "No eligible comics to roll. Add comics or resolve reading constraints."
+            "No comics can be rolled right now. Add comics or fix what is blocking them."
         }.to_string())
 }
 

@@ -147,7 +147,7 @@ for (const viewport of VIEWPORTS) {
     await expect(page.getByText('Loading...', { exact: true })).toBeVisible()
     await expect(page.getByTestId('roll-status-line')).toBeHidden()
     gate.release()
-    await expect(page.getByTestId('roll-status-line')).toContainText('5 comics in the pool', {
+    await expect(page.getByTestId('roll-status-line')).toContainText('5 comics in this roll', {
       timeout: 15_000,
     })
     await expect(page.locator('#main-die-3d')).toBeEnabled()
@@ -166,7 +166,7 @@ for (const viewport of VIEWPORTS) {
     // and stay until the test releases it: wait for that state itself.
     await expect(page.getByTestId('roll-status-updating')).toBeVisible()
     await expect(page.locator('#main-die-3d')).toBeEnabled()
-    await expect(page.getByTestId('roll-status-line')).toContainText('5 comics in the pool')
+    await expect(page.getByTestId('roll-status-line')).toContainText('5 comics in this roll')
     gate.release()
     await expect(page.getByTestId('roll-status-updating')).toBeHidden({ timeout: 15_000 })
 

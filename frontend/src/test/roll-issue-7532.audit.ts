@@ -37,9 +37,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       expect(bounds?.height).toBeGreaterThanOrEqual(44)
 
       await page.getByTestId('roll-candidates-trigger').click()
-      await expect(page.getByRole('dialog', { name: 'Roll candidates' })).toBeVisible()
+      await expect(page.getByRole('dialog', { name: 'Comics in this roll' })).toBeVisible()
       await page.keyboard.press('Escape')
-      await expect(page.getByRole('dialog', { name: 'Roll candidates' })).toBeHidden()
+      await expect(page.getByRole('dialog', { name: 'Comics in this roll' })).toBeHidden()
       expect(offers.posts()).toBe(0)
 
       // Capture the activation and rendered result on the page's own clock,

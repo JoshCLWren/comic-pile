@@ -111,7 +111,7 @@ test('Cancel preserves the pool and Snooze offers Undo for the exact previous se
   await offer.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(die).toBeEnabled()
   expect(writes).toEqual(beforeCancel)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
   await die.click()
   await offer.getByRole('button', { name: 'Snooze & roll again' }).click()
   await expect(offer.getByRole('heading')).toContainText('Stage Comic 2')

@@ -66,10 +66,10 @@ describe('CustomCBLBuilder canonical card coverage (#5905)', () => {
     ] })
 
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '9')
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    await user.selectOptions(await screen.findByLabelText('Custom list'), '9')
     await user.type(
-      await screen.findByLabelText('Search issues for custom CBL'),
+      await screen.findByLabelText('Search issues for this custom list'),
       'Placeholder{Enter}',
     )
 

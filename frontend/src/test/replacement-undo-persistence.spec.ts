@@ -62,14 +62,14 @@ test.describe('Replacement Undo persistence', () => {
 
     await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    const ordered = builder.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = builder.getByRole('list', { name: 'Custom list ordered issues' })
     await expect(ordered).toContainText(keepTitle)
     await expect(ordered).toContainText(removedTitle)
     await expect(ordered).toContainText(manualTitle)
 
-    await builder.getByRole('button', { name: 'Replace using CBL' }).click()
-    await page.getByLabel('Search global CBL sources').fill('E2E Replace Undo Persistence')
-    await page.getByRole('button', { name: 'Find CBLs' }).click()
+    await builder.getByRole('button', { name: 'Replace using a shared reading list' }).click()
+    await page.getByLabel('Search shared reading lists').fill('E2E Replace Undo Persistence')
+    await page.getByRole('button', { name: 'Find reading lists' }).click()
     await page.getByRole('button', { name: /E2E Replace Undo Persistence/ }).click()
 
     const review = page.getByTestId('cbl-replace-review')
@@ -110,14 +110,14 @@ test.describe('Replacement Undo persistence', () => {
     // The editor remounts on reload; the Undo affordance must come back from
     // the durable server-side snapshot, not from in-memory client state.
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(manualTitle)
+    await expect(builder.getByRole('list', { name: 'Custom list ordered issues' })).toContainText(manualTitle)
     await expect(builder.getByRole('button', { name: 'Undo last save' })).toBeVisible()
 
     await builder.getByRole('button', { name: 'Undo last save' }).click()
     await expect(builder.getByRole('status')).toContainText(
       'Read history and ratings were not changed',
     )
-    await expect(builder.getByRole('list', { name: 'Custom CBL ordered issues' })).toContainText(
+    await expect(builder.getByRole('list', { name: 'Custom list ordered issues' })).toContainText(
       removedTitle,
     )
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-const exhaustedMessage = 'No other eligible comics remain. Reset Dice to clear temporary snoozes, or wait until tomorrow.'
+const exhaustedMessage = 'No other comics can be rolled right now. Reset Dice to clear temporary snoozes, or wait until tomorrow.'
 
 for (const count of [1, 25]) {
   test(`daily snoozes with ${count} eligible comics`, async ({ page }) => {
@@ -91,7 +91,7 @@ for (const count of [1, 25]) {
     await expect(page.getByTestId('rating-view-top')).toBeVisible()
     await page.getByTestId('reroll-offer').click()
     if (count === 1) {
-      await expect(page.getByRole('alert')).toContainText('No other eligible comics remain.')
+      await expect(page.getByRole('alert')).toContainText('No other comics can be rolled right now.')
       expect(resets).toBe(0)
       await page.getByRole('button', { name: 'Reset Dice', exact: true }).click()
       await expect(page.getByTestId('reset-dice')).toBeVisible()

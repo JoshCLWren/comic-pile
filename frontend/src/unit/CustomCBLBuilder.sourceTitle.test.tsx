@@ -27,12 +27,12 @@ function renderBuilder() {
 async function openSourceCandidates(items: CBLSourceListDiscoveryItem[]) {
   transport.handlers['GET /api/v2/cblSources'] = () => ({ data: { items } })
   renderBuilder()
-  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-  fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+  fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
   await screen.findByText('Starman #55')
-  fireEvent.click(screen.getByRole('button', { name: 'Replace using CBL' }))
-  fireEvent.change(screen.getByLabelText('Search global CBL sources'), { target: { value: 'Starman' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Find CBLs' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Replace using a shared reading list' }))
+  fireEvent.change(screen.getByLabelText('Search shared reading lists'), { target: { value: 'Starman' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Find reading lists' }))
 }
 
 describe('CustomCBLBuilder source candidate titles', () => {
@@ -69,7 +69,7 @@ describe('CustomCBLBuilder source candidate titles', () => {
     transport.handlers[`GET /api/v2/cblSources/${source.id}/adoptionPreview`] = () => ({ data: previewResponse([]) })
     await openSourceCandidates([source])
 
-    const candidates = await screen.findByLabelText('Global CBL source candidates')
+    const candidates = await screen.findByLabelText('Shared reading list results')
     const button = await within(candidates).findByRole('button', { name: /Omega run/ })
     expect(button).toHaveTextContent('Omega run')
     expect(candidates).not.toHaveTextContent('Marvel/Events')
@@ -96,7 +96,7 @@ describe('CustomCBLBuilder source candidate titles', () => {
     transport.handlers[`GET /api/v2/cblSources/${source.id}/adoptionPreview`] = () => ({ data: previewResponse([]) })
     await openSourceCandidates([source])
 
-    const candidates = await screen.findByLabelText('Global CBL source candidates')
+    const candidates = await screen.findByLabelText('Shared reading list results')
     const button = await within(candidates).findByRole('button', { name: /Reading list source/ })
     expect(candidates).not.toHaveTextContent('/mnt/bigdata')
     expect(candidates).not.toHaveTextContent('CBL-ReadingLists')

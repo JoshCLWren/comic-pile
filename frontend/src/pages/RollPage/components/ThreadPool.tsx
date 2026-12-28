@@ -203,11 +203,11 @@ export function ThreadPool({
           snoozed disclosure below (#6931). overflow-clip (not overflow-hidden)
           also stops scrollIntoView from scrolling the pool itself. Keep it mounted through rating so
           the creator wall keeps its committed canvas across reroll (#7523). */}
-      <div className={isRatingView ? 'hidden' : 'flex min-h-0 flex-1 flex-col space-y-2 overflow-clip'} data-roll-pool aria-busy={isRatingView ? undefined : poolStatus === 'updating'} aria-hidden={isRatingView || undefined} aria-label={isRatingView ? undefined : poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+      <div className={isRatingView ? 'hidden' : 'flex min-h-0 flex-1 flex-col space-y-2 overflow-clip'} data-roll-pool aria-busy={isRatingView ? undefined : poolStatus === 'updating'} aria-hidden={isRatingView || undefined} aria-label={isRatingView ? undefined : poolStatus === 'unavailable' ? 'Roll not current' : `${displayPool.length} in play, ${displayPool.length} matched result${displayPool.length === 1 ? '' : 's'}`}>
         {poolStatus === 'unavailable' ? (
           <div className="cover-wall-backing text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
             <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
-              The Roll pool could not refresh. Your roll and snoozes are saved.
+              The roll could not refresh. Your roll and snoozes are saved.
             </p>
             {onRetryPool ? (
               <button
@@ -264,7 +264,7 @@ export function ThreadPool({
                 No series are in play
               </p>
               <p className="text-xs text-[var(--theme-text-muted)] mt-1">
-                Your unread issues are not in My Comics or are excluded from the pool. Check My Comics to put them back in play.
+                Your unread issues are not in My Comics or are excluded from this roll. Check My Comics to put them back in play.
               </p>
             </div>
             <button
@@ -305,7 +305,7 @@ export function ThreadPool({
               <ul className="text-xs text-[var(--theme-text-muted)] space-y-1">
                 <li>• Add the series you&apos;re reading</li>
                 <li>• Roll the dice to pick what to read next</li>
-                <li>• Set dependencies to enforce reading order between series</li>
+                <li>• Set what to read first to keep series in reading order</li>
               </ul>
             </div>
           </div>
@@ -323,7 +323,7 @@ export function ThreadPool({
                 Every series is snoozed
               </p>
               <p className="text-xs text-[var(--theme-text-muted)] mt-1">
-                Add Comics or Reset Dice when resetting would restore candidates.
+                Add Comics or Reset Dice when resetting would bring comics back into this roll.
               </p>
             </div>
             <div className="flex flex-col gap-2">

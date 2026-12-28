@@ -31,12 +31,12 @@ export function OfferManageMenu({ thread, issueId, issueNumber, mapping, identit
   if (identityUrl) items.push({ key: 'provider', label: 'ComicVine #' + mapping.identity?.comicvine_issue_id,
     href: identityUrl })
   if (issueId != null) {
-    if (mapping.isError) items.push({ key: 'retry', label: 'Retry mapping lookup', onSelect: () => { void mapping.fetchIdentity() } })
+    if (mapping.isError) items.push({ key: 'retry', label: 'Retry ComicVine match', onSelect: () => { void mapping.fetchIdentity() } })
     if (!mapping.isLoading) items.push({ key: 'map',
-      label: mapping.isMapped ? 'Change mapping' : mapping.isAmbiguous ? 'Review mapping' : 'Map comic',
+      label: mapping.isMapped ? 'Change ComicVine match' : mapping.isAmbiguous ? 'Review ComicVine match' : 'Match comic',
       onSelect: () => mapping.openMappingDialog(mapping.isMapped ? 'replace' : 'confirm') })
     items.push({ key: 'edit-tags', label: 'Edit tags', onSelect: onEditTags })
-    if (mapping.isMapped) items.push({ key: 'unlink', label: 'Remove ComicVine mapping', destructive: true,
+    if (mapping.isMapped) items.push({ key: 'unlink', label: 'Remove ComicVine match', destructive: true,
       onSelect: mapping.openRemoveDialog })
     if (missingCover) items.push({ key: 'cover', label: refresh.canRetry ? 'Retry cover refresh' : 'Refresh cover',
       description: refresh.message ?? undefined,

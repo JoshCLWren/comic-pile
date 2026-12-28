@@ -65,7 +65,7 @@ type RunPhase = 'idle' | 'mapping' | 'results'
 
 const OUTCOME_LABEL: Record<SeriesOutcome, string> = {
   pending: 'Not reviewed',
-  mapped: 'Mapped',
+  mapped: 'Matched',
   skipped: 'Needs review',
   failed: 'Failed',
 }
@@ -85,10 +85,10 @@ const OUTCOME_ACCENT: Record<SeriesOutcome, string> = {
 const FAILURE_DETAIL: Record<SeriesMappingFailure, string> = {
   origin_unavailable: 'the series could not be loaded',
   no_tracked_issues: 'the series has no tracked issues',
-  preview_unavailable: 'the mapping plan could not be loaded',
-  scope_unavailable: 'no safe mapping scope was available',
-  commit_failed: 'the mapping could not be saved',
-  commit_outcome_unknown: 'the save result could not be confirmed; the mapping may have applied',
+  preview_unavailable: 'the ComicVine match plan could not be loaded',
+  scope_unavailable: 'no safe set of issues to match was available',
+  commit_failed: 'the ComicVine match could not be saved',
+  commit_outcome_unknown: 'the save result could not be confirmed; the ComicVine match may have applied',
 }
 
 function buildBatch(threadIds: number[], threadTitles: string[]): BulkBatchItem[] {
@@ -366,7 +366,7 @@ export default function QueueBulkMapSeriesDialog({
 
   return (
     <>
-      <Modal isOpen={preparingOpen} title="Map Series" onClose={handleCancel} size="default">
+      <Modal isOpen={preparingOpen} title="Match Series" onClose={handleCancel} size="default">
         <div className="space-y-3" data-testid="queue-bulk-map-series-preparing">
           <div className="flex justify-center py-4" aria-label="Loading series">
             <div className="w-5 h-5 border-2 border-[var(--theme-border)] border-t-[var(--theme-primary-action)] rounded-full animate-spin" />
@@ -398,14 +398,14 @@ export default function QueueBulkMapSeriesDialog({
         />
       )}
 
-      <Modal isOpen={resultsOpen} title="Mapping Results" onClose={handleDone} size="large">
+      <Modal isOpen={resultsOpen} title="ComicVine Match Results" onClose={handleDone} size="large">
         <div className="space-y-4" data-testid="queue-bulk-map-series-results">
           <p
             className="text-sm text-[var(--theme-text-muted)]"
             data-testid="queue-bulk-map-series-summary"
           >
             {summary.total === 0
-              ? 'No series needed mapping.'
+              ? 'No series needed a ComicVine match.'
               : summary.remaining === 0
                 ? `Reviewed all ${summary.total} series.`
                 : `Reviewed ${summary.reviewed} of ${summary.total} series.`}
@@ -417,7 +417,7 @@ export default function QueueBulkMapSeriesDialog({
               className="rounded-lg border border-[var(--theme-warning)]/40 bg-[var(--theme-bg-panel)] p-3 text-sm text-[var(--theme-text-primary)]"
             >
               Part of My Comics could not be loaded, so this run may not cover every series that
-              needs a ComicVine match. Reopen Map Series once My Comics finishes loading to include
+              needs a ComicVine match. Reopen Match Series once My Comics finishes loading to include
               the rest.
             </p>
           )}
@@ -511,7 +511,7 @@ export default function QueueBulkMapSeriesDialog({
                 data-testid="queue-bulk-map-series-continue"
                 className="min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-[var(--theme-text-primary)] border border-[var(--theme-border)] hover:bg-[var(--theme-bg-hover)] transition"
               >
-                Continue mapping
+                Continue matching
               </button>
             )}
             <button

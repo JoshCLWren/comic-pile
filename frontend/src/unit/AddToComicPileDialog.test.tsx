@@ -68,7 +68,7 @@ describe('AddToComicPileDialog', () => {
     api.defaults.adapter = originalAdapter
   })
 
-  it('prefills Thread Title with series name and volume year only, never issue number', () => {
+  it('prefills Series Title with series name and volume year only, never issue number', () => {
     render(
       <AddToComicPileDialog
         isOpen
@@ -85,7 +85,7 @@ describe('AddToComicPileDialog', () => {
     )
 
     // SAFETY: getByLabelText returns HTMLElement; this test asserts on the rendered input's value.
-    const title = screen.getByLabelText('Thread Title') as HTMLInputElement
+    const title = screen.getByLabelText('Series Title') as HTMLInputElement
     expect(title.value).toBe('Astonishing X-Men (2004)')
     expect(title.value).not.toContain('#1')
   })
@@ -107,7 +107,7 @@ describe('AddToComicPileDialog', () => {
     )
 
     // SAFETY: getByLabelText returns HTMLElement; this test asserts on the rendered input's value.
-    const title = screen.getByLabelText('Thread Title') as HTMLInputElement
+    const title = screen.getByLabelText('Series Title') as HTMLInputElement
     await user.clear(title)
     await user.type(title, 'My Custom Title')
     expect(title.value).toBe('My Custom Title')
@@ -172,7 +172,7 @@ describe('AddToComicPileDialog', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(
-      'Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that thread instead of adding a duplicate.',
+      'Astonishing X-Men #1 is already in "CBL: Astonishing X-Men (2004)" (Issue 42). Open that series instead of adding a duplicate.',
     )
     expect(alert).not.toHaveTextContent('Request failed with status code 409')
   })

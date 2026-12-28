@@ -151,7 +151,7 @@ export function RollStage({
           type="button"
           ref={candidatesTriggerRef}
           data-testid="roll-candidates-trigger"
-          aria-label={`Candidates (${pool.length})`}
+          aria-label={`Comics in this roll (${pool.length})`}
           aria-haspopup="dialog"
           onClick={() => {
             if (controlledCandidatesOpen === undefined) setInternalCandidatesOpen(true)
@@ -160,12 +160,12 @@ export function RollStage({
           disabled={isRolling || pool.length === 0}
           className="cover-wall-backing min-h-11 px-3 text-sm font-medium text-[var(--theme-text-muted)] underline underline-offset-4 transition-colors hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
         >
-          Candidates<span aria-hidden="true" className="sr-only">{` (${pool.length})`}</span>
+          Comics in this roll<span aria-hidden="true" className="sr-only">{` (${pool.length})`}</span>
         </button>
       </div>
       <Modal
         isOpen={candidatesOpen}
-        title="Roll candidates"
+        title="Comics in this roll"
         data-testid="roll-candidates-dialog"
         onClose={() => {
           if (controlledCandidatesOpen === undefined) setInternalCandidatesOpen(false)
@@ -176,7 +176,7 @@ export function RollStage({
         <p className="mb-3 text-xs text-[var(--theme-text-muted)]">
           Inspect a comic and its exact issue actions. Browsing never rolls the die.
         </p>
-        <ul className="space-y-2" aria-label="Eligible candidates">
+        <ul className="space-y-2" aria-label="Comics in this roll">
           {pool.map((thread, index) => {
             const face = index + 1
             const card = thread.issue_id != null ? cardByIssueId.get(thread.issue_id) : undefined

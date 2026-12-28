@@ -128,7 +128,7 @@ function guardMessage(code: string | null): string | null {
     case 'reading_list_replacement_stale':
       return 'This Reading List changed after you reviewed it. Nothing was changed. Reopen the replacement review to see the latest list.'
     case 'cbl_source_revision_stale':
-      return 'The CBL source changed after you reviewed it. Nothing was changed. Choose the source again to review its latest revision.'
+      return 'The shared reading list changed after you reviewed it. Nothing was changed. Choose the shared reading list again to review its latest revision.'
     case 'manual_entry_removal_requires_confirmation':
       return 'Saved manual comics would be dropped. Nothing was changed. Confirm their removal in the review, or keep them.'
     case 'replacement_idempotency_conflict':

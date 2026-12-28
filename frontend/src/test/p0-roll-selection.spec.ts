@@ -178,7 +178,7 @@ test.describe('ROLL-001: Roll selection', () => {
     await page.getByTestId('roll-candidates-trigger').click()
     await expect(poolRows.first()).toContainText('Move To Front Beta', { timeout: 15000 })
     await page.keyboard.press('Escape')
-    await expect(page.getByText(/the roll pool did not refresh/i)).not.toBeVisible()
+    await expect(page.getByText(/the comics in this roll did not refresh/i)).not.toBeVisible()
     await expect(
       page.getByText(/failed to move series to front/i),
     ).not.toBeVisible()

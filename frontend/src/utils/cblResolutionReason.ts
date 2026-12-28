@@ -14,19 +14,19 @@ export function identityResolutionReason(entry: CBLAdoptionPreviewEntry): string
     case 'ambiguous_no_comicvine_id':
       return 'This entry has no ComicVine issue ID, so ComicPile cannot match it to an owned comic.'
     case 'comicvine_identity_not_known':
-      return 'ComicVine has not confirmed this issue identity yet.'
+      return 'ComicVine has not confirmed a match for this comic yet.'
     case 'ambiguous_title_number_multiple_matches':
       return 'Multiple owned comics match this title and issue number.'
     case 'ambiguous_title_number_unverifiable_series':
       return 'The title and issue number match is unverifiable for this series.'
     case 'resolved_via_comicvine_canonical_ambiguous':
-      return 'This ComicVine identity maps to more than one owned comic.'
+      return 'This ComicVine match belongs to more than one owned comic.'
     default:
       if (entry.is_duplicate_identity) {
-        return 'This ComicVine identity is already mapped to more than one comic.'
+        return 'This ComicVine match is already used by more than one owned comic.'
       }
       return entry.comicvine_issue_id
-        ? `Needs identity resolution for ComicVine issue ${entry.comicvine_issue_id}.`
-        : 'ComicPile could not uniquely identify this comic.'
+        ? `Needs a ComicVine match for issue ${entry.comicvine_issue_id}.`
+        : 'ComicPile could not uniquely match this comic.'
   }
 }

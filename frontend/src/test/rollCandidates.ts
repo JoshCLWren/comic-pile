@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test'
  * Open the compact Roll candidate picker (#6045).
  *
  * The retired inline cover board used to expose `Die face N` buttons directly
- * in the pool. They now live inside the `Roll candidates` dialog, so tests must
+ * in the pool. They now live inside the `Comics in this roll` dialog, so tests must
  * open it before locating a face. Idempotent: callers may invoke it even when a
  * previous step already left the dialog open.
  */
