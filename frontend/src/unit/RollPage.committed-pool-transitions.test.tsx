@@ -240,7 +240,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     await waitFor(() => expect(screen.getByTestId('die')).toHaveTextContent('d8'))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
     expect(readRollSnoozes()).toEqual([1])
-    expect(screen.getByText('8 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('8 comics in this roll')).toBeInTheDocument()
 
     // The pool read fails after a die command: the pool is withheld, not stale.
     server.state.failEligible = true
@@ -248,7 +248,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     await waitFor(() => expect(screen.getByTestId('roll-pool-unavailable')).toBeInTheDocument())
     expect(screen.getByTestId('die')).toHaveTextContent('d10')
     expect(faces()).toEqual([])
-    expect(screen.queryByText(/comics? in the pool$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/comics? in this roll$/)).not.toBeInTheDocument()
 
     // Refresh-only recovery: reads come back, no write is repeated.
     const writes = server.post.mock.calls.length
@@ -258,7 +258,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
     })
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
     expect(server.post.mock.calls.length).toBe(writes)
-    expect(screen.getByText('10 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('10 comics in this roll')).toBeInTheDocument()
   })
 
   it('keeps the committed board visible with no status while a plain roll refreshes (#6107)', async () => {
@@ -274,11 +274,11 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
       expect(server.eligibleIssueIds.mock.calls.length).toBeGreaterThan(1)
     })
 
-    const rollPool = screen.getByLabelText('6 in play, 6 mapped results')
+    const rollPool = screen.getByLabelText('6 in play, 6 matched results')
     expect(rollPool).toHaveAttribute('aria-busy', 'true')
     expect(within(rollPool).queryByRole('status')).not.toBeInTheDocument()
     expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6))
-    expect(screen.getByText('6 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('6 comics in this roll')).toBeInTheDocument()
     // #7247: a delayed refresh must not disable the Roll action while the
     // retained pool still has faces.
     expect(screen.getByRole('button', { name: 'Roll' })).not.toBeDisabled()
@@ -315,7 +315,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
       expect(server.eligibleIssueIds.mock.calls.length).toBeGreaterThan(1)
     })
 
-    const rollPool = screen.getByLabelText('0 in play, 0 mapped results')
+    const rollPool = screen.getByLabelText('0 in play, 0 matched results')
     expect(rollPool).toHaveAttribute('aria-busy', 'true')
     expect(within(rollPool).queryByRole('status')).not.toBeInTheDocument()
     expect(faces()).toEqual([])
@@ -342,7 +342,7 @@ describe('committed Roll pool through real Roll Again and die commands (#6029)',
       expect(server.eligibleIssueIds.mock.calls.length).toBeGreaterThan(1)
     })
 
-    const rollPool = screen.getByLabelText('0 in play, 0 mapped results')
+    const rollPool = screen.getByLabelText('0 in play, 0 matched results')
     expect(rollPool).toHaveAttribute('aria-busy', 'true')
     expect(within(rollPool).queryByRole('status')).not.toBeInTheDocument()
     expect(faces()).toEqual([])

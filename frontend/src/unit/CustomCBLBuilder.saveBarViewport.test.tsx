@@ -66,7 +66,7 @@ async function editOnPageTwo() {
   renderEditor()
   await screen.findByText('Series 01 #1')
   const bar = await screen.findByTestId('reading-list-save-bar')
-  const ordered = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+  const ordered = screen.getByRole('list', { name: 'Custom list ordered issues' })
   // SAFETY: the ordered list renders its pager as the next sibling whenever it spans more than one page, as 35 entries do.
   fireEvent.click(within(ordered.nextElementSibling as HTMLElement).getByRole('button', { name: 'Next 30' }))
   expect(await screen.findByText('Series 33 #1')).toBeInTheDocument()
@@ -77,7 +77,7 @@ async function editOnPageTwo() {
 }
 
 function expectStillOnPageTwo() {
-  const ordered = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+  const ordered = screen.getByRole('list', { name: 'Custom list ordered issues' })
   expect(within(ordered).getByText('Series 33 #1')).toBeInTheDocument()
   expect(within(ordered).queryByText('Series 01 #1')).not.toBeInTheDocument()
   expect(scroller.scrollTop).toBe(640)
@@ -190,7 +190,7 @@ describe('Reading List save bar viewport (#6925)', () => {
     const alert = await within(bar).findByRole('alert')
     expect(alert).toHaveTextContent('Reading list changed')
 
-    const ordered = screen.getByRole('list', { name: 'Custom CBL ordered issues' })
+    const ordered = screen.getByRole('list', { name: 'Custom list ordered issues' })
     // SAFETY: the ordered list renders its pager as the next sibling whenever it spans more than one page, as 35 entries do.
     fireEvent.click(within(ordered.nextElementSibling as HTMLElement).getByRole('button', { name: 'Next 30' }))
     expect(await screen.findByText('Series 33 #1')).toBeInTheDocument()

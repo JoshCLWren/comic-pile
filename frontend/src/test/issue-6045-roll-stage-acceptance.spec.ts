@@ -41,7 +41,7 @@ for (const viewport of [
     test(`${state.name} keeps the die stage and compact controls at ${viewport.name}`, async ({ page }) => {
       const selectedDie = { value: 6 }
       await openRollPage(page, viewport, selectedDie, state.options)
-      await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Candidates (${state.faces})`)
+      await expect(page.getByTestId('roll-candidates-trigger')).toContainText(`Comics in this roll (${state.faces})`)
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await expect(page.locator('#main-die-3d')).toHaveCount(1)
       // #6939: the idle secondary actions share one More Roll actions menu.
@@ -111,7 +111,7 @@ test('missing cover art keeps the hero geometry and candidates reachable', async
   const selectedDie = { value: 6 }
   await openRollPage(page, { width: 390, height: 844 }, selectedDie, { coverUrl: null })
   await expect(page.locator('#main-die-3d')).toHaveCount(1)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (6)')
   const stage = await page.getByTestId('roll-stage').boundingBox()
   const die = await page.locator('#main-die-3d').boundingBox()
   expect(die?.width ?? 0).toBeGreaterThan(0)
@@ -152,11 +152,11 @@ test('compact controls stay reachable and roll activation still works (A7)', asy
   await openRollPage(page, { width: 1440, height: 900 }, selectedDie)
 
   // In-play status is visible status, not a second action.
-  await expect(page.getByText('6 comics in the pool')).toBeVisible()
+  await expect(page.getByText('6 comics in this roll')).toBeVisible()
 
   // Denomination control updates the real face count.
   await selectDie(page, 8, selectedDie)
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (8)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (8)')
 
   // Shuffle opens its whole-queue confirmation; Escape restores the stage.
   await chooseRollMoreAction(page, 'Shuffle My Comics')

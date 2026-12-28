@@ -117,7 +117,7 @@ describe('Reading List position summary (#6737)', () => {
     expect(summary.compareDocumentPosition(screen.getByLabelText('Name')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(summary).toHaveTextContent('List Ultimate Universe: 130 entries in order.')
     expect(summary).toHaveTextContent('Next unread: #50 · Ultimate Wolverine #1 (unread).')
-    await waitFor(() => expect(summary).toHaveTextContent('Eligible now: Other Series #55'))
+    await waitFor(() => expect(summary).toHaveTextContent('Can be rolled now: Other Series #55'))
     expect(summary).toHaveTextContent('Waiting for a cross-list milestone')
     expect(readerRequests()).toBe(1)
 

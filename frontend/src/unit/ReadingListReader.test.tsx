@@ -265,7 +265,7 @@ it('shows inherited tags and lets readers inspect their source', async () => {
   expect(await screen.findByText('Physical')).toBeVisible()
   expect(screen.getByText('Inherited')).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Show sources for inherited tag Physical' }))
-  expect(screen.getByRole('link', { name: 'Open Thread: The Dead Remembered' })).toHaveAttribute('href', '/thread/1?tagEditor=thread')
+  expect(screen.getByRole('link', { name: 'Open Series: The Dead Remembered' })).toHaveAttribute('href', '/thread/1?tagEditor=thread')
 })
 it('retries moving the visible series to the front after an explicit queue write error', async () => {
   let failed = false

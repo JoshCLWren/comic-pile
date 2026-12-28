@@ -1110,9 +1110,9 @@ it('offers per-issue tag editing directly without enabling Select mode (#3424)',
 it('retries canonical requirements without claiming a failed load means available', async () => {
   boundariesQueue.push({ status: 500, data: { detail: 'offline' } })
   await renderPage()
-  expect(await screen.findByText('Reading boundaries could not be loaded.')).toBeVisible()
+  expect(await screen.findByText('Reading order could not be loaded.')).toBeVisible()
   expect(screen.queryByText('Available now')).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Retry reading boundaries' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Retry reading order' }))
   expect(await screen.findByText('Available now')).toBeVisible()
   expect(transport.calls('POST /api/v2/reading-boundaries')).toHaveLength(2)
 })
@@ -1157,7 +1157,7 @@ it('falls back to the legacy availability explanation when canonical boundaries 
     'href',
     '/thread/2?issue=9#issue-9',
   )
-  expect(screen.queryByText('Reading boundaries are unavailable.')).not.toBeInTheDocument()
+  expect(screen.queryByText('Reading order is unavailable.')).not.toBeInTheDocument()
   expect(jsonBody<{ thread_ids: number[] }>(transport.calls('POST /api/v2/threads:explainEligibility')[0]!).thread_ids).toEqual([1])
 })
 
@@ -1263,7 +1263,7 @@ it('treats a malformed issue deep link as plain thread navigation', async () => 
   expect(document.querySelector('.issue-deep-link-target')).toBeNull()
   expect(issuesCalls()).toEqual([])
   expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
-  await waitFor(() => expect(screen.getByText("That issue isn't in this thread.")).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText("That issue isn't in this series.")).toBeInTheDocument())
   scrollIntoView.mockRestore()
 })
 
@@ -1283,13 +1283,13 @@ it('shows deep-link notice when issue param references a missing issue', async (
   } as never)
   await renderPage('/thread/1?issue=999')
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
-  await waitFor(() => expect(screen.getByText("That issue isn't in this thread.")).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText("That issue isn't in this series.")).toBeInTheDocument())
 })
 
 it('does not show deep-link notice when no issue param present', async () => {
   await renderPage('/thread/1')
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
-  expect(screen.queryByText("That issue isn't in this thread.")).not.toBeInTheDocument()
+  expect(screen.queryByText("That issue isn't in this series.")).not.toBeInTheDocument()
 })
 
 function creatorsResponseFor(

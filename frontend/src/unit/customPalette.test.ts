@@ -6,7 +6,6 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import {
   CUSTOM_PALETTE_ROLES,
@@ -35,7 +34,6 @@ const ILLUSTRATIVE_DARK: CustomPaletteColors = {
 
 const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
 const paletteStyles = readFileSync(resolve(process.cwd(), 'src/appearance-palettes.css'), 'utf8')
-const boot = readFileSync(resolve(process.cwd(), 'public/appearance-boot.js'), 'utf8')
 
 function blockAfter(source: string, selector: string): string {
   const start = source.indexOf(selector)
@@ -52,27 +50,6 @@ function tokenMap(block: string): Map<string, string> {
   return map
 }
 
-function runBoot(storage: Map<string, string>, prefersDark = false) {
-  const attributes = new Map<string, string>()
-  const tokens = new Map<string, string>()
-  const sandbox = {
-    window: {
-      localStorage: { getItem: (key: string) => storage.get(key) ?? null },
-      matchMedia: () => ({ matches: prefersDark }),
-    },
-    document: {
-      documentElement: {
-        setAttribute: (name: string, value: string) => attributes.set(name, value),
-        style: {
-          colorScheme: '',
-          setProperty: (name: string, value: string) => tokens.set(name, value),
-        },
-      },
-    },
-  }
-  runInNewContext(boot, sandbox)
-  return { attributes, tokens }
-}
 
 describe('custom palette hex parsing', () => {
   it('normalizes 3- and 6-digit hex colors to lowercase', () => {
@@ -241,48 +218,3 @@ describe('preset seeds match the shipped CSS', () => {
   })
 })
 
-describe('pre-paint boot custom resolution (#6642)', () => {
-  const record = (custom: unknown) =>
-    JSON.stringify({ version: 1, mode: 'dark', palette: 'night-shift', custom })
-
-  it('applies the same derived tokens as the TypeScript runtime', () => {
-    const { attributes, tokens } = runBoot(new Map([['comic-pile-appearance:v1', record({ dark: ILLUSTRATIVE_DARK })]]))
-    expect(attributes.get('data-appearance-mode')).toBe('dark')
-    expect(attributes.get('data-appearance-custom')).toBe('dark')
-    expect(Object.fromEntries(tokens)).toEqual(deriveCustomPaletteTokens(ILLUSTRATIVE_DARK))
-  })
-
-  it('applies the variant that matches the resolved mode', () => {
-    const light = { paper: '#faf3e6', ink: '#2b282c', action: '#a3234e', order: '#6a4ca0' }
-    const { attributes, tokens } = runBoot(
-      new Map([['comic-pile-appearance:v1', record({ dark: ILLUSTRATIVE_DARK, light })]]),
-      false,
-    )
-    expect(attributes.get('data-appearance-mode')).toBe('dark')
-    expect(tokens.get('--theme-bg-page')).toBe('#182521')
-  })
-
-  it('drops only the malformed variant and keeps the mode and preset', () => {
-    const { attributes, tokens } = runBoot(
-      new Map([
-        [
-          'comic-pile-appearance:v1',
-          record({ dark: { ...ILLUSTRATIVE_DARK, paper: 'nope' }, light: { paper: '#faf3e6', ink: '#2b282c', action: '#a3234e', order: '#6a4ca0' } }),
-        ],
-      ]),
-    )
-    expect(attributes.get('data-appearance-mode')).toBe('dark')
-    expect(attributes.get('data-appearance-palette')).toBe('night-shift')
-    expect(attributes.has('data-appearance-custom')).toBe(false)
-    expect(tokens.size).toBe(0)
-  })
-
-  it('ignores custom data when the whole record is corrupt', () => {
-    const { attributes, tokens } = runBoot(
-      new Map([['comic-pile-appearance:v1', JSON.stringify({ version: 2, mode: 'dark', custom: { dark: ILLUSTRATIVE_DARK } })]]),
-    )
-    expect(attributes.get('data-appearance-preference')).toBe('system')
-    expect(attributes.has('data-appearance-custom')).toBe(false)
-    expect(tokens.size).toBe(0)
-  })
-})

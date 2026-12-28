@@ -97,9 +97,9 @@ describe('QueueThreadCard maintenance rows', () => {
     expect(screen.getByTestId('queue-maintenance-issues')).toHaveTextContent(
       '2 matching issues',
     )
-    expect(screen.getByText('Mapped, but no usable cover is stored')).toBeInTheDocument()
-    expect(screen.getByText('Not mapped to ComicVine yet')).toBeInTheDocument()
-    expect(within(screen.getByTestId('queue-maintenance-issues')).getByRole('button', { name: 'Map issue #3 to ComicVine' })).toBeInTheDocument()
+    expect(screen.getByText('Matched to ComicVine, but no usable cover is stored')).toBeInTheDocument()
+    expect(screen.getByText('Not matched to ComicVine yet')).toBeInTheDocument()
+    expect(within(screen.getByTestId('queue-maintenance-issues')).getByRole('button', { name: 'Match issue #3 to ComicVine' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry cover' })).toBeInTheDocument()
   })
 

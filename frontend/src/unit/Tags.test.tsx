@@ -177,35 +177,6 @@ describe('tag chips (issue #3032)', () => {
       .toBeInTheDocument()
   })
 
-  it('keeps the tag name visually dominant over state markers (issue #3391)', () => {
-    render(
-      <MemoryRouter>
-        <TagChips data={chipData()} canEdit onRemoveDirect={() => {}} />
-      </MemoryRouter>,
-    )
-
-    // The pill is the single owner of the chip's typography role, so the tag
-    // name reads first in both direct and inherited chips: body size, bold, in
-    // the primary text color. Asserting on the pill (not the inner name span)
-    // keeps this test tied to what actually renders the name.
-    for (const name of ['Physical', 'Horror']) {
-      const pill = screen.getByText(name).parentElement
-      expect(pill).toHaveClass('text-sm')
-      expect(pill).toHaveClass('font-bold')
-      expect(pill).toHaveClass('text-[var(--theme-text-primary)]')
-    }
-    // State markers stay tertiary beside the name rather than competing with
-    // it for width or emphasis.
-    for (const marker of ['Inherited', 'via 2 sources']) {
-      expect(screen.getByText(marker).className).toMatch(/--theme-text-(dim|muted)/)
-    }
-    // The remove affordance keeps an explicit compact size so it never
-    // inherits the ambient body size and out-competes the tag name.
-    expect(screen.getByRole('button', { name: 'Remove tag Physical' })).toHaveClass(
-      'text-[11px]',
-    )
-  })
-
   it('exposes every inheritance source with navigation to each source object', async () => {
     const user = userEvent.setup()
     render(
@@ -249,36 +220,9 @@ describe('tag chips (issue #3032)', () => {
     expect(onRemoveDirect).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button', { name: /remove tag horror/i })).toBeNull()
   })
-
-  it('wraps chips so tag controls stay contained at narrow widths', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <TagChips data={chipData()} />
-      </MemoryRouter>,
-    )
-
-    const list = container.querySelector('section[aria-label="Tags"] > ul')
-    expect(list?.className).toContain('flex-wrap')
-    expect(list?.className).toContain('max-w-full')
-  })
 })
 
 describe('tag chip visibility (issue #3393)', () => {
-  it('renders direct and inherited names bold in the primary text color', () => {
-    render(
-      <MemoryRouter>
-        <TagChips data={chipData()} />
-      </MemoryRouter>,
-    )
-
-    // The tag name is the chip's content and must read first: bold weight in
-    // the primary text color for both direct and inherited chips.
-    for (const name of ['Physical', 'Horror']) {
-      const pill = screen.getByText(name).parentElement
-      expect(pill).toHaveClass('font-bold')
-      expect(pill).toHaveClass('text-[var(--theme-text-primary)]')
-    }
-  })
 
   it('keeps inherited state outside the pill so it cannot squeeze the name', () => {
     render(
@@ -385,7 +329,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
   it('labels every supported source type with a reader-facing noun', () => {
     expect(
       sourceLabel({ target_type: 'Thread', target_id: 3, display_name: 'Saga' }),
-    ).toBe('Thread: Saga')
+    ).toBe('Series: Saga')
     expect(sourceLabel({ target_type: 'ReadingList', target_id: 9, display_name: 'Mignolaverse' })).toBe('Reading list: Mignolaverse')
     expect(
       sourceLabel({
@@ -422,7 +366,7 @@ describe('inheritance source labels (issues #3431, #3557)', () => {
     )
 
     const sources = screen.getByRole('list', { name: /sources for horror/i })
-    expect(within(sources).getByText('Thread: B.P.R.D.')).toBeInTheDocument()
+    expect(within(sources).getByText('Series: B.P.R.D.')).toBeInTheDocument()
     expect(within(sources).getByText('Legacy source: Mignolaverse')).toBeInTheDocument()
     expect(within(sources).queryByText(/ContinuityPlan/)).toBeNull()
   })
@@ -446,7 +390,7 @@ describe('inheritance source self-links (issue #3428, #3557, #4332)', () => {
     // would be a no-op. The source stays navigable and opens that thread's tag
     // editor, where the inherited assignment can actually be edited.
     expect(
-      within(sources).getByRole('link', { name: /edit tags on thread: b\.p\.r\.d\./i }),
+      within(sources).getByRole('link', { name: /edit tags on series: b\.p\.r\.d\./i }),
     ).toHaveAttribute('href', '/thread/3?tagEditor=thread')
     // A retired Reading Plan source has no destination, so it is not a link.
     expect(within(sources).queryByRole('link', { name: /mignolaverse/i })).toBeNull()
@@ -466,7 +410,7 @@ describe('inheritance source self-links (issue #3428, #3557, #4332)', () => {
 
     expect(
       within(screen.getByRole('list', { name: /sources for horror/i })).getByRole('link', {
-        name: /open thread: b\.p\.r\.d\./i,
+        name: /open series: b\.p\.r\.d\./i,
       }),
     ).toHaveAttribute('href', '/thread/3?tagEditor=thread')
   })

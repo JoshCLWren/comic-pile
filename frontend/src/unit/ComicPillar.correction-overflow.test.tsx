@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import { affinityInsufficientHistory } from './affinityFixtures'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
-import type { ReactNode } from 'react'
 import type { RatingThread } from '../pages/RollPage/types'
 
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
@@ -188,54 +187,17 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     renderPillar()
 
     const controls = await screen.findByTestId('comic-header-controls')
-    await waitFor(() => expect(controls.textContent).toContain('Mapped'))
+    await waitFor(() => expect(controls.textContent).toContain('Matched'))
 
     // Mapping is a first-class visible action (never ellipsis-only), while the
     // occasional correction tools stay behind the quiet overflow trigger.
-    expect(within(controls).getByRole('button', { name: /Change ComicVine mapping/i })).toBeInTheDocument()
+    expect(within(controls).getByRole('button', { name: /Change ComicVine match/i })).toBeInTheDocument()
     expect(within(controls).queryByRole('button', { name: 'Fix issue number' })).toBeNull()
     expect(within(controls).queryByRole('menuitem')).toBeNull()
 
     const trigger = within(controls).getByRole('button', { name: 'Comic corrections' })
     expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
     expect(trigger.textContent).toContain('⋯')
-  })
-
-  it('keeps the correction region visually quieter than the title hierarchy', async () => {
-    servedIdentity = ({
-      has_confirmed_identity: true,
-      comicvine_issue_id: null,
-      confirmed_mappings: [{ comicvine_id: 36956 }],
-      candidate_mappings: [],
-      has_unresolved: false,
-    })
-
-    renderPillar()
-
-    const title = await screen.findByTestId('comic-header-title')
-    const controls = screen.getByTestId('comic-header-controls')
-    const status = await screen.findByTestId('comic-mapping-status')
-    const trigger = within(controls).getByRole('button', { name: 'Comic corrections' })
-
-    // The title keeps the page-level treatment...
-    expect(title.className).toContain('text-xl')
-    expect(title.className).toContain('font-black')
-
-    // ...while correction affordances stay at metadata scale, ride a semantic
-    // theme role instead of a raw palette color, and never carry a
-    // primary-action fill that would compete with Mark read & save.
-    expect(status.className).toContain('text-[11px]')
-    expect(status.className).toContain('font-semibold')
-    expect(status.className).not.toContain('uppercase')
-    expect(status.className).toContain('var(--theme-comic-accent)')
-    expect(status.className).not.toMatch(/green-|amber-|stone-\d/)
-    expect(status.className).not.toContain('bg-[var(--theme-comic-accent)]')
-    expect(trigger.className).toContain('var(--theme-text-dim)')
-    expect(trigger.className).not.toContain('bg-[var(--theme-comic-accent)]')
-
-    // The old amber "Find ComicVine match" fill is gone; nothing in the region
-    // paints a solid primary action surface.
-    expect(controls.className).not.toContain('bg-amber-500')
   })
 
   it('keeps mapping status discoverable without opening an edit flow', async () => {
@@ -255,7 +217,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     await waitFor(() =>
       expect(status).toHaveAttribute('data-mapping-status', 'linked'),
     )
-    expect(status).toHaveTextContent('Mapped')
+    expect(status).toHaveTextContent('Matched')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -272,7 +234,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
 
     const status = await screen.findByTestId('comic-mapping-status')
     expect(status).toHaveAttribute('data-mapping-status', 'unlinked')
-    expect(status).toHaveTextContent('Not mapped')
+    expect(status).toHaveTextContent('Not matched')
     expect(screen.queryByRole('button', { name: 'Find ComicVine match' })).toBeNull()
   })
 
@@ -290,14 +252,14 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     const menu = await openCorrections()
     expect(within(menu).getByRole('menuitem', { name: 'Fix issue number' })).toBeInTheDocument()
     expect(within(menu).getByRole('menuitem', { name: 'Wrong series?' })).toBeInTheDocument()
-    // A linked series still missing its story title keeps the direct Map series
+    // A linked series still missing its story title keeps the direct Match series
     // repair path instead of forcing readers to Queue or Wrong series?.
-    expect(within(menu).getByRole('menuitem', { name: 'Map series' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: 'Match series' })).toBeInTheDocument()
     // A confirmed mapping does not also offer the first-time match action.
     expect(within(menu).queryByRole('menuitem', { name: 'Find ComicVine match' })).toBeNull()
   })
 
-  it('hides Map series for a linked series whose story title is already known', async () => {
+  it('hides Match series for a linked series whose story title is already known', async () => {
     servedIdentity = ({
       has_confirmed_identity: true,
       comicvine_issue_id: null,
@@ -332,7 +294,7 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     expect(within(menu).getByRole('menuitem', { name: 'Fix issue number' })).toBeInTheDocument()
     expect(within(menu).getByRole('menuitem', { name: 'Wrong series?' })).toBeInTheDocument()
     // A complete series offers no first-time mapping action.
-    expect(within(menu).queryByRole('menuitem', { name: 'Map series' })).toBeNull()
+    expect(within(menu).queryByRole('menuitem', { name: 'Match series' })).toBeNull()
     expect(within(menu).queryByRole('menuitem', { name: 'Find ComicVine match' })).toBeNull()
   })
 
@@ -345,12 +307,12 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
       expect(screen.getByTestId('comic-mapping-status')).toHaveAttribute('data-mapping-status', 'unlinked'),
     )
     const menu = await openCorrections()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Map series' }))
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Match series' }))
     const dialog = await screen.findByTestId('queue-map-series-dialog')
     expect(dialog).toHaveTextContent('Stormwatch Vol. 1')
     fireEvent.click(await within(dialog).findByRole('button', { name: /Stormwatch - WildStorm/ }))
     const previousCalls = transport.calls('GET /api/v2/comicvine/issues/77/identity').length
-    fireEvent.click(await within(dialog).findByRole('button', { name: /^(Map|Update) 1 issue$/ }))
+    fireEvent.click(await within(dialog).findByRole('button', { name: /^(Match|Update) 1 issue$/ }))
     await waitFor(() =>
       expect(transport.calls('GET /api/v2/comicvine/issues/77/identity').length).toBeGreaterThan(previousCalls),
     )

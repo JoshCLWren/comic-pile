@@ -96,9 +96,9 @@ function searchCallsFor(q: string) {
   return transport.calls('GET /api/v2/comicvine/search/series').filter((r) => r.query.q?.[0] === q)
 }
 
-/** Issue #4450: mapping is a visible control; cover refresh flows use Change mapping. */
+/** Issue #4450: mapping is a visible control; cover refresh flows use Change ComicVine match. */
 async function openReplaceMapping(): Promise<HTMLElement> {
-  return screen.findByRole('button', { name: /Change ComicVine mapping/i })
+  return screen.findByRole('button', { name: /Change ComicVine match/i })
 }
 
 const mockSeries = {
@@ -203,7 +203,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     const cachedBefore = queryClient.getQueryData(queryKeys.comicVine.issueIntelligence(77)) as { image_url: string } | undefined
     expect(cachedBefore?.image_url).toBe('https://images.example/old-cover.jpg')
 
-    // trigger replace flow via Change mapping (visible, first-class action)
+    // trigger replace flow via Change ComicVine match (visible, first-class action)
     fireEvent.click(await openReplaceMapping())
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
 
@@ -219,7 +219,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#1'))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')).toHaveLength(1))
     expect(jsonBody(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')[0]!)).toEqual({
@@ -286,7 +286,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     )
 
     fireEvent.click(screen.getByTestId('comic-mapping-remove'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove mapping' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove match' }))
 
     await waitFor(() => expect(transport.calls('DELETE /api/v2/comicvine/issues/77/identity')).toHaveLength(1))
     await waitFor(() => expect(intelligenceCalls()).toBe(2))
@@ -297,7 +297,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load comic details: Request failed with status code 400',
     )
-    expect(await screen.findByText('Not mapped')).toBeInTheDocument()
+    expect(await screen.findByText('Not matched')).toBeInTheDocument()
   })
 
   it('correction to an issue with no cover shows placeholder and does not spin forever', async () => {
@@ -326,7 +326,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#2')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#2'))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
 
     await waitFor(() => expect(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')).toHaveLength(1))
     expect(jsonBody(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')[0]!)).toEqual({
@@ -376,7 +376,7 @@ describe('ComicPillar cover refresh after ComicVine correction', () => {
     fireEvent.click(await screen.findByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     fireEvent.click(screen.getByText('#1'))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Match' }))
     await waitFor(() => expect(transport.calls('POST /api/v2/comicvine/issues/77/identity:replace')).toHaveLength(1))
 
     // unrelated comicVine query must still be present (not cleared)

@@ -56,7 +56,7 @@ test.describe('issue #7247 cancel restores the full die layout', () => {
       const hold = { paths: ['/roll/die-state', '/roll/eligible-issue-ids'], promise: holdGate }
       const { offers, rateWrites, heldRefreshes } = await installFixtures(page, { die: 20, winner: 3, hold })
       await gotoRollIdle(page, viewport)
-      await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (20)')
+      await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (20)')
       // d20 with 20 candidates; the offer resolves to face 3 (the selected comic).
       await page.getByTestId('main-die-3d').click()
       // The selected comic's rating workspace opens with the cancel action.
@@ -102,7 +102,7 @@ test.describe('issue #7247 cancel restores the full die layout', () => {
       expect(settled!.dieZone).not.toBeNull()
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await expect(page.getByTestId('cancel-roll')).toHaveCount(0)
-      await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (20)')
+      await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (20)')
     })
   }
 })

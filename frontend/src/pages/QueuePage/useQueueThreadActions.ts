@@ -318,7 +318,7 @@ export function useQueueThreadActions(
       return moveToPositionMutation
         .mutate({ id: threadId, position: targetPosition })
         .catch(() => {
-          showToast('Failed to reposition thread. Please try again.', 'error')
+          showToast('Failed to move this series. Please try again.', 'error')
         })
         .finally(() => {
           clearPendingMove(threadId, token)
@@ -387,7 +387,7 @@ export function useQueueThreadActions(
           await invalidateAfterQueueMovement(queryClient).catch(() => undefined)
         }
         showToast(
-          `Failed to ${isSnoozed ? 'unsnooze' : 'snooze'} thread: ${getApiErrorDetail(error)}`,
+          `Failed to ${isSnoozed ? 'unsnooze' : 'snooze'} series: ${getApiErrorDetail(error)}`,
           'error',
         )
       }

@@ -110,7 +110,7 @@ describe('ComicPillar exact cover repair (#6203)', () => {
     )
 
     const repair = await screen.findByTestId('comic-mapping-refresh-cover')
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Matched')
     // The mapping dialog is not opened and no provider search starts.
     expect(
       screen.queryByPlaceholderText('Search series title or paste a ComicVine URL'),
@@ -128,6 +128,6 @@ describe('ComicPillar exact cover repair (#6203)', () => {
     // The refresh is the only write it sends.
     expect(sent().filter((request) => !request.startsWith('GET '))).toEqual([REFRESH])
     expect(onRefreshThread).not.toHaveBeenCalled()
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Matched')
   })
 })

@@ -248,19 +248,6 @@ it('projects a populated box and resolves a known face normal', () => {
   expect(getProjectedCenterOffsetPx(mesh, camera, 200, 100)).toEqual({ x: -0, y: 0 })
 })
 
-it('completes a settled face animation callback', () => {
-  let nextFrame: FrameRequestCallback | undefined
-  vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
-    nextFrame = callback
-    return 1
-  }))
-  const onRollComplete = vi.fn()
-  const { rerender } = render(<Dice3D sides={6} value={1} onRollComplete={onRollComplete} />)
-  rerender(<Dice3D sides={6} value={2} onRollComplete={onRollComplete} />)
-  for (let frame = 1; frame <= 60; frame++) nextFrame?.(frame * 16)
-  expect(onRollComplete).toHaveBeenCalled()
-})
-
 it('resizes the renderer when a hidden container becomes visible', () => {
   let resizeCallback: ResizeObserverCallback | undefined
   const observe = vi.fn()

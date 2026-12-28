@@ -86,7 +86,7 @@ describe('DecisionCard', () => {
   it('offers an explicit reset after the eligible library is exhausted', async () => {
     const onResetDice = vi.fn()
     renderDecisionCard(makeDecisionCardProps({
-      errorMessage: 'No other eligible comics remain. Reset Dice to clear temporary snoozes, or wait until tomorrow.',
+      errorMessage: 'No other comics can be rolled right now. Reset Dice to clear temporary snoozes, or wait until tomorrow.',
       onResetDice,
     }))
     expect(onResetDice).not.toHaveBeenCalled()
