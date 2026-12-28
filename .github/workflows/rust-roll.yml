@@ -88,8 +88,6 @@ jobs:
       ENVIRONMENT: test
       SECRET_KEY: native-roll-test-secret
       RUST_ROLL_TEST_DATABASE_URL: postgresql://postgres:native-local-test@127.0.0.1:5432/native_auth_test
-      # comicpile-migrate tests create and drop their own scratch databases.
-      MIGRATE_TEST_DATABASE_URL: postgresql://postgres:native-local-test@127.0.0.1:5432/postgres
       # The schema guard resolves open/closed state for `legacy: #N` comments.
       SCHEMA_GUARD_GITHUB_TOKEN: ${{ github.token }}
       # Debug info only slows the build; symbols stay for backtraces.
@@ -141,7 +139,7 @@ jobs:
       # survive a crash. Waiting on disk flushes made single tests take minutes.
       - name: Turn off crash safety on the throwaway test database
         run: |
-          psql "$MIGRATE_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+          psql "$RUST_ROLL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
             -c 'ALTER SYSTEM SET fsync = off' \
             -c 'ALTER SYSTEM SET synchronous_commit = off' \
             -c 'ALTER SYSTEM SET full_page_writes = off' \

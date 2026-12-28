@@ -54,35 +54,6 @@ script, then delete the script. Add the new structure in one migration, run the
 script, and remove the old structure in a later one. Never edit a migration
 that has already been applied.
 
-## Schema determinism check
-
-There is no committed schema fixture — the expectation is derived at test
-time. `native/migrate/tests/runner.rs` applies all embedded migrations to a
-scratch database, dumps it with `pg_dump --schema-only`, restores the dump
-into a fresh database and dumps again, repeating until the normalized dump
-is a fixed point — restoring it once more reproduces it exactly (the first
-restore canonicalizes a few PostgreSQL deparse forms) — and asserts that
-fixed point is reached (tables, columns, types, defaults, constraints,
-indexes, functions, triggers; owner/grants/ordering and
-`refinery_schema_history`/`alembic_version` are ignored). Both dumps come
-from the same `pg_dump` binary in the same run, so client version skew
-cannot flake the comparison; the normalizer still canonicalizes version
-differences such as pg_dump 18's named `NOT NULL` constraints
-(`col type CONSTRAINT name NOT NULL` → `col type NOT NULL`).
-
-The committed golden dump this replaced forced every migration PR to
-regenerate one large generated file and conflict with every other
-migration PR, so the owner chose the derived check instead, accepting the
-loss of a reviewed golden diff. The replacement guarantee is broader than
-dump determinism: `native/migrate/tests/schema_parity.rs` proves a fresh
-install and an incremental upgrade from an earlier production state
-(through `V21`, seeded with representative rows) converge on the identical
-normalized schema, asserts the objects the recent migrations are intended to
-create (`V22`–`V24`) explicitly, and asserts the seeded rows survive the
-upgrade semantically — so a migration that only works on one path, or silently
-does nothing, fails. New migrations are included automatically. There is
-nothing to regenerate.
-
 CI applies the committed Rust migrations to disposable PostgreSQL databases. There is no Alembic parity build, `make roll-test-schema` target, or Python migration runtime.
 
 See `docs/DATABASE_SAVE_LOAD.md` for backup/restore and `docs/DEPLOYMENT.md` for the production plan-then-conditional-up workflow.

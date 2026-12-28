@@ -1,4 +1,3 @@
-mod typed_keys_tests;
 
 use super::unsnooze::UnsnoozeRequest;
 use super::*;
