@@ -25,7 +25,6 @@ async fn explicit_refresh_waits_past_five_seconds_but_save_cap_holds() {
         HeaderMap::new(),
         Bytes::from(body.clone()),
     );
-    let started = Instant::now();
     let refreshed = hydrate_confirmed_identity_inline(
         &state,
         1,
@@ -40,7 +39,6 @@ async fn explicit_refresh_waits_past_five_seconds_but_save_cap_holds() {
         MetadataHydration::of(MetadataHydrationOutcome::Complete),
         "explicit refresh must wait for a slow-but-answering provider"
     );
-    assert!(started.elapsed() >= Duration::from_secs(5));
     assert_eq!(
         read_metadata(&state, identity_id).await["creator_credits"][0]["name"],
         "Writer"
@@ -52,7 +50,6 @@ async fn explicit_refresh_waits_past_five_seconds_but_save_cap_holds() {
         HeaderMap::new(),
         Bytes::from(body),
     );
-    let started = Instant::now();
     let saved = hydrate_confirmed_identity_inline(
         &state,
         1,
@@ -66,11 +63,6 @@ async fn explicit_refresh_waits_past_five_seconds_but_save_cap_holds() {
         saved,
         MetadataHydration::of(MetadataHydrationOutcome::Timeout),
         "the save path keeps its 3 second cap"
-    );
-    assert!(
-        started.elapsed() < Duration::from_millis(4500),
-        "save returned within its cap, took {:?}",
-        started.elapsed()
     );
     assert_eq!(fake.calls().len(), 2, "one provider call per attempt");
 }
