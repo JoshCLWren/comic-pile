@@ -56,7 +56,8 @@ fn embedded_migration_versions_are_unique_and_ordered() {
 
 fn admin_url() -> String {
     let url = std::env::var("MIGRATE_TEST_DATABASE_URL")
-        .expect("MIGRATE_TEST_DATABASE_URL is required for migration runner tests");
+        .or_else(|_| std::env::var("RUST_ROLL_TEST_DATABASE_URL"))
+        .expect("MIGRATE_TEST_DATABASE_URL or RUST_ROLL_TEST_DATABASE_URL is required for migration runner tests");
     local_server::assert_local_server(&url);
     url
 }

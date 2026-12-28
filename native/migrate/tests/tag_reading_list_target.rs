@@ -67,7 +67,8 @@ fn assert_local_server(url: &str) {
 
 fn admin_url() -> String {
     let url = std::env::var("MIGRATE_TEST_DATABASE_URL")
-        .expect("MIGRATE_TEST_DATABASE_URL is required for migration runner tests");
+        .or_else(|_| std::env::var("RUST_ROLL_TEST_DATABASE_URL"))
+        .expect("MIGRATE_TEST_DATABASE_URL or RUST_ROLL_TEST_DATABASE_URL is required for migration runner tests");
     assert_local_server(&url);
     url
 }
