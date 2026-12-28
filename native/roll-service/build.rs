@@ -205,7 +205,10 @@ fn main() {
 /// new test is picked up without editing any shared list.
 fn generate_test_suites() {
     const SUITES: u32 = 8;
-    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("Cargo sets it"));
+    // The guard tests run this script outside Cargo, where the variable is unset.
+    let Some(manifest) = env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from) else {
+        return;
+    };
     let tests = manifest.join("tests");
     println!("cargo:rerun-if-changed=tests");
     let Ok(entries) = fs::read_dir(&tests) else {
