@@ -50,7 +50,6 @@ import FloatingPanel from '../../components/FloatingPanel'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useToast } from '../../contexts/useToast'
 import { invalidateDirectReadIssueSelection } from '../../query/cacheEffects'
-import { refetchRollScopedResources } from '../../query/rollCacheEffects'
 import { resolveRollSelectedDie } from './selectedDie'
 import {
   useCommittedRollWriteAt,
@@ -123,12 +122,6 @@ export default function RollPage() {
   const auth = useContext(AuthContext)
   const pendingUserId = auth?.user?.id ?? null
   const pendingSelection = useRollPendingSelectionController(pendingUserId)
-
-  // One refresh entry point for every Roll surface: the scoped resources are
-  // the only pool authority, so a caller never fetches a monolithic snapshot.
-  const refetchRollPool = useCallback(async () => {
-    await refetchRollScopedResources(queryClient)
-  }, [queryClient])
 
   // Eligible-pool surface migration (#4719): the scoped resource owns the
   // ordered thread ids for the current die, with the browser snooze cookie
