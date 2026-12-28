@@ -45,9 +45,9 @@ async fn seed_canonical_fixture(client: &Client) {
                '2025-01-01T00:00:00Z', '2025-01-03T00:00:00Z');
             INSERT INTO public.cbl_adoption_receipts
               (id, user_id, cbl_source_list_id, plan_id, custom_cbl_list_id, request_fingerprint, created_at)
-            VALUES
-              (703201, 7000, 700401, 703003, 700101, 'canonical-fingerprint', NOW()),
-              (703202, 7000, 700401, 703003, 700102, 'canonical-fingerprint-2', NOW());
+              VALUES
+                (703201, 7000, 700401, 703003, 700101, 'canonical-fingerprint', NOW()),
+                (703202, 7000, 700401, 703003, 700102, 'canonical-fingerprint-2', NOW());
             "#,
         )
         .await
