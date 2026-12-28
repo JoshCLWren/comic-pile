@@ -1,7 +1,6 @@
 import { gateRollOffers } from './gatedRollOffers'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
-import { warnWhenSlow } from './warnWhenSlow'
 
 for (const viewport of [
   { name: 'phone', width: 390, height: 844 },
@@ -50,11 +49,8 @@ for (const viewport of [
       expect(isolation.count).toBeGreaterThan(0)
       expect(isolation.gainedFocus).toBe(false)
       expect(isolation.elapsed).toBeDefined()
-      if (isolation.elapsed !== undefined) {
-        warnWhenSlow('#7520 result-hidden-and-inert', isolation.elapsed, {
-          slowMs: 150,
-          annotate: (annotation) => test.info().annotations.push(annotation),
-        })
+      if (isolation.elapsed !== undefined && isolation.elapsed > 150) {
+        test.info().annotations.push({ type: 'slow', description: `#7520 took ${isolation.elapsed} ms to isolate the old result (previous threshold: 150 ms)` })
       }
       await page.keyboard.press('Tab')
       expect(await result.evaluate((panel) => panel.contains(document.activeElement))).toBe(false)
