@@ -20,7 +20,7 @@ import type { ReadingListReference } from '../../utils/readingListReferences'
 import { useResponsive } from '../../utils/responsive'
 import { seriesMetadataParts } from './queueSeriesMetadata'
 import UpcomingReleaseSummary from './UpcomingReleaseSummary'
-import { QUEUE_FOCUS_STORAGE_KEY } from '../../hooks/useScrollRestoration'
+import { QUEUE_FOCUS_STORAGE_KEY } from '../../hooks/useScrollRestoration>
 import QueueThreadRow from './QueueThreadRow'
 
 interface QueueThreadCardProps {
@@ -93,7 +93,6 @@ export default function QueueThreadCard({
   onCardClick,
   onDragStart,
   onDragEnd,
-  onDragOver,
   onDrop,
   onSnooze,
   optimisticPosition,
@@ -278,7 +277,7 @@ export default function QueueThreadCard({
                         </span>
                       </Fragment>
                     ))
-                  )}
+                  }
                 </>
               ) : (
                 <span className="text-xs text-[var(--theme-text-dim)]" data-testid="series-unmapped">
