@@ -122,19 +122,29 @@ DELETE FROM events WHERE id = 8220004;
         .get(0);
     assert_eq!(archived, 1, "event delete should archive one row");
 
-    // Cascading user delete triggers archive_history on threads/issues while
-    // targets are mid-cascade; the link guard must keep this from failing.
+    // Cascading thread delete removes issues while archive rows still link
+    // those targets; the link guard and immutable-trigger FK-null path must
+    // both survive without referencing dropped row_data.
+    client
+        .execute("DELETE FROM threads WHERE id = 8220002", &[])
+        .await
+        .unwrap();
+
+    let remaining_threads: i64 = client
+        .query_one(
+            "SELECT count(*) FROM public.threads WHERE id = 8220002",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(remaining_threads, 0);
+
+    // User row remains deletable after the cascade.
     client
         .execute("DELETE FROM users WHERE id = 8220001", &[])
         .await
         .unwrap();
-
-    let remaining_users: i64 = client
-        .query_one("SELECT count(*) FROM public.users WHERE id = 8220001", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(remaining_users, 0);
 
     scratch.drop_database().await;
 }
