@@ -120,7 +120,7 @@ class PickerTests(unittest.TestCase):
         self.assertIn("  snoozed_is_hidden (integration binary for queue_exclusions)", report)
 
     def test_broad_and_unknown_server_impact_runs_full_suite(self) -> None:
-        """Migrations, foundations, test support and unknown server impact run full."""
+        """Foundations, test support and unknown server impact run full."""
         pairs = PAIRS + [
             ("roll-service", "db::tests::pool"),
             ("comicpile-migrate", "applies_in_order"),
@@ -128,7 +128,6 @@ class PickerTests(unittest.TestCase):
         ]
         for path in (
             "native/roll-service/src/db/pool.rs",
-            "native/migrate/migrations/U1__x.sql",
             "native/roll-service/src/test_support.rs",
             "native/roll-service/Cargo.toml",
         ):
@@ -148,6 +147,32 @@ class PickerTests(unittest.TestCase):
             selected, _ = pick([".github/workflows/rust-roll.yml"], pairs, Path(tmp))
         self.assertEqual(set(selected), set(smoke))
         self.assertLess(len(selected), len(pairs) / 3)
+
+    def test_a_migration_picks_the_users_of_its_tables(self) -> None:
+        """Code and integration tests that query a changed table run."""
+        pairs = PAIRS + [
+            ("roll-service", "snoozer::tests::case"),
+            ("roll-service::purge_http", "removes_rows"),
+            ("roll-service", "bystander::tests::case"),
+            ("roll-service", "caller::tests::case"),
+        ]
+        migration = "native/migrate/migrations/U1__snooze.sql"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _root(tmp, {
+                migration: "ALTER TABLE public.thread_snoozes ADD COLUMN x int;",
+                "native/roll-service/src/snoozer.rs":
+                    'const Q: &str = "SELECT 1 FROM thread_snoozes";',
+                "native/roll-service/src/bystander.rs":
+                    'const Q: &str = "SELECT 1 FROM users";',
+                "native/roll-service/src/caller.rs": "use crate::snoozer::x;",
+                "native/roll-service/tests/purge_http.rs":
+                    'const Q: &str = "INSERT INTO thread_snoozes DEFAULT VALUES";',
+            })
+            selected, _ = pick([migration], pairs, root)
+        self.assertIn("snoozer::tests::case", selected)
+        self.assertIn("removes_rows", selected)
+        self.assertIn("caller::tests::case", selected)
+        self.assertNotIn("bystander::tests::case", selected)
 
     def test_missing_smoke_category_runs_full(self) -> None:
         """A missing smoke category runs everything."""
