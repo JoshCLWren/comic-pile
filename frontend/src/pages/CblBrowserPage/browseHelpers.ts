@@ -4,7 +4,7 @@ import type { CblSeriesGroup } from '../../utils/cblAdoptionPlan'
 import { adoptionErrorMessage as errorMessage } from '../../utils/cblAdoptionErrors'
 
 /** Shown when a source list declares neither a readable title nor a usable path. */
-export const FALLBACK_SOURCE_TITLE = 'CBL source'
+export const FALLBACK_SOURCE_TITLE = 'Shared reading list'
 
 /**
  * One catalog page. The API caps pages at 100; 50 keeps a folder's folders and
@@ -23,25 +23,25 @@ export function catalogErrorState(error: Error): CatalogErrorState {
     const status = error.response?.status
     if (status === 404) {
       return {
-        message: 'This folder is no longer in the shared CBL catalog.',
+        message: 'This folder is no longer in the shared reading lists catalog.',
         recover: 'browse-root',
       }
     }
     if (status === 400) {
       return {
-        message: 'That CBL folder path is not valid. Browse the catalog from the top.',
+        message: 'That folder path is not valid. Browse the shared reading lists from the top.',
         recover: 'browse-root',
       }
     }
     if (status === 503) {
       return {
-        message: 'The shared CBL catalog is temporarily unavailable. Try again in a moment.',
+        message: 'The shared reading lists catalog is temporarily unavailable. Try again in a moment.',
         recover: 'retry',
       }
     }
   }
   return {
-    message: errorMessage(error, 'Unable to load the shared CBL catalog.'),
+    message: errorMessage(error, 'Unable to load the shared reading lists catalog.'),
     recover: 'retry',
   }
 }
@@ -65,7 +65,7 @@ export interface FolderTrailStep {
  * came from, so the page can keep that path visible and offer a way back.
  */
 export function folderTrail(folder: string): FolderTrailStep[] {
-  const trail: FolderTrailStep[] = [{ name: 'All CBLs', path: '' }]
+  const trail: FolderTrailStep[] = [{ name: 'All shared reading lists', path: '' }]
   const segments: string[] = []
   for (const segment of folder.split('/')) {
     if (!segment) continue

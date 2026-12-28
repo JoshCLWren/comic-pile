@@ -199,7 +199,7 @@ describe('CblBrowserPage adoption', () => {
     expect(screen.getByRole('heading', { name: 'Add to my reading lists?' })).toBeInTheDocument()
     expect(screen.getByRole('dialog')).not.toHaveTextContent('Reading List #')
     expect(screen.getByText(/Add Ultimate Universe to a new Reading List you own/)).toBeInTheDocument()
-    expect(screen.getByText(/New Reading Lists from a CBL source use strict order/)).toBeInTheDocument()
+    expect(screen.getByText(/New Reading Lists from a shared reading list use strict order/)).toBeInTheDocument()
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Add to my reading lists' }),
     )
@@ -331,7 +331,7 @@ describe('CblBrowserPage adoption', () => {
     // stay tracked instead of being cleared by the source transition.
     await user.click(screen.getByRole('button', { name: 'history-back' }))
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
-    expect(await screen.findByRole('heading', { name: 'CBL Sources' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Shared Reading Lists', level: 1 })).toBeInTheDocument()
     expect(screen.getByLabelText('Search source lists')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled()
     expect(screen.queryByRole('heading', { name: 'Add to my reading lists?' })).not.toBeInTheDocument()

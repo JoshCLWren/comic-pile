@@ -23,7 +23,7 @@ export function browsePage(overrides: Partial<CBLCatalogBrowsePage> = {}): CBLCa
     scope: 'folder',
     folder: '',
     query: null,
-    breadcrumbs: [{ name: 'All CBLs', path: '' }],
+    breadcrumbs: [{ name: 'All shared reading lists', path: '' }],
     folders: [],
     items: [],
     page: 1,
@@ -42,7 +42,7 @@ export function searchPage(term = 'ultimate', items = [source]): CBLCatalogBrows
   return browsePage({
     scope: 'search',
     query: term,
-    breadcrumbs: [{ name: 'All CBLs', path: '' }],
+    breadcrumbs: [{ name: 'All shared reading lists', path: '' }],
     items,
     total: items.length,
     total_pages: items.length > 0 ? 1 : 0,

@@ -139,7 +139,7 @@ test('#7596 editor entry settings offer wait gates and no checkpoint controls', 
   await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
   await expect(page.getByText('ComicPile needs to reconnect')).toHaveCount(0)
 
-  const ordered = page.getByRole('list', { name: 'Custom CBL ordered issues' })
+  const ordered = page.getByRole('list', { name: 'Custom list ordered issues' })
   const sagaRow = ordered.getByTestId('reading-list-entry').filter({ hasText: 'Saga #7' })
   await expect(sagaRow).toBeVisible()
   await sagaRow.getByRole('button', { name: /Show settings for Saga #7/ }).click()

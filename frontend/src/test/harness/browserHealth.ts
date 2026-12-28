@@ -45,7 +45,7 @@ function isExpectedBrowserNoise(message: string): boolean {
     || (message.includes('Network Error') && message.includes('/assets/'))
     || message.includes('Failed to fetch user: Error @')
     || message.includes('Failed to rate thread: Network error. Please check your connection and try again.')
-    || message.includes('Failed to snooze thread: Network error. Please check your connection and try again.')
+    || message.includes('Failed to snooze series: Network error. Please check your connection and try again.')
     || isExternalFontFailure
     || message.includes('downloadable font: download failed')
     || message.includes('This site appears to use a scroll-linked positioning effect.')

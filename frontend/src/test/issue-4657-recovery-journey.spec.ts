@@ -111,7 +111,7 @@ test('#4657 the existing alias is compared read-only and the suggested exact mat
   await expect(searchDialog.getByTestId('rematch-issue-context')).toContainText('#3 (108)')
   await searchDialog.getByRole('button', { name: /#108/ }).click()
   await expect(searchDialog.getByTestId('comicvine-confirm-card')).toContainText('Synthetic Story Arc')
-  await searchDialog.getByRole('button', { name: 'Confirm Identity' }).click()
+  await searchDialog.getByRole('button', { name: 'Confirm Match' }).click()
   await expect(card.getByTestId('comic-mapping-status')).toHaveAttribute('data-mapping-status', 'linked')
   expect(state.identityConfirmations).toBe(1)
 
@@ -268,7 +268,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
     expires_at: null,
   }
 
-  // The Queue row carries the mapping-health indicator whose Map series repair
+  // The Queue row carries the mapping-health indicator whose Match series repair
   // action is the entry point for the shared preview (#2773).
   const queueRow = () => ({
     threads: [
@@ -330,9 +330,9 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await page.goto('/queue')
   await waitForQueueReady(page)
   const indicator = page.getByTestId('queue-mapping-health-indicator')
-  await expect(indicator).toContainText('0 of 2 mapped')
+  await expect(indicator).toContainText('0 of 2 matched')
   const mapSeries = indicator.getByTestId('queue-map-series-btn')
-  await expect(mapSeries).toHaveText('Map series')
+  await expect(mapSeries).toHaveText('Match series')
   await mapSeries.focus()
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
     'queue-map-series-btn',
@@ -342,7 +342,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   // The dialog previews the whole series read-only before anything commits.
   const dialog = page.getByTestId('queue-map-series-dialog')
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('Nothing changes until you review and approve the mapping plan.')
+  await expect(dialog).toContainText('Nothing changes until you review and approve the ComicVine match plan.')
   await dialog.getByRole('button', { name: new RegExp(SYNTHETIC_SERIES) }).first().click()
   await expect(dialog.getByTestId('queue-map-series-preview')).toBeVisible()
   await expect(dialog).toContainText('Only exact matches are selected; review-needed rows stay untouched.')
@@ -353,7 +353,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await expect(rows.nth(1)).toContainText('#4')
   await expect(rows.filter({ hasText: '#3' })).toHaveAttribute('data-classification', 'safe_exact_match')
   await expect(rows.filter({ hasText: '#4' })).toHaveAttribute('data-classification', 'needs_review_ambiguous')
-  await expect(dialog.getByTestId('queue-map-series-approve')).toHaveText('Map 1 issue')
+  await expect(dialog.getByTestId('queue-map-series-approve')).toHaveText('Match 1 issue')
 
   // Only the reviewed exact match is committed; the review-needed row is left
   // untouched and reported by the shared commit hook.
@@ -372,7 +372,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   // Back on the originating surface the indicator reports the mapped series.
   await page.reload()
   await waitForQueueReady(page)
-  await expect(page.getByTestId('queue-mapping-health-indicator')).toContainText('1 of 2 mapped')
+  await expect(page.getByTestId('queue-mapping-health-indicator')).toContainText('1 of 2 matched')
 
   // Roll eligibility is derived from the settled boundaries: the mapped thread
   // is eligible because its boundary is available, and the unmapped sibling is

@@ -1,3 +1,5 @@
+import { ESLint } from 'eslint'
+import type { Linter } from 'eslint'
 import { describe, expect, it } from 'vitest'
 import {
   findReaderWord,
@@ -52,6 +54,20 @@ describe('reader word guard', () => {
     expect(isReaderAttribute('placeholder')).toBe(true)
     expect(isReaderAttribute('data-testid')).toBe(false)
     expect(isReaderAttribute('className')).toBe(false)
+  })
+
+  it('flags a listed term in a conditional template substitution in an aria-label', async () => {
+    const { default: config } = await import('../../eslint.config')
+    // SAFETY: eslint.config.ts exports a flat config array; ESLint accepts it as overrideConfig.
+    const overrideConfig = config as Linter.Config[]
+    const eslint = new ESLint({ overrideConfigFile: true, overrideConfig })
+    const [result] = await eslint.lintText(
+      "export const rating = (partial: boolean, metadata: number) => <span data-testid={'metadata'} aria-label={`Average rating ${metadata}${partial ? ', partial coverage — lower bound' : ''}`} />",
+      { filePath: 'src/reader-word-guard-fixture.tsx' },
+    )
+    expect(result?.messages.filter(({ ruleId }) => ruleId === 'reader-words/reader-words')).toEqual([
+      expect.objectContaining({ message: expect.stringContaining('Readers see "lower bound"') }),
+    ])
   })
 
   it('keeps every approved pair in one list with no repeated word', () => {

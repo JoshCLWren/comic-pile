@@ -41,7 +41,7 @@ test('#7541: one Reading order disclosure on the Roll result', async ({ authenti
   for (const name of questions) {
     await expect(section.getByRole('heading', { name, exact: true })).toBeVisible()
   }
-  await expect(section.getByText('No prerequisites to read first.', { exact: true })).toBeVisible()
+  await expect(section.getByText('Nothing to read first.', { exact: true })).toBeVisible()
 
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')

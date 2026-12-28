@@ -130,7 +130,7 @@ describe('small and dialog components', () => {
 
   it('renders reading timeline empty and populated states', () => {
     renderTimeline(<ReadingOrderTimeline thread={null} dependencies={[]} />)
-    expect(screen.getByText(/Select a thread/)).toBeInTheDocument()
+    expect(screen.getByText(/Select a series/)).toBeInTheDocument()
     // SAFETY: test fixture supplies only the fields the component reads
     renderTimeline(<ReadingOrderTimeline thread={{ ...thread, issues_remaining: 0, total_issues: null, next_unread_issue_number: null } as never} dependencies={[]} />)
     expect(screen.getByText('Completed')).toBeInTheDocument()
@@ -171,7 +171,7 @@ describe('small and dialog components', () => {
       }] as never}
     />)
     expect(screen.getByText('Unknown')).toBeInTheDocument()
-    expect(screen.getByText('Prerequisite:')).toBeInTheDocument()
+    expect(screen.getByText('Read first:')).toBeInTheDocument()
   })
 
   it('renders current spans and safe gate labels for sparse issue metadata', () => {
@@ -190,7 +190,7 @@ describe('small and dialog components', () => {
       }] as never}
     />)
     expect(screen.getByText('Issue #104')).toBeInTheDocument()
-    expect(screen.getByText('Issue gate')).toBeInTheDocument()
+    expect(screen.getByText('This issue')).toBeInTheDocument()
     expect(screen.getByText('Current position')).toBeInTheDocument()
     expect(screen.getByText('You are here')).toBeInTheDocument()
   })

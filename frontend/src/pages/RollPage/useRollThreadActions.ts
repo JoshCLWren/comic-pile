@@ -72,7 +72,8 @@ function poolRefreshSettledErrored(): boolean {
   )
 }
 
-const POOL_REFRESH_FAILED_REASON = 'the Roll pool did not refresh. Refresh the page to see the new order.'
+const POOL_REFRESH_FAILED_REASON =
+  'the comics in this roll did not refresh. Refresh the page to see the new order.'
 
 /**
  * Owns the thread action sheet handlers, die selection and the confirmed
@@ -268,7 +269,7 @@ export function useRollThreadActions({
       setIsShuffleOpen(false)
     } catch (error) {
       console.error('Shuffle failed:', error)
-      setShuffleError(`Failed to shuffle pool: ${getApiErrorDetail(error)}`)
+      setShuffleError(`Failed to shuffle comics in this roll: ${getApiErrorDetail(error)}`)
     }
   }
 

@@ -181,7 +181,7 @@ test.describe('Issue #3626: creator issue deep links', () => {
     )
     await page.goto('/creators/creator:1672', { waitUntil: 'domcontentloaded' })
     await page
-      .getByRole('link', { name: 'Open Hellboy Deep Link #115 in its thread' })
+      .getByRole('link', { name: 'Open Hellboy Deep Link #115 in its series' })
       .click()
 
     await expect(page).toHaveURL(new RegExp(`/thread/${hellboy.id}\\?issue=${target.id}#issue-${target.id}$`))
@@ -245,7 +245,7 @@ test.describe('Issue #3626: creator issue deep links', () => {
     // This is the exact QA repro from #3626: "click any issue row" in the
     // creator's Rated list used to land on the series page top.
     const rowLink = page.getByRole('link', {
-      name: 'Open Hellboy Rated Row #96 in its thread',
+      name: 'Open Hellboy Rated Row #96 in its series',
     })
     await expect(rowLink).toBeVisible()
     await expect(rowLink).toHaveAttribute(

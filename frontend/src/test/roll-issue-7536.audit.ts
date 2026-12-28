@@ -83,13 +83,13 @@ for (const viewport of viewports) {
 
     // Approved spec v1 (issue 7496 comment 7888854041), State 1 Ready:
     // "Not on screen: ... ‹ ⏸ › controls". Issue 7536 allows "a clearly
-    // labelled 'Browse the pool' control" instead. Issue 8014 adds the
+    // labelled 'Browse creators' control" instead. Issue 8014 adds the
     // "Show my covers" toggle so the reader can return to the default wall;
     // no other controls belong on the creator wall.
     for (const name of ['Previous creator', 'Pause slideshow', 'Play slideshow', 'Next creator']) {
       await expect(wall.getByRole('button', { name })).toHaveCount(0)
     }
-    const browse = wall.getByRole('button', { name: 'Browse the pool', exact: true })
+    const browse = wall.getByRole('button', { name: 'Browse creators', exact: true })
     const showMyCovers = wall.getByRole('button', { name: 'Show my covers', exact: true })
     await expect(browse).toBeVisible()
     await expect(showMyCovers).toBeVisible()
