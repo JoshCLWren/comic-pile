@@ -10,6 +10,7 @@ import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import { ToastProvider } from '../contexts/ToastProvider'
 import type { RecordedRequest } from '../test/network-budget/requestLedger'
 import type { ThreadListItem } from '../types'
+import { cast } from '../utils/cast'
 import { createMockThread } from './queueThreadCardTestUtils'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
@@ -47,8 +48,8 @@ function createDataTransfer(): DataTransfer {
   return {
     dropEffect: 'move',
     effectAllowed: 'move',
-    files: [] as unknown as FileList,
-    items: [] as unknown as DataTransferItemList,
+    files: cast<FileList>(Object.freeze([])),
+    items: cast<DataTransferItemList>({ length: 0, add: () => {}, clear: () => {} }),
     types: [],
     clearData: vi.fn(),
     getData: vi.fn(),
@@ -143,6 +144,8 @@ beforeEach(() => {
     ...Object.fromEntries(threads.map((thread) => [
       `PATCH /api/v2/queue-entries/${thread.id}`,
       (request: RecordedRequest) => {
+        // SAFETY: this test's transport receives the app's move payload, a
+        // JSON object with a numeric destination `position`.
         const body = JSON.parse(request.body ?? '{}') as { position: number }
         moveRequests.push({ threadId: thread.id, position: body.position })
         return { data: { thread_id: thread.id, position: body.position, ordering_version: 2 } }
