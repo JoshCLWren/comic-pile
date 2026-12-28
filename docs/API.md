@@ -71,14 +71,14 @@ response schemas, bounds, and status codes come from the generated contracts.
 | Health | `GET /api/v2/health` (public process liveness) |
 | Auth | `POST /api/v2/auth/register`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password`; `GET /api/v2/auth/csrf`, `me` |
 | Queue | `GET /api/v2/threads` (active queue by default; `collection=completed|excluded|stale` filtered reads; `order_by` aliases `sort`; stale uses `days` horizon + stable keyset cursor and canonical eligibility projection); `GET`/`PATCH /api/v2/queue-entries/{thread_id}`; `POST /api/v2/queue-orders`; per-thread exclude/restore and reactivate use the v2 resources described below |
-| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; completed/excluded/stale reads are served by `GET /api/v2/threads?collection=...`; retained v1 Thread operations are the `set-pending` write and the #5707 action dispatcher; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
+| Threads and issues | `GET /api/v2/threads/{thread_id}` for thread detail; per-thread exclude/restore and reactivate use the v2 resources described below; completed/excluded/stale reads are served by `GET /api/v2/threads?collection=...`; issue creation at `POST /api/v2/threads/{thread_id}/issues`; ordering at `PUT /api/v2/threads/{thread_id}/issue-order`; issue cards and direct read/rate at `POST /api/v2/issues/cards` and `PATCH /api/v2/issues/{issue_id}` |
 | Roll | `POST /api/v2/roll/offer`, `dice-command`, `reset`, `unsnooze`, `switch-prerequisite`; `GET /api/v2/roll/die-state`, `eligible-issue-ids` |
 | Reading Lists | `GET`/`POST /api/v2/reading-lists`; list CRUD, `reader`, export, issue candidates, overlap decisions, and adoption commits under `/api/v2/reading-lists/{list_id}/...` |
 | Reading constraints | `POST /api/v2/reading-boundaries`; `GET`/`PUT /api/v2/reading-mode`; reading-mode suggestion/dismissal resources |
-| Dependencies | Writes and blocked-list reads under `/api/v2/dependencies...`; retained thread-dependency reads in the same-path contract |
+| Dependencies | Reads and writes under `/api/v2/dependencies...` |
 | Reading history | Chronological durable history is `GET /api/v2/activity`; exact issue-create/Edit Series correction is the sessionless `POST /api/v2/undo/snapshots/{snapshot_id}/restore` (#3230) |
-| ComicVine and CBL | Search, resolve, series import/status/roster, issue import, identity, and metadata correction resources under `/api/v2/comicvine...`; canonical shared-catalog reads are `GET /api/v2/cblSources` (`filter`, `order_by`, `page_size`, `page_token`), `GET /api/v2/cblSources/{source_id}`, and `GET /api/v2/cblOccurrences?filter=...`; retained CBL adoption previews under `/api/v1/issue-identity/...`; commits use `/api/v2/reading-lists/{list_id}/adoption-commits` |
-| Creators, tags, releases | Creator reads under `/api/v2/creators...`; tag CRUD/usage/effective tags/assignments under `/api/v2/tags...`; `GET /api/v2/releases` plus retained release operations in the same-path contract |
+| ComicVine and CBL | Search, resolve, series import/status/roster, issue import, identity, and metadata correction resources under `/api/v2/comicvine...`; canonical shared-catalog reads are `GET /api/v2/cblSources` (`filter`, `order_by`, `page_size`, `page_token`), `GET /api/v2/cblSources/{source_id}`, and `GET /api/v2/cblOccurrences?filter=...`; commits use `/api/v2/reading-lists/{list_id}/adoption-commits` |
+| Creators, tags, releases | Creator reads under `/api/v2/creators...`; tag CRUD/usage/effective tags/assignments under `/api/v2/tags...`; releases under `/api/v2/releases` |
 | Feedback | Canonical AIP-133 Create `POST /api/v2/bugReports` (201 with AIP-122 `name` = `bugReports/<issue number>`, stable `id`, `issue_url`; no `Location` header because the collection has no Get method); #5956 retired the `/api/v1/bug-reports/` and `/api/bug-reports/` aliases, which now return the Rust JSON 404 |
 | Demo | `GET /api/v2/demo-roll` (public fabricated fixture, no database reads or writes) |
 
@@ -239,7 +239,7 @@ the exact settings.
 ## Regeneration and validation
 
 ```sh
-pnpm run generate:api-contract  # needs cargo: Rust contracts -> committed openapi.json snapshot + types + client
+pnpm run generate:api-contract  # needs cargo: Rust router -> committed openapi.json snapshot + types
 pnpm run generate:api-types     # Node only: openapi.ts from the committed snapshot
 pnpm run check:api-contract     # needs cargo: fail unless the committed snapshot matches the Rust router
 ```
@@ -248,8 +248,8 @@ The `frontend` pnpm `predev`/`prebuild`/`prelint`/`pretypecheck`/`pretest` hooks
 `generate_api_artifacts.mjs --ensure`, which uses Node only and skips work when the snapshot
 and generators are unchanged, so a clean checkout builds, typechecks and tests without Rust.
 
-Only the snapshot `frontend/src/generated/openapi.json` is committed; the other
-generated files are gitignored build outputs. CI's drift guard regenerates the
+Only the snapshot `frontend/src/generated/openapi.json` is committed; the rendered
+`openapi.ts` is a gitignored build output. CI's drift guard regenerates the
 snapshot from Rust, and the frontend typecheck runs against types rendered from it.
 Never hand-edit the generated JSON or TypeScript, or hand-merge the snapshot.
 

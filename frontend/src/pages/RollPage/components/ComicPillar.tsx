@@ -225,7 +225,7 @@ export function ComicPillar({
               ) : null}
               {!manual && <p
                 data-testid="comic-progress-line"
-                className="flex flex-wrap gap-x-0 text-[11px] font-bold text-[var(--theme-text-dim)]"
+                className="text-[11px] font-bold text-[var(--theme-text-dim)]"
               >
                 {progressItems.map((item, index) => (
                   <span key={item} className="whitespace-nowrap">

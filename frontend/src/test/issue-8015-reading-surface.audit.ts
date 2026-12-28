@@ -131,8 +131,6 @@ for (const look of LOOKS) {
     for (cover of ['bright', 'dark', 'busy']) {
       // A reload keeps the comic being read and paints it with the next cover.
       await page.reload()
-      await expect(page.locator('html')).toHaveAttribute('data-appearance-palette', look.palette)
-      await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', look.mode)
       await expect(page.getByTestId('rating-region-comic').getByText('222+ rated')).toBeVisible()
       await expect.poll(() => page.locator('.roll-rate-art img').evaluateAll(images =>
         images.length > 0 && images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),

@@ -64,9 +64,6 @@ test('#7515 saving a tag filter changes the pool without a follow-up GET', async
   }, { once: true }))
   const response = page.waitForResponse(res => res.url().endsWith('/api/v2/roll/offer') && res.request().method() === 'POST')
   try {
-    // Focus pauses the continuous idle animation so Playwright's click
-    // stability check does not race the 3D canvas.
-    await die.focus()
     await die.click()
     await requested
     await page.clock.runFor(2000)

@@ -279,17 +279,20 @@ test('ignores an auth failure that arrives after the provider unmounts', async (
   })
 })
 
-test.each([
-  ['/queue', /^my comics$/i],
-  ['/history', /^history$/i],
-  ['/glossary', /glossary|help/i],
-  ['/thread/1', /saga/i],
-])('loads retained authenticated lazy route %s', async (path, heading) => {
+test('loads each retained authenticated lazy route', async () => {
   signIn()
-  const { unmount } = renderWithAuth(path)
-  await settleAuthenticatedRoute()
-  await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
-  unmount()
+  const routes: Array<[string, RegExp]> = [
+    ['/queue', /^my comics$/i],
+    ['/history', /^history$/i],
+    ['/glossary', /glossary|help/i],
+    ['/thread/1', /saga/i],
+  ]
+  for (const [path, heading] of routes) {
+    const { unmount } = renderWithAuth(path)
+    await settleAuthenticatedRoute()
+    await waitFor(() => expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument())
+    unmount()
+  }
 })
 
 test.each([

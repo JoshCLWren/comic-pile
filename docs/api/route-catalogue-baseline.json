@@ -202,78 +202,7 @@
       ]
     }
   ],
-  "v1_operations": [
-    {
-      "method": "GET",
-      "path": "/api/v1/reading-order-groups/",
-      "runtime": "native-rust",
-      "status": "native Rust",
-      "owning_issue": 4841,
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/reading-order-groups/",
-      "runtime": "native-rust",
-      "status": "native Rust",
-      "owning_issue": 4841,
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ]
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/v1/reading-order-groups/{group_id}",
-      "runtime": "native-rust",
-      "status": "native Rust",
-      "owning_issue": 4841,
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/reading-order-groups/{group_id}",
-      "runtime": "native-rust",
-      "status": "native Rust",
-      "owning_issue": 4841,
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ]
-    },
-    {
-      "method": "PATCH",
-      "path": "/api/v1/reading-order-groups/{group_id}",
-      "runtime": "native-rust",
-      "status": "native Rust",
-      "owning_issue": 4841,
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/reading-order-groups/{group_id}/detail",
-      "runtime": "native-rust",
-      "status": "native Rust",
-      "owning_issue": 4841,
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ]
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/reading-order-groups/{group_id}/order",
-      "runtime": "native-rust",
-      "status": "native Rust",
-      "owning_issue": 4841,
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ]
-    }
-  ],
+  "v1_operations": [],
   "unversioned_operations": [],
   "retired_legacy_operations": [
     {

@@ -11,7 +11,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     // #6766: the v1 CBL source reads (list/{list_id}/by-comicvine-issue)
     // are retired. Canonical discovery lives under v2 CBL routes, so this
     // family no longer mounts the legacy v1 handlers.
-    let _ = issue_identity::contract_routes;
     //
     // #6502: the v1 CBL source comparison POST and the v1 reading-list
     // candidate read were retired here; they remain only as explicit 404
@@ -29,10 +28,4 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // the v1 CBL source reads are retired (#6766) and not part of this
     // v2 document.
     crate::issue_cover::contract_routes().into_openapi()
-}
-
-/// The v1 CBL source reads are retired (#6766); no same-path contract is
-/// published. Canonical discovery is documented under the v2 CBL routes.
-pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
-    utoipa::openapi::OpenApi::default()
 }

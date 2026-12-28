@@ -213,21 +213,6 @@ mod tests {
             .cloned()
             .collect();
 
-        // Operations published by the retained same-path contract instead of
-        // the canonical v2 document (for example a family that keeps its
-        // pre-cutover wire contract and therefore contributes nothing here).
-        // They are registered, just not as native-v2 operations, so they
-        // satisfy the mounted-without-registration check below. This is
-        // derived from the contracts, not a hand-maintained skip list.
-        let same_path_doc = serde_json::to_value(crate::same_path_openapi::same_path_openapi())
-            .expect("same-path OpenAPI document");
-        let same_path_only: BTreeSet<String> = same_path_doc["paths"]
-            .as_object()
-            .expect("same-path paths")
-            .keys()
-            .filter(|p| p.starts_with("/api/v2/") && !openapi_paths.contains(*p))
-            .cloned()
-            .collect();
 
         // Collect mounted /api/v2 paths from the two registration shapes
         // the single router (#6754) actually uses: literal `.route("…")`
@@ -256,6 +241,22 @@ mod tests {
                 collect_annotation_paths(&src, &mut mounted);
             }
         }
+
+        // #6766: no v1 or bare legacy domain routes may remain mounted.
+        let retired_mounted: Vec<_> = mounted
+            .iter()
+            .filter(|p| {
+                p.starts_with("/api/v1/")
+                    || (p.starts_with("/api/")
+                        && !p.starts_with("/api/v2/")
+                        && p.as_str() != "/api/metrics")
+            })
+            .cloned()
+            .collect();
+        assert!(
+            retired_mounted.is_empty(),
+            "retired v1/bare domain routes are still mounted (retire them, do not hide from contract): {retired_mounted:?}"
+        );
 
         // Every registered v2 path must be mounted (or be a custom method on a mounted base/wildcard).
         let unmounted: Vec<_> = openapi_paths
@@ -295,7 +296,6 @@ mod tests {
         let exempt: BTreeSet<&str> = crate::routes::undocumented_v2_paths_all();
         let unregistered: BTreeSet<String> = mounted
             .difference(&openapi_paths)
-            .filter(|p| !same_path_only.contains(p.as_str()))
             .filter(|p| !p.contains("{*"))
             .cloned()
             .collect();

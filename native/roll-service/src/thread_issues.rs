@@ -2067,24 +2067,20 @@ mod tests {
 
     #[test]
     fn retired_v1_thread_issue_routes_stay_out_of_the_published_contract() {
-        let same_path =
-            serde_json::to_value(crate::same_path_openapi::same_path_openapi()).unwrap();
         let canonical = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
-        for document in [&same_path, &canonical] {
-            let paths = &document["paths"];
-            for (retired, method) in [
-                ("/api/v1/threads/{thread_id}/issues", "post"),
-                ("/api/v1/threads/{thread_id}/issues/creators", "get"),
-                ("/api/v1/threads/{thread_id}/issues:reorder", "post"),
-            ] {
-                assert!(
-                    paths.get(retired).and_then(|p| p.get(method)).is_none(),
-                    "{method} {retired} is still published"
-                );
-            }
+        let paths = &canonical["paths"];
+        for (retired, method) in [
+            ("/api/v1/threads/{thread_id}/issues", "post"),
+            ("/api/v1/threads/{thread_id}/issues/creators", "get"),
+            ("/api/v1/threads/{thread_id}/issues:reorder", "post"),
+            ("/api/v1/threads/{thread_id}:migrateToIssues", "post"),
+            ("/api/v1/threads/{thread_id}:migrateToIssuesSimple", "post"),
+            ("/api/v1/threads/{thread_id}:setCurrentIssue", "post"),
+        ] {
+            assert!(
+                paths.get(retired).and_then(|p| p.get(method)).is_none(),
+                "{method} {retired} is still published"
+            );
         }
-        assert!(
-            same_path["paths"]["/api/v1/threads/{thread_id}:migrateToIssues"]["post"].is_object()
-        );
     }
 }

@@ -25,8 +25,7 @@ executing language; check the derived catalogue
 The public bare `/health`, `/docs`, `/redoc`, and `/openapi.json` URLs
 return **404 at Vercel ingress**. They neither start a runtime nor return
 `index.html` from the SPA fallback. Use `/api/v2/health` for production
-liveness, and read the checked-in generated OpenAPI schemas at
-`native/contracts/v2-runtime.openapi.json` and the merged contract at
+liveness, and read the checked-in generated OpenAPI snapshot at
 `frontend/src/generated/openapi.json`.
 
 Backend routes precede filesystem and SPA fallback rules, so unknown API

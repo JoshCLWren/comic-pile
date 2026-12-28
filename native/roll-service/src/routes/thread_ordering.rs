@@ -6,22 +6,9 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
-        // #5958: the `{thread_id}:action` dispatcher stays mounted only for
-        // the still-open #5707 (migrate/current-issue) migration. #5979
-        // retired the blocking-info action after its v2 eligibility
-        // replacements landed; no new caller may use these v1 custom methods.
-        .route(
-            "/api/v1/threads/{thread_id}",
-            post(thread_ordering::post_thread_action),
-        )
-        .route(
-            "/api/v1/threads/{thread_id}/dependency-order-check",
-            get(thread_ordering::check_thread_dependency_order),
-        )
         // #5958: all v1 issue-list, creator, reorder, validation and
         // reading-order Thread slices are retired; their v2 resources are the
         // only live surface.
@@ -38,11 +25,4 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     let mut doc = crate::thread_ordering::contract_routes().into_openapi();
     doc = doc.merge_from(crate::thread_eligibility::contract_routes().into_openapi());
     doc
-}
-
-/// Same-path registration for the retained v1 thread-action surface
-/// (migrate/current-issue and the dependency-order check).
-/// Published from its documented handlers (#7425).
-pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
-    crate::thread_ordering::ThreadOrderingApi::openapi()
 }
