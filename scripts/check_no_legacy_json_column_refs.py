@@ -11,6 +11,8 @@ The drop contracts retire these legacy columns:
   - release_sync_runs.user_failures (#7662)
   - snapshots.session_state (#7656)
   - snapshots.thread_states (#7656)
+  - reader_history_records.row_data (#7657)
+  - reader_history_events.row_data (#7657)
 
 #7658 retires ``evidence_json`` on the five mapping tables
 (issue_external_identity_mappings, global_comicvine_issue_mappings,
@@ -65,6 +67,11 @@ LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
     "global_comicvine_mapping_conflicts": ("evidence_json",),
     "global_comicvine_series_mappings": ("evidence_json",),
     "global_cbl_definition_unresolved_references": ("evidence_json",),
+    # #7657: the typed archive tables are the only copy of the archived
+    # rows; the journal's rollback JSON and the event view's rebuilt JSON
+    # column are retired by the drop.
+    "reader_history_records": ("row_data",),
+    "reader_history_events": ("row_data",),
 }
 
 # References that sit far from their SQL statement (Rust parameter lists and
@@ -238,11 +245,11 @@ def main() -> int:
                 continue
             hits.extend(file_hits(path, text))
     if hits:
-        print("legacy JSON column references remain (#7656, #7660, #7662):", file=sys.stderr)
+        print("legacy JSON column references remain (#7656, #7660, #7657, #7662):", file=sys.stderr)
         for hit in hits:
             print(f"  {hit}", file=sys.stderr)
         return 1
-    print("ok: no legacy JSON column references (#7656, #7660, #7662)")
+    print("ok: no legacy JSON column references (#7656, #7660, #7657, #7662)")
     return 0
 
 
