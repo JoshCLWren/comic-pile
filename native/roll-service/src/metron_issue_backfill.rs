@@ -9,10 +9,7 @@
 #![forbid(unsafe_code)]
 
 use crate::{db, metron_provider, ApiError, AppState};
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Instant};
 
 mod sql;
 
@@ -20,7 +17,6 @@ pub(crate) const DEFAULT_MAX_IDENTITIES_PER_RUN: i64 = 100;
 /// Conservative request budget: two Metron calls per matched issue (lookup +
 /// detail), one per miss. Leaves room for series status checks and new comics.
 pub(crate) const DEFAULT_MAX_REQUESTS: usize = 200;
-const NO_MATCH_RECHECK_DAYS: i64 = 30;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BackfillReport {
@@ -28,7 +24,6 @@ pub(crate) struct BackfillReport {
     pub filled: usize,
     pub missing: usize,
     pub failed: usize,
-    pub skipped: usize,
     pub rate_limited: bool,
     pub requests_made: usize,
 }
@@ -87,6 +82,7 @@ pub(crate) async fn run(
         if report.requests_made >= budget.max_requests {
             break;
         }
+
         let identity_id: i32 = row.get(0);
         let external_id: String = row.get(1);
         report.checked += 1;
@@ -98,47 +94,53 @@ pub(crate) async fn run(
             continue;
         };
 
-        // Budget: lookup consumes one request; detail (if found) consumes another.
+        // Request 1: lookup Metron issue id by ComicVine id.
+        report.requests_made += 1;
+        let metron_id =
+            match metron_provider::lookup_issue_id_by_comicvine_id(&state.outbound, api_key, cv_id)
+                .await
+            {
+                Ok(Some(id)) => id,
+                Ok(None) => {
+                    match persist_none(state, identity_id).await {
+                        Ok(()) => report.missing += 1,
+                        Err(error) => {
+                            tracing::warn!(
+                                identity_id,
+                                error_kind = crate::error_kind(&error),
+                                "metron issue backfill miss persist failed"
+                            );
+                            report.failed += 1;
+                        }
+                    }
+                    continue;
+                }
+                Err(metron_provider::MetronFailure::RateLimited { retry_after_seconds }) => {
+                    tracing::info!(
+                        identity_id,
+                        retry_after_seconds,
+                        "metron issue backfill paused by rate limit"
+                    );
+                    report.rate_limited = true;
+                    break;
+                }
+                Err(metron_provider::MetronFailure::NotConfigured) => break,
+                Err(failure) => {
+                    tracing::warn!(identity_id, ?failure, "metron issue backfill lookup failed");
+                    report.failed += 1;
+                    continue;
+                }
+            };
+
+        // Request 2: fetch detail. Respect remaining budget.
         if report.requests_made >= budget.max_requests {
+            // Don't leave this identity half-finished; it will be retried.
             break;
         }
         report.requests_made += 1;
-        let lookup = metron_provider::lookup_issue_by_comicvine_id(
-            &state.outbound,
-            api_key,
-            cv_id,
-        )
-        .await;
-        match lookup {
-            Ok(Some(facts)) => {
-                // lookup_issue_by_comicvine_id made 2 requests (list + detail)
-                // when it found a match; count the detail request too.
-                report.requests_made += 1;
-                match persist_matched(state, identity_id, &facts).await {
-                    Ok(()) => report.filled += 1,
-                    Err(error) => {
-                        tracing::warn!(
-                            identity_id,
-                            error_kind = crate::error_kind(&error),
-                            "metron issue backfill persist failed"
-                        );
-                        report.failed += 1;
-                    }
-                }
-            }
-            Ok(None) => {
-                match persist_none(state, identity_id).await {
-                    Ok(()) => report.missing += 1,
-                    Err(error) => {
-                        tracing::warn!(
-                            identity_id,
-                            error_kind = crate::error_kind(&error),
-                            "metron issue backfill miss persist failed"
-                        );
-                        report.failed += 1;
-                    }
-                }
-            }
+        let facts = match metron_provider::get_issue_facts(&state.outbound, api_key, metron_id).await
+        {
+            Ok(facts) => facts,
             Err(metron_provider::MetronFailure::RateLimited { retry_after_seconds }) => {
                 tracing::info!(
                     identity_id,
@@ -146,25 +148,29 @@ pub(crate) async fn run(
                     "metron issue backfill paused by rate limit"
                 );
                 report.rate_limited = true;
-                // The failed lookup consumed one request; don't record as missing.
-                report.checked = report.checked.saturating_sub(0); // keep checked count
                 break;
             }
             Err(metron_provider::MetronFailure::NotConfigured) => break,
             Err(failure) => {
+                tracing::warn!(identity_id, ?failure, "metron issue backfill detail failed");
+                report.failed += 1;
+                continue;
+            }
+        };
+
+        match persist_matched(state, identity_id, &facts).await {
+            Ok(()) => report.filled += 1,
+            Err(error) => {
                 tracing::warn!(
                     identity_id,
-                    ?failure,
-                    "metron issue backfill lookup failed"
+                    error_kind = crate::error_kind(&error),
+                    "metron issue backfill persist failed"
                 );
                 report.failed += 1;
             }
         }
     }
 
-    // Identities intentionally left untouched (budget/deadline) are not errors.
-    let _ = NO_MATCH_RECHECK_DAYS;
-    let _ = Duration::from_secs(0);
     Ok(report)
 }
 
