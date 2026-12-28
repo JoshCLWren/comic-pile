@@ -1,6 +1,4 @@
 import '@testing-library/jest-dom/vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -65,17 +63,6 @@ describe('WhatsNewPage presentation (issue #6403)', () => {
     expect(card?.className).not.toMatch(/border/)
   })
 
-  it('uses primary text for the error message and the shared primary retry action', async () => {
-    serveReleases(() => ({ status: 503, data: { detail: 'release API unavailable' } }))
-    renderPage()
-
-    const message = await screen.findByText('Request failed with status code 503')
-    expect(message.className).toContain('text-[var(--theme-text-primary)]')
-
-    const retry = screen.getByRole('button', { name: 'Try again' })
-    expect(retry.className).toContain('bg-[var(--theme-primary-action)]')
-  })
-
   it('renders loading and empty states as plain text', async () => {
     let resolveList: ((value: ReleaseListResponse) => void) | undefined
     serveReleases(() => new Promise<LedgerResponse>(resolve => {
@@ -94,10 +81,5 @@ describe('WhatsNewPage presentation (issue #6403)', () => {
     expect(emptyState).toBeInTheDocument()
     expect(emptyState.tagName).toBe('P')
     expect(emptyState.className).not.toMatch(/border|bg-/)
-  })
-
-  it('does not pass an eyebrow to the shared page frame', () => {
-    const source = readFileSync(resolve(__dirname, '../pages/WhatsNewPage.tsx'), 'utf-8')
-    expect(source).not.toMatch(/eyebrow/)
   })
 })

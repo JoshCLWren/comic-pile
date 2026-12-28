@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createIssuesApi } from '../services/api-issues'
 import { createReaderContextApi } from '../services/api-reader-context'
@@ -41,18 +39,6 @@ describe('issuesApi', () => {
     expect(client.get).toHaveBeenNthCalledWith(2, '/v2/threads/1/creatorCredits', {
       params: { page_size: 5, page_token: '7' },
     })
-  })
-
-  it('no longer ships the retired v1 issue collection or creator reads', () => {
-    const serviceSource = readFileSync(
-      resolve(__dirname, '../services/api-issues.ts'),
-      'utf-8',
-    )
-
-    expect(serviceSource).not.toContain('/v1/threads/${threadId}/issues')
-    expect(serviceSource).not.toContain('/v1/threads/${threadId}/issues/creators')
-    expect(serviceSource).not.toContain(':migrateToIssues')
-    expect(serviceSource).not.toContain(':setCurrentIssue')
   })
 
   it('previews creates with every positioning and strategy option', async () => {

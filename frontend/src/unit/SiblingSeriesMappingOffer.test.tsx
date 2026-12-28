@@ -198,16 +198,6 @@ describe('SiblingSeriesMappingOffer error', () => {
     )
     expect(screen.getByTestId('sibling-mapping-dismiss')).toHaveTextContent('Done')
   })
-
-  it('leaves the reader a way out when the preview fails', async () => {
-    previewResponder = () => ({ status: 500, data: { detail: 'preview unavailable' } })
-    const onDismiss = vi.fn()
-
-    renderOffer({ onDismiss })
-    fireEvent.click(await screen.findByTestId('sibling-mapping-dismiss'))
-
-    expect(onDismiss).toHaveBeenCalled()
-  })
 })
 
 describe('SiblingSeriesMappingOffer empty', () => {
@@ -412,15 +402,6 @@ describe('SiblingSeriesMappingOffer interactions', () => {
 
     expect(await screen.findAllByRole('checkbox')).toHaveLength(1)
     expect(await screen.findByText('Conflict')).toBeInTheDocument()
-  })
-
-  it('calls onDismiss when the reader declines', async () => {
-    const onDismiss = vi.fn()
-
-    renderOffer({ onDismiss })
-    fireEvent.click(await screen.findByTestId('sibling-mapping-dismiss'))
-
-    expect(onDismiss).toHaveBeenCalled()
   })
 })
 

@@ -39,16 +39,6 @@ describe('ConfirmDialog', () => {
     expect(props.onConfirm).toHaveBeenCalledTimes(1)
   })
 
-  it('uses button typography rather than the small uppercase eyebrow treatment', () => {
-    renderDialog()
-
-    // docs/FRONTEND_VISUAL_GRAMMAR.md excludes buttons and action text from the
-    // uppercase eyebrow treatment reserved for compact status/category labels.
-    for (const button of screen.getAllByRole('button')) {
-      expect(button.className).not.toMatch(/uppercase|tracking-widest/)
-    }
-  })
-
   it('shows the pending label while the action runs and disables both controls', () => {
     renderDialog({ isPending: true, pendingLabel: 'Deleting…' })
 

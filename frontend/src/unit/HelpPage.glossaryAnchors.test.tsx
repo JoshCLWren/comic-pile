@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
 import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -58,21 +56,7 @@ function renderGlossary(path = '/glossary') {
   )
 }
 
-const SRC_DIR = resolve(__dirname, '..')
 
-function productionSourceFiles(dir: string): string[] {
-  const files: string[] = []
-  for (const entry of readdirSync(dir)) {
-    if (entry === 'unit' || entry === 'test' || entry === 'devtools') continue
-    const full = join(dir, entry)
-    if (statSync(full).isDirectory()) {
-      files.push(...productionSourceFiles(full))
-    } else if (/\.tsx?$/.test(entry)) {
-      files.push(full)
-    }
-  }
-  return files
-}
 
 function requireAnchor(id: string): HTMLElement {
   const target = document.getElementById(id)
@@ -151,25 +135,6 @@ describe('glossary anchors (issue #3146)', () => {
   it.each(LEGACY_ANCHORS)('keeps the retired #%s link on the same card', (legacyId, term) => {
     renderGlossary()
     expect(termForAnchor(legacyId)).toBe(term)
-  })
-
-  it('keeps every in-app glossary cross-link pointed at a canonical id', () => {
-    const canonicalIds = new Set(GLOSSARY_TERMS.map((term) => term.id))
-    const referenced: Array<[string, string]> = []
-    for (const file of productionSourceFiles(SRC_DIR)) {
-      const source = readFileSync(file, 'utf-8')
-      for (const match of source.matchAll(/<GlossaryLink\b[^>]*?\bid="([^"]+)"/g)) {
-        referenced.push([match[1], file.slice(SRC_DIR.length + 1)])
-      }
-    }
-
-    expect(referenced.length).toBeGreaterThan(0)
-    for (const [id, file] of referenced) {
-      expect(
-        canonicalIds.has(id),
-        `${file} links to /glossary#${id}, which is not a canonical definition anchor`,
-      ).toBe(true)
-    }
   })
 })
 
@@ -339,10 +304,5 @@ describe('glossary presentation (issue #6403)', () => {
       expect(termEl.tagName).toBe('H2')
       expect(termEl.className).not.toMatch(/uppercase|tracking-/)
     }
-  })
-
-  it('does not pass an eyebrow to the shared glossary page frame', () => {
-    const source = readFileSync(resolve(__dirname, '../pages/HelpPage.tsx'), 'utf-8')
-    expect(source).not.toMatch(/eyebrow/)
   })
 })

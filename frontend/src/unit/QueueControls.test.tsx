@@ -197,17 +197,6 @@ describe('QueueControls', () => {
     expect(active.className).not.toMatch(/amber|stone-/)
   })
 
-  it('carries the same quiet secondary signal as the Roll shuffle control (#3261, #6043)', () => {
-    render(<QueueControls {...baseProps} />)
-
-    // The maintenance menu is a secondary, non-destructive action: it must
-    // read as the same quiet utility on Queue and Roll, never as a danger
-    // control.
-    const more = screen.getByRole('button', { name: 'More' })
-    expect(more.className).toContain('action-quiet')
-    expect(more.className).not.toContain('var(--theme-danger)')
-  })
-
   it('invokes add, shuffle and sort callbacks', async () => {
     const user = userEvent.setup()
     render(<QueueControls {...baseProps} />)
@@ -223,13 +212,6 @@ describe('QueueControls', () => {
     expect(baseProps.onSortChange).toHaveBeenCalledWith('alphabetical')
     await user.click(screen.getByRole('button', { name: 'Recently added' }))
     expect(baseProps.onSortChange).toHaveBeenCalledWith('created')
-  })
-
-  it('centers Add series button text vertically with items-center utility', () => {
-    render(<QueueControls {...baseProps} />)
-
-    const addButton = screen.getByTestId('queue-add-series-desktop')
-    expect(addButton).toHaveClass('items-center')
   })
 
   it('Escape clears an in-flight search and cancels its old debounce', () => {

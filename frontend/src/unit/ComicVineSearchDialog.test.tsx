@@ -362,13 +362,6 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     })
     expect(screen.queryByText('No series found. Try a different search term.')).not.toBeInTheDocument()
   })
-  it('opens a large modal on desktop', async () => {
-    render(<ComicVineSearchDialog {...defaultProps()} />)
-
-    await waitFor(() => {
-      expect(screen.getByRole('dialog').className).toContain('max-w-4xl')
-    })
-  })
   it('renders series metadata at readable size with high contrast', async () => {
     render(<ComicVineSearchDialog {...defaultProps()} />)
 

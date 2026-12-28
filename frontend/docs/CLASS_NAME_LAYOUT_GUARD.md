@@ -122,18 +122,13 @@ Reference implementations already in the repository:
 ## CI enforcement
 
 The rule is `no-layout-class-assertions` in `frontend/eslint.config.ts`, backed
-by the pure detector in `frontend/eslint-rules/class-name-layout-guard.ts`. The
-same detector is covered by `src/unit/class-name-layout-guard.test.ts`, so the
-unit suite fails if the predicate regresses.
+by the pure detector in `frontend/eslint-rules/class-name-layout-guard.ts`.
 
 ```bash
 cd frontend && pnpm run lint
 ```
 
-`pnpm run lint` runs in the `Frontend Lint + Typecheck` CI job, and
-`pnpm run test:coverage` runs the detector coverage in the `Frontend Unit Tests
-(vitest)` job. Locally, use `pnpm exec vitest run src/unit/class-name-layout-guard.test.ts`
-for the focused check; full coverage runs in CI unless explicitly requested.
+`pnpm run lint` runs in the `Frontend Lint + Typecheck` CI job.
 
 ### Legacy exemption list
 

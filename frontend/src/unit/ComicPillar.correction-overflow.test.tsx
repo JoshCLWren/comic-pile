@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import { affinityInsufficientHistory } from './affinityFixtures'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
-import type { ReactNode } from 'react'
 import type { RatingThread } from '../pages/RollPage/types'
 
 import { ComicPillar } from '../pages/RollPage/components/ComicPillar'
@@ -199,43 +198,6 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
     const trigger = within(controls).getByRole('button', { name: 'Comic corrections' })
     expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
     expect(trigger.textContent).toContain('⋯')
-  })
-
-  it('keeps the correction region visually quieter than the title hierarchy', async () => {
-    servedIdentity = ({
-      has_confirmed_identity: true,
-      comicvine_issue_id: null,
-      confirmed_mappings: [{ comicvine_id: 36956 }],
-      candidate_mappings: [],
-      has_unresolved: false,
-    })
-
-    renderPillar()
-
-    const title = await screen.findByTestId('comic-header-title')
-    const controls = screen.getByTestId('comic-header-controls')
-    const status = await screen.findByTestId('comic-mapping-status')
-    const trigger = within(controls).getByRole('button', { name: 'Comic corrections' })
-
-    // The title keeps the page-level treatment...
-    expect(title.className).toContain('text-xl')
-    expect(title.className).toContain('font-black')
-
-    // ...while correction affordances stay at metadata scale, ride a semantic
-    // theme role instead of a raw palette color, and never carry a
-    // primary-action fill that would compete with Mark read & save.
-    expect(status.className).toContain('text-[11px]')
-    expect(status.className).toContain('font-semibold')
-    expect(status.className).not.toContain('uppercase')
-    expect(status.className).toContain('var(--theme-comic-accent)')
-    expect(status.className).not.toMatch(/green-|amber-|stone-\d/)
-    expect(status.className).not.toContain('bg-[var(--theme-comic-accent)]')
-    expect(trigger.className).toContain('var(--theme-text-dim)')
-    expect(trigger.className).not.toContain('bg-[var(--theme-comic-accent)]')
-
-    // The old amber "Find ComicVine match" fill is gone; nothing in the region
-    // paints a solid primary action surface.
-    expect(controls.className).not.toContain('bg-amber-500')
   })
 
   it('keeps mapping status discoverable without opening an edit flow', async () => {

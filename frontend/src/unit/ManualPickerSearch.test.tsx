@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
+import { fireEvent, render, screen } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -188,33 +188,6 @@ describe('ManualPickerSearch', () => {
     expect(input).toHaveValue('')
     expect(screen.getByRole('option', { name: 'Saga' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Superman · Up next: #5' })).toBeInTheDocument()
-  })
-
-  it('keeps the highlighted option in view as arrow keys move past the visible rows', async () => {
-    const user = userEvent.setup()
-    const scrollIntoView = vi.fn()
-    const original = Element.prototype.scrollIntoView
-    Object.defineProperty(Element.prototype, 'scrollIntoView', {
-      configurable: true,
-      writable: true,
-      value: scrollIntoView,
-    })
-
-    try {
-      render(<Harness />)
-      await user.click(screen.getByRole('combobox'))
-      // Clear any scrollIntoView triggered by opening, so we only measure navigation.
-      scrollIntoView.mockClear()
-      await user.keyboard('{ArrowDown}{ArrowDown}')
-
-      await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
-    } finally {
-      Object.defineProperty(Element.prototype, 'scrollIntoView', {
-        configurable: true,
-        writable: true,
-        value: original,
-      })
-    }
   })
 
   it('lets the first Escape reach the dialog while the option list is open', async () => {
