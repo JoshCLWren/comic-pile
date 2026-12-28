@@ -124,7 +124,8 @@ def test_ci_summary_keeps_workflow_and_shell_gates_without_factory_tests() -> No
         for path in sorted((ROOT / ".github" / "actions").glob("*/action.yml"))
     )
     summary = yaml.safe_load(ci)["jobs"]["check-all-jobs"]
-    assert {"script-guards", "workflow-guards"} <= set(summary["needs"])
+    assert "workflow-guards" in summary["needs"]
+    assert "uses: ./.github/actions/script-guards\n" in ci
     assert "factory-complete-tests" not in ci + actions
     assert "tests/test_factory_" not in ci + actions
     assert "test_factory_ci_scope.py" in ci + actions

@@ -33,11 +33,11 @@ Exactly five animations ship in v1:
 
 ## Pool-size-to-animation selection rule
 
-Supported die sizes are the fixed set **{4, 6, 8, 10, 12, 20}** (the sizes the existing die system supports).
+Supported die sizes are the fixed set **{2, 4, 6, 8, 10, 12, 20}** (the sizes the existing die system supports).
 
 1. **Pool size is 0:** no roll animation. The UI shows the existing empty-pool state; no animation is selected or recorded.
-2. **Pool size matches a supported die size (4, 6, 8, 10, 12, 20):** use `die`. This rule wins over user preference and rotation so the signature die is always used when the pool is a real die.
-3. **Pool size is 1, 2, 3, or any value > 20, or any other non-die value >= 1:** use one non-die animation (`wheel`, `longbox`, `deck`, `grid`) chosen by the preference/rotation rule below.
+2. **Pool size matches a supported die size (2, 4, 6, 8, 10, 12, 20):** use `die`. This rule wins over user preference and rotation so the signature die is always used when the pool is a real die.
+3. **Pool size is 1, 3, or any value > 20, or any other non-die value >= 1:** use one non-die animation (`wheel`, `longbox`, `deck`, `grid`) chosen by the preference/rotation rule below.
 
 "Matches a supported die size" means the eligible pool count is exactly that number (not "closest" and not "at most"). A pool of 7 uses a non-die animation; a pool of 6 uses the die.
 

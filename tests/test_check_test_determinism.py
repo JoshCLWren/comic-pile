@@ -322,12 +322,10 @@ class TestDeterminismGuardTests(unittest.TestCase):
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)
 
-        self.assertIn("  test-determinism-guard:\n", workflow)
-        self.assertIn("test-determinism-guard", needs_line)
-        self.assertIn(
-            "test_determinism_guard_result: ${{ needs.test-determinism-guard.result }}",
-            summary,
-        )
+        guards = workflow.split("  workflow-guards:\n", 1)[1].split("\n  build:\n", 1)[0]
+        self.assertIn("uses: ./.github/actions/test-determinism-guard\n", guards)
+        self.assertIn("workflow-guards", needs_line)
+        self.assertIn("workflow_guards_result: ${{ needs.workflow-guards.result }}", summary)
         self.assertIn("python3 scripts/check_test_determinism.py\n", action)
         self.assertIn('git archive "$HEAD_SHA"', action)
         self.assertIn(
@@ -349,7 +347,7 @@ class TestDeterminismGuardTests(unittest.TestCase):
                 with self.subTest(scope=scope, result=result):
                     rendered = scope_tests._render_summary(
                         script, fast_only, "success", scope=scope,
-                        results={"test-determinism-guard": result},
+                        results={"workflow-guards": result},
                     )
                     summary = subprocess.run(
                         ["bash", "-c", rendered], capture_output=True, text=True, check=False,
