@@ -214,7 +214,7 @@ async fn test_canonical_receipt_replay_uses_custom_cbl_list_id() {
             "../../migrate/migrations/U1797253709__cbl_adoption_receipt_canonical_list.sql"
         ))
         .await
-        .unwrap();
+        .unwrap;
 
     // Seed fixture
     seed_canonical_fixture(&client).await;
