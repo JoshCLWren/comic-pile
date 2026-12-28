@@ -1,0 +1,44 @@
+utc: 2026-12-28T10:28:33Z
+uptime: 86.78s load: 1.66 0.56 0.20
+processes: 171
+--- memory (MiB)
+               total        used        free      shared  buff/cache   available
+Mem:           15982        1916       10207          49        4251       14065
+Swap:           3071           0        3071
+--- disk
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   61G   84G  42% /
+/dev/root       145G   61G   84G  42% /
+--- top rss (KiB, name only)
+422020 hosted-compute-
+215072 Runner.Worker
+128488 provjobd2179497
+104568 Runner.Listener
+79484 dockerd
+56044 php-fpm8.5
+50368 containerd
+43792 ExtHandler
+36856 Daemon
+30164 networkd-dispat
+21476 php-fpm8.5
+21476 php-fpm8.5
+18176 systemd-journal
+17144 systemd
+14996 udisksd
+--- top cpu (name only)
+ 100 python3
+ 6.5 Runner.Worker
+ 4.8 hosted-compute-
+ 2.8 systemd
+ 1.7 provjobd2179497
+ 1.2 Runner.Listener
+ 1.1 pr/ttyS0
+ 0.7 hv_kvp_daemon
+--- kernel oom/kill
+--- shutdown/session signals
+2026-12-28T10:27:17+00:00 runnervmee2he python3[1281]: 2026-12-28T10:27:17.480708Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=e8931977-d5ed-4329-9ca2-a56cb39e1597, current=fa619bbd-8fc9-4964-9f0e-edbdb2d33e11). Resetting timestamp watermark due to reboot.
+2026-12-28T10:27:17+00:00 runnervmee2he systemd[1]: Stopping docker.service - Docker Application Container Engine...
+2026-12-28T10:27:17+00:00 runnervmee2he dockerd[1318]: time="2026-12-28T10:27:17.578066963Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
+2026-12-28T10:27:17+00:00 runnervmee2he dockerd[1318]: time="2026-12-28T10:27:17.578523340Z" level=info msg="Daemon shutdown complete"
+2026-12-28T10:27:17+00:00 runnervmee2he systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
+2026-12-28T10:27:18+00:00 runnervmee2he hosted-compute-agent[2352]: {"level":"INFO","ts":1798453638.2196453,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
