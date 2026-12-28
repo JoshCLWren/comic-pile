@@ -676,7 +676,7 @@ export default function RollPage() {
               </div>
             ) : null}
 
-            {!rateWorkspaceOpen && lastRead != null && showLastRead && (
+            {!rateWorkspaceOpen && lastRead != null && showLastRead && rating.lastRated == null && (
               <FloatingPanel
                 isOpen={showLastRead}
                 title="Last read"
@@ -691,18 +691,16 @@ export default function RollPage() {
                 />
               </FloatingPanel>
             )}
-            {!rateWorkspaceOpen && lastRead == null && rating.lastRated != null && (
+            {!rateWorkspaceOpen && rating.lastRated != null && (
               <FloatingPanel
                 isOpen={rating.lastRated != null}
                 title="Just rated"
                 onClose={rating.clearLastRated}
                 data-testid="post-rate-floating-panel"
               >
-                <PostRateCopyPrompt
-                  reference={rating.lastRated}
-                  onDismiss={rating.clearLastRated}
-                  embedded
-                />
+                <PostRateCopyPrompt reference={rating.lastRated} onDismiss={rating.clearLastRated}
+                  onUndo={() => { void rating.undoLastRating() }} undoPending={rating.undoPending}
+                  canUndo={rating.lastRated?.undoSnapshotId != null} embedded />
               </FloatingPanel>
             )}
 
