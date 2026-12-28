@@ -122,7 +122,7 @@ export default function CblBrowserPage() {
       ? queryKeys.cblSources.preview(selectedSource.id)
       : queryKeys.cblSources.preview(0),
     queryFn: () => {
-      if (!selectedSource) throw new Error('Choose a CBL source first.')
+      if (!selectedSource) throw new Error('Choose a shared reading list first.')
       return cblSourcesApi.preview(selectedSource.id)
     },
     enabled: selectedSource !== null,
@@ -213,7 +213,7 @@ export default function CblBrowserPage() {
     commitIsForViewedSource: commitSourceId === deepLinkedListId,
   })
   const previewError = previewQuery.error
-    ? errorMessage(previewQuery.error, 'Unable to load this CBL source.')
+    ? errorMessage(previewQuery.error, 'Unable to load this shared reading list.')
     : null
 
   const {
@@ -294,7 +294,7 @@ export default function CblBrowserPage() {
 
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
-      {!discover && <><h1 id="cbl-browser-heading" className="cover-wall-backing w-fit text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
+      {!discover && <><h1 id="cbl-browser-heading" className="cover-wall-backing w-fit text-2xl font-black">Shared Reading Lists</h1><SharedDefinitions /></>}
       {discover && <h2 id="cbl-browser-heading" className="sr-only">Reading list discovery</h2>}
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">

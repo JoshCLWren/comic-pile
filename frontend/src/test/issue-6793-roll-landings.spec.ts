@@ -151,7 +151,7 @@ test('clearing an empty filter restores all 20 faces without rolling or changing
   await expect(page.getByText('Every series is filtered out')).toBeVisible()
   await expect(page.getByTestId('main-die-3d')).toHaveCount(0)
   await page.getByRole('button', { name: 'Clear tag filters' }).first().click()
-  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (20)')
+  await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Comics in this roll (20)')
   await expect(page.locator('[data-smaller-than-die]')).toHaveCount(0)
   expect(writes).toEqual(['PUT /api/v2/roll/tagFilters'])
 })

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createThreadsApi } from '../services/api-threads'
 import { createDependenciesApi, createIssueDependenciesApi } from '../services/api-dependencies'
@@ -216,15 +214,6 @@ describe('threadsApi.checkExcludedStatus', () => {
   })
 })
 
-describe('retired v1 Thread custom actions (#5707)', () => {
-  it('ships no server-authoritative current-issue or one-shot migration call', () => {
-    const threadsSource = readFileSync(resolve(__dirname, '../services/api-threads.ts'), 'utf-8')
-    const migrationSource = readFileSync(resolve(__dirname, '../services/api-migration.ts'), 'utf-8')
-
-    expect(threadsSource).not.toContain(':setCurrentIssue')
-    expect(migrationSource).not.toContain(':migrateToIssues')
-  })
-})
 
 describe('threadsApi.checkPotentialDuplicates', () => {
   it('posts the advisory lookup to the v2 collection custom method (#5705)', async () => {

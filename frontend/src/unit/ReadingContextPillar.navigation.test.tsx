@@ -114,7 +114,7 @@ function buildContext(overrides: Partial<ReaderContextResponse> = {}): ReaderCon
 }
 
 function boundariesRegion() {
-  return screen.getByRole('region', { name: 'Your Reading Boundaries' })
+  return screen.getByRole('region', { name: 'Your Reading Order' })
 }
 
 function localSeriesRegion() {
@@ -225,7 +225,7 @@ describe('ReadingContextPillar navigation (issue #1877)', () => {
     )
 
     const boundaries = within(boundariesRegion())
-    await screen.findByText('Your Reading Boundaries')
+    await screen.findByText('Your Reading Order')
     await userEvent.setup().click(boundaries.getByRole('button', { name: 'Open series for Saga #3' }))
     expect(router.navigations).toEqual(['/', '/thread/42'])
 
@@ -280,14 +280,14 @@ describe('ReadingContextPillar navigation (issue #1877)', () => {
     expect(router.navigations).toEqual(['/'])
   })
 
-  it('labels incoming dependency edges "Blocked by:" without counts', async () => {
+  it('labels incoming dependency edges "Read first:" without counts', async () => {
     renderPillar(buildContext())
 
-    expect(await screen.findByText('Blocked by:')).toBeVisible()
+    expect(await screen.findByText('Read first:')).toBeVisible()
     expect(screen.queryByText(/1 edges/)).not.toBeInTheDocument()
   })
 
-  it('labels outgoing dependency edges "Blocks:"', async () => {
+  it('labels outgoing dependency edges "Comes before:"', async () => {
     renderPillar(
       buildContext({
         local_chain: {
@@ -310,7 +310,7 @@ describe('ReadingContextPillar navigation (issue #1877)', () => {
       }),
     )
 
-    expect(await screen.findByText('Blocks:')).toBeVisible()
+    expect(await screen.findByText('Comes before:')).toBeVisible()
   })
 
   it('suppresses empty panels and falls back to note copy when no explanation exists', async () => {
@@ -347,7 +347,7 @@ describe('ReadingContextPillar navigation (issue #1877)', () => {
       }),
     )
 
-    await screen.findByText('Continuity:')
+    await screen.findByText('Reading order:')
     const boundaries = within(boundariesRegion())
     expect(boundaries.getByText('#100')).toBeVisible()
     expect(boundaries.getByText('#101')).toBeVisible()

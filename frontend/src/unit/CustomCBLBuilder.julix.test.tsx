@@ -160,8 +160,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     serveSaves({ data: saved }, { data: julixList })
 
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '2' } })
     await screen.findAllByTestId('reading-list-entry')
 
     // Jump to position 84 and insert before it.
@@ -171,7 +171,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     if (!entry84) throw new Error('Expected Julix entry #84 after jumping to position 84')
     fireEvent.click(within(entry84).getByRole('button', { name: /Show settings for/ }))
     fireEvent.click(within(entry84).getByRole('button', { name: 'Insert before' }))
-    fireEvent.change(screen.getByLabelText('Search issues for custom CBL'), { target: { value: 'JLA Classified' } })
+    fireEvent.change(screen.getByLabelText('Search issues for this custom list'), { target: { value: 'JLA Classified' } })
     fireEvent.click(screen.getByRole('button', { name: 'Find issues' }))
     fireEvent.click(await screen.findByRole('button', { name: /JLA Classified #1/ }))
 
@@ -196,7 +196,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
 
     // Reopen saved list and undo: ordering returns to original, read status unchanged.
     servedList = saved
-    fireEvent.change(screen.getByLabelText('Custom CBL'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Custom list'), { target: { value: '2' } })
     await screen.findByText('JLA Classified #1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo last save' }))
@@ -211,8 +211,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   it('retains the draft revision after a background refetch and refreshes explicitly after a stale write', async () => {
     const user = userEvent.setup()
     const { client } = renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '2')
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    await user.selectOptions(await screen.findByLabelText('Custom list'), '2')
     await screen.findAllByTestId('reading-list-entry')
 
     const name = screen.getByLabelText('Name', { exact: true })
@@ -240,8 +240,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   it('supports keyboard insertion and move controls', async () => {
     const user = userEvent.setup()
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '2')
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    await user.selectOptions(await screen.findByLabelText('Custom list'), '2')
     await screen.findAllByTestId('reading-list-entry')
 
     const firstEntry = screen.getAllByTestId('reading-list-entry')[0]
@@ -257,8 +257,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
   it('moves an entry before/after another issue position and supports insert-after', async () => {
     const user = userEvent.setup()
     renderBuilder()
-    await user.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    await user.selectOptions(await screen.findByLabelText('Custom CBL'), '2')
+    await user.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    await user.selectOptions(await screen.findByLabelText('Custom list'), '2')
     await screen.findAllByTestId('reading-list-entry')
 
     const firstEntry = screen.getAllByTestId('reading-list-entry')[0]
@@ -310,8 +310,8 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     serveSaves({ data: saved }, { data: julixList })
 
     renderBuilder()
-    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+    fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '2' } })
     await screen.findAllByTestId('reading-list-entry')
 
     // Strict frontier before the edit: #121 is the first unread entry.
@@ -329,7 +329,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     if (!entry84) throw new Error('Expected Julix entry #84 after jumping')
     fireEvent.click(within(entry84).getByRole('button', { name: /Show settings for/ }))
     fireEvent.click(within(entry84).getByRole('button', { name: 'Insert before' }))
-    fireEvent.change(screen.getByLabelText('Search issues for custom CBL'), { target: { value: 'JLA Classified' } })
+    fireEvent.change(screen.getByLabelText('Search issues for this custom list'), { target: { value: 'JLA Classified' } })
     fireEvent.click(screen.getByRole('button', { name: 'Find issues' }))
     fireEvent.click(await screen.findByRole('button', { name: /JLA Classified #1/ }))
 
@@ -386,7 +386,7 @@ describe('CustomCBLBuilder Julix 466-entry regression', () => {
     )
 
     servedList = saved
-    fireEvent.change(screen.getByLabelText('Custom CBL'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Custom list'), { target: { value: '2' } })
     await screen.findByText('JLA Classified #1')
     expect(screen.getByRole('button', { name: 'Go to next unread · #83' })).toBeVisible()
 

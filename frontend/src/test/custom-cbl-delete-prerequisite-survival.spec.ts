@@ -273,7 +273,7 @@ test('MQA-LIST-004 explicit prerequisite and history survive canonical Reading L
     },
   )
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Delete custom CBL' })
+  const dialog = page.getByRole('dialog', { name: 'Delete custom list' })
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText(deletedList.name)
   await expect(dialog).toContainText('Read history and ratings for those comics are not changed.')
@@ -282,13 +282,13 @@ test('MQA-LIST-004 explicit prerequisite and history survive canonical Reading L
     response.request().method() === 'DELETE'
     && new URL(response.url()).pathname === `/api/v2/reading-lists/${deletedList.id}`
   ))
-  const confirm = dialog.getByRole('button', { name: 'Delete custom CBL' })
+  const confirm = dialog.getByRole('button', { name: 'Delete custom list' })
   await confirm.focus()
   await confirm.press('Enter')
   const deleteResponse = await deleteResponsePromise
   expect(deleteResponse.status()).toBe(204)
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('status').filter({ hasText: 'Custom CBL deleted.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Custom list deleted.' })).toBeVisible()
 
   const deletedDetail = await page.request.get(`/api/v2/reading-lists/${deletedList.id}`, { headers })
   expect(deletedDetail.status()).toBe(404)

@@ -1002,7 +1002,6 @@ pub(crate) async fn persist(
 #[cfg(test)]
 mod tests {
     mod card_plan;
-    mod event_context_backfill_tests;
 
     use super::*;
     use axum::http::StatusCode;

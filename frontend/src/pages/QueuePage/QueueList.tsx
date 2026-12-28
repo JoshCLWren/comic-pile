@@ -1,8 +1,6 @@
-import './queueSearchLayout.css'
 import type { ReactNode } from 'react'
 import { CubeIcon } from '@heroicons/react/24/outline'
 import type { QueueBrowseFilter, ThreadListItem } from '../../types'
-import { BREAKPOINTS, useMatchMedia } from '../../utils/responsive'
 import VirtualizedThreadList, {
   type QueueVirtualizer,
   type UseWindowVirtualizerOptions,
@@ -66,12 +64,9 @@ export function QueueList({
   onRestoreCompletedSeries,
   onOpenExcludedSeries,
 }: QueueListProps) {
-  // My Comics is one column of short, wide rows at every width (#7827);
-  // compact search results may pair two rows on a wide desktop. Column count
-  // follows the canonical breakpoint contract. SSR/jsdom (no matchMedia)
-  // resolves to a single column.
-  const isWide = useMatchMedia(`(min-width: ${BREAKPOINTS.xl}px)`)
-  const columns = isSearching ? (isWide ? 2 : 1) : 1
+  // My Comics is one column of short, wide rows at every width (#7827), and
+  // search/filter results use the same list as the base view (#8214).
+  const columns = 1
 
   // The current filtered page can be empty while its replacement request is
   // still loading. Use the whole-queue total, not the loaded row count, to
@@ -92,7 +87,7 @@ export function QueueList({
     const hasOtherMatches = completedMatches.length > 0 || excludedMatches.length > 0
     const filterCopy =
       browseFilter === 'unmapped'
-        ? 'No active series have unmapped comics.'
+        ? 'No active series have comics not matched to ComicVine.'
         : browseFilter === 'missing_cover'
           ? 'No active series have comics missing a cover.'
           : browseFilter === 'upcoming'
@@ -120,7 +115,7 @@ export function QueueList({
               {browseFilter === 'all'
                 ? 'Found in completed or removed series:'
                 : browseFilter === 'unmapped'
-                  ? 'Completed or removed series with unmapped comics:'
+                  ? 'Completed or removed series with comics not matched to ComicVine:'
                   : browseFilter === 'missing_cover'
                     ? 'Completed or removed series with comics missing a cover:'
                     : browseFilter === 'upcoming'
@@ -207,16 +202,14 @@ export function QueueList({
           {reorderError}
         </div>
       )}
-      <div className={isSearching ? 'queue-compact-results' : undefined}>
-        <VirtualizedThreadList
-          threads={filteredThreads}
-          renderItem={renderItem}
-          sentinelRef={sentinelRef}
-          hasNextPage={hasNextPage}
-          useVirtualizer={useVirtualizer}
-          columns={columns}
-        />
-      </div>
+      <VirtualizedThreadList
+        threads={filteredThreads}
+        renderItem={renderItem}
+        sentinelRef={sentinelRef}
+        hasNextPage={hasNextPage}
+        useVirtualizer={useVirtualizer}
+        columns={columns}
+      />
     </>
   )
 }

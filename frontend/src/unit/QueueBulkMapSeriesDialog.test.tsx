@@ -224,7 +224,7 @@ describe('QueueBulkMapSeriesDialog', () => {
     const results = await screen.findByTestId('queue-bulk-map-series-results')
     const failedRow = results.querySelector('[data-outcome="failed"]')
     expect(failedRow).toHaveTextContent('Batman')
-    expect(failedRow).toHaveTextContent('no safe mapping scope was available')
+    expect(failedRow).toHaveTextContent('no safe set of issues to match was available')
   })
   it('marks an unconfirmed commit outcome as needing review instead of failed', async () => {
     renderBulkDialog()
@@ -321,12 +321,12 @@ describe('QueueBulkMapSeriesDialog', () => {
     renderBulkDialog({ threadIds: [1, 2, 3], threadTitles: ['Batman', 'Superman', 'Saga'] })
 
     expect(screen.getByTestId('queue-map-series-batch-progress')).toHaveTextContent('Series 1 of 3')
-    expect(screen.getByTestId('queue-map-series-batch-counts')).toHaveTextContent('0 mapped · 0 skipped · 0 failed')
+    expect(screen.getByTestId('queue-map-series-batch-counts')).toHaveTextContent('0 matched · 0 skipped · 0 failed')
 
     await skipCurrent()
 
     expect(screen.getByTestId('queue-map-series-batch-progress')).toHaveTextContent('Series 2 of 3')
-    expect(screen.getByTestId('queue-map-series-batch-counts')).toHaveTextContent('0 mapped · 1 skipped · 0 failed')
+    expect(screen.getByTestId('queue-map-series-batch-counts')).toHaveTextContent('0 matched · 1 skipped · 0 failed')
   })
   it('reaches the results screen from a long batch without processing every series', async () => {
     const onMapped = vi.fn()

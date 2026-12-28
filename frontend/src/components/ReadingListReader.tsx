@@ -145,7 +145,7 @@ export function ReadingListReader({
     if (entry.status === 'read') return 'Completed'
     if (entry === nextRequired) return 'Next required'
     if (entry.availability === 'blocked') return 'Waiting'
-    if (entry.availability === 'available') return 'Eligible'
+    if (entry.availability === 'available') return 'Ready to read'
     return 'See details'
   }
   return <section ref={reader} aria-label={`Read ${title}`} className="space-y-3">

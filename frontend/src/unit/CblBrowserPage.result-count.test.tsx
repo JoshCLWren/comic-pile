@@ -34,7 +34,7 @@ describe('CblBrowserPage source list result count (#3614)', () => {
 
     await waitFor(() => expect(countLine()).toHaveTextContent('138 of 138 source lists'))
     expect(screen.getByTestId('cbl-catalog-total')).toHaveTextContent(
-      '138 sources in the shared CBL catalog across 2 folders',
+      '138 sources in the shared reading lists catalog across 2 folders',
     )
     expect(screen.getByText('Showing 1–1 of 1 source')).toBeInTheDocument()
   })

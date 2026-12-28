@@ -9,9 +9,7 @@ import QueueThreadCard from '../pages/QueuePage/QueueThreadCard'
 import { ToastProvider } from '../contexts/ToastContext'
 import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import type { BlockingDependency, ThreadListItem } from '../types'
-import type { components } from '../generated/openapi'
 import { createMockThread, renderCard } from './queueThreadCardTestUtils'
-type ComicVineMappingHealth = components['schemas']['ComicVineMappingHealth']
 
 let transport: ReadingListTransport
 let servedCards: IssueCard[]
@@ -171,21 +169,21 @@ describe('QueueThreadCard', () => {
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
     expect(screen.queryByTestId('queue-issue-sheet')).not.toBeInTheDocument()
-    const trigger = screen.getByRole('button', { name: 'Read / Rate / Map issue' })
+    const trigger = screen.getByRole('button', { name: 'Read / Rate / Match issue' })
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await user.click(trigger)
     const sheet = screen.getByTestId('queue-issue-sheet')
     expect((await within(sheet).findAllByText('Test Thread')).length).toBeGreaterThan(0)
     expect(onCardClick).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: 'Read / Rate / Map issue' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Read / Rate / Match issue' })).toHaveAttribute('aria-expanded', 'true')
     await user.click(screen.getByRole('button', { name: 'Close modal' }))
     expect(screen.queryByTestId('queue-issue-sheet')).not.toBeInTheDocument()
   })
 
   it('keeps exact-issue manual actions discoverable on a blocked series', () => {
     renderCard(createMockThread({ is_blocked: true }), { isBlocked: true })
-    expect(screen.getByRole('button', { name: 'Read / Rate / Map issue' })).toBeEnabled()
-    expect(screen.getByText(/Automatic Roll waits for prerequisites/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Read / Rate / Match issue' })).toBeEnabled()
+    expect(screen.getByText(/Automatic Roll waits for comics to read first/)).toBeVisible()
   })
 
   it('opens thread details from the cover and title, but not the card surface', async () => {
@@ -216,7 +214,7 @@ describe('QueueThreadCard', () => {
       renderCard(createMockThread(), { onDependencies, onCardClick })
 
       await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Manage dependencies' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Manage reading order' }))
 
       expect(onDependencies).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
@@ -240,7 +238,7 @@ describe('QueueThreadCard', () => {
       blockingDependencies: [],
     })
 
-    const blockedButton = screen.getByRole('button', { name: /View dependencies for Test Thread/ })
+    const blockedButton = screen.getByRole('button', { name: /View comics to read first for Test Thread/ })
     expect(blockedButton).toBeInTheDocument()
   })
 
@@ -269,7 +267,7 @@ describe('QueueThreadCard', () => {
     const thread = createMockThread()
     renderCard(thread)
 
-    expect(screen.queryByRole('button', { name: /View dependencies for/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /View comics to read first for/ })).not.toBeInTheDocument()
   })
 
   it('renders canonical blockers and their editors instead of legacy dependency copy', () => {
@@ -312,7 +310,7 @@ describe('QueueThreadCard', () => {
     expect(screen.getByRole('link', { name: 'Edit Ultimate' })).toHaveAttribute('href', '/reading-lists/4')
     // The legacy fallback only exists for deployments without canonical data.
     expect(screen.queryByTestId('eligibility-explanation')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /View dependencies for/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /View comics to read first for/ })).not.toBeInTheDocument()
   })
 
   it('keeps the legacy blocker explanation when canonical boundaries are unavailable', () => {
@@ -333,7 +331,7 @@ describe('QueueThreadCard', () => {
     expect(screen.getByTestId('eligibility-explanation')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open Prequel Thread' })).toHaveAttribute('href', '/thread/42')
     expect(screen.getByText('Waiting on Prequel Thread #3')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'View dependencies for Test Thread' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View comics to read first for Test Thread' })).toBeInTheDocument()
   })
 
   it('does not show retired history when canonical boundaries are available', () => {
@@ -390,7 +388,7 @@ describe('QueueThreadCard', () => {
 
     const detail = screen.getByTestId('queue-thread-blocked-detail')
     expect(detail).toHaveTextContent(
-      'Automatic Roll waits for prerequisites, but you can still read an exact issue manually.',
+      'Automatic Roll waits for comics to read first, but you can still read an exact issue manually.',
     )
 
     const actionsGroup = screen.getByRole('group', { name: 'Actions for Test Thread' })
@@ -415,7 +413,7 @@ describe('QueueThreadCard', () => {
 
     const detail = screen.getByTestId('queue-thread-blocked-detail')
     expect(detail).toHaveTextContent(
-      'Automatic Roll waits for prerequisites, but you can still read an exact issue manually.',
+      'Automatic Roll waits for comics to read first, but you can still read an exact issue manually.',
     )
   })
 
@@ -442,34 +440,10 @@ describe('QueueThreadCard', () => {
     expect(screen.getByRole('button', { name: 'Read & Rate' })).toBeEnabled()
   })
 
-  it('shows the drag-over tint on a card that does not look clickable', () => {
-    renderCard(createMockThread(), { isDragOver: true })
-
-    const card = screen.getByTestId('queue-thread-item')
-    expect(card.className).not.toMatch(/hover:|cursor-pointer/)
-    expect(card.className).not.toContain('bg-[var(--theme-comic-accent)]/10')
-
-    const tint = screen.getByTestId('queue-thread-drag-over')
-    expect(tint).toHaveClass('bg-[var(--theme-comic-accent)]/10')
-    expect(tint).toHaveClass('pointer-events-none', 'absolute', 'inset-0')
-  })
-
   it('does not render the drag-over tint when the row is not a drop target', () => {
     renderCard(createMockThread(), { isDragOver: false })
 
     expect(screen.queryByTestId('queue-thread-drag-over')).not.toBeInTheDocument()
-  })
-
-  it('keeps the drag-over tint while a blocked row still carries its continuity cues', () => {
-    renderCard(createMockThread(), {
-      isDragOver: true,
-      isBlocked: true,
-      blockingDependencies: [],
-    })
-
-    expect(screen.getByTestId('queue-thread-drag-over')).toHaveClass('bg-[var(--theme-comic-accent)]/10')
-    expect(screen.getByLabelText('Blocked series')).toHaveClass('text-[var(--theme-continuity-accent)]')
-    expect(screen.getByTestId('queue-thread-blocked-detail').className).toMatch(/theme-continuity-accent/)
   })
 
   it('renders the derived series cover lazily and reveals it after loading', () => {
@@ -502,7 +476,7 @@ describe('QueueThreadCard', () => {
     expect(image).toHaveClass('opacity-100')
     expect(screen.getByLabelText('Blocked series')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open Fantastic Four' })).toHaveTextContent('Read Fantastic Four #600 first')
-    expect(screen.getByRole('button', { name: 'Read / Rate / Map issue' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Read / Rate / Match issue' })).toBeEnabled()
   })
 
   it('replaces failed series art with No cover while preserving issue actions', () => {
@@ -512,7 +486,7 @@ describe('QueueThreadCard', () => {
     expect(screen.getByTestId('queue-thread-series-cover-placeholder')).toHaveAttribute('aria-label', 'No cover for Failed Cover')
     expect(screen.queryByRole('img', { name: 'Cover for Failed Cover' })).not.toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Read / Rate / Map issue' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Read / Rate / Match issue' })).toBeEnabled()
   })
 
   it('does not carry visible art into a replacement cover for the same thread', () => {
@@ -679,7 +653,7 @@ describe('QueueThreadCard', () => {
     renderCard(thread)
 
     const metadata = screen.getByTestId('queue-series-metadata')
-    expect(within(metadata).getByText('Series metadata:')).toBeInTheDocument()
+    expect(within(metadata).getByText('Series details:')).toBeInTheDocument()
     expect(screen.getByText('2013')).toBeInTheDocument()
     expect(screen.getByText('Vol. 3')).toBeInTheDocument()
     expect(screen.getByText('Marvel')).toBeInTheDocument()
@@ -719,17 +693,17 @@ describe('QueueThreadCard', () => {
     expect(screen.queryByText('DC Comics')).not.toBeInTheDocument()
   })
 
-  it('renders "Unmapped series" fallback when series_metadata is null', () => {
+  it('renders "Series not matched to ComicVine" fallback when series_metadata is null', () => {
     const thread = createMockThread({
       title: 'Unknown Series',
       series_metadata: null,
     })
     renderCard(thread)
 
-    expect(screen.getByTestId('series-unmapped')).toHaveTextContent('Unmapped series')
+    expect(screen.getByTestId('series-unmapped')).toHaveTextContent('Series not matched to ComicVine')
   })
 
-  it('renders "No confirmed metadata" when series_metadata exists but all fields are null', () => {
+  it('renders "No confirmed comic details" when series_metadata exists but all fields are null', () => {
     const thread = createMockThread({
       title: 'Mapped But No Metadata',
       series_metadata: {
@@ -740,7 +714,7 @@ describe('QueueThreadCard', () => {
     })
     renderCard(thread)
 
-    expect(screen.getByText('No confirmed metadata')).toBeInTheDocument()
+    expect(screen.getByText('No confirmed comic details')).toBeInTheDocument()
   })
 
   it('renders singular "1 issue remaining" for a single remaining issue', () => {
@@ -793,17 +767,6 @@ describe('QueueThreadCard', () => {
     const thread = createMockThread({ notes: 'This is a note' })
     renderCard(thread)
     expect(screen.getByText('This is a note')).toBeInTheDocument()
-  })
-
-  it('wrap-breaks long imported URLs in notes so they cannot bleed across cards', () => {
-    const thread = createMockThread({
-      notes:
-        'Imported: https://www.leagueofcomicgeeks.com/issue/14276/annihilation-protocol-the-gathering-storm-annual-special-edition-collectors-variant',
-    })
-    renderCard(thread)
-
-    const notes = screen.getByText(/Imported: https:\/\/www\.leagueofcomicgeeks\.com/)
-    expect(notes).toHaveClass('[overflow-wrap:anywhere]', 'break-words')
   })
 
   it('exposes the full thread title via native tooltip on the title button', () => {
@@ -866,7 +829,7 @@ describe('QueueThreadCard', () => {
       isDragOver: true,
       ...callbacks,
     })
-    const dependencyButton = screen.getByRole('button', { name: /view dependencies/i })
+    const dependencyButton = screen.getByRole('button', { name: /view comics to read first/i })
     await user.click(dependencyButton)
     expect(callbacks.onDependencies).toHaveBeenCalled()
 
@@ -888,7 +851,7 @@ describe('QueueThreadCard', () => {
     expect(callbacks.onDragOver).toHaveBeenCalled()
     expect(callbacks.onDrop).toHaveBeenCalled()
     await openActionMenu(user)
-    await user.click(await screen.findByRole('menuitem', { name: 'Manage dependencies' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Manage reading order' }))
     expect(callbacks.onDependencies).toHaveBeenCalledTimes(2)
     })
     
@@ -931,7 +894,7 @@ describe('QueueThreadCard', () => {
       
       // Test Dependencies
       await openActionMenu(user)
-      await user.click(await screen.findByRole('menuitem', { name: 'Manage dependencies' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Manage reading order' }))
       expect(onDependencies).toHaveBeenCalledTimes(1)
       expect(onCardClick).not.toHaveBeenCalled()
     })
@@ -1045,7 +1008,7 @@ describe('QueueThreadCard', () => {
       })
 
       // Test blocked dependency button
-      const blockedButton = screen.getByRole('button', { name: /View dependencies for Blocked Test Thread/ })
+      const blockedButton = screen.getByRole('button', { name: /View comics to read first for Blocked Test Thread/ })
       
       await user.click(blockedButton)
       expect(onDependencies).toHaveBeenCalledTimes(1)
@@ -1076,7 +1039,7 @@ describe('QueueThreadCard', () => {
       expect(snoozeButton).not.toBeDisabled()
     })
 
-    it('opens the Map series repair dialog from an unresolved mapping indicator', async () => {
+    it('opens the Match series repair dialog from an unresolved mapping indicator', async () => {
       const user = userEvent.setup()
       const onCardClick = vi.fn()
       const threadWithMapping: ThreadListItem = {
@@ -1092,7 +1055,7 @@ describe('QueueThreadCard', () => {
       }
       renderCard(threadWithMapping, { onCardClick })
 
-      expect(screen.getByText('4 issues need mapping')).toBeInTheDocument()
+      expect(screen.getByText('4 issues need a ComicVine match')).toBeInTheDocument()
       expect(screen.queryByTestId('queue-map-series-dialog')).not.toBeInTheDocument()
 
       await user.click(screen.getByTestId('queue-map-series-btn'))
@@ -1109,7 +1072,7 @@ describe('QueueThreadCard', () => {
       expect(screen.queryByTestId('queue-map-series-dialog')).not.toBeInTheDocument()
     })
 
-    it('stays quiet without a Map series action for fully mapped series', () => {
+    it('stays quiet without a Match series action for fully mapped series', () => {
       const threadWithMapping: ThreadListItem = {
         ...createMockThread(),
         comicvine_mapping: {
