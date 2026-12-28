@@ -139,6 +139,14 @@ mod guard_db_tests {
                 (8101, 'comicvine', 'issue', '4000-1', '{}'::json, NOW(), NOW()),
                 (8201, 'comicvine', 'issue', '4000-2', '{"volume_id": "2000"}'::json, NOW(), NOW()),
                 (8202, 'comicvine', 'series', '4000-2000', '{}'::json, NOW(), NOW());
+            -- #7917: typed ComicVine rows wire issue identity 8201 to volume
+            -- identity 8202 (external spelling 4000-2000). The issue metadata
+            -- hints at bare-digit 2000, but the guard must read the typed
+            -- volume spelling, not metadata_json.
+            INSERT INTO comicvine_volumes (external_identity_id, comicvine_id)
+            VALUES (8202, 2000);
+            INSERT INTO comicvine_issues (external_identity_id, comicvine_id, volume_comicvine_id)
+            VALUES (8201, 3001, 2000);
             INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
             VALUES (1001, 8001, NOW(), NOW());
             INSERT INTO catalog_issues
