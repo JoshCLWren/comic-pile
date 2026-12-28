@@ -13,21 +13,19 @@
 //!   rating-only correction writes `issues_read=0`, and a no-op receipt writes
 //!   `type='issue_command'`; neither is a read.
 //! * bulk Mark Read writes `type='issue_read'` for each affected owned issue.
-//! * the Roll dice companion of a rating carries `context.dice_command_key`
-//!   and is the *same* logical action as its issue row, so it is not a second
-//!   read.
+//! * the Roll dice companion of a rating carries the typed `dice_command_key`:
+//!   it is the same logical action as its issue row, so not a second read.
 //!
-//! A snapshot undo marks the undone `rate` rows with
-//! `context.undone_by_snapshot_id`; those rows are excluded entirely. A
+//! A snapshot undo marks the undone `rate` rows with the typed
+//! `undone_by_snapshot_id` column; those rows are excluded entirely. A
 //! mark-unread writes a compensating `issue_unread` row: while the issue
 //! remains unread, the earlier read no longer contributes to totals or streaks;
 //! a legitimate later re-read restores the chain and stays a separate event.
-//! Repeated idempotent
-//! rows are collapsed by `issue_command_key` (or by instant for legacy bulk
-//! rows) while genuine later re-reads remain separate actions.
+//! Repeated idempotent rows are collapsed by `issue_command_key` (or by instant
+//! for legacy bulk rows); genuine later re-reads remain separate actions.
 //!
-//! Undoing a bulk operation writes a compensating row tagged
-//! `context.undo_of_issue_read_operation`. Reversing an unread restores the
+//! Undoing a bulk operation writes a compensating row tagged by the typed
+//! `undo_of_issue_read_operation` column. Reversing an unread restores the
 //! issue's read state at `NOW()` but is not a new completed read: the row keeps
 //! the balance correct while being excluded from every read count and streak,
 //! so the original read is preserved without fabricating a read today.
@@ -184,7 +182,8 @@ scan_window AS (
 ),
 raw AS (
     SELECT e.id, e.type, e.timestamp, e.issue_id, e.thread_id, e.rating,
-           e.context, COALESCE(e.issues_read, 0) AS issues_read,
+           e.dice_command_key, e.issue_command_key, e.undone_by_snapshot_id,
+           e.undo_of_issue_read_operation, COALESCE(e.issues_read, 0) AS issues_read,
            (e.timestamp AT TIME ZONE $5::text)::date AS local_day
       FROM events e
       CROSS JOIN scan_window w
@@ -197,17 +196,17 @@ raw AS (
 read_candidates AS (
     SELECT id, timestamp, local_day, issue_id, thread_id,
            FALSE AS is_compensation,
-           CASE WHEN context->>'issue_command_key' IS NOT NULL
-                THEN 'k:' || (context->>'issue_command_key')
+           CASE WHEN issue_command_key IS NOT NULL
+                THEN 'k:' || issue_command_key
                 ELSE 't:' || to_char(timestamp AT TIME ZONE 'UTC',
                                      'YYYY-MM-DD"T"HH24:MI:SS.US')
            END AS dedup_key
       FROM raw
      WHERE (type = 'issue_read'
             OR (type = 'rate' AND issues_read = 1
-                AND context->>'dice_command_key' IS NULL))
-       AND context->>'undone_by_snapshot_id' IS NULL
-        AND context->>'undo_of_issue_read_operation' IS NULL
+                AND dice_command_key IS NULL))
+       AND undone_by_snapshot_id IS NULL
+        AND undo_of_issue_read_operation IS NULL
 ),
 -- Undoing a bulk mark-unread restores read state at NOW(); it is not a new
 -- completed read. Keep it in the balance timeline so the original read still
@@ -218,8 +217,8 @@ undo_compensations AS (
            'u:' || id::text AS dedup_key
       FROM raw
      WHERE type = 'issue_read'
-       AND context->>'undo_of_issue_read_operation' IS NOT NULL
-       AND context->>'undone_by_snapshot_id' IS NULL
+       AND undo_of_issue_read_operation IS NOT NULL
+       AND undone_by_snapshot_id IS NULL
 ),
 reads AS (
     SELECT DISTINCT ON (issue_id, dedup_key)
@@ -237,7 +236,7 @@ unreads AS (
     SELECT id, timestamp, issue_id
       FROM raw
      WHERE type = 'issue_unread'
-       AND context->>'undone_by_snapshot_id' IS NULL
+       AND undone_by_snapshot_id IS NULL
 ),
 timeline AS (
     SELECT issue_id, timestamp, id, local_day, thread_id, 1 AS delta,
@@ -302,8 +301,8 @@ ratings AS (
       CROSS JOIN scan_window w
      WHERE e.type = 'rate' AND e.rating IS NOT NULL
        AND e.local_day BETWEEN w.from_date AND w.to_date
-       AND e.context->>'dice_command_key' IS NULL
-       AND e.context->>'undone_by_snapshot_id' IS NULL
+       AND e.dice_command_key IS NULL
+       AND e.undone_by_snapshot_id IS NULL
      ORDER BY e.issue_id, e.timestamp DESC, e.id DESC
 ),
 rating_totals AS (
@@ -334,7 +333,7 @@ legacy AS (
        AND e.issue_id IS NULL
        AND (e.type = 'issue_read'
             OR (e.type = 'rate' AND COALESCE(e.issues_read, 0) = 1
-                AND context->>'undone_by_snapshot_id' IS NULL))
+                AND e.undone_by_snapshot_id IS NULL))
 )
 SELECT jsonb_build_object(
            'from', to_char(w.from_date, 'YYYY-MM-DD'),
