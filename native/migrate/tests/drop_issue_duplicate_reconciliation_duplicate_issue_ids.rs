@@ -110,9 +110,11 @@ async fn migrated_schema_has_only_the_join_table_and_cascades() {
     // One cascade/set-null assertion for the #7598 join-table family.
     client
         .batch_execute(
-            "INSERT INTO public.users (id) VALUES (9001);
-             INSERT INTO public.threads (id, user_id) VALUES (9002, 9001);
-             INSERT INTO public.issues (id, thread_id) VALUES (9003, 9002), (9004, 9002);
+            "INSERT INTO public.users (id, username) VALUES (9001, 'drop-fk-user');
+             INSERT INTO public.threads (id, title, issues_remaining, queue_position, status, user_id)
+             VALUES (9002, 'series', 2, 0, 'active', 9001);
+             INSERT INTO public.issues (id, thread_id, issue_number, status, position)
+             VALUES (9003, 9002, '1', 'unread', 0), (9004, 9002, '2', 'unread', 1);
              INSERT INTO public.issue_duplicate_reconciliations
                  (id, user_id, canonical_issue_id, preview_token)
              VALUES (9005, 9001, 9003, 'tok');
@@ -157,14 +159,14 @@ async fn drop_refuses_incomplete_backfill_then_succeeds() {
         .batch_execute(
             "INSERT INTO public.issue_duplicate_reconciliations
                  (id, user_id, canonical_issue_id, duplicate_issue_ids, preview_token)
-             VALUES (1, 1, 100, ARRAY[101, 999, NULL]::integer[], 'tok');",
+             VALUES (1, 1, 100, ARRAY[999, NULL]::integer[], 'tok');",
         )
         .await
         .unwrap();
 
     let tx = client.transaction().await.unwrap();
     tx.batch_execute(EXPAND).await.unwrap();
-    // Seed one valid element that was never backfilled into the join table.
+    // Seed valid elements that were never backfilled into the join table.
     tx.batch_execute(
         "INSERT INTO public.issue_duplicate_reconciliation_duplicate_issues
              (reconciliation_id, issue_id)
@@ -183,7 +185,7 @@ async fn drop_refuses_incomplete_backfill_then_succeeds() {
     assert_eq!(
         join_rows(&tx).await,
         vec![(1, 101)],
-        "reconciliation 2's unbackfilled valid element stopped the drop"
+        "unbackfilled valid elements stopped the drop"
     );
     tx.rollback().await.unwrap();
 
