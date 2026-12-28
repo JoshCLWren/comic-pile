@@ -87,6 +87,12 @@ BEGIN
 
     -- CBL replacement snapshots: typed state/result/undo rows rebuild the
     -- before/after state, response and undo response documents.
+    -- Compare only facts stored in the typed tables: series_name/issue_number
+    -- are derived from current joins (not stored) and may drift after rename;
+    -- name/mode use the same COALESCE defaults as the backfill; entries whose
+    -- issue was deleted are skipped because the typed rows were cascade-deleted
+    -- and carry no data; checkpoint targets and overlap decisions are compared
+    -- order-insensitively (stored JSON preserves insertion order).
     SELECT count(*), min(s.id) INTO bad, first_id
     FROM public.custom_cbl_replacement_snapshots AS s
     CROSS JOIN LATERAL (VALUES ('before', s.before_state_json),
@@ -96,37 +102,71 @@ BEGIN
     WHERE state.payload IS NOT NULL
       AND (
           st.snapshot_id IS NULL
-       OR (payload ->> 'name') IS DISTINCT FROM st.name
+       OR COALESCE(payload ->> 'name', '') IS DISTINCT FROM st.name
        OR (payload ->> 'description') IS DISTINCT FROM st.description
-       OR (payload ->> 'mode') IS DISTINCT FROM st.mode
+       OR COALESCE(payload ->> 'mode', 'strict') IS DISTINCT FROM st.mode
        OR (payload ->> 'updated_at')::timestamptz IS DISTINCT FROM st.updated_at
-       OR pg_temp.without_retired_keys(payload -> 'entries') IS DISTINCT FROM (
-           SELECT pg_temp.without_retired_keys(COALESCE(jsonb_agg(jsonb_build_object(
-               'issue_id', e.issue_id,
-               'position', e.position,
-               'series_name', t.title,
-               'issue_number', i.issue_number,
-               'is_checkpoint', e.is_checkpoint,
-               'checkpoint_target_issue_ids', COALESCE((
-                   SELECT jsonb_agg(target.issue_id ORDER BY target.issue_id)
-                   FROM public.cbl_replacement_state_checkpoint_targets AS target
-                   WHERE target.snapshot_id = st.snapshot_id
-                     AND target.side = st.side
-                     AND target.entry_position = e.position
-               ), '[]'::jsonb),
-               'gate', e.gate,
-               'skipped', e.skipped
-           ) ORDER BY e.position), '[]'::jsonb))
-           FROM public.cbl_replacement_state_entries AS e
-           JOIN public.issues AS i ON i.id = e.issue_id
-           JOIN public.threads AS t ON t.id = i.thread_id
-           WHERE e.snapshot_id = st.snapshot_id AND e.side = st.side)
-       OR payload -> 'overlap_decisions' IS DISTINCT FROM (
+       OR pg_temp.without_retired_keys(
+              COALESCE((
+                  SELECT jsonb_agg(jsonb_build_object(
+                      'issue_id', x.issue_id,
+                      'position', x.position,
+                      'is_checkpoint', COALESCE((x.e ->> 'is_checkpoint')::boolean, false),
+                      'checkpoint_target_issue_ids', COALESCE((
+                          SELECT jsonb_agg(to_jsonb((v #>> '{}')::integer) ORDER BY (v #>> '{}')::integer)
+                          FROM jsonb_array_elements(
+                              CASE WHEN jsonb_typeof(x.e -> 'checkpoint_target_issue_ids') = 'array'
+                                   THEN x.e -> 'checkpoint_target_issue_ids' ELSE '[]'::jsonb END
+                          ) AS t(v)
+                          WHERE EXISTS (SELECT 1 FROM public.issues i WHERE i.id = (v #>> '{}')::integer)
+                      ), '[]'::jsonb),
+                      'gate', x.e ->> 'gate',
+                      'skipped', COALESCE((x.e ->> 'skipped')::boolean, false)
+                  ) ORDER BY x.position)
+                  FROM (
+                      SELECT (e ->> 'issue_id')::integer AS issue_id,
+                             (e ->> 'position')::integer AS position,
+                             e
+                      FROM jsonb_array_elements(
+                          CASE WHEN jsonb_typeof(payload -> 'entries') = 'array'
+                               THEN payload -> 'entries' ELSE '[]'::jsonb END
+                      ) AS e
+                      WHERE EXISTS (SELECT 1 FROM public.issues i WHERE i.id = (e ->> 'issue_id')::integer)
+                  ) AS x
+              ), '[]'::jsonb)
+          ) IS DISTINCT FROM (
+              SELECT pg_temp.without_retired_keys(COALESCE(jsonb_agg(jsonb_build_object(
+                  'issue_id', e.issue_id,
+                  'position', e.position,
+                  'is_checkpoint', e.is_checkpoint,
+                  'checkpoint_target_issue_ids', COALESCE((
+                      SELECT jsonb_agg(to_jsonb(target.issue_id) ORDER BY target.issue_id)
+                      FROM public.cbl_replacement_state_checkpoint_targets AS target
+                      WHERE target.snapshot_id = st.snapshot_id
+                        AND target.side = st.side
+                        AND target.entry_position = e.position
+                  ), '[]'::jsonb),
+                  'gate', e.gate,
+                  'skipped', e.skipped
+              ) ORDER BY e.position), '[]'::jsonb))
+              FROM public.cbl_replacement_state_entries AS e
+              WHERE e.snapshot_id = st.snapshot_id AND e.side = st.side)
+       OR (
+           SELECT COALESCE(jsonb_agg(jsonb_build_object(
+               'continuing_external_identity_id', (d ->> 'continuing_external_identity_id')::integer,
+               'waiting_external_identity_id', (d ->> 'waiting_external_identity_id')::integer
+           ) ORDER BY (d ->> 'continuing_external_identity_id')::integer,
+                      (d ->> 'waiting_external_identity_id')::integer), '[]'::jsonb)
+           FROM jsonb_array_elements(
+               CASE WHEN jsonb_typeof(payload -> 'overlap_decisions') = 'array'
+                    THEN payload -> 'overlap_decisions' ELSE '[]'::jsonb END
+           ) AS d
+       ) IS DISTINCT FROM (
            SELECT COALESCE(jsonb_agg(jsonb_build_object(
                'continuing_external_identity_id', d.continuing_external_identity_id,
                'waiting_external_identity_id', d.waiting_external_identity_id
            ) ORDER BY d.continuing_external_identity_id,
-                                  d.waiting_external_identity_id), '[]'::jsonb)
+                      d.waiting_external_identity_id), '[]'::jsonb)
            FROM public.cbl_replacement_state_overlap_decisions AS d
            WHERE d.snapshot_id = st.snapshot_id AND d.side = st.side)
       );
@@ -140,11 +180,25 @@ BEGIN
     FROM public.custom_cbl_replacement_snapshots AS s
     WHERE s.response_json IS NOT NULL
       AND (
-          s.response_json -> 'applied_issue_ids' IS DISTINCT FROM (
+          COALESCE((
+              SELECT jsonb_agg(to_jsonb((el.value #>> '{}')::integer) ORDER BY el.ord)
+              FROM jsonb_array_elements(
+                  CASE WHEN jsonb_typeof(s.response_json -> 'applied_issue_ids') = 'array'
+                       THEN s.response_json -> 'applied_issue_ids' ELSE '[]'::jsonb END
+              ) WITH ORDINALITY AS el(value, ord)
+              WHERE EXISTS (SELECT 1 FROM public.issues i WHERE i.id = (el.value #>> '{}')::integer)
+          ), '[]'::jsonb) IS DISTINCT FROM (
               SELECT COALESCE(jsonb_agg(r.issue_id ORDER BY r.position), '[]'::jsonb)
               FROM public.cbl_replacement_result_issues AS r
               WHERE r.snapshot_id = s.id AND r.kind = 'applied')
-          OR s.response_json -> 'preserved_manual_issue_ids' IS DISTINCT FROM (
+          OR COALESCE((
+              SELECT jsonb_agg(to_jsonb((el.value #>> '{}')::integer) ORDER BY el.ord)
+              FROM jsonb_array_elements(
+                  CASE WHEN jsonb_typeof(s.response_json -> 'preserved_manual_issue_ids') = 'array'
+                       THEN s.response_json -> 'preserved_manual_issue_ids' ELSE '[]'::jsonb END
+              ) WITH ORDINALITY AS el(value, ord)
+              WHERE EXISTS (SELECT 1 FROM public.issues i WHERE i.id = (el.value #>> '{}')::integer)
+          ), '[]'::jsonb) IS DISTINCT FROM (
               SELECT COALESCE(jsonb_agg(r.issue_id ORDER BY r.position), '[]'::jsonb)
               FROM public.cbl_replacement_result_issues AS r
               WHERE r.snapshot_id = s.id AND r.kind = 'preserved_manual')
@@ -163,7 +217,14 @@ BEGIN
               SELECT u.updated_at
               FROM public.cbl_replacement_undo_responses AS u
               WHERE u.snapshot_id = s.id)
-          OR s.undo_response_json -> 'restored_issue_ids' IS DISTINCT FROM (
+          OR COALESCE((
+              SELECT jsonb_agg(to_jsonb((el.value #>> '{}')::integer) ORDER BY el.ord)
+              FROM jsonb_array_elements(
+                  CASE WHEN jsonb_typeof(s.undo_response_json -> 'restored_issue_ids') = 'array'
+                       THEN s.undo_response_json -> 'restored_issue_ids' ELSE '[]'::jsonb END
+              ) WITH ORDINALITY AS el(value, ord)
+              WHERE EXISTS (SELECT 1 FROM public.issues i WHERE i.id = (el.value #>> '{}')::integer)
+          ), '[]'::jsonb) IS DISTINCT FROM (
               SELECT COALESCE(jsonb_agg(r.issue_id ORDER BY r.position), '[]'::jsonb)
               FROM public.cbl_replacement_result_issues AS r
               WHERE r.snapshot_id = s.id AND r.kind = 'restored')
@@ -442,28 +503,38 @@ BEGIN
                    'series_overrides', CASE
                        WHEN jsonb_typeof(sl.selections_json -> 'series_overrides') = 'object'
                        THEN sl.selections_json -> 'series_overrides' ELSE '{}'::jsonb END,
-                   'adopted_issue_ids', CASE
-                       WHEN jsonb_typeof(sl.selections_json -> 'adopted_issue_ids') = 'array'
-                       THEN sl.selections_json -> 'adopted_issue_ids' ELSE '[]'::jsonb END,
+                   'adopted_issue_ids', COALESCE((
+                       SELECT jsonb_agg(v.issue_id ORDER BY v.ordinal)
+                       FROM (
+                           SELECT (e.value #>> '{}')::integer AS issue_id, e.ordinal
+                           FROM jsonb_array_elements(CASE
+                               WHEN jsonb_typeof(sl.selections_json -> 'adopted_issue_ids') = 'array'
+                               THEN sl.selections_json -> 'adopted_issue_ids' ELSE '[]'::jsonb END
+                           ) WITH ORDINALITY AS e(value, ordinal)
+                           WHERE EXISTS (SELECT 1 FROM public.issues i WHERE i.id = (e.value #>> '{}')::integer)
+                       ) AS v
+                   ), '[]'::jsonb),
                    'created_artifacts', jsonb_build_object(
                        'issue_ids', COALESCE((
                            SELECT jsonb_agg(v.issue_id ORDER BY v.issue_id)
                            FROM (
-                               SELECT (e.value #>> '{}')::integer AS issue_id
+                               SELECT DISTINCT (e.value #>> '{}')::integer AS issue_id
                                FROM jsonb_array_elements(CASE
                                    WHEN jsonb_typeof(sl.selections_json -> 'created_artifacts' -> 'issue_ids') = 'array'
                                    THEN sl.selections_json -> 'created_artifacts' -> 'issue_ids'
                                    ELSE '[]'::jsonb END) AS e(value)
+                               WHERE EXISTS (SELECT 1 FROM public.issues i WHERE i.id = (e.value #>> '{}')::integer)
                            ) AS v
                        ), '[]'::jsonb),
                        'thread_ids', COALESCE((
                            SELECT jsonb_agg(v.thread_id ORDER BY v.thread_id)
                            FROM (
-                               SELECT (e.value #>> '{}')::integer AS thread_id
+                               SELECT DISTINCT (e.value #>> '{}')::integer AS thread_id
                                FROM jsonb_array_elements(CASE
                                    WHEN jsonb_typeof(sl.selections_json -> 'created_artifacts' -> 'thread_ids') = 'array'
                                    THEN sl.selections_json -> 'created_artifacts' -> 'thread_ids'
                                    ELSE '[]'::jsonb END) AS e(value)
+                               WHERE EXISTS (SELECT 1 FROM public.threads t WHERE t.id = (e.value #>> '{}')::integer)
                            ) AS v
                        ), '[]'::jsonb)
                    )

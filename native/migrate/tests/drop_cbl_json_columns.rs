@@ -411,3 +411,83 @@ async fn the_drop_refuses_receipt_json_that_differs_from_typed_rows() {
     assert_eq!(json_columns(&client).await, 0, "all JSON columns are gone");
     db.drop_database().await;
 }
+
+#[tokio::test]
+async fn the_drop_accepts_legitimate_replacement_and_source_link_drift() {
+    let (db, mut client, all) = before_drop_with_snapshot().await;
+    client
+        .batch_execute(&format!(
+            "INSERT INTO public.issues
+               (id, thread_id, issue_number, status, created_at, position)
+             VALUES (7965612, {THREAD}, '3', 'unread', NOW(), 3);
+             INSERT INTO public.custom_cbl_replacement_snapshots
+               (id, user_id, target_list_id, before_state_json, after_state_json,
+                response_json, undo_response_json, created_at)
+             VALUES (
+               7965700, {USER}, {LIST},
+               '{{\"name\":null,\"description\":\"d\",\"mode\":null,\"entries\":[
+                   {{\"issue_id\":{ISSUE1},\"position\":0,\"series_name\":\"Old name\",\"issue_number\":\"99\",\"is_checkpoint\":false,\"checkpoint_target_issue_ids\":[{ISSUE2},{ISSUE1}],\"gate\":\"none\",\"skipped\":false}},
+                   {{\"issue_id\":999999,\"position\":1,\"series_name\":\"Gone\",\"issue_number\":\"1\",\"is_checkpoint\":false,\"checkpoint_target_issue_ids\":[],\"gate\":\"none\",\"skipped\":false}}
+                 ],\"overlap_decisions\":[
+                   {{\"continuing_external_identity_id\":2,\"waiting_external_identity_id\":1}},
+                   {{\"continuing_external_identity_id\":1,\"waiting_external_identity_id\":2}}
+                 ]}}'::jsonb,
+               '{{\"name\":\"After\",\"description\":null,\"mode\":\"strict\",\"updated_at\":\"2026-01-01T00:00:00Z\",\"entries\":[],\"overlap_decisions\":[]}}'::jsonb,
+               '{{\"applied_issue_ids\":[{ISSUE1},999999],\"preserved_manual_issue_ids\":[999999]}}'::jsonb,
+               '{{\"updated_at\":\"2026-01-01T00:00:00Z\",\"restored_issue_ids\":[999999,{ISSUE1}]}}'::jsonb,
+               NOW()
+             );
+             INSERT INTO public.cbl_replacement_states
+               (snapshot_id, side, name, mode, description, updated_at)
+             VALUES
+               (7965700, 'before', '', 'strict', 'd', NULL),
+               (7965700, 'after', 'After', 'strict', NULL, '2026-01-01T00:00:00Z'::timestamptz);
+             INSERT INTO public.cbl_replacement_state_entries
+               (snapshot_id, side, position, issue_id, gate, is_checkpoint, skipped)
+             VALUES (7965700, 'before', 0, {ISSUE1}, 'none', false, false);
+             INSERT INTO public.cbl_replacement_state_checkpoint_targets
+               (snapshot_id, side, entry_position, issue_id)
+             VALUES (7965700, 'before', 0, {ISSUE1}), (7965700, 'before', 0, {ISSUE2});
+             INSERT INTO public.cbl_replacement_state_overlap_decisions
+               (snapshot_id, side, continuing_external_identity_id, waiting_external_identity_id)
+             VALUES (7965700, 'before', 1, 2), (7965700, 'before', 2, 1);
+             INSERT INTO public.cbl_replacement_result_issues
+               (snapshot_id, kind, position, issue_id)
+             VALUES (7965700, 'applied', 0, {ISSUE1}),
+                    (7965700, 'restored', 0, {ISSUE1});
+             INSERT INTO public.cbl_replacement_undo_responses
+               (snapshot_id, updated_at)
+             VALUES (7965700, '2026-01-01T00:00:00Z'::timestamptz);
+
+             INSERT INTO public.cbl_sources
+               (id, repository, revision_sha, synced_at, created_at, updated_at)
+             VALUES (7965620, 'fixture/drop', 'rev', NOW(), NOW(), NOW());
+             INSERT INTO public.cbl_source_lists
+               (id, source_id, source_path, name, declared_issue_count, content_hash,
+                revision_sha, active, created_at, updated_at)
+             VALUES (7965621, 7965620, 'a.cbl', 'A', 2, 'hash-a', 'rev', true, NOW(), NOW());
+             INSERT INTO public.custom_cbl_source_links
+               (id, user_id, cbl_source_list_id, custom_cbl_list_id,
+                source_revision_sha, source_content_hash, list_version,
+                selections_json, overlap_decisions_json, created_at, updated_at)
+             VALUES (7965701, {USER}, 7965621, {LIST}, 'rev', 'hash-a', 1,
+                '{{\"entry_decisions\":{{}},\"series_decisions\":{{}},\"series_overrides\":{{}},\"adopted_issue_ids\":[{ISSUE1},999999],\"created_artifacts\":{{\"issue_ids\":[999999,{ISSUE1}],\"thread_ids\":[999999]}}}}'::jsonb,
+                '[]'::jsonb, NOW(), NOW());
+             INSERT INTO public.cbl_source_link_adopted_issues (link_id, ordinal, issue_id)
+             VALUES (7965701, 0, {ISSUE1});
+             INSERT INTO public.cbl_source_link_created_issues (link_id, issue_id)
+             VALUES (7965701, {ISSUE1});",
+            USER = USER,
+            LIST = LIST,
+            THREAD = THREAD,
+            ISSUE1 = ISSUE1,
+            ISSUE2 = ISSUE2,
+        ))
+        .await
+        .unwrap();
+
+    let applied = run(&mut client, &all).await;
+    assert!(applied.contains(&DROP_JSON), "the drop runs: {applied:?}");
+    assert_eq!(json_columns(&client).await, 0, "all JSON columns are gone");
+    db.drop_database().await;
+}
