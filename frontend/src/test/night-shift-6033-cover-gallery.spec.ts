@@ -9,7 +9,6 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
 import { createThread, queueThreadTitle, waitForQueueReady } from './helpers'
-import { BREAKPOINTS } from '../utils/responsive'
 
 const OUTPUT_DIRECTORY = join(process.cwd(), '..', 'docs', 'evidence', 'night-shift-6033', 'screenshots')
 
@@ -70,18 +69,14 @@ test('Queue renders a cover-first gallery without repeating the first series', a
     await expect(queueThreadTitle(page, 'Test Thread 1')).toHaveCount(1)
     await expect(queueThreadTitle(page, 'Test Thread 2')).toHaveCount(1)
     await expect(queueThreadTitle(page, 'Test Thread 3')).toHaveCount(1)
-    // The gallery row is the tablet-and-up presentation; below md the queue is
-    // the unchanged single-column list (#6033).
-    if (viewport.width >= BREAKPOINTS.md) {
-      await expect(page.getByTestId('queue-gallery-row').first()).toBeVisible()
-    } else {
-      await expect(page.getByTestId('queue-gallery-row')).toHaveCount(0)
-      await expect(page.getByTestId('queue-thread-item').first()).toBeVisible()
-    }
+    // The active Queue is one column of short, wide rows at every width
+    // (#7827); the gallery grid is no longer used for My Comics.
+    await expect(page.getByTestId('queue-gallery-row')).toHaveCount(0)
+    await expect(page.getByTestId('queue-thread-item').first()).toBeVisible()
     await settle(page)
 
-    // Art dominates: each real cover frame keeps a 2/3 aspect ratio and the
-    // active rows stay in saved queue order under the display sort toolbar.
+    // Each real cover frame keeps its 2/3 aspect ratio and the active rows
+    // stay in saved queue order under the display sort toolbar.
     const coverGeometry = await page.getByTestId('queue-thread-series-cover').first().evaluate((element) => {
       const box = element.getBoundingClientRect()
       return { width: box.width, height: box.height }
@@ -167,7 +162,7 @@ test('Series details lead with the real cover and keep the canonical actions', a
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     const first = page.getByTestId('queue-thread-item').first()
-    await first.click()
+    await first.getByRole('button', { name: /^Open / }).click()
     await expect(page.getByTestId('series-detail-hero')).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByRole('link', { name: /my comics/i }).first()).toHaveAttribute('href', '/queue')

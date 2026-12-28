@@ -16,6 +16,8 @@ export interface PostRateReference {
   issueId?: number | null
   /** Rated series id, so Undo can lift the temporary snooze this rating added (#6026). */
   threadId?: number | null
+  /** Exact pre-action snapshot for this save, so Undo restores the whole state (#7544). */
+  undoSnapshotId?: number | null
 }
 
 interface PostRateCopyPromptProps {
@@ -136,6 +138,7 @@ export function PostRateCopyPrompt({
             disabled={undoPending}
             className={`min-h-11 ${rollUtilityActionClass()}`}
             aria-label="Undo this rating"
+            data-testid="undo-rating"
           >
             {undoPending ? 'Undoing...' : 'Undo rating'}
           </button>
