@@ -97,7 +97,9 @@ fn legacy_features_for_metadata(metadata: &serde_json::Value) -> Vec<AffinityFea
     // Creator precedence mirrors creator_credits::extract_credits (canonical, legacy, raw.provider).
     let canonical = source(metadata, "creator_credits");
     let legacy = source(metadata, "person_credits");
-    let raw_provider = metadata.get("raw").and_then(|r| source(r, "person_credits"));
+    let raw_provider = metadata
+        .get("raw_provider_payload")
+        .and_then(|r| source(r, "person_credits"));
     let mut creator = legacy_creator_features(canonical);
     if creator.is_empty() { creator = legacy_creator_features(legacy); }
     if creator.is_empty() { creator = legacy_creator_features(raw_provider); }
@@ -105,16 +107,52 @@ fn legacy_features_for_metadata(metadata: &serde_json::Value) -> Vec<AffinityFea
     let semantic = legacy_semantic_features(&[
         (Kind::Character, "character_credits", source(metadata, "character_credits")),
         (Kind::Character, "characters", source(metadata, "characters")),
-        (Kind::Character, "raw.character_credits", metadata.get("raw").and_then(|r| source(r, "character_credits"))),
-        (Kind::Character, "raw.characters", metadata.get("raw").and_then(|r| source(r, "characters"))),
+        (
+            Kind::Character,
+            "raw.character_credits",
+            metadata
+                .get("raw_provider_payload")
+                .and_then(|r| source(r, "character_credits")),
+        ),
+        (
+            Kind::Character,
+            "raw.characters",
+            metadata
+                .get("raw_provider_payload")
+                .and_then(|r| source(r, "characters")),
+        ),
         (Kind::Team, "team_credits", source(metadata, "team_credits")),
         (Kind::Team, "teams", source(metadata, "teams")),
-        (Kind::Team, "raw.team_credits", metadata.get("raw").and_then(|r| source(r, "team_credits"))),
-        (Kind::Team, "raw.teams", metadata.get("raw").and_then(|r| source(r, "teams"))),
+        (
+            Kind::Team,
+            "raw.team_credits",
+            metadata
+                .get("raw_provider_payload")
+                .and_then(|r| source(r, "team_credits")),
+        ),
+        (
+            Kind::Team,
+            "raw.teams",
+            metadata
+                .get("raw_provider_payload")
+                .and_then(|r| source(r, "teams")),
+        ),
         (Kind::StoryArc, "story_arc_credits", source(metadata, "story_arc_credits")),
         (Kind::StoryArc, "story_arcs", source(metadata, "story_arcs")),
-        (Kind::StoryArc, "raw.story_arc_credits", metadata.get("raw").and_then(|r| source(r, "story_arc_credits"))),
-        (Kind::StoryArc, "raw.story_arcs", metadata.get("raw").and_then(|r| source(r, "story_arcs"))),
+        (
+            Kind::StoryArc,
+            "raw.story_arc_credits",
+            metadata
+                .get("raw_provider_payload")
+                .and_then(|r| source(r, "story_arc_credits")),
+        ),
+        (
+            Kind::StoryArc,
+            "raw.story_arcs",
+            metadata
+                .get("raw_provider_payload")
+                .and_then(|r| source(r, "story_arcs")),
+        ),
     ]);
 
     let mut out = BTreeSet::new();
@@ -124,7 +162,7 @@ fn legacy_features_for_metadata(metadata: &serde_json::Value) -> Vec<AffinityFea
 }
 
 /// (issue id, external identity id, metadata) - one case per key variant.
-fn variants() -> Vec<(i64, i32, serde_json::Value)> {
+fn variants() -> Vec<(i32, i32, serde_json::Value)> {
     vec![
         // canonical creator_credits with role normalization + dup collapse
         (98001, 97001, serde_json::json!({"creator_credits":[
@@ -138,27 +176,27 @@ fn variants() -> Vec<(i64, i32, serde_json::Value)> {
             {"id":400,"name":"Fallback Writer","role":"writer"}
         ]})),
         // raw.provider person_credits fallback
-        (98003, 97003, serde_json::json!({"raw":{"person_credits":[
+        (98003, 97003, serde_json::json!({"raw_provider_payload":{"person_credits":[
             {"id":500,"name":"Raw Writer","role":"writer"}
         ]}})),
         // canonical character_credits + teams + story_arcs
         (98004, 97004, serde_json::json!({
-            "creator_credits":[{"id":100,"name":"Writer One","role":"writer"}],
+            "creator_credits":[{"id":100,"name":"Mark Texeira","role":"writer"}],
             "character_credits":[{"id":10,"name":"Wolverine"},{"id":"11","name":"Cyclops"}],
             "teams":[{"id":20,"name":"X-Men"}],
             "story_arcs":[{"id":30,"name":"Days of Future Past"}]
         })),
         // legacy characters / team_credits / story_arc_credits key variants
         (98005, 97005, serde_json::json!({
-            "creator_credits":[{"id":100,"name":"Writer One","role":"writer"}],
+            "creator_credits":[{"id":100,"name":"Mark Texeira","role":"writer"}],
             "characters":[{"id":12,"name":"Storm"}],
             "team_credits":[{"id":21,"name":"Alpha Flight"}],
             "story_arc_credits":[{"id":31,"name":"Fall of the Mutants"}]
         })),
         // raw nested key variants
         (98006, 97006, serde_json::json!({
-            "creator_credits":[{"id":100,"name":"Writer One","role":"writer"}],
-            "raw":{
+            "creator_credits":[{"id":100,"name":"Mark Texeira","role":"writer"}],
+            "raw_provider_payload":{
                 "characters":[{"id":13,"name":"Nightcrawler"}],
                 "teams":[{"id":22,"name":"Excalibur"}],
                 "story_arcs":[{"id":32,"name":"Inferno"}]
@@ -212,7 +250,7 @@ async fn affinity_features_match_json_reference_for_every_key_variant() {
         .expect("seed issue");
         conn.execute(
             "INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-             VALUES ($1::int, 'comicvine', 'issue', 'cv-' || $1::text, $2::text::json, NOW(), NOW())
+             VALUES ($1::int, 'comicvine', 'issue', $1::text, $2::text::json, NOW(), NOW())
              ON CONFLICT (id) DO UPDATE SET metadata_json = EXCLUDED.metadata_json, updated_at = NOW()",
             &[&ext_id, &ext],
         )
@@ -237,7 +275,7 @@ async fn affinity_features_match_json_reference_for_every_key_variant() {
     drop(conn);
 
     for (issue_id, _ext_id, metadata) in variants() {
-        let input = load_creator_affinity_input(&state, 9750, issue_id)
+        let input = load_creator_affinity_input(&state, 9750, i64::from(issue_id))
             .await
             .unwrap_or_else(|e| panic!("load affinity for issue {issue_id}: {e:?}"));
         assert!(input.target_owned, "issue {issue_id} should be owned");
