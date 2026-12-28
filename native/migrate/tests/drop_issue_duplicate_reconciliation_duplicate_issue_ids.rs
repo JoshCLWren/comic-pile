@@ -11,7 +11,7 @@ mod local_server;
 mod receipt_scratch;
 
 use receipt_scratch::Scratch;
-use tokio_postgres::Client;
+use tokio_postgres::{Client, GenericClient};
 
 const EXPAND: &str =
     include_str!("../migrations/U1798307135__fk_issue_duplicate_reconciliation_duplicates.sql");
@@ -42,7 +42,7 @@ async fn seed(client: &Client) {
         .unwrap();
 }
 
-async fn join_rows(client: &impl tokio_postgres::GenericClient) -> Vec<(i64, i32)> {
+async fn join_rows(client: &impl GenericClient) -> Vec<(i64, i32)> {
     client
         .query(
             "SELECT reconciliation_id, issue_id
@@ -58,7 +58,7 @@ async fn join_rows(client: &impl tokio_postgres::GenericClient) -> Vec<(i64, i32
 }
 
 #[tokio::test]
-async fn migrated_schema_has_only_the_join_table_and_cascades() {
+async fn migrated_schema_has_only_the_join_table() {
     let db = comicvine::Scratch::create_migrated().await;
     let client = db.client().await;
 
@@ -107,51 +107,29 @@ async fn migrated_schema_has_only_the_join_table_and_cascades() {
         .get(0);
     assert_eq!(fk_count, 2, "both validated CASCADE FKs remain");
 
-    // One cascade/set-null assertion for the #7598 join-table family.
-    client
-        .batch_execute(
-            "INSERT INTO public.users (id, username) VALUES (9001, 'drop-fk-user');
-             INSERT INTO public.threads (id, title, issues_remaining, queue_position, status, user_id)
-             VALUES (9002, 'series', 2, 0, 'active', 9001);
-             INSERT INTO public.issues (id, thread_id, issue_number, status, position)
-             VALUES (9003, 9002, '1', 'unread', 0), (9004, 9002, '2', 'unread', 1);
-             INSERT INTO public.issue_duplicate_reconciliations
-                 (id, user_id, canonical_issue_id, preview_token)
-             VALUES (9005, 9001, 9003, 'tok');
-             INSERT INTO public.issue_duplicate_reconciliation_duplicate_issues
-                 (reconciliation_id, issue_id)
-             VALUES (9005, 9004);",
+    let leading_indexes: i64 = client
+        .query_one(
+            "SELECT count(*) FROM pg_constraint c
+              WHERE c.contype = 'f'
+                AND c.conrelid = 'public.issue_duplicate_reconciliation_duplicate_issues'::regclass
+                AND EXISTS (
+                    SELECT 1 FROM pg_index i
+                    WHERE i.indrelid = c.conrelid
+                      AND (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] = c.conkey
+                )",
+            &[],
         )
         .await
-        .unwrap();
-    client
-        .batch_execute("DELETE FROM public.issues WHERE id = 9004")
-        .await
-        .unwrap();
-    assert!(
-        join_rows(&client).await.is_empty(),
-        "issue cascade removes link"
-    );
-    client
-        .batch_execute(
-            "INSERT INTO public.issue_duplicate_reconciliation_duplicate_issues
-                 (reconciliation_id, issue_id)
-             VALUES (9005, 9003);
-             DELETE FROM public.issue_duplicate_reconciliations WHERE id = 9005",
-        )
-        .await
-        .unwrap();
-    assert!(
-        join_rows(&client).await.is_empty(),
-        "reconciliation cascade removes link"
-    );
+        .unwrap()
+        .get(0);
+    assert_eq!(leading_indexes, 2, "both FKs have leading indexes");
 
     drop(client);
     db.drop_database().await;
 }
 
 #[tokio::test]
-async fn drop_refuses_incomplete_backfill_then_succeeds() {
+async fn drop_refuses_incomplete_backfill_then_succeeds_with_cascades() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
     seed(&client).await;
@@ -178,16 +156,17 @@ async fn drop_refuses_incomplete_backfill_then_succeeds() {
     .await
     .unwrap();
     let error = tx.batch_execute(DROP).await.unwrap_err();
+    let message = error.as_db_error().unwrap().message();
     assert!(
-        error.to_string().contains("missing from the join table"),
-        "unexpected guard error: {error}"
+        message.contains("missing from the join table"),
+        "unexpected guard error: {message}"
     );
+    tx.rollback().await.unwrap();
     assert_eq!(
-        join_rows(&tx).await,
+        join_rows(&client).await,
         vec![(1, 101)],
         "unbackfilled valid elements stopped the drop"
     );
-    tx.rollback().await.unwrap();
 
     // Restore the complete backfill; the drop then reports the discarded
     // NULL/orphan elements and preserves every valid join row.
@@ -219,6 +198,25 @@ async fn drop_refuses_incomplete_backfill_then_succeeds() {
         "only valid elements remain in the join table"
     );
     tx.commit().await.unwrap();
+
+    // One cascade/set-null assertion for the #7598 join-table family.
+    client
+        .batch_execute("DELETE FROM public.issues WHERE id = 102")
+        .await
+        .unwrap();
+    assert_eq!(
+        join_rows(&client).await,
+        vec![(1, 101)],
+        "deleting the issue cascades to its join row only"
+    );
+    client
+        .batch_execute("DELETE FROM public.issue_duplicate_reconciliations WHERE id = 1")
+        .await
+        .unwrap();
+    assert!(
+        join_rows(&client).await.is_empty(),
+        "deleting the reconciliation cascades to its join rows"
+    );
 
     drop(client);
     db.drop_database().await;
