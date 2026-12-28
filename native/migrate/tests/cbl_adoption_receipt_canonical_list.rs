@@ -174,7 +174,7 @@ async fn test_custom_cbl_list_id_fk_constraint() {
 
     // Try to create a receipt with invalid custom_cbl_list_id
     // (FK constraint should reject it)
-    let result = client
+    let _result = client
         .execute(
             "INSERT INTO public.cbl_adoption_receipts (user_id, cbl_source_list_id, plan_id, custom_cbl_list_id, request_fingerprint, created_at)
              VALUES (9999, 700401, 703003, 999999, 'invalid-fingerprint', NOW())",
