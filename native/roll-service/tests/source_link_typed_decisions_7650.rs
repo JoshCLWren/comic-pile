@@ -25,7 +25,7 @@ use tower::ServiceExt;
 mod pre_drop_migration_db;
 
 /// #7661 drops the JSON columns this rehearsal copies from; run before it.
-const DROP_JSON: i32 = 1798317672;
+const DROP_JSON: i32 = 1798446560;
 
 const MIGRATION: &str =
     include_str!("../../migrate/migrations/U1797943779__source_link_typed_decisions.sql");
