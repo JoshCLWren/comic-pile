@@ -2,7 +2,7 @@ use super::*;
 use crate::{config::Config, outbound::RecordingFakeOutbound, test_support::DB_LOCK};
 use axum::http::{HeaderMap, StatusCode};
 use bytes::Bytes;
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn outbound_with(bodies: &[Value]) -> Arc<RecordingFakeOutbound> {
     let fake = Arc::new(RecordingFakeOutbound::new());
@@ -10,19 +10,6 @@ fn outbound_with(bodies: &[Value]) -> Arc<RecordingFakeOutbound> {
         fake.push_ok(StatusCode::OK, HeaderMap::new(), Bytes::from(body.to_string()));
     }
     fake
-}
-
-fn test_state(fake: &Arc<RecordingFakeOutbound>) -> Arc<AppState> {
-    let database = tokio::runtime::Handle::current().block_on(async {
-        crate::test_support::database_url().await
-    });
-    let config = Config::from_lookup(|name| match name {
-        "RUST_ROLL_DATABASE_URL" => Some(database.clone()),
-        "RUST_ROLL_JWT_SECRET" => Some("synthetic-metron-backfill-test".into()),
-        _ => None,
-    })
-    .expect("backfill test config");
-    Arc::new(AppState::with_outbound(config, fake.clone()).expect("backfill test state"))
 }
 
 async fn seed_one_issue(state: &Arc<AppState>) {
