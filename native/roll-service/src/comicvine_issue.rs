@@ -48,7 +48,30 @@ WITH auth AS (
            NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')='object'
              THEN ei.metadata_json::jsonb->'publisher'->>'name'
              ELSE ei.metadata_json::jsonb->>'publisher' END, '')
-         ) AS publisher
+         ) AS publisher,
+         -- #7808: Metron publishing facts for this exact confirmed identity,
+         -- bounded per related list and inside the one-statement read (#7616).
+         (SELECT jsonb_build_object(
+            'metron_issue_id', f.metron_issue_key,
+            'price', f.price::text,
+            'page_count', f.page_count,
+            'barcode', COALESCE(NULLIF(btrim(f.upc), ''), NULLIF(btrim(f.sku), '')),
+            'variants', COALESCE((
+              SELECT array_agg(v.variant_metron_issue_id ORDER BY v.variant_metron_issue_id)
+              FROM (SELECT variant_metron_issue_id FROM metron_issue_variants
+                    WHERE external_identity_id = f.external_identity_id
+                    ORDER BY variant_metron_issue_id LIMIT $5) v
+            ), ARRAY[]::bigint[]),
+            'reprints', COALESCE((
+              SELECT array_agg(r.reprint_metron_issue_id ORDER BY r.reprint_metron_issue_id)
+              FROM (SELECT reprint_metron_issue_id FROM metron_issue_reprints
+                    WHERE external_identity_id = f.external_identity_id
+                    ORDER BY reprint_metron_issue_id LIMIT $5) r
+            ), ARRAY[]::bigint[])
+          )
+          FROM metron_issue_facts f
+          WHERE f.external_identity_id = ei.id LIMIT 1
+         ) AS metron
   FROM issue_external_identity_mappings iem
   JOIN external_identities ei ON ei.id=iem.external_identity_id
   JOIN owned ON owned.id=iem.issue_id
@@ -462,6 +485,9 @@ struct Mapped {
     /// Canonical publisher from the owned thread's confirmed series identity.
     #[serde(default)]
     publisher: Option<String>,
+    /// Typed Metron publishing facts joined by this exact confirmed identity (#7808).
+    #[serde(default)]
+    metron: Option<crate::metron_facts::MetronIssueFactsResponse>,
     /// Derived from metadata freshness only. No ledger row is read or written
     /// by this path: hydration is request-driven (explicit Retry), never queued.
     needs_repair: bool,
@@ -587,6 +613,9 @@ pub struct IssueIntelligence {
     related_creators: Vec<RelatedDiscoveryGroup>,
     metadata_status: String,
     refresh_retry_after_seconds: Option<i64>,
+    /// Metron publishing facts for this exact issue, when known (#7808).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    metron: Option<crate::metron_facts::MetronIssueFactsResponse>,
 }
 
 /// Convert a JSON value to a string if it's non-empty.
@@ -931,6 +960,7 @@ fn response(
         related_creators,
         metadata_status,
         refresh_retry_after_seconds,
+        metron: mapped.metron,
     }
 }
 
@@ -976,7 +1006,13 @@ pub async fn issue_intelligence(
         } else {
             CORE_READ_SQL
         },
-        &[&username, &jti, &epoch, &issue_id],
+        &[
+            &username,
+            &jti,
+            &epoch,
+            &issue_id,
+            &(crate::metron_facts::MAX_RELATED_IDS as i64),
+        ],
     )
     .await?
     .ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?;
