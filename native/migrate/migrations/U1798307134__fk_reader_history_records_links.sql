@@ -112,9 +112,7 @@ ALTER TABLE public.reader_history_records
     ADD CONSTRAINT reader_history_records_thread_id_fkey
         FOREIGN KEY (thread_id) REFERENCES public.threads(id) ON DELETE SET NULL,
     ADD CONSTRAINT reader_history_records_issue_id_fkey
-        FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE SET NULL,
-    ADD CONSTRAINT reader_history_records_source_id_fkey
-        FOREIGN KEY (source_id) REFERENCES public.cbl_sources(id);
+        FOREIGN KEY (issue_id) REFERENCES public.issues(id) ON DELETE SET NULL;
 
 CREATE INDEX ix_reader_history_records_user_id_fk
     ON public.reader_history_records(user_id);
