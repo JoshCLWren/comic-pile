@@ -34,12 +34,21 @@ beforeEach(() => {
   localStorage.clear()
   setAccessToken('test-token')
   let specialFaces = false
+  let selectionAnimationPreference = 'auto'
+  const selectionAnimationUnlock = { completed_reads: 0, distinct_series_read: 0, completed_roll_count: 0, unlocked: ['die', 'wheel'] }
   const handlers: HandlerMap = {
-    'GET /api/v2/users/me/preferences': () => ({ data: { user_id: 1, liked_threshold: 4, special_faces_enabled: specialFaces } }),
+    'GET /api/v2/users/me/preferences': () => ({ data: { user_id: 1, liked_threshold: 4, special_faces_enabled: specialFaces, selection_animation_preference: selectionAnimationPreference, selection_animation_unlock: selectionAnimationUnlock } }),
     'PATCH /api/v2/users/me/preferences': (request) => {
       if (request.body === '{"special_faces_enabled":true}') specialFaces = true
       if (request.body === '{"special_faces_enabled":false}') specialFaces = false
-      return { data: { user_id: 1, liked_threshold: 3, special_faces_enabled: specialFaces } }
+      const body = request.body
+      if (body && String(body).includes('selection_animation_preference')) {
+        const parsed: unknown = JSON.parse(String(body))
+        // SAFETY: test mock reads the known PATCH body shape sent by this component.
+        const value = (parsed as { selection_animation_preference?: string }).selection_animation_preference
+        if (value) selectionAnimationPreference = value
+      }
+      return { data: { user_id: 1, liked_threshold: 3, special_faces_enabled: specialFaces, selection_animation_preference: selectionAnimationPreference, selection_animation_unlock: selectionAnimationUnlock } }
     },
     'GET /api/v2/auth/me': () => servedUser
       ? { data: servedUser }
@@ -109,6 +118,17 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(toggle).not.toBeChecked())
     expect(transport.ledger.requests().filter(r => r.method === 'PATCH').map(r => r.body))
       .toEqual(['{"special_faces_enabled":true}', '{"special_faces_enabled":false}'])
+  })
+
+  it('saves a selection animation preference', async () => {
+    render(<MemoryRouter><AuthProvider><SettingsPage /></AuthProvider></MemoryRouter>)
+    const select = await screen.findByRole('combobox', { name: 'Animation preference' })
+    await waitFor(() => expect(select).toHaveValue('auto'))
+    await userEvent.setup().selectOptions(select, 'wheel')
+    await waitFor(() => expect(select).toHaveValue('wheel'))
+    expect(transport.ledger.requests()).toContainEqual(expect.objectContaining({
+      method: 'PATCH', path: '/api/v2/users/me/preferences', body: '{"selection_animation_preference":"wheel"}',
+    }))
   })
 
   it('persists an explicit appearance choice and applies it immediately', async () => {

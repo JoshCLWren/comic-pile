@@ -31,9 +31,6 @@ const RESULT_READS = [
   'GET /api/v2/issues/401/comicvine x1',
   'GET /api/v2/roll/eligible-issue-ids x1',
   'GET /api/v2/tags/effective/issues/401 x1',
-  // #7505: the rating panel needs the account’s liked line. It may load only
-  // after the settled result; a hanging preference must not delay the comic.
-  'GET /api/v2/users/me/preferences x1',
 ]
 
 /**
