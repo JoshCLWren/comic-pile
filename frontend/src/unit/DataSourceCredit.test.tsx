@@ -1,6 +1,6 @@
 import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
-import DataSourceCredit, { comicVineSource } from '../components/DataSourceCredit'
+import DataSourceCredit, { comicVineSource, METRON_LICENCE_URL, metronSource } from '../components/DataSourceCredit'
 
 describe('DataSourceCredit', () => {
   it('links to the comic ComicVine page when an issue id is known', () => {
@@ -40,6 +40,17 @@ describe('DataSourceCredit', () => {
     )
     expect(screen.getByTestId('data-source-credit')).toHaveTextContent(
       'Data from ComicVine and Example Source',
+    )
+  })
+
+  it('names Metron and links to its CC BY-SA 4.0 licence', () => {
+    render(<DataSourceCredit sources={[comicVineSource('4000-12345'), metronSource()]} />)
+
+    const link = screen.getByRole('link', { name: 'Metron (CC BY-SA 4.0)' })
+    expect(link).toHaveAttribute('href', METRON_LICENCE_URL)
+    expect(METRON_LICENCE_URL).toBe('https://creativecommons.org/licenses/by-sa/4.0/')
+    expect(screen.getByTestId('data-source-credit')).toHaveTextContent(
+      'Data from ComicVine and Metron (CC BY-SA 4.0)',
     )
   })
 })
