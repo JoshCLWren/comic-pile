@@ -87,6 +87,12 @@ async fn rolling_recommendation_context_copy_preserves_values_and_drop_guard_ref
     assert_eq!(copied, 1, "non-null JSON context must be copied");
 
     // Drop guard refuses when a non-null JSON object has no typed row.
+    tx.batch_execute(
+        "INSERT INTO scratch_events (id, rolling_recommendation_context) VALUES \
+             (3, '{\"schema_version\":1}'::json);",
+    )
+    .await
+    .unwrap();
     let guard_err = tx
         .batch_execute(
             "DO $$ \
@@ -104,9 +110,10 @@ async fn rolling_recommendation_context_copy_preserves_values_and_drop_guard_ref
         )
         .await
         .unwrap_err();
+    let message = guard_err.as_db_error().map(|e| e.message()).unwrap_or("");
     assert!(
-        guard_err.to_string().contains("would be lost"),
-        "guard must refuse when a value would be lost: {guard_err}"
+        message.contains("would be lost"),
+        "guard must refuse when a value would be lost: {guard_err:?}"
     );
     // The failed statement aborted the transaction; roll back.
     tx.rollback().await.unwrap();

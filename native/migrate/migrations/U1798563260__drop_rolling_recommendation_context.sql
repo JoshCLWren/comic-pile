@@ -463,11 +463,11 @@ BEGIN
 
     INSERT INTO public.reader_history_records (
         source_table, source_id, operation, reason, user_id, thread_id,
-        issue_id, issue_number, event_type, rating, occurred_at, row_data
+        issue_id, issue_number, event_type, rating, occurred_at
     ) VALUES (
         TG_TABLE_NAME, (old_data ->> 'id')::bigint, v_operation, v_reason,
         v_user_id, v_thread_id, v_issue_id, v_issue_number, v_event_type,
-        v_rating, v_occurred_at, old_data
+        v_rating, v_occurred_at
     ) RETURNING id INTO v_history_id;
 
     PERFORM public.reader_history_archive_typed(
