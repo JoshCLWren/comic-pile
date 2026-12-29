@@ -28,9 +28,8 @@ interface DeckSelectionAnimationProps {
   reducedMotion?: boolean
 }
 
-function winnerLabel(winner: Winner): string {
-  const issue = winner.issueNumber ? ` #${winner.issueNumber}` : ''
-  return `${winner.title}${issue}`
+function winnerLabel(title: string, issueNumber: string): string {
+  return issueNumber ? `${title} #${issueNumber}` : title
 }
 
 /**
@@ -70,6 +69,7 @@ export function DeckSelectionAnimation({
   const coverUrl = card?.cover_image_url ?? null
   // A few decorative backs give the shuffle a readable "deck" shape.
   const backCount = Math.min(3, Math.max(1, pool.length > 1 ? 3 : 1))
+  const resolvedWinnerLabel = winnerLabel(winnerTitle, winnerIssueNumber)
 
   return (
     <div
@@ -127,7 +127,7 @@ export function DeckSelectionAnimation({
       </div>
 
       <p className="roll-deck-status">
-        {drawn ? `Selected: ${winnerLabel(winner)}` : 'Shuffling the deck…'}
+        {drawn ? `Selected: ${resolvedWinnerLabel}` : 'Shuffling the deck…'}
       </p>
     </div>
   )
