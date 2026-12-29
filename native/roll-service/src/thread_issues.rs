@@ -1,23 +1,13 @@
-//! Same-path Rust cutover for the browser-called thread issue-management
-//! operations (#4832, part D).
+//! Thread issue-management operations (#4832, part D).
 //!
-//! Preserves the frozen Python wire contract (the oracle is
-//! `app/api/issue.py`, `app/api/thread.py`, `app/services/issue.py`,
-//! `app/services/thread_service.py`, `app/services/issue_insertion.py`,
-//! `app/services/comicvine_intelligence.py` and `app/utils/issue_parser.py`) at
-//! the identical HTTP methods and paths:
-//!
-//! * `POST /api/v1/threads/{thread_id}/issues`
-//! * `GET  /api/v1/threads/{thread_id}/issues/creators`
-//! * `POST /api/v1/threads/{thread_id}/issues:reorder`
-//! * `POST /api/v1/threads/{thread_id}:migrateToIssues`
-//! * `POST /api/v1/threads/{thread_id}:migrateToIssuesSimple`
-//! * `POST /api/v1/threads/{thread_id}:setCurrentIssue`
-//!
-//! The three `{thread_id}:action` operations are routed through the single
-//! `POST /api/v1/threads/{thread_id}` dispatcher in
-//! [`crate::thread_ordering::post_thread_action`], which splits the segment on
-//! the first colon.
+//! The v1 issue-management routes (`POST /api/v1/threads/{thread_id}/issues`,
+//! `GET /api/v1/threads/{thread_id}/issues/creators`,
+//! `POST /api/v1/threads/{thread_id}/issues:reorder`, and the
+//! `:migrateToIssues` / `:migrateToIssuesSimple` / `:setCurrentIssue` actions)
+//! are retired (#6766) and return the native JSON 404. The canonical v2
+//! surface is `GET|POST /api/v2/threads/{thread_id}/issues`,
+//! `GET /api/v2/threads/{thread_id}/creatorCredits`, and
+//! `PUT /api/v2/threads/{thread_id}/issue-order`.
 //!
 //! Parity notes:
 //!
@@ -1594,120 +1584,6 @@ async fn select_manual_pick(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// OpenAPI documentation
-// ---------------------------------------------------------------------------
-
-/// Documentation-only operation for the explicit migration.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}:migrateToIssues",
-    tag = "threads",
-    operation_id = "thread_issues_migrate",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = MigrateToIssuesRequest,
-    responses(
-        (status = 200, description = "Migrated thread", body = ThreadResponse),
-        (status = 400, description = "Already migrated or inconsistent range"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn migrate_documentation() {}
-
-/// Documentation-only operation for the simplified migration.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}:migrateToIssuesSimple",
-    tag = "threads",
-    operation_id = "thread_issues_migrate_simple",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = MigrateToIssuesSimpleRequest,
-    responses(
-        (status = 200, description = "Migrated thread", body = ThreadResponse),
-        (status = 400, description = "Already migrated or issue cannot be created"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 409, description = "Conversion would introduce a reading cycle; nothing changed"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn migrate_simple_documentation() {}
-
-/// Documentation-only operation for correcting the current issue.
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/{thread_id}:setCurrentIssue",
-    tag = "threads",
-    operation_id = "thread_issues_set_current",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    request_body = SetCurrentIssueRequest,
-    responses(
-        (status = 200, description = "Corrected current issue", body = SetCurrentIssueResponse),
-        (status = 400, description = "Thread inactive, untracked or issue unavailable"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread or issue not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn set_current_documentation() {}
-
-/// OpenAPI document for the native same-path thread issue-management surface.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    info(
-        title = "ComicPile native same-path thread issue API",
-        version = "1.0.0",
-        description = "Generated contract for the native thread issue-management handlers that retain their original method and path."
-    ),
-    paths(
-        migrate_documentation,
-        migrate_simple_documentation,
-        set_current_documentation
-    ),
-    components(schemas(
-        ThreadResponse,
-        SetCurrentIssueResponse,
-        MigrateToIssuesRequest,
-        MigrateToIssuesSimpleRequest,
-        SetCurrentIssueRequest
-    )),
-    modifiers(&ThreadIssuesSecurityAddon)
-)]
-pub struct ThreadIssuesApi;
-
-struct ThreadIssuesSecurityAddon;
-impl utoipa::Modify for ThreadIssuesSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
-}
-
-/// Emit the same-path native thread issue-management contract.
-pub fn thread_issues_openapi() -> utoipa::openapi::OpenApi {
-    use utoipa::OpenApi;
-    ThreadIssuesApi::openapi()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1990,21 +1866,6 @@ mod tests {
     }
 
     #[test]
-    fn contract_documents_every_operation_and_stays_current() {
-        let document = serde_json::to_value(thread_issues_openapi()).unwrap();
-        for path in [
-            "/api/v1/threads/{thread_id}:migrateToIssues",
-            "/api/v1/threads/{thread_id}:migrateToIssuesSimple",
-            "/api/v1/threads/{thread_id}:setCurrentIssue",
-        ] {
-            assert!(document["paths"].get(path).is_some(), "{path}");
-        }
-        let expected = include_str!("../../contracts/thread-issues-v1.openapi.json");
-        let generated = thread_issues_openapi().to_pretty_json().unwrap();
-        assert_eq!(expected.trim_end(), generated.trim_end());
-    }
-
-    #[test]
     fn credit_query_is_form_decoded_bounded_and_rejects_duplicates() {
         // RawQuery is not form-decoded: %35 is a 5 and %37 is a 7.
         assert_eq!(
@@ -2067,29 +1928,20 @@ mod tests {
 
     #[test]
     fn retired_v1_thread_issue_routes_stay_out_of_the_published_contract() {
-        let same_path =
-            serde_json::to_value(crate::same_path_openapi::same_path_openapi()).unwrap();
-        // The creators read also lived in the frozen Python compatibility contract,
-        // so check it directly: a silent re-add there would otherwise only surface
-        // as a regenerated snapshot.
-        let legacy: serde_json::Value =
-            serde_json::from_str(include_str!("../../contracts/python-legacy.openapi.json"))
-                .unwrap();
-        for document in [&same_path, &legacy] {
-            let paths = &document["paths"];
-            for (retired, method) in [
-                ("/api/v1/threads/{thread_id}/issues", "post"),
-                ("/api/v1/threads/{thread_id}/issues/creators", "get"),
-                ("/api/v1/threads/{thread_id}/issues:reorder", "post"),
-            ] {
-                assert!(
-                    paths[retired].get(method).is_none(),
-                    "{method} {retired} is still published"
-                );
-            }
+        let canonical = serde_json::to_value(crate::openapi::canonical_openapi()).unwrap();
+        let paths = &canonical["paths"];
+        for (retired, method) in [
+            ("/api/v1/threads/{thread_id}/issues", "post"),
+            ("/api/v1/threads/{thread_id}/issues/creators", "get"),
+            ("/api/v1/threads/{thread_id}/issues:reorder", "post"),
+            ("/api/v1/threads/{thread_id}:migrateToIssues", "post"),
+            ("/api/v1/threads/{thread_id}:migrateToIssuesSimple", "post"),
+            ("/api/v1/threads/{thread_id}:setCurrentIssue", "post"),
+        ] {
+            assert!(
+                paths.get(retired).and_then(|p| p.get(method)).is_none(),
+                "{method} {retired} is still published"
+            );
         }
-        assert!(
-            same_path["paths"]["/api/v1/threads/{thread_id}:migrateToIssues"]["post"].is_object()
-        );
     }
 }

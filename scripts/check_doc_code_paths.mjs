@@ -36,8 +36,6 @@ export const GENERATED_PREFIXES = [
   'static/react/',
   'frontend/src/generated/',
   'native/contracts/v2-runtime.openapi.json',
-  'native/contracts/same-path-runtime.openapi.json',
-  'native/contracts/threads-v2.openapi.json',
   'node_modules/',
   'target/',
 ];
