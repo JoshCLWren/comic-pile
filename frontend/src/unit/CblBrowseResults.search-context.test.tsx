@@ -9,7 +9,7 @@ function browsePage(overrides: Partial<CBLCatalogBrowsePage> = {}): CBLCatalogBr
     scope: 'folder',
     folder: '',
     query: null,
-    breadcrumbs: [{ name: 'All CBLs', path: '' }],
+    breadcrumbs: [{ name: 'All shared reading lists', path: '' }],
     folders: [],
     items: [],
     page: 1,
@@ -62,8 +62,8 @@ describe('CblBrowseResults search context (#7355)', () => {
     })
 
     expect(screen.getByText('Searching all shared reading lists for “Omega”.')).toBeInTheDocument()
-    const trail = screen.getByRole('navigation', { name: 'CBL folder path' })
-    expect(trail).toHaveTextContent('All CBLs')
+    const trail = screen.getByRole('navigation', { name: 'Shared reading list folder path' })
+    expect(trail).toHaveTextContent('All shared reading lists')
     expect(trail).toHaveTextContent('Marvel')
     expect(trail).toHaveTextContent('Events')
     expect(trail).toHaveTextContent('search covers every folder')
@@ -78,7 +78,7 @@ describe('CblBrowseResults search context (#7355)', () => {
       browsePage: browsePage({ scope: 'search', query: 'Omega' }),
     })
 
-    expect(screen.queryByRole('navigation', { name: 'CBL folder path' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Shared reading list folder path' })).not.toBeInTheDocument()
   })
 
   it('keeps the server breadcrumb for an ordinary folder browse', () => {
@@ -87,18 +87,18 @@ describe('CblBrowseResults search context (#7355)', () => {
       browsePage: browsePage({
         folder: 'Marvel/Events',
         breadcrumbs: [
-          { name: 'All CBLs', path: '' },
+          { name: 'All shared reading lists', path: '' },
           { name: 'Marvel', path: 'Marvel' },
           { name: 'Events', path: 'Marvel/Events' },
         ],
       }),
     })
 
-    const trail = screen.getByRole('navigation', { name: 'CBL folder path' })
+    const trail = screen.getByRole('navigation', { name: 'Shared reading list folder path' })
     expect(trail).toHaveTextContent('Marvel')
     expect(screen.getByRole('button', { name: 'Events' })).toHaveAttribute('aria-current', 'page')
 
-    fireEvent.click(screen.getByRole('button', { name: 'All CBLs' }))
+    fireEvent.click(screen.getByRole('button', { name: 'All shared reading lists' }))
     expect(props.onOpenFolder).toHaveBeenCalledWith('')
   })
 })

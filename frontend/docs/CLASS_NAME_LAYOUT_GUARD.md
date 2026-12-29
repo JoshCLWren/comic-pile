@@ -116,28 +116,19 @@ expect(intersectionArea(comicBox, decisionBox)).toBe(0)
 
 Reference implementations already in the repository:
 
-- `src/test/issue-2942-roll-layout-invariants.spec.ts` — bounding boxes,
-  overflow, and pillar ordering across a viewport matrix
-- `src/test/issue-2919-roll-desktop-layout-overlap.spec.ts` — overlap and
-  intersection
-- `src/test/roll-layout-containment.spec.ts` — viewport containment
+- `src/test/issue-1943-roll-desktop-layout.spec.ts` — bounding boxes and overlap
 - `src/test/issue-2023-responsive-app-shell.spec.ts` — breakpoint behavior
 
 ## CI enforcement
 
 The rule is `no-layout-class-assertions` in `frontend/eslint.config.ts`, backed
-by the pure detector in `frontend/eslint-rules/class-name-layout-guard.ts`. The
-same detector is covered by `src/unit/class-name-layout-guard.test.ts`, so the
-unit suite fails if the predicate regresses.
+by the pure detector in `frontend/eslint-rules/class-name-layout-guard.ts`.
 
 ```bash
 cd frontend && pnpm run lint
 ```
 
-`pnpm run lint` runs in the `Frontend Lint + Typecheck` CI job, and
-`pnpm run test:coverage` runs the detector coverage in the `Frontend Unit Tests
-(vitest)` job. Locally, use `pnpm exec vitest run src/unit/class-name-layout-guard.test.ts`
-for the focused check; full coverage runs in CI unless explicitly requested.
+`pnpm run lint` runs in the `Frontend Lint + Typecheck` CI job.
 
 ### Legacy exemption list
 

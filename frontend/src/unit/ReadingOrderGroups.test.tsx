@@ -197,7 +197,7 @@ describe('ReadingOrderGroups', () => {
 
     renderGroups(17)
 
-    expect(await screen.findByText(/contains a cycle/)).toBeInTheDocument()
+    expect(await screen.findByText(/contains a loop, so ComicPile stopped before looping/)).toBeInTheDocument()
   })
 
   it('renders depth-limit diagnostics for a chain deeper than the bounded walk', async () => {
@@ -209,7 +209,7 @@ describe('ReadingOrderGroups', () => {
 
     renderGroups(17)
 
-    expect(await screen.findByText(/deeper than ComicPile can safely traverse/)).toBeInTheDocument()
+    expect(await screen.findByText(/deeper than ComicPile can safely follow/)).toBeInTheDocument()
   })
 
   it('switches to the selected readable prerequisite and refreshes scoped guidance', async () => {

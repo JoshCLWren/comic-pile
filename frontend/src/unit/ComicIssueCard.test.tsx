@@ -478,8 +478,8 @@ describe('shared comic mapping integration', () => {
       />,
       { wrapper },
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapped')
-    expect(screen.getByTestId('comic-mapping-change')).toHaveAttribute('aria-label', 'Change ComicVine mapping for issue #Annual 1')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Matched')
+    expect(screen.getByTestId('comic-mapping-change')).toHaveAttribute('aria-label', 'Change ComicVine match for issue #Annual 1')
     expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #987')
     expect(identityCalls()).toEqual([])
     expect(screen.getByTestId('comic-mapping-remove')).toBeVisible()
@@ -562,8 +562,8 @@ describe('shared comic mapping integration', () => {
       />,
       { wrapper },
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Mapping needs review')
-    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Review mapping')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('ComicVine match needs review')
+    expect(screen.getByTestId('comic-mapping-map')).toHaveTextContent('Review ComicVine match')
     expect(identityCalls()).toEqual([])
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
@@ -576,7 +576,7 @@ describe('shared comic mapping integration', () => {
       <ComicIssueCard issueId={75} card={card} threadTitle="Cable" issueNumber="Annual 1" status="read" />,
       { wrapper },
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not matched')
     rerender(
       <ComicIssueCard
         issueId={75}
@@ -586,7 +586,7 @@ describe('shared comic mapping integration', () => {
         status="read"
       />,
     )
-    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not mapped')
+    expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Not matched')
   })
   it('keeps unowned provider cards actionable through Add to ComicPile with no personal writes', async () => {
     const add = vi.fn()

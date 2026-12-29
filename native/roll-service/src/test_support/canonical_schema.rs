@@ -7,6 +7,41 @@
 
 use super::migration_order;
 
+/// A historical replay binary may pin its process to the schema immediately
+/// before a migration. Ordinary binaries always use current canonical schema.
+static SCHEMA_CUTOFF: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+
+/// Select the schema before `version` for this disposable test process.
+///
+/// Call this before any test database setup. Every test in the binary must
+/// select the same version; a late or conflicting pin fails rather than
+/// silently using the wrong schema.
+pub fn pin_before_migration(version: u64) {
+    assert_eq!(
+        *SCHEMA_CUTOFF.get_or_init(|| Some(version)),
+        Some(version),
+        "historical schema must be selected before test database setup"
+    );
+}
+
+fn cutoff() -> Option<u64> {
+    *SCHEMA_CUTOFF.get_or_init(|| None)
+}
+
+pub(super) fn is_current() -> bool {
+    cutoff().is_none()
+}
+
+pub(super) fn template_name(base: &str, fingerprint: u64) -> String {
+    // Keep historical templates out of the current-schema supersession sweep.
+    let marker = if is_current() {
+        super::TEMPLATE_DB_MARKER
+    } else {
+        "_hist_tpl_"
+    };
+    format!("{base}{marker}{fingerprint:016x}")
+}
+
 static CANONICAL_SCHEMA_CACHE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// The canonical schema, loaded on first use and cached for the process.
@@ -33,13 +68,25 @@ fn load_canonical_schema() -> String {
         })
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
+        // `__seed_` migrations only load data, which the test template
+        // truncates. The catalog seed is 19 MB of a 20 MB schema, and every
+        // test process read and hashed it.
+        .filter(|path| !path.to_string_lossy().contains("__seed_"))
         .collect();
-    paths.sort_by_key(|path| {
+    let version = |path: &std::path::PathBuf| {
         path.file_name()
             .and_then(|name| name.to_str())
             .and_then(migration_order::migration_sort_key)
             .unwrap_or_else(|| panic!("invalid migration filename: {}", path.display()))
-    });
+    };
+    paths.sort_by_key(version);
+    if let Some(cutoff) = cutoff() {
+        assert!(
+            paths.iter().any(|path| version(path) == cutoff),
+            "historical cutoff migration {cutoff} does not exist"
+        );
+        paths.retain(|path| version(path) < cutoff);
+    }
     assert!(
         !paths.is_empty(),
         "no migration SQL files found in {}",

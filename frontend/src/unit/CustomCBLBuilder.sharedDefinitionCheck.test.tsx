@@ -31,8 +31,8 @@ function renderBuilder() {
 }
 
 async function openOwnedList() {
-  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
-  fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom list' }))
+  fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
 }
 
 /** Exact-ID shared-definition lookups the reader triggered, at the transport. */

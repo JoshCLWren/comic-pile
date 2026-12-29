@@ -285,7 +285,7 @@ function CreatorShowcaseWallInner({
         data-testid="showcase-browse"
         className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-3"
       >
-        Browse the pool
+        Browse creators
       </button>
     ) : null
   const defaultArtToggle =

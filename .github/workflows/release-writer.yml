@@ -12,6 +12,8 @@ name: Release writer
 # revision (#7623): one read-only connection answers selection and coverage, a
 # completed all-covered default recovery suppresses duplicate default scans,
 # and overlapping recoveries cancel. Explicit custom windows remain reachable.
+# Recovery publishes every missing source that has a merge-time candidate in
+# one batch job, on one database connection (#7623).
 # There is no per-PR dispatch fan-out on merge: factory merges dispatching
 # before deployment only burned model generations whose persistence then
 # failed the deployed-before-publish gate.
@@ -83,6 +85,8 @@ jobs:
     if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Deploy Production' && github.event.workflow_run.conclusion == 'success') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      batch_count: ${{ steps.collect.outputs.count }}
     concurrency:
       # #7623: one recovery at a time, newest wins. Repeated deploy events,
       # reruns and the bounded sweep for the same deployed revision must not
@@ -199,18 +203,54 @@ jobs:
         with:
           path: ${{ runner.temp }}/release-recovery-watermark
           key: release-recovery-watermark-default-v2-${{ steps.deployed_revision.outputs.sha }}
+      # #7623: publish every missing source that already has a merge-time
+      # candidate in one publisher job, on one database connection. Dispatch
+      # the exact-PR writer only for the first source without a candidate.
+      - name: Collect stored candidates for the missing sources
+        id: collect
+        if: steps.select.outputs.needed == 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MISSING_SOURCES: ${{ steps.select.outputs.missing_sources }}
+        run: |
+          set -Eeuo pipefail
+          python scripts/release_batch.py collect \
+            --repository "$GITHUB_REPOSITORY" \
+            --missing "$MISSING_SOURCES" \
+            --out "$RUNNER_TEMP/release-batch"
+      - name: Upload the stored candidates (no secrets)
+        if: steps.collect.outcome == 'success' && steps.collect.outputs.count != '0'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-writer-batch
+          path: ${{ runner.temp }}/release-batch/candidates/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
       - name: Dispatch exact-PR writer for the selected source
         id: dispatch
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           NEEDED: ${{ steps.select.outputs.needed }}
-          INPUT_PR: ${{ steps.select.outputs.pr_number }}
+          SELECTED_PR: ${{ steps.select.outputs.pr_number }}
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+          UNCOVERED_PR: ${{ steps.collect.outputs.uncovered_pr }}
         run: |
           set -Eeuo pipefail
           if [[ "$NEEDED" != "true" ]]; then
             echo "No deployed source is missing a release note"
             exit 0
+          fi
+          INPUT_PR="$SELECTED_PR"
+          if [[ "$COLLECT_OUTCOME" == "success" ]]; then
+            INPUT_PR="$UNCOVERED_PR"
+            if [[ -z "$INPUT_PR" ]]; then
+              echo "Every collected source has a stored candidate; the batch publisher writes them"
+              exit 0
+            fi
           fi
           [[ "$INPUT_PR" =~ ^[1-9][0-9]*$ ]] || {
             echo '::error::Recovery selected an invalid PR number' >&2
@@ -291,6 +331,87 @@ jobs:
             echo >> "$GITHUB_STEP_SUMMARY"
             cat "$RUNNER_TEMP/release-coverage.md" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  publish_batch:
+    # #7623: N release rows of one deploy use one production connection.
+    needs: recover
+    if: ${{ needs.recover.outputs.batch_count != '' && needs.recover.outputs.batch_count != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release-writer-batch-publish
+      cancel-in-progress: false
+    steps:
+      - name: Checkout trusted main with full history
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out Rotisserie factory runtime  # rotisserie-factory-runtime
+        uses: actions/checkout@v7
+        with:
+          repository: JoshCLWren/rotisserie
+          ref: main
+          path: .rotisserie/runtime
+          persist-credentials: false
+      - name: Overlay Rotisserie factory runtime  # rotisserie-factory-runtime
+        run: bash .rotisserie/runtime/factory/install/overlay.sh .
+      - name: Set up isolated Python publisher
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install Neon client
+        run: python -m pip install 'psycopg[binary]>=3.2,<4'
+      - name: Download the stored candidates
+        uses: actions/download-artifact@v8
+        with:
+          name: release-writer-batch
+          path: ${{ runner.temp }}/release-batch
+      - name: Prove deployment and validate each candidate
+        id: prepare
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_1na05XWOpOb6wB1CA4m3GPRT
+          VERCEL_PROJECT_ID: prj_TLT92644pRPZbZSMoXddCfQLZgK8
+        run: |
+          set -Eeuo pipefail
+          python -m scripts.release_batch prepare \
+            --repository "$GITHUB_REPOSITORY" \
+            --in "$RUNNER_TEMP/release-batch" \
+            --out "$RUNNER_TEMP/release-batch.json"
+      - name: Publish the batch with one connection
+        if: steps.prepare.outputs.count != '0'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+        run: |
+          set -Eeuo pipefail
+          [[ -n "$NEON_API_KEY" && -n "$NEON_PROJECT_ID" ]] || {
+            echo 'Production Neon credentials are required in the trusted publisher' >&2
+            exit 1
+          }
+          uri="$(curl --fail --silent --show-error \
+            --url "https://console.neon.tech/api/v2/projects/${NEON_PROJECT_ID}/connection_uri?database_name=neondb&role_name=neondb_owner" \
+            --header 'Accept: application/json' \
+            --header "Authorization: Bearer ${NEON_API_KEY}" | jq -r '.uri')"
+          [[ -n "$uri" && "$uri" != "null" ]] || exit 1
+          echo "::add-mask::$uri"
+          # Without --pr the publisher writes every record on one connection.
+          RELEASE_NEON_DATABASE_URL="$uri" python -m scripts.release_neon_publish \
+            --candidate "$RUNNER_TEMP/release-batch.json" \
+            --repository "$GITHUB_REPOSITORY"
+      - name: Fail when a candidate was rejected
+        if: steps.prepare.outputs.rejected != ''
+        env:
+          REJECTED: ${{ steps.prepare.outputs.rejected }}
+        run: |
+          echo "::error::Release candidates were rejected for PR(s): ${REJECTED}"
+          exit 1
 
   generate:
     # Closed, unmerged PRs are ignored. Only merged PRs or manual exact PRs run.

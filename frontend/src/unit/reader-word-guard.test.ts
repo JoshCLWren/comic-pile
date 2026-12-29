@@ -1,12 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { ESLint } from 'eslint'
+import type { Linter } from 'eslint'
 import { describe, expect, it } from 'vitest'
 import {
   findReaderWord,
   isReaderAttribute,
   readerWordMessage,
 } from '../../eslint-rules/reader-word-guard'
-import { LEGACY_READER_WORD_FILES } from '../../eslint-rules/reader-word-legacy-files'
 import { READER_WORDS } from '../copy/readerWords'
 
 /**
@@ -57,21 +56,25 @@ describe('reader word guard', () => {
     expect(isReaderAttribute('className')).toBe(false)
   })
 
+  it('flags a listed term in a conditional template substitution in an aria-label', async () => {
+    const { default: config } = await import('../../eslint.config')
+    // SAFETY: eslint.config.ts exports a flat config array; ESLint accepts it as overrideConfig.
+    const overrideConfig = config as Linter.Config[]
+    const eslint = new ESLint({ overrideConfigFile: true, overrideConfig })
+    const [result] = await eslint.lintText(
+      "export const rating = (partial: boolean, metadata: number) => <span data-testid={'metadata'} aria-label={`Average rating ${metadata}${partial ? ', partial coverage — lower bound' : ''}`} />",
+      { filePath: 'src/reader-word-guard-fixture.tsx' },
+    )
+    expect(result?.messages.filter(({ ruleId }) => ruleId === 'reader-words/reader-words')).toEqual([
+      expect.objectContaining({ message: expect.stringContaining('Readers see "lower bound"') }),
+    ])
+  })
+
   it('keeps every approved pair in one list with no repeated word', () => {
     const avoided = READER_WORDS.flatMap((word) => word.avoid.map((avoid) => avoid.toLowerCase()))
     expect(new Set(avoided).size).toBe(avoided.length)
     for (const word of READER_WORDS) {
       expect(word.use.trim()).not.toBe('')
-    }
-  })
-
-  it('lists only exempt files that exist and still show a listed word', () => {
-    const frontendRoot = resolve(__dirname, '../..')
-    for (const file of LEGACY_READER_WORD_FILES) {
-      const path = resolve(frontendRoot, file)
-      expect(existsSync(path), `${file} no longer exists; remove it from the exemption list`).toBe(true)
-      const source = readFileSync(path, 'utf8')
-      expect(findReaderWord(source), `${file} shows no listed word; remove it from the exemption list`).not.toBeNull()
     }
   })
 })

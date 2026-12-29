@@ -1,6 +1,5 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { waitForState } from './waitForState'
 import {
   queueThreadTitle,
   readAppScrollState,
@@ -72,19 +71,11 @@ test('#7627 restarts the Queue from page one when a next-page cursor is stale', 
   // Reach the sentinel at the bottom of the first page. A plain scroll loop
   // (instead of the height-growth helper) because the injected rejection
   // shrinks the list instead of growing it.
-  for (let attempt = 0; attempt < 100 && !rejectedCursor; attempt += 1) {
+  await expect.poll(async () => {
     const state = await readAppScrollState(page)
     await scrollAppTo(page, state.rootScrollHeight)
-    // Wait for the rejection itself, not a guessed sleep: it returns as
-    // soon as the stale cursor is rejected, and scrolling again is the
-    // retry when the sentinel has not fired yet.
-    await waitForState('stale cursor rejection', () => rejectedCursor, {
-      timeoutMs: 250,
-      slowMs: 150,
-      annotate: (annotation) => test.info().annotations.push(annotation),
-    }).catch(() => undefined)
-  }
-  expect(rejectedCursor).toBe(true)
+    return rejectedCursor
+  }, { message: 'stale cursor rejection' }).toBe(true)
 
   // Silent restart, no reader-facing error banner.
   await expect.poll(() => restartedFromFirstPage, { timeout: 10000 }).toBe(true)

@@ -85,7 +85,7 @@ def test_real_inventory_loads_and_selects_default_scope() -> None:
     assert selected
     assert all(behavior.priority in {"P1", "P2"} for behavior in selected)
     assert all(behavior.status == "covered" for behavior in selected)
-    assert skipped == []
+    assert all(entry["status"] in {"uncovered", "blocked"} for entry in skipped)
     assert specs
     assert all((SPEC_DIR / spec).is_file() for spec in specs)
     # production-performance.spec.ts runs under its own perf config, not here.

@@ -52,50 +52,21 @@ export async function createThreadsForUser(
   };
 
   for (let i = 0; i < threadCount; i++) {
-    let success = false;
-    let attempts = 0;
-    const maxAttempts = 7;
-
-    while (!success && attempts < maxAttempts) {
-      const response = await request.post('/api/v2/threads', {
-        headers,
-        data: {
-          title: `Test Thread ${i + 1}`,
-          issues_remaining: 10,
-          total_issues: 10,
-        },
-        timeout: 10000,
-      });
-
-      if (response.ok()) {
-        success = true;
-      } else if (response.status() === 429) {
-        attempts++;
-        const jitter = Math.random() * 1000;
-        const backoffMs = Math.min(3000 * Math.pow(1.5, attempts - 1) + jitter, 20000);
-        await new Promise(resolve => setTimeout(resolve, backoffMs));
-      } else {
-        throw new Error(`Failed to create thread ${i + 1}: ${response.status()} ${response.statusText()}`);
-      }
-    }
-
-    if (!success) {
-      throw new Error(`Failed to create thread ${i + 1} after ${maxAttempts} attempts`);
+    const response = await request.post('/api/v2/threads', {
+      headers,
+      data: {
+        title: `Test Thread ${i + 1}`,
+        issues_remaining: 10,
+        total_issues: 10,
+      },
+      timeout: 10000,
+    });
+    if (!response.ok()) {
+      throw new Error(`Failed to create thread ${i + 1}: ${response.status()} ${response.statusText()}`);
     }
   }
 
-  let attempts = 0;
-  let threadIds: number[] = [];
-  while (attempts < 20) {
-    threadIds = await listAllActiveThreadIds(request, headers);
-    if (threadIds.length >= threadCount) {
-      threadIds = threadIds.slice(0, threadCount);
-      break;
-    }
-    await new Promise(resolve => setTimeout(resolve, 500));
-    attempts++;
-  }
-
+  const threadIds = (await listAllActiveThreadIds(request, headers)).slice(0, threadCount);
   if (threadIds.length < threadCount) {
     throw new Error(
       `Threads not visible after creation: expected ${threadCount}, found ${threadIds.length}`,
@@ -103,33 +74,15 @@ export async function createThreadsForUser(
   }
 
   for (const threadId of threadIds) {
-    let success = false;
-    let issueAttempts = 0;
-    const maxIssueAttempts = 7;
-
-    while (!success && issueAttempts < maxIssueAttempts) {
-      const issueResponse = await request.post(`/api/v2/threads/${threadId}/issues`, {
-        headers,
-        data: {
-          issue_range: '1-10',
-        },
-        timeout: 10000,
-      });
-
-      if (issueResponse.ok()) {
-        success = true;
-      } else if (issueResponse.status() === 429) {
-        issueAttempts++;
-        const jitter = Math.random() * 1000;
-        const backoffMs = Math.min(3000 * Math.pow(1.5, issueAttempts - 1) + jitter, 20000);
-        await new Promise(resolve => setTimeout(resolve, backoffMs));
-      } else {
-        throw new Error(`Failed to create issues for thread ${threadId}: ${issueResponse.status()} ${issueResponse.statusText()}`);
-      }
-    }
-
-    if (!success) {
-      throw new Error(`Failed to create issues for thread ${threadId} after ${maxIssueAttempts} attempts`);
+    const issueResponse = await request.post(`/api/v2/threads/${threadId}/issues`, {
+      headers,
+      data: {
+        issue_range: '1-10',
+      },
+      timeout: 10000,
+    });
+    if (!issueResponse.ok()) {
+      throw new Error(`Failed to create issues for thread ${threadId}: ${issueResponse.status()} ${issueResponse.statusText()}`);
     }
   }
 }

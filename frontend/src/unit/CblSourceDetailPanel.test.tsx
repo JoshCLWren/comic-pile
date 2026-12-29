@@ -254,7 +254,7 @@ describe('CblSourceDetailPanel', () => {
     }
     renderPanel()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load this CBL source.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load this shared reading list.')
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByTestId('cbl-source-detail')).toHaveTextContent(
       'Ultimate Reading Order',
@@ -285,17 +285,17 @@ describe('CblSourceDetailPanel', () => {
     renderPanel()
 
     const detail = await screen.findByTestId('cbl-source-detail')
-    expect(detail.querySelector('h2')).toHaveTextContent('CBL source')
-    expect(detail).toHaveTextContent('Shared CBL source')
+    expect(detail.querySelector('h2')).toHaveTextContent('Shared reading list')
+    expect(detail).toHaveTextContent('Shared reading list')
     expect(detail).not.toHaveTextContent('revision')
     expect(detail).not.toHaveTextContent('vol ')
     expect(detail).not.toHaveTextContent('Show more positions')
   })
-  it('falls back to CBL sources when router state is absent', async () => {
+  it('falls back to shared reading lists when router state is absent', async () => {
     detailResponder = () => ({ data: shortPage() })
     renderPanel()
 
-    const back = await screen.findByRole('link', { name: 'Back to CBL sources' })
+    const back = await screen.findByRole('link', { name: 'Back to shared reading lists' })
     expect(back).toHaveAttribute('href', '/cbl-sources')
   })
   it('renders the shared covered card only for the position the preview resolves as owned (#5905)', async () => {
@@ -356,7 +356,7 @@ describe('CblSourceDetailPanel', () => {
     const dialog = await screen.findByTestId('add-to-comicpile-dialog')
     expect(dialog).toHaveTextContent('Ultimate Spider-Man #2')
     expect(dialog).toHaveTextContent('ID: 400002')
-    expect(within(dialog).getByLabelText('Thread Title')).toHaveValue('Ultimate Spider-Man (2000)')
+    expect(within(dialog).getByLabelText('Series Title')).toHaveValue('Ultimate Spider-Man (2000)')
   })
   it('keeps every entry a plain reference while ownership evidence is unavailable (#5905)', async () => {
     detailResponder = () => ({ data: twoEntryPage() })

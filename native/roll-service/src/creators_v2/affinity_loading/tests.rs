@@ -309,3 +309,132 @@ fn read_status_maps_only_known_states() {
     // Unknown statuses stay unknown instead of being assumed read.
     assert_eq!(read_status("shelved"), IssueReadStatus::Unknown);
 }
+
+#[tokio::test]
+async fn affinity_population_scoped_read_has_index_path() {
+    let state = crate::test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = crate::test_support::reset_for_test(&state).await;
+    let mut client = crate::db::checkout(&state).await.expect("test connection");
+    seed_affinity_index_fixture(&client).await;
+    let user = 1i32;
+    let target = 11i64;
+    let limit = 100_001i64;
+    crate::test_support::index_path::assert_index_path(
+        &mut client,
+        super::POPULATION_SQL,
+        &[&user, &target, &limit],
+        &[
+            "issues",
+            "threads",
+            "events",
+            "issue_external_identity_mappings",
+            "external_identities",
+        ],
+    )
+    .await
+    .expect("affinity population index path");
+}
+
+async fn seed_affinity_index_fixture(conn: &tokio_postgres::Client) {
+    conn.batch_execute(
+        r#"
+        INSERT INTO users (id, username, created_at) VALUES (1, 'affinity-idx', NOW());
+        INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+        SELECT n, 1, 'Series ' || n, 5, n, 'active', NOW()
+        FROM generate_series(1, 1000) n;
+        INSERT INTO issues (id, thread_id, issue_number, status, created_at, "position")
+        SELECT n * 10 + p, n, p::text,
+               CASE WHEN p <= 5 THEN 'read' ELSE 'unread' END, NOW(), p
+        FROM generate_series(1, 1000) n, generate_series(0, 9) p;
+        INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        SELECT 200000 + i.id, 'comicvine', 'issue', 'cv-' || i.id, '{}'::json, NOW(), NOW()
+        FROM issues i WHERE i.status = 'read';
+        INSERT INTO comicvine_entities (kind, comicvine_id, name)
+        VALUES ('person'::comicvine_entity_kind, 1001, 'Writer One'),
+               ('character'::comicvine_entity_kind, 2001, 'Hero One'),
+               ('team'::comicvine_entity_kind, 3001, 'Team One');
+        INSERT INTO comicvine_issue_entities (issue_external_identity_id, kind, comicvine_id, role, ordinal)
+        SELECT ei.id, 'person'::comicvine_entity_kind, 1001, 'writer', 0
+        FROM external_identities ei;
+        INSERT INTO comicvine_issue_entities (issue_external_identity_id, kind, comicvine_id, role, ordinal)
+        SELECT ei.id, 'character'::comicvine_entity_kind, 2001, NULL, 1
+        FROM external_identities ei WHERE ei.id % 2 = 0;
+        INSERT INTO comicvine_issue_entities (issue_external_identity_id, kind, comicvine_id, role, ordinal)
+        SELECT ei.id, 'team'::comicvine_entity_kind, 3001, NULL, 2
+        FROM external_identities ei WHERE ei.id % 3 = 0;
+        INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+        SELECT i.id, ei.id, 'confirmed', 0.9, NOW(), NOW()
+        FROM issues i JOIN external_identities ei ON ei.id = 200000 + i.id
+        WHERE i.status = 'read';
+        INSERT INTO events (type, "timestamp", rating, issue_id, user_id)
+        SELECT 'rate', NOW(), 4.0, i.id, 1
+        FROM issues i WHERE i.status = 'read' AND i."position" = 1;
+        "#,
+    )
+    .await
+    .expect("seed affinity index fixture");
+}
+
+#[tokio::test]
+async fn affinity_population_queries_use_index_paths() {
+    use super::POPULATION_SQL;
+    use super::scoped::RELATED_POPULATION_SQL;
+    use crate::test_support::{self, index_path::assert_index_path};
+
+    let state = test_support::test_state(1).await.expect("local test database");
+    let _guard = test_support::reset_for_test(&state).await;
+    let mut conn = crate::db::checkout(&state).await.expect("guard connection");
+
+    conn.batch_execute(
+        "INSERT INTO users (id, username, created_at) VALUES (1, 'affinity-reader', NOW());
+         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+         VALUES (1, 1, 'T', 0, 0, 'active', NOW());
+         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
+         VALUES (10, 1, '1', 1, 'read', NOW()), (11, 1, '2', 2, 'unread', NOW());
+         INSERT INTO events (user_id, issue_id, thread_id, type, rating, timestamp, undone_by_snapshot_id)
+         VALUES (1, 10, 1, 'rate', 4.0, NOW(), NULL);
+         INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+         VALUES (100, 'comicvine', 'issue', 'cv-10', '{}'::json, NOW(), NOW());
+         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, created_at, updated_at)
+         VALUES (10, 100, 'confirmed', 0.9, NOW(), NOW());
+         INSERT INTO comicvine_entities (kind, comicvine_id, name)
+         VALUES ('person', 7, 'Writer');
+         INSERT INTO comicvine_issue_entities (issue_external_identity_id, kind, comicvine_id, role, ordinal)
+         VALUES (100, 'person', 7, 'writer', 0);",
+    )
+    .await
+    .unwrap();
+
+    let user_id = 1i32;
+    let target_issue_id = 11i64;
+    let limit = 100_001i64;
+    assert_index_path(
+        &mut conn,
+        POPULATION_SQL,
+        &[&user_id, &target_issue_id, &limit],
+        &[
+            "issues",
+            "threads",
+            "events",
+            "issue_external_identity_mappings",
+        ],
+    )
+    .await
+    .expect("affinity population index path");
+
+    assert_index_path(
+        &mut conn,
+        RELATED_POPULATION_SQL,
+        &[&user_id, &target_issue_id],
+        &[
+            "comicvine_issue_entities",
+            "issue_external_identity_mappings",
+            "issues",
+            "threads",
+        ],
+    )
+    .await
+    .expect("affinity related population index path");
+}

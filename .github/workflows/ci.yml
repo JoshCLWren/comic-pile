@@ -81,7 +81,7 @@ jobs:
   # serialized behind guard (or rust-ingress) latency; every guard still gates
   # the CI Summary verdict directly.
   native-rust-roll:
-    needs: [factory-scope, anti-slop, script-guards, workflow-guards]
+    needs: [factory-scope, workflow-guards]
     # Path-scoped: a diff that provably leaves the server alone cannot change
     # Rust behaviour, so the lint/shard/release suite is scope-skipped. An
     # absent or unknown scope fails open to running it.
@@ -116,7 +116,7 @@ jobs:
   workflow-guards:
     name: Workflow Guards
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -131,37 +131,28 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/workflow-guards
-  anti-slop:
-    needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Anti-slop lint
-    # A fast guard: root-only install (oxlint + the repo plugin), no CI image.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+      # One runner for every small guard, on every event.
+      - uses: ./.github/actions/test-determinism-guard
       - uses: ./.github/actions/anti-slop
-  # Consolidated Node script guards (W4 S3): script-checks,
-  # native-route-db-test-guard and native-db-resilience-guard in one
-  # runner acquisition. Like the folded jobs, it is factory-scope gated
-  # and skipped on the factory-only fast path; every folded command is
-  # preserved verbatim below, so any failure fails CI Summary.
-  script-guards:
-    name: Script Guards
-    needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - uses: ./.github/actions/script-guards
+      - uses: ./.github/actions/docs-code-paths
+      # Pinned Vale for the Tier 1 STE text check (tools/vale, #7434). Keep
+      # vale_version and vale_sha256 in step with tools/vale/NOTICE;
+      # tests/test_ste_tier1_text.py enforces the match.
+      - name: Install pinned Vale for STE text checks
+        run: |
+          set -euo pipefail
+          vale_version=3.32.0
+          vale_sha256=2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
+          curl -fsSL -o "$RUNNER_TEMP/vale.tar.gz" \
+            "https://github.com/vale-cli/vale/releases/download/v${vale_version}/vale_${vale_version}_Linux_64-bit.tar.gz"
+          printf '%s  %s\n' "$vale_sha256" "$RUNNER_TEMP/vale.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/vale.tar.gz" -C "$RUNNER_TEMP" vale
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/vale" --version
+      - name: Check Tier 1 text against the pinned STE style
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_ste_tier1_text.py
+      - uses: ./.github/actions/workflow-guards
   build:
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.rust != 'false' || needs.factory-scope.outputs.frontend != 'false') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -296,7 +287,7 @@ jobs:
   # the production runner applies every embedded migration to an empty
   # database, then re-running it is idempotent.
   production-runtime-migrations:
-    needs: [factory-scope, anti-slop, script-guards, workflow-guards]
+    needs: [factory-scope, workflow-guards]
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.rust != 'false'
     name: Production Runtime Migrations & Migration Health
     runs-on: ubuntu-latest
@@ -324,57 +315,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/production-migrations
-  docs-code-paths:
-    needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true'
-    name: Docs code-path check
-    # Part of the required CI Summary gate. Offline and deterministic: fails when current
-    # Markdown docs cite repository code paths that no longer exist (see
-    # scripts/check_doc_code_paths.mjs). Runs on every event with no path filters.
-    # It also runs the pinned Vale STE check on Tier 1 text (#7434).
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/docs-code-paths
-      # Pinned Vale for the Tier 1 STE text check (tools/vale, #7434). Keep
-      # vale_version and vale_sha256 in step with tools/vale/NOTICE;
-      # tests/test_ste_tier1_text.py enforces the match.
-      - name: Install pinned Vale for STE text checks
-        run: |
-          set -euo pipefail
-          vale_version=3.32.0
-          vale_sha256=2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
-          curl -fsSL -o "$RUNNER_TEMP/vale.tar.gz" \
-            "https://github.com/vale-cli/vale/releases/download/v${vale_version}/vale_${vale_version}_Linux_64-bit.tar.gz"
-          printf '%s  %s\n' "$vale_sha256" "$RUNNER_TEMP/vale.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/vale.tar.gz" -C "$RUNNER_TEMP" vale
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/vale" --version
-      - name: Check Tier 1 text against the pinned STE style
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_ste_tier1_text.py
-  test-determinism-guard:
-    name: Test Determinism Guard
-    # Required on every event, including factory-only fast-path changes. Bans
-    # sleep synchronization, elapsed-time assertions and frontend real-timer
-    # patterns in tests (#7150/#7151/#7152); the embedded allowlist only
-    # shrinks. The default pull_request checkout is the effective merge
-    # candidate; the exact PR head is archived separately below.
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/test-determinism-guard
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, workflow-guards, test-determinism-guard, script-guards, docs-code-paths, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, production-runtime-migrations]
+    needs: [factory-scope, factory-fast-contracts, build, build-fork, native-rust-roll, rust-ingress, workflow-guards, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, production-runtime-migrations]
     if: always()
     steps:
       - uses: actions/checkout@v7
@@ -389,15 +334,11 @@ jobs:
           rust: ${{ needs.factory-scope.outputs.rust }}
           factory_scope_result: ${{ needs.factory-scope.result }}
           factory_fast_contracts_result: ${{ needs.factory-fast-contracts.result }}
-          anti_slop_result: ${{ needs.anti-slop.result }}
           build_result: ${{ needs.build.result }}
           build_fork_result: ${{ needs.build-fork.result }}
           native_rust_roll_result: ${{ needs.native-rust-roll.result }}
           rust_ingress_result: ${{ needs.rust-ingress.result }}
           workflow_guards_result: ${{ needs.workflow-guards.result }}
-          test_determinism_guard_result: ${{ needs.test-determinism-guard.result }}
-          script_guards_result: ${{ needs.script-guards.result }}
-          docs_code_paths_result: ${{ needs.docs-code-paths.result }}
           frontend_typecheck_result: ${{ needs.frontend-typecheck.result }}
           python_lint_result: ${{ needs.python-lint.result }}
           python_typecheck_result: ${{ needs.python-typecheck.result }}

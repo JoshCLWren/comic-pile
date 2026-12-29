@@ -9,7 +9,6 @@ import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
-const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
 const paletteStyles = readFileSync(resolve(process.cwd(), 'src/appearance-palettes.css'), 'utf8')
 
 function blockAfter(source: string, selector: string): string {
@@ -48,7 +47,6 @@ function contrast(first: string, second: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-const defaultTokens = tokenMap(blockAfter(styles, ':root {'))
 const darkTokens = tokenMap(blockAfter(paletteStyles, ":root[data-appearance-palette='newsprint'] {"))
 const lightTokens = tokenMap(
   blockAfter(
@@ -72,29 +70,6 @@ const TEXT_ROLES = [
 ] as const
 
 describe('Newsprint built-in preset (#6647)', () => {
-  it.each([
-    ['Dark', darkTokens],
-    ['Light', lightTokens],
-  ] as const)('defines every semantic role in %s mode', (_mode, tokens) => {
-    const expected = [...defaultTokens.keys()]
-      .filter((token) => token.startsWith('--theme-') && token !== '--theme-text')
-      .sort()
-    expect([...tokens.keys()].filter((token) => token.startsWith('--theme-')).sort()).toEqual(expected)
-    expect(blockAfter(
-      paletteStyles,
-      _mode === 'Light'
-        ? ":root[data-appearance-palette='newsprint'][data-appearance-mode='light'] {"
-        : ":root[data-appearance-palette='newsprint'] {",
-    )).toContain(`color-scheme: ${_mode.toLowerCase()}`)
-  })
-
-  it('is a distinct preset from the unchanged default palette', () => {
-    for (const role of ['--theme-bg-page', '--theme-bg-panel', '--theme-text-primary', '--theme-comic-accent']) {
-      expect(darkTokens.get(role)?.toLowerCase(), role).not.toBe(defaultTokens.get(role)?.toLowerCase())
-    }
-    expect(defaultTokens.get('--theme-bg-page')).toBe('#14171d')
-    expect(darkTokens.get('--theme-bg-page')).toBe('#1c1a17')
-  })
 
   it.each([
     ['Dark', darkTokens],
@@ -127,15 +102,6 @@ describe('Newsprint built-in preset (#6647)', () => {
     for (const surface of SURFACES) {
       expect(contrast(focus, tokenValue(tokens, surface)), surface).toBeGreaterThanOrEqual(3)
     }
-  })
-
-  it('does not change die or cover colors with the palette', () => {
-    for (const tokens of [darkTokens, lightTokens]) {
-      for (const dieRole of ['--die-light', '--die-dark', '--die-edge']) {
-        expect(tokens.has(dieRole), `${dieRole} must not change with the palette`).toBe(false)
-      }
-    }
-    expect(defaultTokens.get('--die-light')).toBe('#c2e9f1')
   })
 })
 

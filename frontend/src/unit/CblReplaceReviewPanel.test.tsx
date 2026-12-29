@@ -417,7 +417,7 @@ describe('CblReplaceReviewPanel', () => {
     ]
     render(<CblReplaceReviewPanel listName="Legacy" listId={9} mode="strict"
       before={entries} after={entries} onConfirm={vi.fn()} onCancel={onCancel} />)
-    expect(screen.getByText(/2 saved entries are not in this CBL/)).toBeVisible()
+    expect(screen.getByText(/2 saved entries are not in this shared reading list/)).toBeVisible()
     await user.click(screen.getByTestId('toggle-11'))
     await user.click(screen.getByTestId('toggle-11'))
     expect(screen.getByTestId('toggle-11')).toBeChecked()

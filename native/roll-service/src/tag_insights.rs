@@ -200,7 +200,7 @@ SELECT COUNT(*)::bigint,
        MIN(lr.rating),
        MAX(lr.rating)
   FROM tagged tg
-  JOIN issues i ON i.id = tg.issue_id{LATEST_RATING_JOIN}"
+  JOIN LATERAL (SELECT id, status FROM issues WHERE id = tg.issue_id) i ON TRUE{LATEST_RATING_JOIN}"
     )
 }
 
@@ -215,7 +215,10 @@ page AS MATERIALIZED (
            to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS read_at,
            i.position, tg.sources
       FROM tagged tg
-      JOIN issues i ON i.id = tg.issue_id
+      JOIN LATERAL (
+          SELECT id, thread_id, issue_number, status, read_at, position
+            FROM issues WHERE id = tg.issue_id
+      ) i ON TRUE
       JOIN threads t ON t.id = i.thread_id
      WHERE $4::text IS NULL
         OR (t.title, i.position, i.id) > ($4::text, $5::integer, $6::integer)

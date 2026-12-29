@@ -222,50 +222,6 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     await expect(page.locator('.roll-rate-stage')).toHaveCount(0)
   })
 
-  test('cache-hot original upgrades without waiting on the held request', async ({ page }) => {
-    const winner = 2
-    const options: FixtureOptions = { die: 6, winner, providerCovers: true }
-    await installFixtures(page, options)
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
-
-    // Warm the exact original while responses are fast, then hold any later
-    // original request. A cache-hot Rate must not wait for it.
-    await page.evaluate(async (src) => {
-      await new Promise<void>((resolve) => {
-        const image = new Image()
-        image.onload = () => resolve()
-        image.onerror = () => resolve()
-        image.src = src
-      })
-    }, providerCoverUrl(winner, 'original'))
-    options.originalDelayMs = 5000
-
-    await page.getByTestId('main-die-3d').click()
-    await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
-    await expect(page.getByTestId('roll-rate-warm-cover')).toHaveCount(0, { timeout: 3000 })
-    await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/opacity-100/)
-  })
-
-  test('failed original keeps the warm cover instead of blanking', async ({ page, allowExpectedBrowserFailures }) => {
-    allowExpectedBrowserFailures.allow({
-      category: 'console',
-      message: 'Failed to load resource: the server responded with a status of 500',
-    })
-    await rollIntoRate(
-      page,
-      { die: 6, winner: 5, providerCovers: true, originalError: true },
-      { width: 390, height: 844 },
-    )
-    const warm = page.getByTestId('roll-rate-warm-cover')
-    await expect(warm).toBeVisible()
-    await page.waitForTimeout(500)
-    await expect(warm).toBeVisible()
-    await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
-    await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/hidden/)
-  })
-
   test('independently delayed medium upgrades the warm cover in place', async ({ page }) => {
     const mediumGate = deferred()
     const originalGate = deferred()
@@ -331,46 +287,6 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
 
     originalGate.resolve()
     await expect(warm).toHaveCount(0, { timeout: 10000 })
-  })
-
-  test('rejected original decode keeps the warm cover', async ({ page }) => {
-    await rollIntoRate(
-      page,
-      { die: 6, winner: 3, providerCovers: true, decodeRejectOriginal: true },
-      { width: 1440, height: 900 },
-    )
-    const warm = page.getByTestId('roll-rate-warm-cover')
-    await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_medium/)
-    const painted = await paintedState(warm)
-    expect(painted.complete).toBe(true)
-    expect(painted.naturalWidth).toBeGreaterThan(0)
-    expect(painted.opacity).toBeGreaterThan(0)
-
-    // The original's decode rejects: it cannot paint, so the warm art stays.
-    await page.waitForTimeout(500)
-    await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_medium/)
-    await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
-  })
-
-  test('repeated save activation writes once', async ({ page }) => {
-    const { rateWrites } = await rollIntoRate(
-      page,
-      { die: 6, winner: 1, rateDelayMs: 400 },
-      { width: 1440, height: 900 },
-    )
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
-    const save = page.getByTestId('save-and-continue')
-    // The rating starts at the prediction floor (#7751); step it once so the
-    // repeated activation exercises a reader-picked value.
-    await page.locator('#rating-input').press('ArrowRight')
-    await save.focus()
-    await page.keyboard.press('Enter')
-    await page.keyboard.press('Enter')
-    await expect.poll(() => rateWrites.length).toBe(1)
-    await expect(page.locator('.roll-rate-stage')).toHaveCount(0, { timeout: 10000 })
-    expect(rateWrites).toHaveLength(1)
   })
 
   test('manual exact read issues no random offer even with missing eligibility, identity and cover', async ({

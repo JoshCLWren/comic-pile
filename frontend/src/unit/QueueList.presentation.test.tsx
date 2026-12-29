@@ -54,10 +54,6 @@ function renderList(overrides: Partial<QueueListProps> = {}) {
   )
 }
 
-function galleryColumns() {
-  return screen.getByTestId('queue-gallery-row').style.gridTemplateColumns
-}
-
 beforeEach(() => {
   viewport.mobile = false
   viewport.tablet = false
@@ -108,11 +104,12 @@ describe('QueueList responsive rows', () => {
     expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
   })
 
-  it('pairs compact search results in two columns on a wide desktop', () => {
+  it('keeps search results in the same single-column list as the base view on a wide desktop', () => {
     viewport.desktop = true
     viewport.wide = true
     renderList({ isSearching: true })
-    expect(galleryColumns()).toBe('repeat(2, minmax(0px, 1fr))')
+    expect(screen.getByTestId('queue-thread-list')).toBeInTheDocument()
+    expect(screen.queryByTestId('queue-gallery-row')).not.toBeInTheDocument()
   })
 })
 
@@ -138,8 +135,8 @@ describe('QueueList search states', () => {
       completedMatches: [{ id: 10, title: 'Done Saga', status: 'completed' }],
     })
 
-    expect(screen.getByText('No active series have unmapped comics.')).toBeVisible()
-    expect(screen.getByText('Completed or removed series with unmapped comics:')).toBeVisible()
+    expect(screen.getByText('No active series have comics not matched to ComicVine.')).toBeVisible()
+    expect(screen.getByText('Completed or removed series with comics not matched to ComicVine:')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show all comics' }))
     expect(onClearBrowseFilter).toHaveBeenCalledTimes(1)
   })
