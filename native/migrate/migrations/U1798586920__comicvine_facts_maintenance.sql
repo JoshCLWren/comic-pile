@@ -63,14 +63,15 @@ DECLARE
     identity record;
     removing boolean;
 BEGIN
-    -- Serialize syncs of one identity (feed refresh vs catalog relink).
-    PERFORM pg_advisory_xact_lock(
-        hashtext('comicvine-facts-identity'), p_identity_id);
-
+    -- Serialize syncs of one identity (feed refresh vs catalog relink) on
+    -- the identity row itself. A per-identity advisory lock would pile up
+    -- in the lock table when one transaction syncs many identities (bulk
+    -- catalog commits); a tuple lock does not.
     SELECT provider, entity_type, external_id
     INTO identity
     FROM public.external_identities
-    WHERE id = p_identity_id;
+    WHERE id = p_identity_id
+    FOR UPDATE;
 
     removing := force_remove
         OR NOT FOUND
@@ -119,18 +120,27 @@ BEGIN
         RETURN;
     END IF;
 
-    -- Serialize entity creation per provider identity across identities, in
-    -- a fixed order, so concurrent refreshes cannot create two entities
-    -- for one ComicVine person/character/team/arc/location.
-    PERFORM pg_advisory_xact_lock(
-        hashtext('comicvine-facts-entity'),
-        hashtext(d.comicvine_kind::text || ':' || d.comicvine_id::text))
-    FROM (
-        SELECT DISTINCT comicvine_kind, comicvine_id
-        FROM public.comicvine_desired_issue_facts
-        WHERE identity_id = comicvine_facts_sync.p_identity_id
-    ) d
-    ORDER BY d.comicvine_kind, d.comicvine_id;
+    -- Serialize entity creation across identities so concurrent refreshes
+    -- cannot create two entities for one ComicVine
+    -- person/character/team/arc/location. One lock, taken only when a
+    -- desired provider identity has no entity yet: a lock per entity
+    -- exhausts shared memory when one transaction seeds many credits.
+    -- The insert below rechecks after the lock, so a waiter sees the
+    -- winner's committed link and creates nothing.
+    IF EXISTS (
+        SELECT 1
+        FROM public.comicvine_desired_issue_facts d
+        WHERE d.identity_id = comicvine_facts_sync.p_identity_id
+          AND NOT EXISTS (
+              SELECT 1 FROM public.entity_source_ids esi
+              WHERE esi.source_kind = 'comicvine'
+                AND esi.comicvine_entity_kind = d.comicvine_kind
+                AND esi.comicvine_entity_id = d.comicvine_id
+          )
+    ) THEN
+        PERFORM pg_advisory_xact_lock(
+            hashtext('comicvine-facts-entity-creation'));
+    END IF;
 
     -- Create entities for provider identities not seen before and link
     -- them. Same-name entities are matched by row number within the
@@ -318,7 +328,7 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
     -- Sync in identity-id order so two relinks cannot deadlock on the
-    -- per-identity advisory locks.
+    -- identity row locks.
     IF TG_OP = 'UPDATE'
        AND OLD.canonical_external_identity_id
            IS DISTINCT FROM NEW.canonical_external_identity_id THEN
