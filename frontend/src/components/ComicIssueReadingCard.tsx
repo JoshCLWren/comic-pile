@@ -42,7 +42,7 @@ export function ComicIssueReadingCard({
     <div className="min-w-0 space-y-4" data-testid="comic-issue-reading-card">
       {detailsOpen && (
         <div className="min-w-0 space-y-4" data-testid="comic-issue-reading-details">
-          <ComicIdentity issueId={issueId} />
+          <ComicIdentity issueId={issueId} showCover={showCover} />
           <TagSection
             targetType="Issue"
             targetId={issueId}

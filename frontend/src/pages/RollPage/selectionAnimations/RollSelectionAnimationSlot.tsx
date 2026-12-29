@@ -4,6 +4,7 @@ import type { RollPoolThread } from '../../../types/roll'
 import type { NonDieSelectionAnimation } from './types'
 import { DeckSelectionAnimation } from './DeckSelectionAnimation'
 import { LongboxFlipAnimation } from './LongboxFlipAnimation'
+import { GridHighlightAnimation } from './GridHighlightAnimation'
 import { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
 import { SpinnerWheelSelectionAnimation } from './SpinnerWheelSelectionAnimation'
 
@@ -80,6 +81,24 @@ export function RollSelectionAnimationSlot({
       />
     )
   }
-
+  if (animationId === 'grid' && winner) {
+    return (
+      <GridHighlightAnimation
+        candidates={pool.map((thread) => {
+          const card = thread.issue_id != null ? cardsByIssueId.get(thread.issue_id) : undefined
+          return {
+            threadId: thread.id,
+            title: card?.thread_title ?? thread.title,
+            issueNumber: `${card?.issue_number ?? thread.issue_number ?? ''}` || null,
+            coverImageUrl: card?.cover_image_url ?? null,
+          }
+        })}
+        winnerThreadId={winner.threadId}
+        reducedMotion={reducedMotion}
+        isRolling={isRolling}
+        resultLabel={winner.issueNumber ? `${winner.title} #${winner.issueNumber}` : winner.title}
+      />
+    )
+  }
   return <SelectionAnimationPlaceholder animation={animationId} isRolling={isRolling} />
 }

@@ -57,8 +57,10 @@ describe('reader-facing card rating header provider label (#6193)', () => {
   it('omits the provider number from the inline rating header while keeping ComicVine identity and rating controls', async () => {
     renderMappedCard()
     expect(screen.getByRole('article', { name: 'Issue Generation X #46' })).toBeVisible()
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #83111')
-    expect(screen.getByRole('link', { name: 'ComicVine #83111' })).toHaveAttribute(
+    const identity = screen.getByTestId('comic-issue-provider-identity')
+    expect(identity).toHaveTextContent('View on ComicVine')
+    expect(identity).not.toHaveTextContent(/#83111|83111/)
+    expect(screen.getByRole('link', { name: 'View on ComicVine' })).toHaveAttribute(
       'href',
       'https://comicvine.gamespot.com/issue/4000-83111/',
     )
@@ -83,7 +85,9 @@ describe('reader-facing card rating header provider label (#6193)', () => {
       provider_issue_number: '3',
     })
     expect(screen.getByRole('article', { name: 'Issue Spawn/WildC.A.T.S. #3' })).toBeVisible()
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #129660')
+    const identity = screen.getByTestId('comic-issue-provider-identity')
+    expect(identity).toHaveTextContent('View on ComicVine')
+    expect(identity).not.toHaveTextContent(/129660/)
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()
   })
@@ -94,7 +98,9 @@ describe('reader-facing card rating header provider label (#6193)', () => {
     expect(
       screen.getByRole('button', { name: 'Change ComicVine match for issue #46 [CV #18]' }),
     ).toBeVisible()
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #83111')
+    const identity = screen.getByTestId('comic-issue-provider-identity')
+    expect(identity).toHaveTextContent('View on ComicVine')
+    expect(identity).not.toHaveTextContent(/83111/)
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     expect(screen.queryByText(/provider issue/i)).not.toBeInTheDocument()
   })

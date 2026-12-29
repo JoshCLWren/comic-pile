@@ -351,10 +351,11 @@ export function useRollActions({
           requestAnimationFrame(() => refreshPool?.())
         }
         // Reduced motion: keep the static result visible for a short settle so it
-        // is observable before the rating view takes over (#8123). The wheel needs
-        // a longer spin in normal motion to land on the pre-decided segment.
-        const revealMs = reducedMotion ? 150 : (choice.id === 'wheel' ? 1800 : 900)
-        nonDieRevealTimeoutRef.current = setTimeout(reveal, revealMs)
+        // is observable before the rating view takes over (#8123). Wheel/grid need
+        // longer spins in normal motion to land on the pre-decided segment.
+        const animatedDelay = choice.id === 'wheel' ? 1800 : choice.id === 'grid' ? 1500 : 900
+        const revealDelay = reducedMotion ? 150 : animatedDelay
+        nonDieRevealTimeoutRef.current = setTimeout(reveal, revealDelay)
         return
       }
       setSelectionAnimation(choice)

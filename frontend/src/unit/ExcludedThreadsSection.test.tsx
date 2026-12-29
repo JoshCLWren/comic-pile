@@ -213,4 +213,33 @@ describe('ExcludedThreadsSection', () => {
     expect(screen.getByText('Legacy reading source')).toBeVisible()
     expect(screen.getByText('Crossover')).toBeVisible()
   })
+
+  it('keeps the header control wrappable with a natural-height button for long labels', async () => {
+    const user = userEvent.setup()
+    render(
+      <ExcludedThreadsSection
+        threads={[makeExcluded()]}
+        isRestoring={false}
+        error={null}
+        onRestore={vi.fn()}
+        onRestoreGroup={vi.fn()}
+      />,
+    )
+
+    const heading = screen.getByRole('heading', { name: 'Removed from My Comics' })
+    const header = heading.closest('header')
+    expect(header).not.toBeNull()
+    expect(header).toHaveClass('flex-wrap')
+
+    const toggle = screen.getByRole('button', { name: 'Show Removed (1)' })
+    expect(toggle).toHaveClass('min-h-10')
+    expect(toggle).toHaveClass('py-2')
+    expect(toggle.className).not.toMatch(/(?<!min-)\bh-\d/)
+    expect(toggle.className).not.toMatch(/\bmd:h-\d/)
+
+    await user.click(toggle)
+    const hide = screen.getByRole('button', { name: 'Hide Removed' })
+    expect(hide).toHaveClass('min-h-10')
+    expect(hide.className).not.toMatch(/(?<!min-)\bh-\d/)
+  })
 })
