@@ -451,10 +451,10 @@ export function ComicIssueCard({
                     rel="noreferrer"
                     className="underline hover:text-[var(--theme-text-primary)]"
                   >
-                    ComicVine #{card.comicvine_issue_id}
+                    View on ComicVine
                   </a>
                 ) : (
-                  <>ComicVine #{card.comicvine_issue_id}</>
+                  <>ComicVine</>
                 )}
               </p>
             )}

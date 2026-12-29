@@ -480,7 +480,9 @@ describe('shared comic mapping integration', () => {
     )
     expect(screen.getByTestId('comic-mapping-status')).toHaveTextContent('Matched')
     expect(screen.getByTestId('comic-mapping-change')).toHaveAttribute('aria-label', 'Change ComicVine match for issue #Annual 1')
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #987')
+    const providerIdentity = screen.getByTestId('comic-issue-provider-identity')
+    expect(providerIdentity).toHaveTextContent('View on ComicVine')
+    expect(providerIdentity).not.toHaveTextContent(/987/)
     expect(identityCalls()).toEqual([])
     expect(screen.getByTestId('comic-mapping-remove')).toBeVisible()
     expect(screen.getByTestId('comic-mapping-change')).toHaveTextContent('Change')
@@ -522,7 +524,9 @@ describe('shared comic mapping integration', () => {
 
     expect(screen.getByTestId('comic-issue-rating-editor')).toBeVisible()
     expect(screen.getByRole('slider')).toHaveValue('4.5')
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #654')
+    const providerIdentity = screen.getByTestId('comic-issue-provider-identity')
+    expect(providerIdentity).toHaveTextContent('View on ComicVine')
+    expect(providerIdentity).not.toHaveTextContent(/654/)
     await userEvent.click(screen.getByRole('button', { name: 'Save rating' }))
     await waitFor(() => expect(patchCalls()).toHaveLength(1))
     expect(patchBody(0)).toMatchObject({ rating: 4.5 })
@@ -661,8 +665,10 @@ describe('dual issue numbering (#4652)', () => {
       />,
       { wrapper },
     )
-    expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #4000-999')
-    expect(screen.getByRole('link', { name: 'ComicVine #4000-999' })).toHaveAttribute(
+    const providerIdentity = screen.getByTestId('comic-issue-provider-identity')
+    expect(providerIdentity).toHaveTextContent('View on ComicVine')
+    expect(providerIdentity).not.toHaveTextContent(/4000-999/)
+    expect(screen.getByRole('link', { name: 'View on ComicVine' })).toHaveAttribute(
       'href',
       'https://comicvine.gamespot.com/issue/4000-999/',
     )

@@ -66,14 +66,13 @@ export default function SeriesDetailHero({
           <h1 className="mt-1 break-words text-2xl font-black tracking-tighter text-[var(--theme-text-primary)] md:text-4xl">
             {title}
           </h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-[var(--theme-text-dim)]">
-            {lastRating != null && (
+          {lastRating != null && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-[var(--theme-text-dim)]">
               <span className="text-[var(--theme-personal-accent)]">
                 Last rating {lastRating.toFixed(1)}/5
               </span>
-            )}
-            <span className="text-[var(--theme-text-muted)]">Series {threadId}</span>
-          </p>
+            </p>
+          )}
 
           <div className="mt-4 max-w-md">
             <div className="flex items-center justify-between gap-3">
