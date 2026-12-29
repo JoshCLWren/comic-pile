@@ -98,7 +98,7 @@ export function useRollActions({
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
   const sequenceRef = useRef<(PendingRollSequence & { passedComic: string }) | null>(null)
-  const { selectionAnimation, setSelectionAnimation, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
+  const { selectionAnimation, setSelectionAnimation, selectionAnimationWinner, setSelectionAnimationWinner, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
 
   const clearSettleTimeout = useCallback(() => {
     if (settleTimeoutRef.current) { clearTimeout(settleTimeoutRef.current); settleTimeoutRef.current = null }
@@ -343,6 +343,12 @@ export function useRollActions({
       // Non-die animations play the pre-decided server result (response is already in hand).
       if (!isReroll && !isDieSelectionAnimation(choice)) {
         setSelectionAnimation(choice)
+        setSelectionAnimationWinner({
+          threadId: response.thread_id,
+          issueId: response.issue_id ?? null,
+          title: response.title ?? 'Selected issue',
+          issueNumber: response.issue_number ?? null,
+        })
         pendingSelection?.seedFromOffer(response)
         const pending = { token: ++spinTokenRef.current, response, passedComic }
         nonDieRevealRef.current = pending; setRolledResult(response.result ?? null)
@@ -358,6 +364,7 @@ export function useRollActions({
         return
       }
       setSelectionAnimation(choice)
+      setSelectionAnimationWinner(null)
 
       // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
@@ -494,5 +501,6 @@ export function useRollActions({
     isResolvingSettle,
     landingAnnouncement,
     selectionAnimation,
+    selectionAnimationWinner,
   }
 }

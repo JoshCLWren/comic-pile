@@ -73,6 +73,8 @@ import { useRollPageHandlers } from './useRollPageHandlers'
 import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
 import { SelectionAnimationPlaceholder } from './selectionAnimations/SelectionAnimationPlaceholder'
+import { LongboxFlipAnimation } from './selectionAnimations/LongboxFlipAnimation'
+import type { SelectionAnimationPreference, SelectionAnimationUnlockContext } from './selectionAnimations'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -297,6 +299,21 @@ export default function RollPage() {
   // the pre-command plan never had (#7387).
   const committedDieRef = useRef<{ faceArt: DiceFaceArt[]; sides: number }>({ faceArt: [], sides: 6 })
 
+  const getSelectionAnimationPreference = useCallback((): SelectionAnimationPreference => {
+    const stored = localStorage.getItem('selectionAnimationPreference')
+    if (stored === 'auto' || stored === 'die' || stored === 'wheel' || stored === 'longbox' || stored === 'deck' || stored === 'grid') return stored
+    return 'auto'
+  }, [])
+  const getSelectionAnimationUnlock = useCallback((): SelectionAnimationUnlockContext | null => {
+    const preference = localStorage.getItem('selectionAnimationPreference')
+    // #8125 wires real history counts. Until then, honor an explicit longbox
+    // preference so the implemented animation can be selected and audited.
+    if (preference === 'longbox') {
+      return { completedReads: 10, distinctSeriesRead: 0, completedRollCount: 0 }
+    }
+    return null
+  }, [])
+
   const actions = useRollActions({
     state,
     pendingSelection,
@@ -320,6 +337,8 @@ export default function RollPage() {
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
     getPoolSize: () => committedPool.pool.length,
+    getSelectionAnimationPreference,
+    getSelectionAnimationUnlock,
     reducedMotion,
   })
 
@@ -680,7 +699,28 @@ export default function RollPage() {
               resetDiceError={reset.resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
-                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} /> : (
+                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? (
+                  actions.selectionAnimation.id === 'longbox' && actions.selectionAnimationWinner ? (
+                    <LongboxFlipAnimation
+                      candidates={pool.map((thread) => {
+                        const card = thread.issue_id != null ? cardItems.find((candidate) => candidate.issue_id === thread.issue_id) : undefined
+                        return {
+                          threadId: thread.id,
+                          issueId: thread.issue_id ?? null,
+                          title: card?.thread_title ?? thread.title,
+                          issueNumber: card?.issue_number ?? thread.issue_number ?? null,
+                          coverUrl: card?.cover_image_url ?? null,
+                        }
+                      })}
+                      winnerThreadId={actions.selectionAnimationWinner.threadId}
+                      winnerIssueId={actions.selectionAnimationWinner.issueId}
+                      isRolling={state.isRolling}
+                      resultLabel={actions.selectionAnimationWinner.issueNumber ? `${actions.selectionAnimationWinner.title} #${actions.selectionAnimationWinner.issueNumber}` : actions.selectionAnimationWinner.title}
+                    />
+                  ) : (
+                    <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} />
+                  )
+                ) : (
                     <RollDiceButton
                       // A count that is still loading is not a reason to disable
                       // the one Roll action (#7626): the offer is authoritative,
