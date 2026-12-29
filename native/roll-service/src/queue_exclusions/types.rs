@@ -30,7 +30,8 @@ pub struct BulkQueueExclusionRequest {
 pub struct QueueExclusionGroup {
     pub id: i32,
     pub source_kind: String,
-    pub source_id: i32,
+    /// Reading list the removal came from, while that list still exists.
+    pub source_id: Option<i32>,
     pub source_name: String,
     pub created_at: String,
 }

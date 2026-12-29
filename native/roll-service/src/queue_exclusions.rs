@@ -337,9 +337,10 @@ pub async fn bulk_exclude(
     };
     let group_row = transaction
         .query_one(
-            "INSERT INTO queue_exclusion_groups (user_id, source_kind, source_id, source_name) \
-             VALUES ($1, $2, $3, $4) \
-             RETURNING id, source_kind, source_id, source_name, \
+            "INSERT INTO queue_exclusion_groups (user_id, source_kind, reading_list_id, source_name) \
+             VALUES ($1, $2::text, (SELECT id FROM custom_cbl_lists \
+                                  WHERE $2::text = 'reading_list' AND id = $3 AND user_id = $1), $4) \
+             RETURNING id, source_kind, reading_list_id, source_name, \
                        to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",
             &[&user.id(), &source.kind, &source.id, &source.name.trim()],
         )

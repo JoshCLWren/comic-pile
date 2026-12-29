@@ -10060,8 +10060,12 @@
             "type": "integer"
           },
           "source_id": {
+            "description": "Reading list the removal came from, while that list still exists.",
             "format": "int32",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "source_kind": {
             "type": "string"
@@ -10073,7 +10077,6 @@
         "required": [
           "id",
           "source_kind",
-          "source_id",
           "source_name",
           "created_at"
         ],
@@ -10087,8 +10090,12 @@
             "type": "integer"
           },
           "source_id": {
+            "description": "Reading list the removal came from, while that list still exists.",
             "format": "int32",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "source_kind": {
             "$ref": "#/components/schemas/ExclusionSourceKind"
@@ -10100,7 +10107,6 @@
         "required": [
           "id",
           "source_kind",
-          "source_id",
           "source_name"
         ],
         "type": "object"
