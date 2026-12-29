@@ -250,8 +250,14 @@ export default function ThreadDetailView() {
   // An inherited-source deep link (`?tagEditor=thread`) opens the canonical
   // Edit Series workflow with its Tags section focused, then clears the param
   // so a refresh does not re-open the editor (#8260).
+  const handledThreadTagEditorRef = useRef(false)
   useEffect(() => {
-    if (!threadTagEditorRequested || !thread) return
+    if (!threadTagEditorRequested) {
+      handledThreadTagEditorRef.current = false
+      return
+    }
+    if (!thread || handledThreadTagEditorRef.current) return
+    handledThreadTagEditorRef.current = true
     openEditModal()
     navigate({ search: tagEditorSearch(location.search, null) }, { replace: true })
   }, [threadTagEditorRequested, thread, openEditModal, navigate, location.search])
