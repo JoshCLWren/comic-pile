@@ -412,11 +412,7 @@ async fn structured_error_details_are_json_objects_not_strings() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    let text = body.to_string();
-    assert!(
-        text.contains("checkpoint_issue_ids"),
-        "expected unknown checkpoint field to be rejected: {body}"
-    );
+    assert!(body.to_string().contains("checkpoint_issue_ids"), "unknown checkpoint field should be rejected: {body}");
 }
 
 #[tokio::test]
