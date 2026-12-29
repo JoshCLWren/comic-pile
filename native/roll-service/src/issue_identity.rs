@@ -111,64 +111,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 }
 
 #[cfg(test)]
-mod contract_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn uncertain_adoption_commit_uses_frozen_recovery_not_confirmed_failure() {
-        for state in [None, Some("40003"), Some("08007"), Some("57P01")] {
-            let (status, Json(body)) = map_commit_error(adoption_commit_failure(state));
-            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{state:?}");
-            assert_eq!(body["error"]["code"], "database_unavailable");
-        }
-        let (status, Json(body)) = map_commit_error(adoption_commit_failure(Some("23505")));
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(body["detail"]["code"], "adoption_unexpected_error");
-        assert!(!body.to_string().contains("was not changed"));
-    }
-
-    #[test]
-    fn cbl_source_reads_are_registered_from_their_handlers() {
-        let doc = serde_json::to_value(contract_routes().into_openapi()).expect("contract json");
-        let paths = doc["paths"].as_object().expect("paths");
-        let mut found: Vec<(&str, &str)> = Vec::new();
-        for (path, item) in paths {
-            let op = &item["get"];
-            assert_eq!(
-                op["security"],
-                json!([{"HTTPBearer": []}]),
-                "{path} security"
-            );
-            assert!(
-                op["responses"]["200"].is_object(),
-                "{path} has no 200 response"
-            );
-            found.push((
-                path.as_str(),
-                op["operationId"].as_str().expect("operationId"),
-            ));
-        }
-        found.sort();
-        assert_eq!(
-            found,
-            [
-                (
-                    "/api/v1/issue-identity/cbl-sources",
-                    "discover_cbl_source_lists"
-                ),
-                (
-                    "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}",
-                    "find_cbl_sources_by_comicvine_issue",
-                ),
-                (
-                    "/api/v1/issue-identity/cbl-sources/{list_id}",
-                    "get_cbl_source_list"
-                ),
-            ]
-        );
-    }
-}
+mod contract_tests;
 
 #[cfg(test)]
 mod guard_db_tests {
@@ -193,7 +136,16 @@ mod guard_db_tests {
                 (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
             VALUES
                 (8001, 'comicvine', 'series', '4050-1000', '{}'::json, NOW(), NOW()),
-                (8101, 'comicvine', 'issue', '4000-1', '{}'::json, NOW(), NOW());
+                (8101, 'comicvine', 'issue', '4000-1', '{}'::json, NOW(), NOW()),
+                (8201, 'comicvine', 'issue', '4000-2', '{"volume_id": "2000"}'::json, NOW(), NOW()),
+                (8202, 'comicvine', 'series', '4000-2000', '{}'::json, NOW(), NOW());
+            -- #7917: typed ComicVine rows wire issue identity 8201 to volume
+            -- identity 8202 (external spelling 4000-2000). The
+            -- comicvine_normalize trigger on external_identities (migration
+            -- #7577) creates the typed comicvine_issues / comicvine_volumes
+            -- rows from each insert above, so no explicit typed-table insert is
+            -- needed here. The issue metadata hints at bare-digit 2000, but
+            -- the guard must read the typed volume spelling, not metadata_json.
             INSERT INTO catalog_series (id, canonical_external_identity_id, created_at, updated_at)
             VALUES (1001, 8001, NOW(), NOW());
             INSERT INTO catalog_issues
@@ -317,6 +269,48 @@ mod guard_db_tests {
         );
 
         tx.rollback().await.expect("rollback guard transaction");
+    }
+
+    /// #7917: the guard reads volume hints from the typed ComicVine tables,
+    /// not from `external_identities.metadata_json`. Identity 8201's metadata
+    /// hints at volume `2000` (bare digits), but its typed rows place it in
+    /// volume 2000 whose external spelling is `4000-2000`. Bare digits would
+    /// normalize to `2000` and miss a `4000-2000` exclusion spelling, so the
+    /// guard volume set must match the typed volume spelling.
+    #[tokio::test]
+    async fn guard_volume_hint_comes_from_typed_comicvine_tables() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("guard connection");
+        let tx = conn
+            .build_transaction()
+            .read_only(true)
+            .start()
+            .await
+            .expect("guard transaction");
+
+        let fact = json!({
+            "external_issue_identity_id": 8201
+        })
+        .as_object()
+        .expect("object")
+        .clone();
+        let typed = vec![fact];
+        let typed_state = load_collection_guard_state(&tx, 9101, &typed)
+            .await
+            .expect("typed guard state");
+        assert!(typed_state
+            .identity_volumes
+            .get(&8201)
+            .is_some_and(|v| v.contains(&("comicvine".to_string(), "4000-2000".to_string()))));
+        assert!(
+            typed_state
+                .identity_volumes
+                .get(&8201)
+                .is_some_and(|v| !v.contains(&("comicvine".to_string(), "2000".to_string()))),
+            "bare-digit metadata hint must not override the typed volume spelling"
+        );
+
+        tx.rollback().await.expect("rollback");
     }
 
     /// Counts `DbExec` statements so the rehearsal can prove the guard loader
