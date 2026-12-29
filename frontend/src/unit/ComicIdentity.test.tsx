@@ -21,7 +21,8 @@ function waitForLoaded() {
   return waitFor(() => expect(screen.queryByLabelText('Loading comic details')).not.toBeInTheDocument())
 }
 let transport: ReadingListTransport
-let servedIntelligence: ComicVineIssueIntelligence | null, intelligenceQueue: Array<LedgerResponse | Promise<LedgerResponse>>
+let servedIntelligence: ComicVineIssueIntelligence | null
+let intelligenceQueue: Array<LedgerResponse | Promise<LedgerResponse>>
 let heldRelated: ReturnType<typeof heldLedger<ComicVineIssueIntelligence>> | undefined, importQueue: LedgerResponse[]
 let refreshQueue: Array<LedgerResponse | Promise<LedgerResponse>>, refreshFallback: LedgerResponse
 function heldLedger<T>() {
@@ -136,7 +137,7 @@ describe('ComicIdentity', () => {
             cover_date: null, comicvine_url: null, comicpile_matches: [],
           },
         ],
-      }],
+      }], metron: { metron_issue_id: 9001, price: '3.99', page_count: 32, barcode: '001234567890', variants: [9002], reprints: [9100] },
     })
 
     renderWithToast(<ComicIdentity issueId={1} />)
@@ -166,6 +167,13 @@ describe('ComicIdentity', () => {
     expect(screen.getByText('Alpha #2')).toBeInTheDocument()
     expect(screen.getByText('Second Part')).toBeInTheDocument()
     expect(screen.getByText('Beta #1')).toBeInTheDocument()
+    const facts = screen.getByRole('region', { name: 'Metron publishing facts' })
+    expect(facts).toHaveTextContent('$3.99')
+    expect(facts).toHaveTextContent('32 pages')
+    expect(facts).toHaveTextContent('001234567890')
+    expect(facts).toHaveTextContent('#9002')
+    expect(facts).toHaveTextContent('#9100')
+    expect(screen.getByRole('link', { name: 'Metron (CC BY-SA 4.0)' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/')
     expect(screen.getByText('Unread')).toBeInTheDocument()
     expect(screen.getByText('Not in ComicPile')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Add Beta #1 to ComicPile/i })).toBeInTheDocument()
