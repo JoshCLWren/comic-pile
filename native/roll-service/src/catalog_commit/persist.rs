@@ -259,6 +259,14 @@ pub(super) async fn persist_commit_series_mapping_handler(
             .map_err(db::query_error)?;
         }
     }
+    crate::issue_identity::ensure_catalog_rows_for_confirmed_mappings(
+        &tx,
+        series_identity_id,
+        &confirmed_issue_ids,
+        &confirmed_identity_ids,
+    )
+    .await?;
+
     confirmed_links::persist(
         &tx,
         user_id,

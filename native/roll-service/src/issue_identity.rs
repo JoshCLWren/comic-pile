@@ -53,6 +53,7 @@ mod reconcile;
 mod fallback_batched;
 mod reconcile_impl;
 mod owned_fallback;
+mod catalog_link;
 
 pub use self::wire::*;
 pub use self::validation::*;
@@ -74,6 +75,7 @@ pub use self::reconcile::*;
 pub use self::fallback_batched::*;
 use self::reconcile_impl::*;
 pub use self::owned_fallback::*;
+pub(crate) use self::catalog_link::ensure_catalog_rows_for_confirmed_mappings;
 
 mod adoption_provenance;
 mod batch;
