@@ -305,7 +305,7 @@ pub(super) mod transaction_budget {
         Committed(usize),
     }
 
-    // Per-scenario measured ceilings, kept separate from the 49-command
+    // Per-scenario measured ceilings, kept separate from the 50-command
     // product budget used by the populated-library suites. This fixture's
     // recorder logged 36 commands on the source-231 empty-library shape
     // (#7121); the scoped fallback load (#7109 remainder) issues one extra
@@ -321,10 +321,12 @@ pub(super) mod transaction_budget {
     // and each insert is one statement regardless of entry count. The #7813
     // fix adds one more: a new order can block or free comics, so the commit
     // stores the reader's blocked flags with one set-based UPDATE. The
-    // recorded value is therefore 42, and a 43-command regression in either
-    // the fresh or the warm commit must fail here.
-    pub(super) const FRESH_MAX_COMMANDS: usize = 42;
-    pub(super) const WARM_MAX_COMMANDS: usize = 42;
+    // #8267 catalog-link adds one more: confirmed mappings are linked to
+    // shared catalog rows with one bounded CTE statement. The recorded value
+    // is therefore 43, and a 44-command regression in either the fresh or the
+    // warm commit must fail here.
+    pub(super) const FRESH_MAX_COMMANDS: usize = 43;
+    pub(super) const WARM_MAX_COMMANDS: usize = 43;
 
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
     struct Recorder;
