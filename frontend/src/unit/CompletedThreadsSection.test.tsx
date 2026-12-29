@@ -137,4 +137,36 @@ describe('CompletedThreadsSection', () => {
     expect(screen.queryByRole('button', { name: /add back to my comics/i })).not.toBeInTheDocument()
     expect(container).not.toBeEmptyDOMElement()
   })
+
+  it('keeps header controls wrappable with natural-height buttons for long labels', async () => {
+    const user = userEvent.setup()
+    render(
+      <CompletedThreadsSection
+        threads={[{ id: 2, title: 'Descender', notes: null }]}
+        hasNextPage
+        onLoadMore={vi.fn()}
+        onReactivate={vi.fn()}
+      />,
+    )
+
+    const heading = screen.getByRole('heading', { name: 'Finished Series' })
+    const header = heading.closest('header')
+    expect(header).not.toBeNull()
+    expect(header).toHaveClass('flex-wrap')
+
+    const addBack = screen.getByRole('button', { name: 'Add back to My Comics' })
+    const toggle = screen.getByRole('button', { name: 'Show Finished (1+)' })
+    for (const button of [addBack, toggle]) {
+      expect(button).toHaveClass('min-h-10')
+      expect(button.className).not.toMatch(/(?<!min-)\bh-\d/)
+      expect(button.className).not.toMatch(/\bmd:h-\d/)
+      expect(button).toHaveClass('py-2')
+    }
+
+    // Expanded state label also fits the same natural-height button.
+    await user.click(toggle)
+    const hide = screen.getByRole('button', { name: 'Hide Finished' })
+    expect(hide).toHaveClass('min-h-10')
+    expect(hide.className).not.toMatch(/(?<!min-)\bh-\d/)
+  })
 })
