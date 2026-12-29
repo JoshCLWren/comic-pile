@@ -8,7 +8,6 @@ import type { UseRollActionsParams } from './rollActionTypes'
 import { useUnseenLanding } from './useUnseenLanding'
 import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../components/diceTypes'
 import { createDiceLaunchContext } from '../../components/diceThrowMotion'
-import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity, passedComicLabel,
   resolveRerollLanding,
@@ -18,6 +17,7 @@ import {
   type RollLandingStep,
 } from './rollSpin'
 import {
+  buildLandingAnnouncement,
   ROLL_ACTION_ANNOUNCE_MS,
   ROLL_SETTLE_TIMEOUT_MS,
   type PendingRollSequence,
@@ -98,7 +98,7 @@ export function useRollActions({
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
   const sequenceRef = useRef<(PendingRollSequence & { passedComic: string }) | null>(null)
-  const { selectionAnimation, setSelectionAnimation, reveal: nonDieReveal, setReveal: setNonDieReveal, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
+  const { selectionAnimation, setSelectionAnimation, selectionAnimationWinner, setSelectionAnimationWinner, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
 
   const clearSettleTimeout = useCallback(() => {
     if (settleTimeoutRef.current) { clearTimeout(settleTimeoutRef.current); settleTimeoutRef.current = null }
@@ -169,18 +169,7 @@ export function useRollActions({
 
   /** Briefly announce an intermediate action landing on the lower third. */
   function announceLanding(step: RollLandingStep) {
-    if (step.action) {
-      const detailParts = [diceSpecialFaceTargetLabel(step.action), step.reason]
-        .filter((part): part is string => Boolean(part))
-      setLandingAnnouncement({
-        face: step.face,
-        kind: step.action.kind,
-        label: diceSpecialFaceLabel(step.action),
-        detail: detailParts.length > 0 ? detailParts.join(', ') : null,
-      })
-    } else {
-      setLandingAnnouncement(null)
-    }
+    setLandingAnnouncement(buildLandingAnnouncement(step))
   }
 
   /** Command the renderer to settle on `seq.steps[index]`, with its own clock. */
@@ -343,21 +332,28 @@ export function useRollActions({
       // Non-die animations play the pre-decided server result (response is already in hand).
       if (!isReroll && !isDieSelectionAnimation(choice)) {
         setSelectionAnimation(choice)
+        setSelectionAnimationWinner({
+          threadId: response.thread_id,
+          issueId: response.issue_id ?? null,
+          title: response.title ?? 'Selected issue',
+          issueNumber: response.issue_number ?? null,
+        })
         pendingSelection?.seedFromOffer(response)
         const pending = { token: ++spinTokenRef.current, response, passedComic }
-        nonDieRevealRef.current = pending; setNonDieReveal(pending); setRolledResult(response.result ?? null)
+        nonDieRevealRef.current = pending; setRolledResult(response.result ?? null)
         launchRef.current = null; setLaunch(null); setSpin(null)
         const reveal = () => {
           if (nonDieRevealRef.current?.token !== pending.token) return
-          nonDieRevealRef.current = null; setNonDieReveal(null); nonDieRevealTimeoutRef.current = null; setIsRolling(false)
+          nonDieRevealRef.current = null; nonDieRevealTimeoutRef.current = null; setIsRolling(false)
           void enterRatingView(pending.response.thread_id, pending.response.result, pending.response)
           if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
           requestAnimationFrame(() => refreshPool?.())
         }
-        nonDieRevealTimeoutRef.current = setTimeout(reveal, reducedMotion ? 150 : 900)
+        if (reducedMotion) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, 900)
         return
       }
       setSelectionAnimation(choice)
+      setSelectionAnimationWinner(null)
 
       // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
@@ -494,6 +490,6 @@ export function useRollActions({
     isResolvingSettle,
     landingAnnouncement,
     selectionAnimation,
-    nonDieReveal,
+    selectionAnimationWinner,
   }
 }

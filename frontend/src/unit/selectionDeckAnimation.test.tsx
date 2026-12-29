@@ -3,35 +3,23 @@ import { render } from '../test/renderWithQueryClient'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DeckSelectionAnimation } from '../pages/RollPage/selectionAnimations/DeckSelectionAnimation'
-import type { IssueCard } from '../services/issueCardsApi'
-import type { RollPoolThread, RollResponse } from '../types/roll'
 
-const winner: RollResponse = {
-  thread_id: 42,
+const winner = {
+  threadId: 42,
+  issueId: 420,
   title: 'Saga',
-  issues_remaining: 3,
-  queue_position: 1,
-  die_size: 6,
-  result: 2,
-  offset: 0,
-  snoozed_count: 0,
-  issue_id: 420,
-  issue_number: '7',
-  next_issue_id: null,
-  next_issue_number: null,
-  total_issues: 12,
-  reading_progress: null,
+  issueNumber: '7',
 }
 
-const pool: RollPoolThread[] = [
+const pool = [
   { id: 41, title: 'Other Comic', issue_id: 410, issue_number: '1' },
   { id: 42, title: 'Saga', issue_id: 420, issue_number: '7' },
   { id: 43, title: 'Third Comic', issue_id: 430, issue_number: '2' },
 ]
 
-const cardByIssueId = new Map<number, IssueCard>([
-  [420, { issue_id: 420, thread_id: 42, thread_title: 'Saga', issue_number: '7', status: 'unread', mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null }],
-])
+const cardItems = [
+  { issue_id: 420, thread_title: 'Saga', issue_number: '7', cover_image_url: null },
+]
 
 describe('DeckSelectionAnimation', () => {
   afterEach(() => {
@@ -42,7 +30,7 @@ describe('DeckSelectionAnimation', () => {
     render(
       <DeckSelectionAnimation
         pool={pool}
-        cardByIssueId={cardByIssueId}
+        cardItems={cardItems}
         winner={winner}
         isRolling={true}
         reducedMotion={true}
@@ -64,7 +52,7 @@ describe('DeckSelectionAnimation', () => {
     render(
       <DeckSelectionAnimation
         pool={pool}
-        cardByIssueId={cardByIssueId}
+        cardItems={cardItems}
         winner={winner}
         isRolling={true}
         reducedMotion={false}

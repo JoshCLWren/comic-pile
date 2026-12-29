@@ -1,19 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
-import type { IssueCard } from '../../../services/issueCardsApi'
-import type { RollPoolThread } from '../../../types/roll'
-import type { RollResponse } from '../../../types/roll'
 
-interface DeckSelectionAnimationProps {
-  pool: RollPoolThread[]
-  cardByIssueId: Map<number, IssueCard>
-  winner: RollResponse
-  isRolling: boolean
-  reducedMotion: boolean
+interface PoolThread {
+  id: number
+  issue_id?: number | null
 }
 
-function winnerLabel(winner: RollResponse): string {
-  const issue = winner.issue_number ? ` #${winner.issue_number}` : ''
+interface CardItem {
+  issue_id?: number | null
+  thread_title?: string | null
+  issue_number?: string | null
+  cover_image_url?: string | null
+}
+
+interface Winner {
+  threadId: number
+  issueId: number | null
+  title: string
+  issueNumber: string | null
+}
+
+interface DeckSelectionAnimationProps {
+  pool: PoolThread[]
+  cardItems: CardItem[]
+  winner: Winner
+  isRolling: boolean
+  reducedMotion?: boolean
+}
+
+function winnerLabel(winner: Winner): string {
+  const issue = winner.issueNumber ? ` #${winner.issueNumber}` : ''
   return `${winner.title}${issue}`
 }
 
@@ -26,10 +42,10 @@ function winnerLabel(winner: RollResponse): string {
  */
 export function DeckSelectionAnimation({
   pool,
-  cardByIssueId,
+  cardItems,
   winner,
   isRolling,
-  reducedMotion,
+  reducedMotion = false,
 }: DeckSelectionAnimationProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [drawn, setDrawn] = useState(reducedMotion)
@@ -48,10 +64,10 @@ export function DeckSelectionAnimation({
     return () => clearTimeout(timer)
   }, [reducedMotion])
 
-  const winnerCard = winner.issue_id != null ? cardByIssueId.get(winner.issue_id) : undefined
-  const winnerTitle = winnerCard?.thread_title ?? winner.title
-  const winnerIssueNumber = winnerCard?.issue_number ?? winner.issue_number ?? ''
-  const coverUrl = winnerCard?.cover_image_url ?? null
+  const card = winner.issueId != null ? cardItems.find((c) => c.issue_id === winner.issueId) : undefined
+  const winnerTitle = card?.thread_title ?? winner.title
+  const winnerIssueNumber = card?.issue_number ?? winner.issueNumber ?? ''
+  const coverUrl = card?.cover_image_url ?? null
   // A few decorative backs give the shuffle a readable "deck" shape.
   const backCount = Math.min(3, Math.max(1, pool.length > 1 ? 3 : 1))
 
@@ -63,8 +79,8 @@ export function DeckSelectionAnimation({
       data-selection-animation="deck"
       data-rolling={isRolling ? 'true' : 'false'}
       data-drawn={drawn ? 'true' : 'false'}
-      data-winner-thread-id={winner.thread_id}
-      data-winner-issue-id={winner.issue_id ?? ''}
+      data-winner-thread-id={winner.threadId}
+      data-winner-issue-id={winner.issueId ?? ''}
       role="status"
       aria-live="polite"
       aria-atomic="true"

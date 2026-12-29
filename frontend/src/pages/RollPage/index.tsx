@@ -72,7 +72,8 @@ import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
-import { DeckSelectionAnimation, readSelectionAnimationPreference, readSelectionAnimationUnlock, SelectionAnimationPlaceholder } from './selectionAnimations'
+import { RollSelectionAnimationSlot } from './selectionAnimations/RollSelectionAnimationSlot'
+import { getSelectionAnimationPreference, getSelectionAnimationUnlock } from './selectionAnimations/preferences'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -293,10 +294,8 @@ export default function RollPage() {
     onRefreshFailed: reportSnoozeRefreshFailed,
   })
 
-  // Reroll reads the committed die through a ref: its winner may sit on a face
-  // the pre-command plan never had (#7387).
+  // Reroll reads the committed die through a ref: its winner may sit on a face the pre-command plan never had (#7387).
   const committedDieRef = useRef<{ faceArt: DiceFaceArt[]; sides: number }>({ faceArt: [], sides: 6 })
-
   const actions = useRollActions({
     state,
     pendingSelection,
@@ -320,8 +319,8 @@ export default function RollPage() {
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
     getPoolSize: () => committedPool.pool.length,
-    getSelectionAnimationPreference: readSelectionAnimationPreference,
-    getSelectionAnimationUnlock: readSelectionAnimationUnlock,
+    getSelectionAnimationPreference,
+    getSelectionAnimationUnlock,
     reducedMotion,
   })
 
@@ -681,7 +680,10 @@ export default function RollPage() {
               resetDiceError={reset.resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
-                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? (actions.selectionAnimation.id === 'deck' && actions.nonDieReveal ? <DeckSelectionAnimation pool={pool} cardByIssueId={cardByIssueId} winner={actions.nonDieReveal.response} isRolling={state.isRolling} reducedMotion={reducedMotion} /> : <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} />) : (<RollDiceButton
+                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die'
+                  ? <RollSelectionAnimationSlot animationId={actions.selectionAnimation.id} isRolling={state.isRolling} winner={actions.selectionAnimationWinner} pool={pool} cardItems={cardItems} reducedMotion={reducedMotion} />
+                  : (
+                    <RollDiceButton
                       // A count that is still loading is not a reason to disable
                       // the one Roll action (#7626): the offer is authoritative,
                       // and only a presentation transition in progress blocks it.

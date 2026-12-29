@@ -1,6 +1,13 @@
 export { chooseSelectionAnimation, isDieSelectionAnimation } from './chooser'
 export { DeckSelectionAnimation } from './DeckSelectionAnimation'
-export { readSelectionAnimationPreference, readSelectionAnimationUnlock } from './preferences'
+export { LongboxFlipAnimation } from './LongboxFlipAnimation'
+export type { LongboxCandidate } from './LongboxFlipAnimation'
+export {
+  getSelectionAnimationPreference,
+  getSelectionAnimationUnlock,
+  readSelectionAnimationPreference,
+  readSelectionAnimationUnlock,
+} from './preferences'
 export { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
 export {
   NON_DIE_SELECTION_ANIMATIONS,
