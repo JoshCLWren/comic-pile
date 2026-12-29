@@ -53,7 +53,7 @@ pub(crate) fn unresolved_dto(record: &UnresolvedReferenceRecord) -> GlobalCblUnr
         issue_number: record.issue_number.clone(),
         volume_year: record.volume_year,
         publication_year: record.publication_year,
-        evidence: record.evidence_json.clone(),
+        evidence: record.evidence.clone(),
     }
 }
 
