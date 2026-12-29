@@ -349,8 +349,12 @@ export function useRollActions({
           if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
           requestAnimationFrame(() => refreshPool?.())
         }
-        const revealDelay = reducedMotion ? (choice.id === 'grid' ? 150 : 0) : (choice.id === 'grid' ? 1500 : 900)
-        if (revealDelay === 0) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, revealDelay)
+        // Reduced motion: keep the static drawn card visible for a short settle
+        // so the result is observable before the rating view takes over (#8123).
+        const revealDelay = choice.id === 'grid'
+          ? (reducedMotion ? 150 : 1500)
+          : (reducedMotion ? 150 : 900)
+        nonDieRevealTimeoutRef.current = setTimeout(reveal, revealDelay)
         return
       }
       setSelectionAnimation(choice)

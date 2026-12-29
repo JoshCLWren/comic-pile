@@ -1,4 +1,5 @@
 import type { NonDieSelectionAnimation } from './types'
+import { DeckSelectionAnimation } from './DeckSelectionAnimation'
 import { LongboxFlipAnimation } from './LongboxFlipAnimation'
 import { GridHighlightAnimation } from './GridHighlightAnimation'
 import { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
@@ -39,6 +40,18 @@ export function RollSelectionAnimationSlot({
   cardItems: CardItem[]
   reducedMotion?: boolean
 }) {
+  if (animationId === 'deck' && winner) {
+    return (
+      <DeckSelectionAnimation
+        pool={pool}
+        cardItems={cardItems}
+        winner={winner}
+        isRolling={isRolling}
+        reducedMotion={reducedMotion}
+      />
+    )
+  }
+
   if (animationId === 'longbox' && winner) {
     return (
       <LongboxFlipAnimation

@@ -204,9 +204,10 @@ mod tests {
                  VALUES (100, 10, '1', 'unread', now(), 1),
                         (200, 20, '1', 'unread', now(), 1);
                  INSERT INTO events (user_id, type, selected_thread_id, issue_id,
-                                     die, result, context, timestamp)
+                                     die, result, context, timestamp, roll_offer_key)
                  VALUES (1, 'roll', 10, 100, 6, 1,
-                         '{"roll_offer_key":"reset-fixture-offer"}'::json, NOW());
+                         '{"roll_offer_key":"reset-fixture-offer"}'::json, NOW(),
+                         'reset-fixture-offer');
                  INSERT INTO events (user_id, type, die, die_after, context)
                  VALUES (1, 'manual_die', 6, 20, '{}'::json);"#,
         )
@@ -253,9 +254,10 @@ mod tests {
         client
             .execute(
                 r#"INSERT INTO events (user_id, type, selected_thread_id, issue_id,
-                                     die, result, context, timestamp)
+                                     die, result, context, timestamp, roll_offer_key)
                  VALUES (1, 'roll', 20, 200, 6, 1,
-                         '{"roll_offer_key":"reset-fixture-newer-offer"}'::json, NOW())"#,
+                         '{"roll_offer_key":"reset-fixture-newer-offer"}'::json, NOW(),
+                         'reset-fixture-newer-offer')"#,
                 &[],
             )
             .await

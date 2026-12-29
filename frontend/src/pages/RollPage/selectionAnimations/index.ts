@@ -1,8 +1,15 @@
-export { chooseSelectionAnimation, isDieSelectionAnimation, readSelectionAnimationPreference, readSelectionAnimationUnlock } from './chooser'
+export { chooseSelectionAnimation, isDieSelectionAnimation } from './chooser'
+export { DeckSelectionAnimation } from './DeckSelectionAnimation'
 export { GridHighlightAnimation, gridCandidatesFromPool } from './GridHighlightAnimation'
 export type { GridHighlightCandidate } from './GridHighlightAnimation'
 export { LongboxFlipAnimation } from './LongboxFlipAnimation'
 export type { LongboxCandidate } from './LongboxFlipAnimation'
+export {
+  getSelectionAnimationPreference,
+  getSelectionAnimationUnlock,
+  readSelectionAnimationPreference,
+  readSelectionAnimationUnlock,
+} from './preferences'
 export { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
 export {
   NON_DIE_SELECTION_ANIMATIONS,

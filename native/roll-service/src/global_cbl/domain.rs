@@ -69,7 +69,7 @@ pub(crate) struct UnresolvedReferenceRecord {
     pub issue_number: Option<String>,
     pub volume_year: Option<i32>,
     pub publication_year: Option<i32>,
-    pub evidence_json: Value,
+    pub evidence: Value,
 }
 
 /// A shared definition plus the caller's adoption state.
@@ -207,7 +207,7 @@ fn unresolved_from_row(row: &Row) -> UnresolvedReferenceRecord {
         issue_number: row.get(7),
         volume_year: row.get(8),
         publication_year: row.get(9),
-        evidence_json: serde_json::from_str(&row.get::<_, String>(10)).unwrap_or(Value::Null),
+        evidence: serde_json::from_str(&row.get::<_, String>(10)).unwrap_or(Value::Null),
     }
 }
 

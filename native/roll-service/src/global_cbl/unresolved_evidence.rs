@@ -1,6 +1,6 @@
 //! Writes the typed evidence for new unresolved CBL references (#7658).
 //!
-//! The app no longer writes `evidence_json` on
+//! The app no longer writes the retired evidence column on
 //! `global_cbl_definition_unresolved_references`. A writer reserves the new
 //! row ids, inserts the rows, and then calls this helper with each id and its
 //! evidence document. The helper runs as its own statement because the
