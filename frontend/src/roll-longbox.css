@@ -1,0 +1,200 @@
+/* Longbox flip selection animation (#8122). Reveals a pre-decided winner by
+   riffing cover cards like a comic longbox, then pulling the winner forward. */
+.roll-longbox-animation {
+  width: min(var(--roll-hero-size), 100%);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 20px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-bg-panel);
+  color: var(--theme-text-primary);
+  text-align: center;
+}
+
+.roll-longbox-animation:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 3px;
+}
+
+.roll-longbox-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--theme-text-muted);
+}
+
+.roll-longbox-bin {
+  width: min(100%, 320px);
+  height: min(42vw, 260px);
+  min-height: 180px;
+  position: relative;
+  overflow: hidden;
+}
+
+.roll-longbox-stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.roll-longbox-riffle-card,
+.roll-longbox-winner-card {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  width: min(58%, 170px);
+  aspect-ratio: 2 / 3;
+  border-radius: 8px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-bg-card);
+  box-shadow: 0 6px 16px color-mix(in srgb, #000 22%, transparent);
+  overflow: hidden;
+  transform-origin: bottom center;
+}
+
+.roll-longbox-riffle-card {
+  --riffle-index: 0;
+  transform: translateX(calc(-50% + (var(--riffle-index) * 10px) - 26px))
+    translateY(calc(var(--riffle-index) * 2px))
+    rotate(calc((var(--riffle-index) - 2) * 4deg));
+  opacity: 0.72;
+  animation: roll-longbox-riffle 720ms ease-out forwards;
+}
+
+.roll-longbox-winner-card {
+  z-index: 3;
+  transform: translateX(-50%) translateY(6px) rotate(-2deg);
+  animation: roll-longbox-pull 900ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.roll-longbox-card-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.roll-longbox-card-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  padding: 10px;
+  background: linear-gradient(
+    160deg,
+    var(--theme-comic-accent) 0%,
+    var(--theme-bg-card) 100%
+  );
+  color: var(--theme-text-primary);
+}
+
+.roll-longbox-card-fallback-winner {
+  background: linear-gradient(
+    160deg,
+    var(--theme-primary-action) 0%,
+    var(--theme-bg-card) 100%
+  );
+}
+
+.roll-longbox-card-fallback-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.roll-longbox-card-fallback-issue {
+  font-size: 0.7rem;
+  color: var(--theme-text-muted);
+}
+
+.roll-longbox-result {
+  min-height: 3.25rem;
+}
+
+.roll-longbox-result-eyebrow {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--theme-text-muted);
+}
+
+.roll-longbox-result-title {
+  margin: 2px 0 0;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.roll-longbox-result-issue {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  color: var(--theme-text-muted);
+}
+
+@keyframes roll-longbox-riffle {
+  0% {
+    transform: translateX(calc(-50% + (var(--riffle-index) * 10px) - 26px))
+      translateY(calc(var(--riffle-index) * 2px))
+      rotate(calc((var(--riffle-index) - 2) * 4deg));
+    opacity: 0.55;
+  }
+  35% {
+    transform: translateX(calc(-50% + (var(--riffle-index) * -12px) + 18px))
+      translateY(calc((var(--riffle-index) * -1px) - 4px))
+      rotate(calc((var(--riffle-index) - 2) * -5deg));
+    opacity: 0.8;
+  }
+  70% {
+    transform: translateX(calc(-50% + (var(--riffle-index) * 8px) - 20px))
+      translateY(calc(var(--riffle-index) * 1px))
+      rotate(calc((var(--riffle-index) - 2) * 3deg));
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateX(calc(-50% + (var(--riffle-index) * 7px) - 30px))
+      translateY(calc(var(--riffle-index) * 2px + 10px))
+      rotate(calc((var(--riffle-index) - 2) * 4deg));
+    opacity: 0.45;
+  }
+}
+
+@keyframes roll-longbox-pull {
+  0% {
+    transform: translateX(-50%) translateY(10px) rotate(-1deg) scale(0.96);
+    box-shadow: 0 4px 10px color-mix(in srgb, #000 18%, transparent);
+  }
+  45% {
+    transform: translateX(-50%) translateY(6px) rotate(-1deg) scale(0.98);
+  }
+  70% {
+    transform: translateX(-50%) translateY(-4px) rotate(0deg) scale(1.02);
+    box-shadow: 0 14px 26px color-mix(in srgb, #000 28%, transparent);
+  }
+  100% {
+    transform: translateX(-46%) translateY(-10px) rotate(0deg) scale(1.02);
+    box-shadow: 0 16px 30px color-mix(in srgb, #000 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-longbox-riffle-card,
+  .roll-longbox-winner-card {
+    animation: none;
+  }
+
+  .roll-longbox-riffle-card {
+    opacity: 0.35;
+  }
+
+  .roll-longbox-winner-card {
+    transform: translateX(-46%) translateY(-10px) rotate(0deg) scale(1.02);
+  }
+}
