@@ -186,18 +186,12 @@ pub async fn persist_in_transaction(
 
     // A retry is checked BEFORE reading the current die. It must never step
     // the ladder twice, even when a later distinct command already occurred.
-    // Prefer the typed key. The indexed NULL-only arm preserves collisions
-    // with older writers, including unsnooze until #7925 is deployed.
+    // The typed dice_command_key column is the authoritative key (#7929).
     let previous = tx
         .query_opt(
             "SELECT id, die, die_after, context::text
              FROM events
              WHERE user_id = $1 AND dice_command_key = $2
-             UNION ALL
-             SELECT id, die, die_after, context::text
-             FROM events
-             WHERE user_id = $1 AND dice_command_key IS NULL
-               AND context->>'dice_command_key' = $2
              LIMIT 1",
             &[&user.id(), &idempotency_key],
         )

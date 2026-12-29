@@ -1155,8 +1155,8 @@ async fn mark_unread_and_roll_offer_patch_on_same_thread_do_not_deadlock() {
     .await;
     let issue_id = issue_ids[0];
     conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, context)
-         VALUES ('rate', NOW(), $1, $2, $3, $4::text::json)",
+        "INSERT INTO events (type, timestamp, user_id, thread_id, issue_id, context, issue_command_key)
+         VALUES ('rate', NOW(), $1, $2, $3, $4::text::json, 'race-key-deadlock-01')",
         &[
             &user_id,
             &thread_id,

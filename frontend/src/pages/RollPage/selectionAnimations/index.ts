@@ -1,6 +1,8 @@
 export { chooseSelectionAnimation, isDieSelectionAnimation } from './chooser'
+export { DeckSelectionAnimation } from './DeckSelectionAnimation'
 export { LongboxFlipAnimation } from './LongboxFlipAnimation'
 export type { LongboxCandidate } from './LongboxFlipAnimation'
+export { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
 export {
   NON_DIE_SELECTION_ANIMATIONS,
   SUPPORTED_DIE_SIZES,
