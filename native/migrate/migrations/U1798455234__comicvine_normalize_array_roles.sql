@@ -256,7 +256,10 @@ BEGIN
                         ARRAY[NULL::text]
                     )
                 WHEN json_typeof(entries.role_value) = 'string' THEN
-                    string_to_array(entries.role_value #>> '{}', ',')
+                    CASE
+                        WHEN btrim(entries.role_value #>> '{}') = '' THEN ARRAY[NULL::text]
+                        ELSE string_to_array(entries.role_value #>> '{}', ',')
+                    END
                 ELSE ARRAY[NULL::text]
             END
         ) AS pieces(piece)
