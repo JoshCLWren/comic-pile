@@ -540,3 +540,197 @@ BEGIN
     RETURN result;
 END;
 $$;
+
+-- The new typed id columns are historical context references (the referenced
+-- rows may be deleted while the event remains as history). Keep them as
+-- explicitly owned debt until the FK-on-history decision lands under #8275.
+COMMENT ON COLUMN public.events.snoozed_thread_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.events.dice_command_thread_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.events.dice_command_issue_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.events.undo_snapshot_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.events.repair_prerequisite_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.events.repair_list_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.events.repair_issue_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.reader_history_events_archive.snoozed_thread_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.reader_history_events_archive.dice_command_thread_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.reader_history_events_archive.dice_command_issue_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.reader_history_events_archive.undo_snapshot_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.reader_history_events_archive.repair_prerequisite_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.reader_history_events_archive.repair_list_id IS 'legacy: #8275';
+COMMENT ON COLUMN public.reader_history_events_archive.repair_issue_id IS 'legacy: #8275';
+
+-- The events row now carries the typed context columns. Update the archive
+-- row validator so archived rows with these keys are accepted.
+CREATE OR REPLACE FUNCTION public.reader_history_row_valid(p_source_table text, p_row jsonb)
+RETURNS boolean
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+    keys text[];
+    kinds text[];
+    k text;
+    i integer;
+BEGIN
+    IF p_row IS NULL OR jsonb_typeof(p_row) <> 'object' THEN
+        RETURN false;
+    END IF;
+    CASE p_source_table
+        WHEN 'issues' THEN
+            keys := ARRAY[
+                'id', 'thread_id', 'issue_number', 'status', 'read_at',
+                'created_at', 'position', 'catalog_issue_id',
+                'merged_into_issue_id', 'merged_at', 'issue_number_alias',
+                'global_issue_mapping_id', 'on_sale_date'
+            ];
+            kinds := ARRAY[
+                'int', 'int', 'string', 'string', 'time', 'time', 'int',
+                'bigint', 'int', 'time', 'string', 'int', 'date'
+            ];
+        WHEN 'threads' THEN
+            keys := ARRAY[
+                'id', 'user_id', 'title', 'format', 'status', 'queue_position',
+                'queue_position_is_manual', 'queue_order_key', 'is_blocked',
+                'issues_remaining', 'publishing_run_complete', 'notes',
+                'is_test', 'last_rating', 'last_activity_at',
+                'catalog_series_id', 'global_series_mapping_id',
+                'queue_exclusion_group_id', 'created_at', 'total_issues',
+                'next_unread_issue_id', 'reading_progress',
+                'blocked_by_thread_ids', 'blocked_by_issue_ids',
+                'manual_creator_credits'
+            ];
+            kinds := ARRAY[
+                'int', 'int', 'string', 'string', 'string', 'int', 'bool',
+                'bigint', 'bool', 'int', 'bool', 'string', 'bool', 'float',
+                'time', 'bigint', 'int', 'int', 'time', 'int', 'int', 'string',
+                'int_array', 'int_array', 'credits'
+            ];
+        WHEN 'events' THEN
+            keys := ARRAY[
+                'id', 'type', 'timestamp', 'die', 'result', 'selected_thread_id',
+                'selection_method', 'rating', 'issues_read', 'queue_move',
+                'die_after', 'thread_id', 'issue_id', 'issue_number',
+                'recommendation_reason_codes', 'source_roll_event_id',
+                'recommendation_context', 'context',
+                'rolling_recommendation_context', 'user_id',
+                'linked_roll_event_id', 'rating_dice_event_id',
+                'dice_command_key', 'issue_command_key', 'roll_offer_key',
+                'idempotency_key', 'event_source', 'undone_by_snapshot_id',
+                'undo_of_issue_read_operation', 'session_id',
+                'shuffled_count', 'snoozed_thread_id', 'face_landings',
+                'resolving_face', 'direct_face', 'reading_bandwidth',
+                'reading_intent', 'reading_suggested', 'dice_command_kind',
+                'dice_command_die', 'dice_command_thread_id',
+                'dice_command_issue_id', 'dice_command_rating',
+                'undo_snapshot_id', 'automatic_die_after', 'repair_action',
+                'repair_prerequisite_id', 'repair_list_id', 'repair_issue_id'
+            ];
+            kinds := ARRAY[
+                'int', 'string', 'time', 'int', 'int', 'int', 'string',
+                'float', 'int', 'string', 'int', 'int', 'int', 'string',
+                'string_array', 'int', 'json', 'json', 'json', 'int', 'int',
+                'int', 'string', 'string', 'string', 'string', 'string', 'int',
+                'bigint', 'int',
+                'int', 'int', 'int_array',
+                'int', 'int', 'string',
+                'string', 'bool', 'string',
+                'int', 'int',
+                'int', 'float',
+                'int', 'int', 'string',
+                'int', 'int', 'int'
+            ];
+        WHEN 'issue_external_identity_mappings' THEN
+            keys := ARRAY[
+                'id', 'issue_id', 'external_identity_id', 'status',
+                'evidence_source', 'confidence', 'created_at', 'updated_at',
+                'rejection_reason', 'evidence_json'
+            ];
+            kinds := ARRAY[
+                'int', 'int', 'int', 'string', 'string', 'float', 'time',
+                'time', 'string', 'json'
+            ];
+        WHEN 'thread_external_series_mappings' THEN
+            keys := ARRAY[
+                'id', 'thread_id', 'external_identity_id', 'status',
+                'evidence_source', 'confidence', 'created_at', 'updated_at'
+            ];
+            kinds := ARRAY[
+                'int', 'int', 'int', 'string', 'string', 'float', 'time', 'time'
+            ];
+        WHEN 'issue_metadata_corrections' THEN
+            keys := ARRAY[
+                'id', 'issue_id', 'field_name', 'provider_value',
+                'canonical_value', 'provenance', 'created_by', 'reverted_at',
+                'created_at', 'updated_at'
+            ];
+            kinds := ARRAY[
+                'int', 'int', 'string', 'string', 'string', 'string', 'int',
+                'time', 'time', 'time'
+            ];
+        WHEN 'issue_read_operation_items' THEN
+            keys := ARRAY[
+                'id', 'operation_id', 'issue_id', 'thread_id', 'issue_number',
+                'previous_status', 'previous_read_at'
+            ];
+            kinds := ARRAY[
+                'bigint', 'bigint', 'int', 'int', 'string', 'string', 'time'
+            ];
+        ELSE
+            RETURN false;
+    END CASE;
+
+    FOR k IN SELECT jsonb_object_keys(p_row) LOOP
+        IF NOT (k = ANY (keys)) THEN
+            RETURN false;
+        END IF;
+    END LOOP;
+    FOR i IN 1..cardinality(keys) LOOP
+        IF p_row ? keys[i]
+           AND NOT public.reader_history_value_ok(p_row -> keys[i], kinds[i]) THEN
+            RETURN false;
+        END IF;
+    END LOOP;
+
+    CASE p_source_table
+        WHEN 'issues' THEN
+            IF p_row ? 'status'
+               AND (p_row ->> 'status') NOT IN ('read', 'unread') THEN
+                RETURN false;
+            END IF;
+        WHEN 'threads' THEN
+            IF p_row ? 'status'
+               AND (p_row ->> 'status') NOT IN ('active', 'completed', 'excluded') THEN
+                RETURN false;
+            END IF;
+        WHEN 'events' THEN
+            IF p_row ? 'type' AND (p_row ->> 'type') NOT IN (
+                'roll', 'rate', 'snooze', 'unsnooze', 'manual_die', 'reset_dice',
+                'dismiss', 'undo', 'rolled_but_skipped', 'unskip', 'shuffle',
+                'reorder', 'delete', 'issue_read', 'issue_unread',
+                'issue_command', 'issue_deleted', 'issues_created',
+                'session_mode', 'reading_mode', 'reading_graph_repair'
+            ) THEN
+                RETURN false;
+            END IF;
+        WHEN 'issue_external_identity_mappings', 'thread_external_series_mappings' THEN
+            IF p_row ? 'status' AND (p_row ->> 'status') NOT IN (
+                'unresolved', 'candidate', 'confirmed', 'rejected', 'deferred'
+            ) THEN
+                RETURN false;
+            END IF;
+            IF p_row ? 'confidence' AND (p_row ->> 'confidence') IS NOT NULL
+               AND ((p_row ->> 'confidence')::double precision < 0
+                    OR (p_row ->> 'confidence')::double precision > 1) THEN
+                RETURN false;
+            END IF;
+        WHEN 'issue_read_operation_items' THEN
+            IF p_row ? 'previous_status'
+               AND (p_row ->> 'previous_status') NOT IN ('read', 'unread') THEN
+                RETURN false;
+            END IF;
+        ELSE
+            NULL;
+    END CASE;
+    RETURN true;
+END;
+$$;
