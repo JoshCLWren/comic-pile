@@ -1,5 +1,6 @@
 import { SpecialDicePreference } from '../components/SpecialDicePreference'
 import { LikedPreference } from '../components/LikedPreference'
+import { SelectionAnimationPreference } from '../components/SelectionAnimationPreference'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '../services/api-auth'
@@ -170,6 +171,7 @@ export default function SettingsPage() {
 
       {user && <LikedPreference />}
       {user && <SpecialDicePreference />}
+      {user && <SelectionAnimationPreference />}
 
       <section aria-labelledby="settings-appearance" className="surface-panel rounded-2xl p-4 md:p-5">
         <h2 id="settings-appearance" className="text-base font-bold text-[var(--theme-text-primary)]">Appearance</h2>

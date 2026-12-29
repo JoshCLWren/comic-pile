@@ -90,6 +90,12 @@ pub(super) async fn finish_issue_confirmation(
     evidence_source: &str,
 ) -> Result<(), ApiError> {
     attach_personal_issue(tx, issue_id, identity_id, evidence_source).await?;
+    crate::issue_identity::ensure_catalog_rows_for_confirmed_issue_mappings(
+        tx,
+        &[issue_id],
+        &[identity_id],
+    )
+    .await?;
     tx.execute(
         "UPDATE issues SET global_issue_mapping_id = $2 WHERE id = $1",
         &[&issue_id, &mapping_id],

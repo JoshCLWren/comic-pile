@@ -384,7 +384,7 @@ async fn structured_error_details_are_json_objects_not_strings() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(body["detail"], "Issue not found");
-    // One-release compat (#7596): old-tab checkpoint fields are ignored.
+    // Release 2 (#7596): retired checkpoint fields are no longer accepted.
     let (status, body) = post(
         &fixture.state,
         &fixture.token,
@@ -411,10 +411,8 @@ async fn structured_error_details_are_json_objects_not_strings() {
         }),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    for field in ["is_checkpoint", "checkpoint_target_issue_ids"] {
-        assert!(body["entries"][0].get(field).is_none(), "{body}");
-    }
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body.to_string().contains("checkpoint_issue_ids"), "unknown checkpoint field should be rejected: {body}");
 }
 
 #[tokio::test]

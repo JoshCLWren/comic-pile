@@ -90,7 +90,7 @@ describe('useRollActions selection animation playback', () => {
     expect(enterRatingView).not.toHaveBeenCalled()
 
     await act(async () => {
-      vi.advanceTimersByTime(900)
+      vi.advanceTimersByTime(1800)
     })
 
     expect(enterRatingView).toHaveBeenCalledWith(902, 3, response)
@@ -189,7 +189,7 @@ describe('useRollActions selection animation playback', () => {
     expect(result.current.actions.selectionAnimation).toEqual({ id: 'wheel', reason: 'rotation' })
 
     await act(async () => {
-      vi.advanceTimersByTime(900)
+      vi.advanceTimersByTime(1800)
     })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(result.current.state.isRolling).toBe(false)

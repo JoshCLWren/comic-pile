@@ -73,7 +73,7 @@ import { useRollPageHandlers } from './useRollPageHandlers'
 import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
 import { RollSelectionAnimationSlot } from './selectionAnimations/RollSelectionAnimationSlot'
-import { getSelectionAnimationPreference, getSelectionAnimationUnlock } from './selectionAnimations/preferences'
+import { useSelectionAnimationPreference } from '../../hooks/useSelectionAnimationPreference'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -121,10 +121,9 @@ export default function RollPage() {
   // user's id. The store falls back to a pre-auth partition only until an id
   // is known, so a logout/account switch never surfaces another reader's
   // selection.
-  const auth = useContext(AuthContext)
-  const pendingUserId = auth?.user?.id ?? null
+  const auth = useContext(AuthContext); const pendingUserId = auth?.user?.id ?? null
   const pendingSelection = useRollPendingSelectionController(pendingUserId)
-
+  const selectionAnimation = useSelectionAnimationPreference({ enabled: auth?.authState?.status === 'authenticated' })
   // Eligible-pool surface migration (#4719): the scoped resource owns the
   // ordered thread ids for the current die, with the browser snooze cookie
   // passed exactly as Roll's offer sends it.
@@ -187,9 +186,7 @@ export default function RollPage() {
   // canonical series stats; the strip shows the most recent rate's
   // roll_reconciliation.last_read, never a server snapshot.
   const lastRead = useRollLastRead(null)
-  const lastReadKey = lastRead
-    ? `${lastRead.lastRead.issue_id ?? 'none'}:${lastRead.lastRead.read_at ?? ''}`
-    : null
+  const lastReadKey = lastRead ? `${lastRead.lastRead.issue_id ?? 'none'}:${lastRead.lastRead.read_at ?? ''}` : null
   const [dismissedLastReadKey, setDismissedLastReadKey] = useState<string | null>(null)
   const showLastRead = lastRead != null && lastReadKey !== dismissedLastReadKey
 
@@ -318,8 +315,10 @@ export default function RollPage() {
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
-    getPoolSize: () => committedPool.pool.length, reducedMotion,
-    getSelectionAnimationPreference, getSelectionAnimationUnlock,
+    getPoolSize: () => committedPool.pool.length,
+    getSelectionAnimationPreference: () => selectionAnimation.preference,
+    getSelectionAnimationUnlock: () => selectionAnimation.unlock,
+    reducedMotion,
   })
 
   const modals = useRollModals({
@@ -679,7 +678,7 @@ export default function RollPage() {
               presentation={{
                 isRolling: state.isRolling,
                 dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die'
-                  ? <RollSelectionAnimationSlot animationId={actions.selectionAnimation.id} isRolling={state.isRolling} winner={actions.selectionAnimationWinner} pool={pool} cardItems={cardItems} reducedMotion={reducedMotion} />
+                  ? <RollSelectionAnimationSlot animationId={actions.selectionAnimation.id} isRolling={state.isRolling} winner={actions.selectionAnimationWinner} pool={pool} cardItems={cardItems} reducedMotion={reducedMotion} winnerThreadId={pendingSelection.selection?.threadId ?? null} />
                   : (
                     <RollDiceButton
                       // A count that is still loading is not a reason to disable

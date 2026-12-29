@@ -169,16 +169,7 @@ async function renderPage(path = '/thread/1', state?: unknown) {
   return result
 }
 
-const bulkTag: Tag = {
-  id: 1,
-  name: 'Private 1',
-  normalized_name: 'private 1',
-  scope: 'private',
-  owner_user_id: 1,
-  color: '#DC2626',
-  created_at: '',
-  updated_at: '',
-}
+const bulkTag: Tag = { id: 1, name: 'Private 1', normalized_name: 'private 1', scope: 'private', owner_user_id: 1, color: '#DC2626', created_at: '', updated_at: '' }
 
 function mockMigratedThreadWithTwoIssues() {
   // SAFETY: the stubbed thread supplies every field this view reads for bulk selection.
@@ -270,15 +261,21 @@ it('auto-opens the edit modal when arriving with openEditModal state', async () 
   expect(screen.getByDisplayValue('Saga')).toBeInTheDocument()
 })
 
-it('opens the thread tag editor from an inherited-source link (issue #4332)', async () => {
+it('opens Edit Series focused on tags from an inherited-source link (issue #4332, #8260)', async () => {
   await renderPage('/thread/1?tagEditor=thread')
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit Series' })).toBeInTheDocument())
+  expect(screen.getByRole('heading', { name: 'Tags' })).toBeInTheDocument()
+  expect(await screen.findByLabelText('New tag name')).toBeInTheDocument()
+})
 
-  // A Thread-inherited source on this page resolves to `?tagEditor=thread`, so
-  // the thread's own editor opens instead of the link re-entering the page.
-  await waitFor(() =>
-    expect(screen.getByRole('heading', { name: 'Tags · Saga' })).toBeInTheDocument(),
-  )
-  expect(screen.getByLabelText('New tag name')).toBeInTheDocument()
+it('routes the series Tags edit affordance into Edit Series (#8260)', async () => {
+  await renderPage()
+  await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
+  fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit Series' })).toBeInTheDocument())
+  expect(screen.getByRole('heading', { name: 'Tags' })).toBeInTheDocument()
+  expect(await screen.findByLabelText('New tag name')).toBeInTheDocument()
+  expect(screen.getByText(/Tag changes save immediately/i)).toBeInTheDocument()
 })
 
 it('does not fetch issues before the Issues section expands', async () => {

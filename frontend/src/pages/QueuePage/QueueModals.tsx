@@ -9,17 +9,13 @@ import AddSeriesFromComicVineDialog from '../../components/AddSeriesFromComicVin
 import { OnSaleDateField } from '../../components/IssueOnSaleDateEditor'
 import { IssueToggleList, type IssueToggleListHandle } from './IssueToggleList'
 import { CreatorInput } from './CreatorInput'
+import { SeriesTagsSection } from '../../components/Tags/SeriesTagsSection'
 
 import { PotentialDuplicateAdvisory } from './PotentialDuplicateAdvisory'
 import { usePotentialDuplicates } from '../../hooks/usePotentialDuplicates'
-import { getManualCreatorCreditList } from '../../types'
-import type { Thread, ThreadListItem } from '../../types'
-import { DEFAULT_CREATE_STATE } from './types'
-import type { QueueFormState } from './types'
+import { getManualCreatorCreditList, type Thread, type ThreadListItem } from '../../types'
+import { DEFAULT_CREATE_STATE, type QueueFormState } from './types'
 import type { ParsedTokenBreakdown } from '../../utils/issueParser'
-
-export { CreatorInput } from './CreatorInput'
-
 
 interface QueueModalsProps {
   openModal: 'create' | 'edit' | 'reactivate' | 'dependency' | 'reposition' | 'migration' | 'addSeriesComicVine' | null
@@ -571,6 +567,10 @@ export function QueueModals({
               </div>
             )}
           </form>
+
+          {editingThread && (
+            <SeriesTagsSection key={editingThread.id} threadId={editingThread.id} title={editingThread.title} onClose={onCloseEdit} />
+          )}
 
           {editingThread && editingThread.total_issues != null && (
             <IssueToggleList

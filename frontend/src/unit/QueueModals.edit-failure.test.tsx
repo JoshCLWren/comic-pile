@@ -62,6 +62,8 @@ function wrapper({ children }: { children: ReactNode }) {
  * The real slider, dependency builder and migration dialog stay mounted but
  * closed. Only the open edit form's read-only duplicate advisory and its
  * CSRF request are expected; every other request fails the ledger assertion.
+ * The canonical Tags section (#8260) mounts its editor only when opened, so
+ * opening Edit Series must not fetch tags.
  */
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
