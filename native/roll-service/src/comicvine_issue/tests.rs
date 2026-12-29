@@ -205,7 +205,17 @@ fn metron_facts_are_included_on_the_comic_details_wire_when_known() {
     let mapped = Mapped {
         external_id: "29319".into(),
         external_url: None,
+        site_url: None,
         publisher: None,
+        series_id: Some(4050),
+        series_name: Some("Hellblazer".into()),
+        issue_number: Some("1".into()),
+        name: Some("Going For It".into()),
+        description: None,
+        image_url: None,
+        cover_date: None,
+        store_date: None,
+        creators: vec![],
         metron: Some(crate::metron_facts::MetronIssueFactsResponse {
             metron_issue_id: 9001,
             price: Some("3.99".into()),
@@ -214,8 +224,7 @@ fn metron_facts_are_included_on_the_comic_details_wire_when_known() {
             variants: vec![9002],
             reprints: vec![9100],
         }),
-        metadata: json!({"name":"Going For It","issue_number":"1"}),
-        needs_repair: false,
+        metadata_status: "complete".into(),
     };
     let wire = serde_json::to_value(response(
         mapped,
@@ -398,6 +407,7 @@ fn parity_issue_intelligence_output_from_typed_projection() {
             Creator { creator_id: Some(2), name: "John Ridgway".into(), roles: vec!["artist".into(), "cover".into()] },
         ],
         metadata_status: "complete".into(),
+        metron: None,
     };
     let arcs = vec![ArcReference { id: 77, reference: json!({"id":77,"name":"Arc One","site_detail_url":"https://comicvine.example/arc/77"}), total: 1 }];
     let related = vec![Related {
