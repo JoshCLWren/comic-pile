@@ -408,7 +408,7 @@ export default function RollPage() {
         identityLabel: `${thread.title} #${issueNumber}`,
       }
     })
-  }, [pool, rollPool, committedPool.facePlan, displayDie, cardItems])
+  }, [pool, rollPool, committedPool.facePlan, displayDie, cardByIssueId])
   committedDieRef.current = { faceArt: dieFaceArt, sides: displayDie }
   // The renderer's settle drives Rate presentation, not the domain mutation.
   const effectiveSettleSignal = resolveSettleSignal(rollSettleSignal, state.isRatingView, actions.spin)
