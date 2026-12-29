@@ -49,8 +49,8 @@ export function getSelectionAnimationUnlock(): SelectionAnimationUnlockContext |
     // Fall through to preference-based stub.
   }
 
-  // #8125 wires real history counts. Until then, honor an explicit longbox or
-  // deck preference so implemented animations can be selected and audited.
+  // #8125 wires real history counts. Until then, honor an explicit longbox,
+  // deck, or grid preference so implemented animations can be selected and audited.
   try {
     const preference = localStorage.getItem(PREF_KEY) ?? localStorage.getItem(PREF_KEY_V1)
     if (preference === 'longbox') {
@@ -58,6 +58,9 @@ export function getSelectionAnimationUnlock(): SelectionAnimationUnlockContext |
     }
     if (preference === 'deck') {
       return { completedReads: 25, distinctSeriesRead: 3, completedRollCount: 0 }
+    }
+    if (preference === 'grid') {
+      return { completedReads: 50, distinctSeriesRead: 7, completedRollCount: 0 }
     }
   } catch {
     // Storage unavailable.

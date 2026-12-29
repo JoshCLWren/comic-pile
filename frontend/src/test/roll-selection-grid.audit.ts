@@ -16,12 +16,20 @@ const VIEWPORTS = [
 ] as const
 
 const OFFER_DELAY_MS = 2000
+const PREF_KEY = 'comic-pile-selection-animation-preference:v1'
+const UNLOCK_KEY = 'comic-pile-selection-animation-unlock:v1'
 
 async function forceGridSelection(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('comic-pile-selection-animation-preference', 'grid')
-    localStorage.setItem('comic-pile-selection-animation-unlock', 'all')
-  })
+  await page.addInitScript(
+    ({ prefKey, unlockKey }) => {
+      localStorage.setItem(prefKey, 'grid')
+      localStorage.setItem(
+        unlockKey,
+        JSON.stringify({ completedReads: 50, distinctSeriesRead: 7, completedRollCount: 0 }),
+      )
+    },
+    { prefKey: PREF_KEY, unlockKey: UNLOCK_KEY },
+  )
 }
 
 function installDelayedOffer(page: Page) {

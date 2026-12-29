@@ -77,15 +77,3 @@ export function chooseSelectionAnimation(options: {
 export function isDieSelectionAnimation(choice: SelectionAnimationChoice): boolean {
   return choice.id === 'die'
 }
-
-/** Read the user's stored selection-animation preference (localStorage). */
-export function readSelectionAnimationPreference(): SelectionAnimationPreference {
-  const v = localStorage.getItem('comic-pile-selection-animation-preference')
-  return v === 'auto' || v === 'die' || v === 'wheel' || v === 'longbox' || v === 'deck' || v === 'grid' ? v : 'auto'
-}
-
-/** Read the unlock override from localStorage (all = everything unlocked). */
-export function readSelectionAnimationUnlock(): SelectionAnimationUnlockContext | null {
-  const raw = localStorage.getItem('comic-pile-selection-animation-unlock')
-  return raw === 'all' ? { completedReads: 999, distinctSeriesRead: 999, completedRollCount: 0 } : null
-}
