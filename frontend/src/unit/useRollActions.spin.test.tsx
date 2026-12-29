@@ -424,6 +424,7 @@ describe('authoritative spin activation (#6046)', () => {
 
     act(() => { result.current.actions.handleRoll() })
     await flushMicrotasks()
+    act(() => { vi.advanceTimersByTime(150) })
 
     expect(roll).toHaveBeenCalledTimes(1)
     expect(enterRatingView).toHaveBeenCalledTimes(1)
@@ -432,6 +433,7 @@ describe('authoritative spin activation (#6046)', () => {
     act(() => { result.current.state.setIsRatingView(false) })
     act(() => { result.current.actions.handleRoll() })
     await flushMicrotasks()
+    act(() => { vi.advanceTimersByTime(150) })
 
     expect(roll).toHaveBeenCalledTimes(2)
   })

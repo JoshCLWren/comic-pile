@@ -288,12 +288,7 @@ export function useRollActions({
       if (pending) { void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending)); setErrorMessage(message) }
     }
   }
-
-  const recoverPendingRollConflict = () =>
-    recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
-
-  const recoverReroll = (passedThreadId: number) =>
-    recoverCommittedReroll({ pendingSelection, enterRatingView }, passedThreadId)
+  const recoverPendingRollConflict = () => recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
 
   async function playOffer(launchContext?: DiceLaunchContext, passedThreadId?: number) {
     const isReroll = passedThreadId !== undefined
@@ -405,7 +400,9 @@ export function useRollActions({
       const lost = 'That roll did not go through. Tap the die to try again.'
       if (status === 409 || isAmbiguousNetworkFailure(error)) {
         try {
-          const recovered = passedThreadId === undefined ? await recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool) : await recoverReroll(passedThreadId)
+          const recovered = passedThreadId === undefined
+            ? await recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
+            : await recoverCommittedReroll({ pendingSelection, enterRatingView }, passedThreadId)
           if (recovered) { clearRerollPresentation(); setIsRolling(false); launchRef.current = null; setLaunch(null); return }
         } catch (recoveryError: unknown) {
           failOffer(getApiErrorDetail(recoveryError) || 'The roll could not be refreshed.', { suppressPending: isReroll }); return
@@ -435,13 +432,14 @@ export function useRollActions({
 
   useUnseenLanding({ pendingSelection, busyRef: suppressPendingAutoOpenRef, isRatingView, sides: getDieSides, land: landKnownOffer })
   function handleRoll(launchContext?: DiceLaunchContext) {
-    if (isRolling || isRatingView || rollGuardRef.current) return
+    if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true; setErrorMessage(''); navigator.vibrate?.(15)
     const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
     if (pending && !suppressPendingAutoOpenRef.current) {
       void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
       return
     }
+    if (isRatingView) { rollGuardRef.current = false; return }
     void playOffer(launchContext)
   }
 
@@ -462,7 +460,7 @@ export function useRollActions({
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      if (isRolling || isRatingView || rollGuardRef.current) return
+      if (isRolling || rollGuardRef.current) return
       handleRoll(createDiceLaunchContext(0, 0))
     }
   }
