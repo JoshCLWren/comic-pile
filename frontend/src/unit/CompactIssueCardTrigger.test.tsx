@@ -111,7 +111,9 @@ describe('compact shared issue entry across dense lists', () => {
     expect(screen.getByTestId('comic-issue-cover-placeholder')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([37]))
-    expect((await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' }))[0]).toHaveAttribute('src', compactCover)
+    const covers = await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' })
+    expect(covers).toHaveLength(1)
+    expect(covers[0]).toHaveAttribute('src', compactCover)
     expect(screen.getByRole('button', { name: 'Read now' })).toBeEnabled()
   })
 
@@ -154,7 +156,7 @@ describe('compact shared issue entry across dense lists', () => {
     expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for B.P.R.D. #Annual 2' })).toBeEnabled()
     expect(screen.queryByRole('img', { name: 'Cover for Hellboy #9' })).not.toBeInTheDocument()
     expect(screen.getByTestId('comic-issue-card')).toHaveAttribute('aria-label', 'Issue B.P.R.D. #Annual 2')
-    expect(screen.getAllByTestId('comic-issue-cover-placeholder')).toHaveLength(2)
+    expect(screen.getAllByTestId('comic-issue-cover-placeholder')).toHaveLength(1)
   })
 
   it('offers retry after a failed metadata batch but keeps manual action available', async () => {
@@ -262,6 +264,56 @@ describe('compact shared issue entry across dense lists', () => {
     await waitFor(() => expect(fetchCards).toHaveBeenCalledExactlyOnceWith([37]))
     expect(screen.getByRole('button', { name: 'Mark unread' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Read now' })).not.toBeInTheDocument()
+  })
+
+  it('shows exactly one cover across collapsed, expanded, and re-collapsed states', async () => {
+    setup(<CompactIssueCardTrigger
+      issueId={37} card={card} threadTitle="Hellboy" issueNumber="9" status="unread"
+    />)
+    const trigger = screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getAllByRole('img', { name: 'Cover for Hellboy #9' })).toHaveLength(1)
+    expect(trigger).toHaveTextContent('Read / Rate / Match')
+
+    await userEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTestId('comic-issue-card')).toBeVisible()
+    expect(screen.getAllByRole('img', { name: 'Cover for Hellboy #9' })).toHaveLength(1)
+    expect(trigger).toHaveTextContent('Close actions')
+    expect(trigger).not.toHaveTextContent('Read / Rate / Match')
+
+    await userEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('comic-issue-card')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('img', { name: 'Cover for Hellboy #9' })).toHaveLength(1)
+  })
+
+  it('keeps a single loading cover placeholder when expanded before metadata resolves', async () => {
+    let resolveCards: ((value: IssueCard[]) => void) | null = null
+    fetchCards.mockReturnValueOnce(new Promise<IssueCard[]>((resolve) => { resolveCards = resolve }))
+    setup(<CompactIssueCardTrigger issueId={37} threadTitle="Hellboy" issueNumber="9" />)
+    expect(screen.getAllByTestId('comic-issue-cover-placeholder')).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
+    // While loading, the trigger still owns the single placeholder.
+    expect(screen.getAllByTestId('comic-issue-cover-placeholder')).toHaveLength(1)
+    await waitFor(() => expect(fetchCards).toHaveBeenCalledOnce())
+    resolveCards!([card])
+    const covers = await screen.findAllByRole('img', { name: 'Cover for Hellboy #9' })
+    expect(covers).toHaveLength(1)
+    expect(screen.queryAllByTestId('comic-issue-cover-placeholder')).toHaveLength(0)
+  })
+
+  it('suppresses trigger and expanded covers when the host already owns the cover', async () => {
+    setup(<CompactIssueCardTrigger
+      issueId={37} card={card} threadTitle="Hellboy" issueNumber="9" showCover={false}
+    />)
+    const trigger = screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' })
+    expect(screen.queryByRole('img', { name: 'Cover for Hellboy #9' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('comic-issue-cover-placeholder')).not.toBeInTheDocument()
+    await userEvent.click(trigger)
+    expect(screen.getByTestId('comic-issue-card')).toBeVisible()
+    expect(screen.queryByRole('img', { name: 'Cover for Hellboy #9' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('comic-issue-cover-placeholder')).not.toBeInTheDocument()
   })
 
 })
