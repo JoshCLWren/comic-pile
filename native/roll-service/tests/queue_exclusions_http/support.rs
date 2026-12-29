@@ -34,3 +34,6 @@ pub(super) async fn setup(prefix: &str) -> Ctx {
 pub(super) async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
     comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
 }
+
+#[path = "list_deletion.rs"]
+mod list_deletion;

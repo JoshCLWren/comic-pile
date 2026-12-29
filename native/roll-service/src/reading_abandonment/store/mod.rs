@@ -128,7 +128,7 @@ pub(crate) async fn commit(
             "SELECT g.id FROM threads t \
              JOIN queue_exclusion_groups g ON g.id = t.queue_exclusion_group_id \
              WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND t.status = 'excluded' \
-               AND g.source_kind = 'reading_list' AND g.source_id = $3 \
+               AND g.reading_list_id = $3 \
              ORDER BY g.id LIMIT 1",
             &[&user.id(), &series_threads, &list_id],
         )
@@ -143,7 +143,7 @@ pub(crate) async fn commit(
         let name: String = list.name.chars().take(500).collect();
         let row = tx
             .query_one(
-                "INSERT INTO queue_exclusion_groups (user_id, source_kind, source_id, source_name) \
+                "INSERT INTO queue_exclusion_groups (user_id, source_kind, reading_list_id, source_name) \
                  VALUES ($1, 'reading_list', $2, $3) RETURNING id",
                 &[&user.id(), &list_id, &name],
             )

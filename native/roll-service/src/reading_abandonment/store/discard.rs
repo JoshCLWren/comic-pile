@@ -155,7 +155,7 @@ pub(crate) async fn discard_unstarted_adoption(
          WHERE user_id = $1
            AND queue_exclusion_group_id IN (
                SELECT id FROM queue_exclusion_groups
-               WHERE user_id = $1 AND source_kind = 'reading_list' AND source_id = $2
+               WHERE user_id = $1 AND reading_list_id = $2
            )",
         &[&user_id, &generation.list_id],
     )
@@ -163,7 +163,7 @@ pub(crate) async fn discard_unstarted_adoption(
     .map_err(db::query_error)?;
     tx.execute(
         "DELETE FROM queue_exclusion_groups
-         WHERE user_id = $1 AND source_kind = 'reading_list' AND source_id = $2",
+         WHERE user_id = $1 AND reading_list_id = $2",
         &[&user_id, &generation.list_id],
     )
     .await
