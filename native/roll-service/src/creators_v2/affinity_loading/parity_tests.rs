@@ -17,6 +17,15 @@
 //! (b) the same semantic (kind, id) under different names in different lists:
 //!     legacy is first-seen-wins, while the typed path takes
 //!     `comicvine_entities.name` ordered by (site_url NULLS LAST, name).
+//!
+//! One divergence IS exercised by the fixtures: semantic feature provenance.
+//! The typed tables do not record which metadata key filled a credit, so the
+//! typed path reports the constant `comicvine_issue_entities` source where
+//! the legacy reference reports the originating key. That collapse shipped
+//! with #7577/#8060 on `main`, so semantic parity is compared on
+//! `(namespace, stable_id, display_label)`. Creator features report the
+//! constant `creator-credits` source on both paths, so they are compared as
+//! full `AffinityFeature` values, `source` included.
 
 use super::*;
 use crate::affinity::AffinityFeature;
@@ -219,13 +228,29 @@ fn variants() -> Vec<(i32, i32, serde_json::Value)> {
     ]
 }
 
-fn normalize_for_compare(features: Vec<AffinityFeature>) -> BTreeSet<(String, String, String)> {
-    // Drop the source label for every feature: the typed loader reports a
-    // stable source name (`comicvine_issue_entities`) while the JSON reference
-    // reports the originating metadata key, so the two sides legitimately
-    // differ on source even when the entity matches. The parity contract is
-    // the semantic identity (namespace + stable id + label), not the source.
-    features.into_iter().map(|f| (f.namespace, f.stable_id, f.display_label)).collect()
+/// Creator features carry the constant `creator-credits` source on both the
+/// typed loader and the legacy reference, so their parity contract is full
+/// `AffinityFeature` equality: identity, label and `source` provenance.
+fn creator_features_for_compare(features: &[AffinityFeature]) -> BTreeSet<AffinityFeature> {
+    features
+        .iter()
+        .filter(|f| f.namespace.starts_with("creator:"))
+        .cloned()
+        .collect()
+}
+
+/// Semantic features match on identity and label only: the typed tables do
+/// not record which metadata key filled a credit, so the typed path reports
+/// the constant `comicvine_issue_entities` source where the legacy reference
+/// reports the originating key (accepted divergence, module header).
+fn semantic_identity_for_compare(
+    features: &[AffinityFeature],
+) -> BTreeSet<(String, String, String)> {
+    features
+        .iter()
+        .filter(|f| !f.namespace.starts_with("creator:"))
+        .map(|f| (f.namespace.clone(), f.stable_id.clone(), f.display_label.clone()))
+        .collect()
 }
 
 #[tokio::test]
@@ -292,16 +317,22 @@ async fn affinity_features_match_json_reference_for_every_key_variant() {
             .unwrap_or_else(|e| panic!("load affinity for issue {issue_id}: {e:?}"));
         assert!(input.target_owned, "issue {issue_id} should be owned");
 
-        let actual = normalize_for_compare(input.target_features.clone());
-        let expected = normalize_for_compare(legacy_features_for_metadata(&metadata));
+        let expected = legacy_features_for_metadata(&metadata);
 
-        // Accepted differences: the typed loader reads from comicvine_issue_entities
-        // which the normalize trigger fills. Some JSON key shapes may be normalized
-        // differently (e.g. roles dropped when empty, name trimming). The contract is
-        // semantic identity parity: same (namespace, stable_id, label) set.
+        // Creator features are compared in full, `source` included: both
+        // paths report the constant `creator-credits` provenance. Semantic
+        // features are compared on (namespace, stable_id, display_label)
+        // because the typed path collapses the originating metadata key into
+        // the constant `comicvine_issue_entities` source (module header).
         assert_eq!(
-            actual, expected,
-            "affinity feature identity parity failed for issue {issue_id} metadata={metadata}"
+            creator_features_for_compare(&input.target_features),
+            creator_features_for_compare(&expected),
+            "creator feature parity (full, source included) failed for issue {issue_id} metadata={metadata}"
+        );
+        assert_eq!(
+            semantic_identity_for_compare(&input.target_features),
+            semantic_identity_for_compare(&expected),
+            "semantic identity parity failed for issue {issue_id} metadata={metadata}"
         );
     }
 }
