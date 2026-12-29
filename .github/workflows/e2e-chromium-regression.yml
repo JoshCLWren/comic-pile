@@ -323,9 +323,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # Owner rule 2026-12-20: a UI pull request needs video of a passing run
-      # at 390px and 1440px, not only failure trailers. An evidence dispatch
-      # sets video_mode=always; this artifact exists only for that mode so the
+      # Optional tooling; no pull request requires video (owner, 2026-12-29).
+      # An evidence dispatch sets video_mode=always; this artifact exists only for that mode so the
       # scheduled run keeps its current failure-only video and upload size.
       # `if-no-files-found: error` fails an evidence dispatch that recorded no
       # video instead of reporting a green run with no evidence.

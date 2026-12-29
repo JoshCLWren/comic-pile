@@ -79,22 +79,19 @@ file locally. It runs every `frontend/src/test/**/*.audit.ts` at
 **390px and 1440px**, with **2s of injected latency on `POST /api/v2/roll/offer`**
 (each audit test delays that route, then falls through to the real response).
 Each UI issue adds its own `frontend/src/test/roll-issue-<N>.audit.ts`; the
-browser test is the acceptance. **Missing video never blocks**, and a video test
-in the diff is not a substitute for a passing recorded audit run.
-
-Non-visual PRs need no video. Say explicitly that there is no visual change
-instead of attaching unrelated footage.
+browser test is the acceptance. **No screen recording is required for any work**
+(owner, 2026-12-29).
 
 ## 5. States, never blurred
 
 - **published**: the branch is pushed and the PR is open. CI may still be
   pending.
-- **waiting-for-evidence**: required checks, approvals, or recordings are still
+- **waiting-for-evidence**: required checks or approvals are still
   outstanding.
 - **verified**: exact-head approval, every required gate, and complete evidence
   at that head.
 
-CI green alone is never `verified` for visual work.
+CI green alone is never `verified` for visual work: the audit must pass too.
 
 ## 6. Handoff receipt
 
@@ -120,13 +117,6 @@ optional background only; nothing in this section needs to be opened.
   a unique per-worker label. Publish only after ownership, verification and
   evidence are provable. Optional background:
   [rotisserie#735](https://github.com/JoshCLWren/rotisserie/issues/735).
-- **Rotisserie #730 (evidence gate).** For an `evidence:video` issue, a PR needs
-  a recorded video for each viewport the issue lists in its `Evidence:` line
-  (for example `Evidence: 390px, 1440px; latency roll/offer=2000ms`), and the
-  reviewer watches it against the reported symptom before approving. Test code
-  alone does not satisfy the gate. Optional background:
-  [rotisserie#730](https://github.com/JoshCLWren/rotisserie/issues/730).
-
 ## Comic-local sources
 
 - [Issue execution protocol](ISSUE_EXECUTION_PROTOCOL.md)

@@ -22,9 +22,9 @@ On a manual **E2E Chromium Regression** dispatch, select **cold_phone_queue**. A
 
 The separate `cold-phone-queue-<run_id>-<attempt>` artifact contains `sample.json`: time from navigation start to the document's first byte, DOMContentLoaded, and the runner's first successful observation of the seeded card. The last value is an upper bound, not a paint timestamp. “Cold” means a fresh browser context, not a cold backend. This is a single reduced-motion loopback observation without CPU or network throttling, not a physical-phone or production benchmark. Scheduled runs and normal desktop audits do not collect it.
 
-## UI video evidence dispatch (owner rule 2026-12-20)
+## Optional UI video dispatch
 
-Every UI pull request attaches Playwright video of a passing run at 390px and 1440px. This lane is the only one that can retain video for passing tests: `playwright.regression.config.ts` defaults to `video: 'retain-on-failure'`, and the `video_mode` dispatch input threads to `PLAYWRIGHT_VIDEO_MODE`. Only the literal `always` overrides the default, so scheduled runs and ordinary dispatches are unchanged.
+No pull request requires video (owner, 2026-12-29). When one helps, this lane is the only one that can retain video for passing tests: `playwright.regression.config.ts` defaults to `video: 'retain-on-failure'`, and the `video_mode` dispatch input threads to `PLAYWRIGHT_VIDEO_MODE`. Only the literal `always` overrides the default, so scheduled runs and ordinary dispatches are unchanged.
 
 Dispatch against the pull request branch (the ref must contain the workflow file):
 

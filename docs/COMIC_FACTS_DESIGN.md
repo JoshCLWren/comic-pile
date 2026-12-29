@@ -1,10 +1,10 @@
 # Comic facts from many sources (design)
 
-**Status:** Proposed design for [#8018](https://github.com/JoshCLWren/comic-pile/issues/8018) (part of #7575, supersedes the "ComicVine stays the main source" fact rule in #7806)  
+**Status:** Approved by the owner 2026-12-29 ("Approve and build"). Design for [#8018](https://github.com/JoshCLWren/comic-pile/issues/8018) (part of #7575, supersedes the "ComicVine stays the main source" fact rule in #7806)  
 **Date:** 2026-12-26  
 **Owner decision:** JoshCLWren (2026-12-24) - "The tables shouldn't always need a comicvine id since that implies comicvine is always right and the only source. We've failed if we made it too dependent on one source." Metadata has **sources, not a source**; it is polymorphic. Only admins change metadata. No personal metadata.
 
-This is the one-page design the issue requests. No code. Child issues follow after Josh reads it.
+This is the one-page design the issue requests. No code. The build is tracked in #8265-#8271.
 
 ## Goals / non-goals
 
