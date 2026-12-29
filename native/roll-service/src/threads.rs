@@ -137,7 +137,6 @@ pub struct QueueExclusionGroupRef {
     pub id: i32,
     #[schema(value_type = ExclusionSourceKind)]
     pub source_kind: String,
-    /// Reading list the removal came from, while that list still exists.
     pub source_id: Option<i32>,
     pub source_name: String,
 }

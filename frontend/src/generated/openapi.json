@@ -10090,7 +10090,6 @@
             "type": "integer"
           },
           "source_id": {
-            "description": "Reading list the removal came from, while that list still exists.",
             "format": "int32",
             "type": [
               "integer",
