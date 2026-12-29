@@ -81,15 +81,16 @@ export function SpinnerWheelSelectionAnimation({
     setRotation(0)
     setSettled(false)
     // Two rAFs so the initial 0deg rotation paints before the transition target.
+    let raf2 = 0
     const raf1 = requestAnimationFrame(() => {
-      const raf2 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
         setRotation(targetRotation)
       })
-      return () => cancelAnimationFrame(raf2)
     })
     const done = window.setTimeout(() => setSettled(true), 1650)
     return () => {
       cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
       window.clearTimeout(done)
     }
   }, [reducedMotion, targetRotation])
