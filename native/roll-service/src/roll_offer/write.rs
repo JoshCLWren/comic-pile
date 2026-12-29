@@ -91,12 +91,7 @@ pub(crate) async fn existing_offer(
              WHERE user_id=$1 AND type='roll'
                AND selected_thread_id IS NOT NULL
                AND die IS NOT NULL AND result IS NOT NULL
-               AND id IN (
-                   SELECT id FROM events WHERE user_id=$1 AND roll_offer_key=$2
-                   UNION ALL
-                   SELECT id FROM events WHERE user_id=$1 AND roll_offer_key IS NULL
-                       AND context->>'roll_offer_key'=$2
-               )
+               AND roll_offer_key=$2
              ORDER BY timestamp DESC,id DESC LIMIT 1",
             &[&user.id(), &key],
         )

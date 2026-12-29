@@ -180,9 +180,10 @@ async fn stored_offer_lookup_and_metadata_are_owner_scoped() {
              UPDATE threads SET next_unread_issue_id = 100 WHERE id = 10;
              INSERT INTO events
                  (user_id, type, selected_thread_id, die, result, issue_id,
-                  issue_number, context)
+                  issue_number, context, roll_offer_key)
              VALUES (1, 'roll', 10, 6, 2, 100, '1',
-                     '{"roll_offer_key":"roll-offer-abc","snoozed_thread_id":7}'::json);"#,
+                     '{"roll_offer_key":"roll-offer-abc","snoozed_thread_id":7}'::json,
+                     'roll-offer-abc');"#,
     )
     .await;
     let owner = AuthenticatedUser::for_test(1);

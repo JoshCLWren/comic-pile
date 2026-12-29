@@ -56,14 +56,11 @@ as relational data. Specifically, no statement may extract a key from JSON to:
 This applies equally to SQL and Rust. Parsing a key in Rust to drive a
 relational lookup is the same violation as doing it in SQL.
 
-**Payload exception (pending owner decision).** A write-once envelope that is
-stored and replayed whole - undo snapshots, API receipts, provider evidence,
-preview blobs - may stay JSON only if it is never filtered, joined, ordered or
-referenced by its keys, and if replay uses recorded ids only to re-apply the
-recorded rows, owner-scoped, in one transaction. It may not use them to discover
-current state. The owner has not yet decided whether this class is allowed; until
-then #7592 marks every payload column `legacy: #7590` (the epic's open
-decision), not exempt.
+**No payload exception** (owner, 2026-12-29: "Convert them too"). Write-once
+envelopes (undo snapshots, API receipts, provider evidence, preview blobs) move to
+typed storage as well. Until converted they carry `legacy: #N` for an open fix
+issue. A raw provider payload kept as an unread archive is the one JSON that
+stays.
 
 **Why.** The numbers in Context; the same fact stored under different JSON keys
 depending on import vintage (credits in `creator_credits` / `person_credits` /

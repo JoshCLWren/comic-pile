@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
 import type { NonDieSelectionAnimation } from './types'
+import { DeckSelectionAnimation } from './DeckSelectionAnimation'
 import { LongboxFlipAnimation } from './LongboxFlipAnimation'
 import { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
 import { SpinnerWheelSelectionAnimation } from './SpinnerWheelSelectionAnimation'
@@ -41,6 +42,18 @@ export function RollSelectionAnimationSlot({
         pool={pool}
         cardsByIssueId={cardsByIssueId}
         winnerThreadId={winnerThreadId ?? winner?.threadId ?? null}
+        isRolling={isRolling}
+        reducedMotion={reducedMotion}
+      />
+    )
+  }
+
+  if (animationId === 'deck' && winner) {
+    return (
+      <DeckSelectionAnimation
+        pool={pool}
+        cardItems={cardItems}
+        winner={winner}
         isRolling={isRolling}
         reducedMotion={reducedMotion}
       />

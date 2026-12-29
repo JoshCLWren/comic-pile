@@ -45,7 +45,7 @@ async fn connect(url: &str) -> Client {
 /// Seed the canonical Alembic schema and hold it for one serialized test.
 ///
 /// The unique receipt index these tests depend on is a real migration
-/// (`ix_events_user_dice_command_key`), not a test-only fixture.
+/// (`ux_events_user_dice_command_key`), not a test-only fixture.
 async fn seeded(url: &str) -> (Client, tokio::sync::MutexGuard<'static, ()>) {
     let state = crate::test_support::test_state(2)
         .await

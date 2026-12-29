@@ -350,8 +350,11 @@ export function useRollActions({
           if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
           requestAnimationFrame(() => refreshPool?.())
         }
-        const revealMs = choice.id === 'wheel' ? 1800 : 900
-        if (reducedMotion) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, revealMs)
+        // Reduced motion: keep the static result visible for a short settle so it
+        // is observable before the rating view takes over (#8123). The wheel needs
+        // a longer spin in normal motion to land on the pre-decided segment.
+        const revealMs = reducedMotion ? 150 : (choice.id === 'wheel' ? 1800 : 900)
+        nonDieRevealTimeoutRef.current = setTimeout(reveal, revealMs)
         return
       }
       setSelectionAnimation(choice)
