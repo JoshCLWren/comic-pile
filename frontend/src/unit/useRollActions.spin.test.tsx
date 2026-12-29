@@ -416,4 +416,23 @@ describe('authoritative spin activation (#6046)', () => {
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(enterRatingView).toHaveBeenCalledWith(901, 2, expect.objectContaining({ id: 901 }))
   })
+
+  it('releases the roll guard after a non-die wheel reveal completes', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView, { poolSize: 5, reducedMotion: true })
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+
+    expect(roll).toHaveBeenCalledTimes(1)
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(result.current.state.isRolling).toBe(false)
+
+    act(() => { result.current.state.setIsRatingView(false) })
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+
+    expect(roll).toHaveBeenCalledTimes(2)
+  })
 })
