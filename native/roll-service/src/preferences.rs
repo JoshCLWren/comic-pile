@@ -118,6 +118,17 @@ pub struct SelectionAnimationUnlock {
     pub unlocked: Vec<String>,
 }
 
+impl Default for SelectionAnimationUnlock {
+    fn default() -> Self {
+        Self {
+            completed_reads: 0,
+            distinct_series_read: 0,
+            completed_roll_count: 0,
+            unlocked: unlocked_animation_ids(0, 0),
+        }
+    }
+}
+
 fn unlocked_animation_ids(completed_reads: i32, distinct_series_read: i32) -> Vec<String> {
     let mut unlocked = vec!["die".to_string(), "wheel".to_string()];
     if completed_reads >= 10 {
@@ -215,6 +226,7 @@ pub struct UserPreferencesResponse {
     #[serde(default = "default_selection_animation_preference")]
     pub selection_animation_preference: String,
     /// Unlock progress and unlocked selection animations for this user (#8125).
+    #[serde(default)]
     pub selection_animation_unlock: SelectionAnimationUnlock,
 }
 
