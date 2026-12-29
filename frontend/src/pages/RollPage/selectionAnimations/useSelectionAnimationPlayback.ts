@@ -10,13 +10,15 @@ export interface NonDieReveal {
 
 export function useSelectionAnimationPlayback(refreshPool: (() => void) | undefined) {
   const [selectionAnimation, setSelectionAnimation] = useState<SelectionAnimationChoice | null>(null)
+  const [reveal, setReveal] = useState<NonDieReveal | null>(null)
   const revealRef = useRef<NonDieReveal | null>(null)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clear = useCallback(() => {
     if (timeoutRef.current) { clearTimeout(timeoutRef.current); timeoutRef.current = null }
     if (revealRef.current != null) refreshPool?.()
     revealRef.current = null
+    setReveal(null)
     setSelectionAnimation(null)
   }, [refreshPool])
-  return { selectionAnimation, setSelectionAnimation, revealRef, timeoutRef, clearNonDieReveal: clear }
+  return { selectionAnimation, setSelectionAnimation, reveal, setReveal, revealRef, timeoutRef, clearNonDieReveal: clear }
 }

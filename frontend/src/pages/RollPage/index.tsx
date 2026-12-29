@@ -72,7 +72,7 @@ import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
-import { SelectionAnimationPlaceholder } from './selectionAnimations/SelectionAnimationPlaceholder'
+import { DeckSelectionAnimation, readSelectionAnimationPreference, readSelectionAnimationUnlock, SelectionAnimationPlaceholder } from './selectionAnimations'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -160,7 +160,7 @@ export default function RollPage() {
   // The committed pool is the single projection the board, gallery, header
   // count and pending-session hydration read (#6029). It never mixes a read
   // fetched before the latest committed write with a newer one.
-  const cardItems = useMemo(() => scopedIssueCards?.items ?? [], [scopedIssueCards?.items])
+  const cardItems = useMemo(() => scopedIssueCards?.items ?? [], [scopedIssueCards?.items]); const cardByIssueId = useMemo(() => new Map(cardItems.map((card) => [card.issue_id, card])), [cardItems])
   const dieSize = selectedDie || 6
   const committedWriteAt = useCommittedRollWriteAt()
   const committedPool = useRollCommittedPool({
@@ -320,6 +320,8 @@ export default function RollPage() {
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
     getPoolSize: () => committedPool.pool.length,
+    getSelectionAnimationPreference: readSelectionAnimationPreference,
+    getSelectionAnimationUnlock: readSelectionAnimationUnlock,
     reducedMotion,
   })
 
@@ -393,7 +395,6 @@ export default function RollPage() {
   // it wins: action faces paint exactly where the server planned them, and the
   // pool-only projection remains the fallback for reads without a plan (#6793).
   const dieFaceArt = useMemo<DiceFaceArt[]>(() => {
-    const cardByIssueId = new Map(cardItems.map((card) => [card.issue_id, card]))
     const plan = committedPool.facePlan
     if (plan && plan.die === displayDie) {
       return diceFaceArtFromPlan(plan, rollPool, cardByIssueId)
@@ -680,8 +681,7 @@ export default function RollPage() {
               resetDiceError={reset.resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
-                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} /> : (
-                    <RollDiceButton
+                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? (actions.selectionAnimation.id === 'deck' && actions.nonDieReveal ? <DeckSelectionAnimation pool={pool} cardByIssueId={cardByIssueId} winner={actions.nonDieReveal.response} isRolling={state.isRolling} reducedMotion={reducedMotion} /> : <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} />) : (<RollDiceButton
                       // A count that is still loading is not a reason to disable
                       // the one Roll action (#7626): the offer is authoritative,
                       // and only a presentation transition in progress blocks it.

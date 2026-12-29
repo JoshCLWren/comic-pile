@@ -98,7 +98,7 @@ export function useRollActions({
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
   const sequenceRef = useRef<(PendingRollSequence & { passedComic: string }) | null>(null)
-  const { selectionAnimation, setSelectionAnimation, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
+  const { selectionAnimation, setSelectionAnimation, reveal: nonDieReveal, setReveal: setNonDieReveal, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
 
   const clearSettleTimeout = useCallback(() => {
     if (settleTimeoutRef.current) { clearTimeout(settleTimeoutRef.current); settleTimeoutRef.current = null }
@@ -345,16 +345,16 @@ export function useRollActions({
         setSelectionAnimation(choice)
         pendingSelection?.seedFromOffer(response)
         const pending = { token: ++spinTokenRef.current, response, passedComic }
-        nonDieRevealRef.current = pending; setRolledResult(response.result ?? null)
+        nonDieRevealRef.current = pending; setNonDieReveal(pending); setRolledResult(response.result ?? null)
         launchRef.current = null; setLaunch(null); setSpin(null)
         const reveal = () => {
           if (nonDieRevealRef.current?.token !== pending.token) return
-          nonDieRevealRef.current = null; nonDieRevealTimeoutRef.current = null; setIsRolling(false)
+          nonDieRevealRef.current = null; setNonDieReveal(null); nonDieRevealTimeoutRef.current = null; setIsRolling(false)
           void enterRatingView(pending.response.thread_id, pending.response.result, pending.response)
           if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
           requestAnimationFrame(() => refreshPool?.())
         }
-        if (reducedMotion) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, 900)
+        nonDieRevealTimeoutRef.current = setTimeout(reveal, reducedMotion ? 150 : 900)
         return
       }
       setSelectionAnimation(choice)
@@ -494,5 +494,6 @@ export function useRollActions({
     isResolvingSettle,
     landingAnnouncement,
     selectionAnimation,
+    nonDieReveal,
   }
 }
