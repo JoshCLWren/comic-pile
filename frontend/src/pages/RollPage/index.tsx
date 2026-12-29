@@ -73,6 +73,7 @@ import { useRollPageHandlers } from './useRollPageHandlers'
 import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
 import { SelectionAnimationPlaceholder } from './selectionAnimations/SelectionAnimationPlaceholder'
+import { useSelectionAnimationPreference } from '../../hooks/useSelectionAnimationPreference'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -123,6 +124,14 @@ export default function RollPage() {
   const auth = useContext(AuthContext)
   const pendingUserId = auth?.user?.id ?? null
   const pendingSelection = useRollPendingSelectionController(pendingUserId)
+  const selectionAnimation = useSelectionAnimationPreference({
+    enabled: auth?.authState?.status === 'authenticated',
+  })
+
+  const selectionAnimationPreferenceRef = useRef(selectionAnimation.preference)
+  selectionAnimationPreferenceRef.current = selectionAnimation.preference
+  const selectionAnimationUnlockRef = useRef(selectionAnimation.unlock)
+  selectionAnimationUnlockRef.current = selectionAnimation.unlock
 
   // Eligible-pool surface migration (#4719): the scoped resource owns the
   // ordered thread ids for the current die, with the browser snooze cookie
@@ -320,6 +329,8 @@ export default function RollPage() {
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
     getPoolSize: () => committedPool.pool.length,
+    getSelectionAnimationPreference: () => selectionAnimationPreferenceRef.current,
+    getSelectionAnimationUnlock: () => selectionAnimationUnlockRef.current,
     reducedMotion,
   })
 

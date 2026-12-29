@@ -14410,6 +14410,36 @@
         ],
         "type": "object"
       },
+      "SelectionAnimationUnlock": {
+        "description": "Durable owner-scoped history counts that drive selection-animation unlocks\nand rotation (#8125). Computed from existing history; no unlock schema.",
+        "properties": {
+          "completed_reads": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "completed_roll_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "distinct_series_read": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unlocked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "completed_reads",
+          "distinct_series_read",
+          "completed_roll_count",
+          "unlocked"
+        ],
+        "type": "object"
+      },
       "SeriesGroupedBacktestDto": {
         "properties": {
           "model": {
@@ -17185,6 +17215,13 @@
               "null"
             ]
           },
+          "selection_animation_preference": {
+            "description": "Selection animation preference: auto, die, wheel, longbox, deck, or grid.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "special_faces_enabled": {
             "description": "Turn Deep Cut and Finish Him! on or off for new Roll offers. Only a\nJSON boolean is accepted.",
             "type": [
@@ -17207,6 +17244,14 @@
             "format": "double",
             "type": "number"
           },
+          "selection_animation_preference": {
+            "description": "Selection animation preference for Roll (#8125).",
+            "type": "string"
+          },
+          "selection_animation_unlock": {
+            "$ref": "#/components/schemas/SelectionAnimationUnlock",
+            "description": "Unlock progress and unlocked selection animations for this user (#8125)."
+          },
           "special_faces_enabled": {
             "description": "Whether Deep Cut and Finish Him! can show on the Roll die. Off by\ndefault (#7528).",
             "type": "boolean"
@@ -17217,7 +17262,8 @@
           }
         },
         "required": [
-          "user_id"
+          "user_id",
+          "selection_animation_unlock"
         ],
         "type": "object"
       },
