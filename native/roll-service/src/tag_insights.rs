@@ -132,47 +132,37 @@ pub struct TagInsightsResponse {
 /// A tag can cover thousands of comics, and the planner badly underestimates
 /// how many. Reading from the tag outward and touching each comic through an
 /// index keeps the work proportional to the tag whichever plan is chosen:
-/// nothing here joins one derived list to another. `tag_rows` is materialized
-/// and each branch follows it with a LATERAL lookup so the planner cannot
-/// invert the join into a per-comic scan of the whole tag.
+/// nothing here joins one derived list to another.
 const TAGGED_COMICS_CTES: &str = r#"
-WITH tag_rows AS MATERIALIZED (
-    SELECT issue_id, thread_id, custom_cbl_list_id
-      FROM tag_assignments_arc
-     WHERE tag_id = $2
-),
-sources AS (
-    SELECT i.id AS issue_id, 'Issue'::text AS target_type
-      FROM (SELECT issue_id FROM tag_rows WHERE issue_id IS NOT NULL) ta
-     CROSS JOIN LATERAL (
-          SELECT iss.id
-            FROM issues iss
-            JOIN threads t ON t.id = iss.thread_id AND t.user_id = $1
-           WHERE iss.id = ta.issue_id
-           GROUP BY iss.id
-     ) i
+WITH sources AS (
+    SELECT i.id AS issue_id,
+           CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+                WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+                ELSE 'ReadingList' END AS target_type
+    FROM tag_assignments_arc ta
+    JOIN issues i ON i.id = ta.issue_id
+    JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+    WHERE ta.tag_id = $2 AND ta.issue_id IS NOT NULL
     UNION ALL
-    SELECT i.id AS issue_id, 'Thread'::text AS target_type
-      FROM (SELECT thread_id FROM tag_rows WHERE thread_id IS NOT NULL) ta
-     CROSS JOIN LATERAL (
-          SELECT iss.id
-            FROM threads t
-            JOIN issues iss ON iss.thread_id = t.id
-           WHERE t.id = ta.thread_id AND t.user_id = $1
-           GROUP BY iss.id
-     ) i
+    SELECT i.id,
+           CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+                WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+                ELSE 'ReadingList' END AS target_type
+    FROM tag_assignments_arc ta
+    JOIN threads t ON t.id = ta.thread_id AND t.user_id = $1
+    JOIN issues i ON i.thread_id = t.id
+    WHERE ta.tag_id = $2 AND ta.thread_id IS NOT NULL
     UNION ALL
-    SELECT i.id AS issue_id, 'ReadingList'::text AS target_type
-      FROM (SELECT custom_cbl_list_id FROM tag_rows WHERE custom_cbl_list_id IS NOT NULL) ta
-     CROSS JOIN LATERAL (
-          SELECT iss.id
-            FROM custom_cbl_lists l
-            JOIN custom_cbl_entries e ON e.list_id = l.id
-            JOIN issues iss ON iss.id = e.issue_id
-            JOIN threads t ON t.id = iss.thread_id AND t.user_id = $1
-           WHERE l.id = ta.custom_cbl_list_id AND l.user_id = $1
-           GROUP BY iss.id
-     ) i
+    SELECT i.id,
+           CASE WHEN ta.issue_id IS NOT NULL THEN 'Issue'
+                WHEN ta.thread_id IS NOT NULL THEN 'Thread'
+                ELSE 'ReadingList' END AS target_type
+    FROM tag_assignments_arc ta
+    JOIN custom_cbl_lists l ON l.id = ta.custom_cbl_list_id AND l.user_id = $1
+    JOIN custom_cbl_entries e ON e.list_id = l.id
+    JOIN issues i ON i.id = e.issue_id
+    JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+    WHERE ta.tag_id = $2 AND ta.custom_cbl_list_id IS NOT NULL
 ),
 tagged AS MATERIALIZED (
     SELECT issue_id,
