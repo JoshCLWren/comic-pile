@@ -412,3 +412,36 @@ async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
         .get(0);
     assert_eq!(restored, "unread", "issue preimage restored");
 }
+
+/// #8274 review: malformed typed payloads must not coerce to JSON null.
+#[tokio::test]
+async fn snapshot_state_value_json_rejects_malformed_typed_payloads() {
+    let state = test_support::test_state(2)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let connection = db::checkout(&state).await.expect("fixture connection");
+
+    for (kind, text, intv, bigint, float8, boolv) in [
+        ("text", None::<&str>, None::<i32>, None::<i64>, None::<f64>, None::<bool>),
+        ("bool", None, None, None, None, None),
+        ("int", None, None, None, None, None),
+        ("bigint", None, None, None, None, None),
+    ] {
+        let err = connection
+            .query_one(
+                "SELECT public.snapshot_state_value_json($1, $2, $3, $4, $5, $6)::text",
+                &[&kind, &text, &intv, &bigint, &float8, &boolv],
+            )
+            .await
+            .expect_err("malformed typed payload must raise");
+        let msg = err
+            .as_db_error()
+            .map(|e| e.message().to_string())
+            .unwrap_or_else(|| err.to_string());
+        assert!(
+            msg.contains("missing"),
+            "error should report missing payload for kind={kind}: {msg}"
+        );
+    }
+}

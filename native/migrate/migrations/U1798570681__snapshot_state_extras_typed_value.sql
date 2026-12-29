@@ -71,8 +71,8 @@ BEGIN
 END
 $$;
 
--- Rebuild one JSON value from typed columns. Refuses unmapped kinds so a
--- bad row cannot silently become NULL/empty.
+-- Rebuild one JSON value from typed columns. Refuses unmapped kinds and
+-- malformed payloads so a bad row cannot silently become NULL/empty.
 CREATE OR REPLACE FUNCTION public.snapshot_state_value_json(
     p_kind TEXT,
     p_text TEXT,
@@ -85,16 +85,30 @@ LANGUAGE plpgsql IMMUTABLE AS $$
 BEGIN
     CASE p_kind
         WHEN 'null' THEN RETURN 'null'::JSON;
-        WHEN 'text' THEN RETURN to_json(p_text);
-        WHEN 'bool' THEN RETURN to_json(p_bool);
+        WHEN 'text' THEN
+            IF p_text IS NULL THEN
+                RAISE EXCEPTION 'snapshot_state_extras text value missing text';
+            END IF;
+            RETURN to_json(p_text);
+        WHEN 'bool' THEN
+            IF p_bool IS NULL THEN
+                RAISE EXCEPTION 'snapshot_state_extras bool value missing payload';
+            END IF;
+            RETURN to_json(p_bool);
         WHEN 'int' THEN
             IF p_text IS NOT NULL THEN
                 RETURN p_text::JSON; -- preserve original number text
+            END IF;
+            IF p_int IS NULL THEN
+                RAISE EXCEPTION 'snapshot_state_extras int value missing payload';
             END IF;
             RETURN to_json(p_int);
         WHEN 'bigint' THEN
             IF p_text IS NOT NULL THEN
                 RETURN p_text::JSON;
+            END IF;
+            IF p_bigint IS NULL THEN
+                RAISE EXCEPTION 'snapshot_state_extras bigint value missing payload';
             END IF;
             RETURN to_json(p_bigint);
         WHEN 'number' THEN
@@ -112,49 +126,6 @@ BEGIN
     END CASE;
 END
 $$;
-
--- Backfill typed columns from the legacy JSON value.
-DO $$
-DECLARE
-    bad_count INTEGER;
-BEGIN
-    UPDATE public.snapshot_state_extras AS e
-    SET (value_kind, value_text, value_int, value_bigint, value_float8, value_bool)
-      = (SELECT p.value_kind, p.value_text, p.value_int, p.value_bigint, p.value_float8, p.value_bool
-         FROM public.snapshot_state_value_parts(e.value) AS p)
-    WHERE e.value_kind IS NULL;
-
-    SELECT count(*) INTO bad_count
-    FROM public.snapshot_state_extras
-    WHERE value_kind IS NULL;
-    IF bad_count > 0 THEN
-        RAISE EXCEPTION 'snapshot_state_extras backfill: % rows could not be mapped to typed values', bad_count;
-    END IF;
-END
-$$;
-
-ALTER TABLE public.snapshot_state_extras
-    ALTER COLUMN value_kind SET NOT NULL;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'snapshot_state_extras_value_kind_check'
-    ) THEN
-        ALTER TABLE public.snapshot_state_extras
-            ADD CONSTRAINT snapshot_state_extras_value_kind_check
-            CHECK (value_kind IN ('null', 'text', 'bool', 'int', 'bigint', 'number', 'object', 'array'));
-    END IF;
-END
-$$;
-
--- Keep JSON column for the first release (compatibility). New writes still
--- populate it; reads use typed columns. Second release drops it.
-ALTER TABLE public.snapshot_state_extras
-    ALTER COLUMN value DROP NOT NULL;
-
-COMMENT ON COLUMN public.snapshot_state_extras.value IS
-    'legacy: #8274 first release keeps dual-written JSON until typed path is live; second release drops this column';
 
 -- Dual-write: populate typed columns and keep the legacy JSON column.
 CREATE OR REPLACE FUNCTION public.snapshot_state_extra(
@@ -205,6 +176,49 @@ BEGIN
         value_bool = EXCLUDED.value_bool;
 END
 $$;
+
+-- Backfill typed columns from the legacy JSON value.
+DO $$
+DECLARE
+    bad_count INTEGER;
+BEGIN
+    UPDATE public.snapshot_state_extras AS e
+    SET (value_kind, value_text, value_int, value_bigint, value_float8, value_bool)
+      = (SELECT p.value_kind, p.value_text, p.value_int, p.value_bigint, p.value_float8, p.value_bool
+         FROM public.snapshot_state_value_parts(e.value) AS p)
+    WHERE e.value_kind IS NULL;
+
+    SELECT count(*) INTO bad_count
+    FROM public.snapshot_state_extras
+    WHERE value_kind IS NULL;
+    IF bad_count > 0 THEN
+        RAISE EXCEPTION 'snapshot_state_extras backfill: % rows could not be mapped to typed values', bad_count;
+    END IF;
+END
+$$;
+
+ALTER TABLE public.snapshot_state_extras
+    ALTER COLUMN value_kind SET NOT NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'snapshot_state_extras_value_kind_check'
+    ) THEN
+        ALTER TABLE public.snapshot_state_extras
+            ADD CONSTRAINT snapshot_state_extras_value_kind_check
+            CHECK (value_kind IN ('null', 'text', 'bool', 'int', 'bigint', 'number', 'object', 'array'));
+    END IF;
+END
+$$;
+
+-- Keep JSON column for the first release (compatibility). New writes still
+-- populate it; reads use typed columns. Second release drops it.
+ALTER TABLE public.snapshot_state_extras
+    ALTER COLUMN value DROP NOT NULL;
+
+COMMENT ON COLUMN public.snapshot_state_extras.value IS
+    'legacy: #8274 first release keeps dual-written JSON until typed path is live; second release drops this column';
 
 -- Read path: rebuild JSON from typed columns (not the legacy JSON column).
 
