@@ -6,91 +6,12 @@
 //! reader-local day boundaries (including DST) and streak rules are all proven
 //! on real PostgreSQL rows with deterministic timestamps.
 
-#[allow(dead_code)]
 mod reader_stats_support;
 
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
-use comicpile_roll_service::{test_support, AppState};
 use reader_stats_support::*;
-use serde_json::{json, Value};
-use std::sync::Arc;
-
-/// Disposable canonical database, reset for this test.
-async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
-    let url = test_support::database_url().await;
-    let state = state(&url);
-    let guard = test_support::reset_for_test(&state).await;
-    (state, guard)
-}
-
-async fn insert_thread(state: &Arc<AppState>, user_id: i32, title: &str) -> i32 {
-    let conn = state.pool.get().await.unwrap();
-    conn.query_one(
-        "INSERT INTO threads (user_id, title, issues_remaining, status,
-                              queue_position, total_issues, reading_progress)
-         VALUES ($1, $2, 3, 'active', 1, 10, '0%') RETURNING id",
-        &[&user_id, &title],
-    )
-    .await
-    .unwrap()
-    .get::<_, i32>(0)
-}
-
-async fn insert_issue(state: &Arc<AppState>, thread_id: i32, issue_id: i32) {
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-         VALUES ($1, $2, $3::text, 'unread', now(), $1) ON CONFLICT (id) DO NOTHING",
-        &[&issue_id, &thread_id, &issue_id.to_string()],
-    )
-    .await
-    .unwrap();
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn insert_event(
-    state: &Arc<AppState>,
-    user_id: i32,
-    event_type: &str,
-    at: &str,
-    thread_id: i32,
-    issue_id: i32,
-    rating: Option<f64>,
-    issues_read: Option<i32>,
-    context: Option<Value>,
-) {
-    let timestamp: DateTime<Utc> = at.parse().unwrap();
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO events (user_id, type, timestamp, thread_id, issue_id,
-                             issue_number, rating, issues_read, context)
-         VALUES ($1, $2, $3, $4, $5, '1', $6, $7, $8::text::json)",
-        &[
-            &user_id,
-            &event_type,
-            &timestamp,
-            &thread_id,
-            &issue_id,
-            &rating,
-            &issues_read,
-            &context.map(|value| value.to_string()),
-        ],
-    )
-    .await
-    .unwrap();
-}
-
-fn reads_on(body: &Value, date: &str) -> i32 {
-    body["calendar"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|day| day["date"] == date)
-        .unwrap_or_else(|| panic!("no calendar day {date}"))["reads"]
-        .as_i64()
-        .unwrap() as i32
-}
+use serde_json::json;
 
 #[tokio::test]
 async fn stats_are_owner_scoped_and_count_only_effective_completed_reads() {
@@ -601,4 +522,67 @@ async fn current_streak_is_not_truncated_by_a_short_selected_range() {
     assert_eq!(body["today_read"], false, "{body}");
     // Longest streak remains explicitly scoped to the selected history.
     assert_eq!(body["longest_streak"], 3, "{body}");
+}
+
+#[tokio::test]
+async fn legacy_bulk_reads_are_counted_through_typed_columns() {
+    let (state, _guard) = database().await;
+    let (token, csrf, user_id) = register(&state, "stats_legacy").await;
+    let thread = insert_thread(&state, user_id, "Legacy Series").await;
+    insert_issue(&state, thread, 801).await;
+
+    // One completed read of an owned issue counts normally.
+    insert_event(
+        &state,
+        user_id,
+        "issue_read",
+        "2026-11-03T10:00:00Z",
+        thread,
+        801,
+        None,
+        None,
+        None,
+    )
+    .await;
+
+    // Legacy bulk reads carry no owned issue and no command key. The typed
+    // columns are NULL for them, so they stay out of the per-issue totals but
+    // are still reported as undated legacy reads (coverage note).
+    let first: DateTime<Utc> = DateTime::parse_from_rfc3339("2026-11-03T11:00:00+00:00")
+        .unwrap()
+        .with_timezone(&Utc);
+    let second: DateTime<Utc> = DateTime::parse_from_rfc3339("2026-11-03T12:00:00+00:00")
+        .unwrap()
+        .with_timezone(&Utc);
+    let conn = state.pool.get().await.unwrap();
+    for at in [first, second] {
+        conn.execute(
+            "INSERT INTO events (user_id, type, timestamp, thread_id, issue_id,
+                                 issue_number, rating, issues_read, context,
+                                 dice_command_key, issue_command_key,
+                                 undone_by_snapshot_id, undo_of_issue_read_operation)
+             VALUES ($1, 'issue_read', $2, $3, NULL, '1', NULL, 1, '{}'::json,
+                     NULL, NULL, NULL, NULL)",
+            &[&user_id, &at, &thread],
+        )
+        .await
+        .unwrap();
+    }
+
+    let auth = (token.as_str(), csrf.as_str());
+    let (status, body) = send(
+        &state,
+        auth,
+        "/api/v2/readerStats?from=2026-11-03&to=2026-11-03&timezone=UTC",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Legacy bulk reads are excluded from completed-read totals; only the
+    // owned issue read counts.
+    assert_eq!(body["total_reads"], 1, "{body}");
+    assert_eq!(body["distinct_issues"], 1, "{body}");
+    assert_eq!(
+        body["coverage_note"].as_str().unwrap(),
+        "2 legacy read record(s) in this period have no owned issue and are excluded."
+    );
 }
