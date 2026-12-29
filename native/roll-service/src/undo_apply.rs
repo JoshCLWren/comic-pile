@@ -419,12 +419,11 @@ async fn record_undo_event(
         target_ref.and_then(|row| row.try_get::<_, Option<String>>(6).ok().flatten());
 
     let mut context = json!({"snapshot_id": snapshot_id});
-    let automatic_die_after: Option<i32> = snapshot_session_state
+    let automatic_die_after = snapshot_session_state
         .as_ref()
-        .and_then(|state| state.get("automatic_die").and_then(Value::as_i64))
-        .and_then(|value| i32::try_from(value).ok());
+        .and_then(|s| s.get("automatic_die").and_then(Value::as_i64))
+        .and_then(|v| i32::try_from(v).ok());
     if let Some(automatic_die) = automatic_die_after {
-        // Python preserves the suspended automatic die on the undo event.
         context["automatic_die_after"] = json!(automatic_die);
     }
 
@@ -448,9 +447,7 @@ async fn record_undo_event(
             &rating,
             &issue_id,
             &issue_number,
-            &context.to_string(),
-            &snapshot_id,
-            &automatic_die_after,
+            &context.to_string(), &snapshot_id, &automatic_die_after,
         ],
     )
     .await

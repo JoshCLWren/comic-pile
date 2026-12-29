@@ -682,8 +682,7 @@ pub async fn create_queue_order(
     if let Some(key) = request.idempotency_key.as_deref() {
         let replayed = transaction
             .query_opt(
-                "SELECT id, COALESCE(shuffled_count, (context->>'shuffled')::int, 0) \
-                 FROM events \
+                "SELECT id, COALESCE(shuffled_count, (context->>'shuffled')::int, 0) FROM events \
                  WHERE user_id = $1 AND type = 'shuffle' AND idempotency_key = $2 \
                  ORDER BY id DESC LIMIT 1",
                 &[&user_id, &key],
