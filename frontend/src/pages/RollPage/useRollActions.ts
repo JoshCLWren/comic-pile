@@ -354,7 +354,12 @@ export function useRollActions({
           if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
           requestAnimationFrame(() => refreshPool?.())
         }
-        if (reducedMotion) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, 900)
+        const revealDelay = (() => {
+          if (reducedMotion) return choice.id === 'grid' ? 150 : 0
+          if (choice.id === 'grid') return 1500
+          return 900
+        })()
+        if (revealDelay === 0) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, revealDelay)
         return
       }
       setSelectionAnimation(choice)

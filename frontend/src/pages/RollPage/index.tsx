@@ -73,6 +73,7 @@ import { useRollPageHandlers } from './useRollPageHandlers'
 import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
 import { SelectionAnimationPlaceholder } from './selectionAnimations/SelectionAnimationPlaceholder'
+import { GridHighlightAnimation, gridCandidatesFromPool } from './selectionAnimations/GridHighlightAnimation'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -320,6 +321,16 @@ export default function RollPage() {
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
     getPoolSize: () => committedPool.pool.length,
+    getSelectionAnimationPreference: () => {
+      const value = localStorage.getItem('comic-pile-selection-animation-preference')
+      if (value === 'auto' || value === 'die' || value === 'wheel' || value === 'longbox' || value === 'deck' || value === 'grid') return value
+      return 'auto'
+    },
+    getSelectionAnimationUnlock: () => {
+      const raw = localStorage.getItem('comic-pile-selection-animation-unlock')
+      if (raw === 'all') return { completedReads: 999, distinctSeriesRead: 999, completedRollCount: 0 }
+      return null
+    },
     reducedMotion,
   })
 
@@ -680,7 +691,16 @@ export default function RollPage() {
               resetDiceError={reset.resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
-                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} /> : (
+                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die'
+                  ? (actions.selectionAnimation.id === 'grid'
+                    ? <GridHighlightAnimation
+                        candidates={gridCandidatesFromPool(committedPool.pool, new Map(cardItems.map((card) => [card.issue_id, card])))}
+                        winnerThreadId={pendingSelection.selection?.threadId ?? null}
+                        reducedMotion={reducedMotion}
+                        isRolling={state.isRolling}
+                      />
+                    : <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} />)
+                  : (
                     <RollDiceButton
                       // A count that is still loading is not a reason to disable
                       // the one Roll action (#7626): the offer is authoritative,
