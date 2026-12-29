@@ -354,7 +354,8 @@ export function useRollActions({
           if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
           requestAnimationFrame(() => refreshPool?.())
         }
-        if (reducedMotion) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, 900)
+        const revealMs = choice.id === 'wheel' ? 1800 : 900
+        if (reducedMotion) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, revealMs)
         return
       }
       setSelectionAnimation(choice)

@@ -72,7 +72,7 @@ import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { useRollReset } from './useRollReset'
 import { RollDiceButton } from './components/RollDiceButton'
-import { SelectionAnimationPlaceholder } from './selectionAnimations/SelectionAnimationPlaceholder'
+import { SelectionAnimationSlot } from './selectionAnimations/SelectionAnimationSlot'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -680,8 +680,7 @@ export default function RollPage() {
               resetDiceError={reset.resetDiceError}
               presentation={{
                 isRolling: state.isRolling,
-                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? <SelectionAnimationPlaceholder animation={actions.selectionAnimation.id} isRolling={state.isRolling} /> : (
-                    <RollDiceButton
+                dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die' ? <SelectionAnimationSlot animation={actions.selectionAnimation} pool={pool} cardItems={cardItems} winnerThreadId={pendingSelection.selection?.threadId ?? null} isRolling={state.isRolling} reducedMotion={reducedMotion} /> : (<RollDiceButton
                       // A count that is still loading is not a reason to disable
                       // the one Roll action (#7626): the offer is authoritative,
                       // and only a presentation transition in progress blocks it.
