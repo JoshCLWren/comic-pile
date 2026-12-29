@@ -14,7 +14,7 @@ use crate::{
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
 };
 use axum::{
-    extract::{Path, State},
+    extract::{rejection::JsonRejection, Path, State},
     http::StatusCode,
     Json,
 };
@@ -359,8 +359,9 @@ pub async fn get_reading_list(
 pub async fn create_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
-    Json(request): Json<ReadingListWrite>,
+    request: Result<Json<ReadingListWrite>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ReadingList>), ApiError> {
+    let Json(request) = request.map_err(|err| ApiError::Unprocessable(err.body_text()))?;
     if request.confirmed_predecessor_changes.is_some() {
         return Err(ApiError::Unprocessable(
             "reading_list_confirmation_put_only".to_string(),
@@ -697,10 +698,11 @@ pub async fn update_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Path(list_id): Path<i32>,
-    Json(request): Json<ReadingListWrite>,
+    request: Result<Json<ReadingListWrite>, JsonRejection>,
 ) -> Result<axum::response::Response, ApiError> {
     use axum::response::IntoResponse;
 
+    let Json(request) = request.map_err(|err| ApiError::Unprocessable(err.body_text()))?;
     let name = validate_name(&request.name)?;
     let mut conn = db::checkout(&state).await?;
     let tx = conn
