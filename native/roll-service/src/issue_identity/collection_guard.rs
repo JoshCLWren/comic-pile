@@ -158,32 +158,3 @@ pub(super) fn guard_check(
     }
     None
 }
-
-pub(super) fn add_metadata_volumes(
-    provider: &str,
-    metadata_text: Option<&str>,
-    out: &mut std::collections::HashSet<(String, String)>,
-) {
-    let Some(mt) = metadata_text else {
-        return;
-    };
-    let Ok(meta) = serde_json::from_str::<serde_json::Value>(mt) else {
-        return;
-    };
-    if let Some(v) = meta.get("volume_id") {
-        if let Some(s) = v.as_str() {
-            out.insert(normalize_volume(provider, s));
-        } else if let Some(n) = v.as_i64() {
-            out.insert(normalize_volume(provider, &n.to_string()));
-        }
-    }
-    if let Some(vol) = meta.get("volume").and_then(|v| v.as_object()) {
-        if let Some(v) = vol.get("id") {
-            if let Some(s) = v.as_str() {
-                out.insert(normalize_volume(provider, s));
-            } else if let Some(n) = v.as_i64() {
-                out.insert(normalize_volume(provider, &n.to_string()));
-            }
-        }
-    }
-}

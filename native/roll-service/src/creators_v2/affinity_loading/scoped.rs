@@ -33,6 +33,9 @@ const MAX_AFFINITY_HISTORY_ROWS: usize = 100_000;
 /// is detectable from the returned row count alone.
 const AFFINITY_POPULATION_LIMIT: i64 = 100_001;
 
+/// Baseline population: all rated canonical issues plus the target and its
+/// confirmed-identity siblings. This carries the personal-mean/history rows
+/// the model needs; unrelated issues keep their ratings but no metadata.
 pub(crate) const POPULATION_SQL: &str = "WITH target_identity AS (
         SELECT MIN(m.external_identity_id::bigint) AS identity_id
         FROM issue_external_identity_mappings m
@@ -55,6 +58,45 @@ pub(crate) const POPULATION_SQL: &str = "WITH target_identity AS (
                           WHERE m.issue_id = i.id AND m.status = 'confirmed'))
     ORDER BY i.id::bigint
     LIMIT $3";
+
+/// Issues that share a typed ComicVine character/team/creator/story arc with
+/// the target's confirmed identity. Only these (plus target/siblings) need
+/// feature metadata; unrelated rated issues contribute baseline evidence.
+pub(crate) const RELATED_POPULATION_SQL: &str = "WITH target_identity AS (
+        SELECT MIN(m.external_identity_id::bigint) AS identity_id
+        FROM issue_external_identity_mappings m
+        JOIN external_identities e ON e.id = m.external_identity_id
+        WHERE m.issue_id::bigint = $2::bigint AND m.status = 'confirmed'
+              AND e.provider = 'comicvine' AND e.entity_type = 'issue'),
+    target_entities AS (
+        SELECT ce.kind, ce.comicvine_id
+        FROM target_identity ti
+        JOIN comicvine_issue_entities ce
+          ON ce.issue_external_identity_id = ti.identity_id
+        WHERE ti.identity_id IS NOT NULL)
+    SELECT DISTINCT issue_id FROM (
+        SELECT i.id::bigint AS issue_id
+        FROM target_entities te
+        JOIN comicvine_issue_entities ce
+          ON ce.kind = te.kind AND ce.comicvine_id = te.comicvine_id
+        JOIN issue_external_identity_mappings m
+          ON m.external_identity_id = ce.issue_external_identity_id
+         AND m.status = 'confirmed'
+        JOIN issues i ON i.id = m.issue_id
+        JOIN threads t ON t.id = i.thread_id
+        WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+        UNION
+        SELECT i.id::bigint AS issue_id
+        FROM target_identity ti
+        JOIN issue_external_identity_mappings m
+          ON m.external_identity_id::bigint = ti.identity_id
+         AND m.status = 'confirmed'
+        JOIN issues i ON i.id = m.issue_id
+        JOIN threads t ON t.id = i.thread_id
+        WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+          AND ti.identity_id IS NOT NULL
+    ) related
+    ORDER BY issue_id";
 
 pub(super) struct ScopedAffinity {
     pub library: CreatorLibrary,
@@ -119,13 +161,33 @@ where
         load_manual_credit_rows(connection, user_id, Some(&thread_ids)).await?
     };
 
+    // Baseline evidence (all rated rows) stays in history for personal mean
+    // and model fitting; only issues sharing a typed entity with the target
+    // need creator/semantic/tag metadata.
+    let related_rows = connection
+        .query(RELATED_POPULATION_SQL, &[&user_id, &target_issue_id])
+        .await
+        .map_err(query_error)?;
+    let mut related_set: HashSet<i64> = related_rows.iter().map(|row| row.get(0)).collect();
+    related_set.insert(target_issue_id);
+    let metadata_population: Vec<i64> = if related_rows.is_empty() {
+        population.clone()
+    } else {
+        population
+            .iter()
+            .copied()
+            .filter(|id| related_set.contains(id))
+            .collect()
+    };
+    let metadata_filter: Option<Vec<i64>> = Some(metadata_population.clone());
+
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut semantic: HashMap<i64, Vec<SemanticCredit>> = HashMap::new();
     let mut metadata_issues: HashSet<i64> = HashSet::new();
     for row in connection
         .query(
             creator_credits::READER_CREDITS,
-            &[&user_id, &issue_filter, &true],
+            &[&user_id, &metadata_filter, &true],
         )
         .await
         .map_err(query_error)?

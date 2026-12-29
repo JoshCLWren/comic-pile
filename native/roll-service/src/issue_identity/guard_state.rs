@@ -61,19 +61,34 @@ pub(super) async fn load_collection_guard_state<E: DbExec>(
     thread_ids.dedup();
 
     if !identity_ids.is_empty() {
-        let rows = tx.run_query("SELECT id, provider, entity_type, external_id, metadata_json::text FROM external_identities WHERE id = ANY($1)", &[&identity_ids]).await.map_err(|e| tx_db_error(e, ""))?;
+        let rows = tx.run_query(
+            "SELECT ei.id, ei.provider, ei.entity_type, ei.external_id, ve.provider, ve.external_id \
+             FROM external_identities ei \
+             LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id \
+             LEFT JOIN comicvine_volumes cv ON cv.comicvine_id = ci.volume_comicvine_id \
+             LEFT JOIN external_identities ve ON ve.id = cv.external_identity_id \
+             WHERE ei.id = ANY($1)",
+            &[&identity_ids]
+        )
+        .await
+        .map_err(|e| tx_db_error(e, ""))?;
         for row in rows {
             let id: i32 = row.get(0);
             let provider: String = row.get(1);
             let entity_type: String = row.get(2);
             let external_id: String = row.get(3);
-            let metadata_text: Option<String> = row.get(4);
+            let volume_provider: Option<String> = row.get(4);
+            let volume_external_id: Option<String> = row.get(5);
             let mut vals: std::collections::HashSet<(String, String)> =
                 std::collections::HashSet::new();
             if entity_type == "series" {
                 vals.insert(normalize_volume(&provider, &external_id));
             }
-            add_metadata_volumes(&provider, metadata_text.as_deref(), &mut vals);
+            if let (Some(volume_provider), Some(volume_external_id)) =
+                (volume_provider, volume_external_id)
+            {
+                vals.insert(normalize_volume(&volume_provider, &volume_external_id));
+            }
             if !vals.is_empty() {
                 state.identity_volumes.insert(id, vals);
             }
@@ -119,20 +134,35 @@ pub(super) async fn load_collection_guard_state<E: DbExec>(
             thread_ids.push(tid);
         }
         let rows = tx.run_query(
-            "SELECT i.id, ei.provider, ei.entity_type, ei.external_id, ei.metadata_json::text FROM issue_external_identity_mappings ieim JOIN issues i ON i.id = ieim.issue_id JOIN threads t ON t.id = i.thread_id JOIN external_identities ei ON ei.id = ieim.external_identity_id WHERE i.id = ANY($1) AND t.user_id=$2 AND ieim.status='confirmed'",
+            "SELECT i.id, ei.provider, ei.entity_type, ei.external_id, ve.provider, ve.external_id \
+             FROM issue_external_identity_mappings ieim \
+             JOIN issues i ON i.id = ieim.issue_id \
+             JOIN threads t ON t.id = i.thread_id \
+             JOIN external_identities ei ON ei.id = ieim.external_identity_id \
+             LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id \
+             LEFT JOIN comicvine_volumes cv ON cv.comicvine_id = ci.volume_comicvine_id \
+             LEFT JOIN external_identities ve ON ve.id = cv.external_identity_id \
+             WHERE i.id = ANY($1) AND t.user_id=$2 AND ieim.status='confirmed'",
             &[&all_issue_ids, &user_id]
-        ).await.map_err(|e| tx_db_error(e, ""))?;
+        )
+        .await
+        .map_err(|e| tx_db_error(e, ""))?;
         for row in rows {
             let issue_id: i32 = row.get(0);
             let provider: String = row.get(1);
             let entity_type: String = row.get(2);
             let external_id: String = row.get(3);
-            let metadata_text: Option<String> = row.get(4);
+            let volume_provider: Option<String> = row.get(4);
+            let volume_external_id: Option<String> = row.get(5);
             let mut vals = std::collections::HashSet::new();
             if entity_type == "series" {
                 vals.insert(normalize_volume(&provider, &external_id));
             }
-            add_metadata_volumes(&provider, metadata_text.as_deref(), &mut vals);
+            if let (Some(volume_provider), Some(volume_external_id)) =
+                (volume_provider, volume_external_id)
+            {
+                vals.insert(normalize_volume(&volume_provider, &volume_external_id));
+            }
             if !vals.is_empty() {
                 state
                     .issue_volumes

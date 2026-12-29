@@ -1,2 +1,2 @@
 native/roll-service/src/comicvine_issue.rs
-971
+976
