@@ -116,11 +116,13 @@ describe('auxiliary route network budgets', () => {
     // The Roll page then mounts its reading-mode launcher, which issues the
     // one bounded reading-mode read alongside the shared shell read. The tag
     // filter bar also looks up the reader's own `physical` tag once for the
-    // All / Physical / Digital control (#6776).
+    // All / Physical / Digital control (#6776). Selection-animation
+    // preferences also load once on mount (#8125).
     expect(ownRows).toEqual([
       ...AUTHENTICATED_SHELL,
       'GET /api/v2/reading-mode x1',
       'GET /api/v2/tags?search=physical x1',
+      'GET /api/v2/users/me/preferences x1',
     ])
   })
 })

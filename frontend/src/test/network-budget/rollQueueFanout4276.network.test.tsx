@@ -70,6 +70,9 @@ function handlers(overrides: HandlerMap = {}): HandlerMap {
       data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' },
     }),
     'GET /api/v2/tags': () => ({ data: { tags: [], next_page_token: null } }),
+    'GET /api/v2/users/me/preferences': () => ({
+      data: { liked_threshold: 3, selection_animation_preference: 'auto', special_faces_enabled: true },
+    }),
     'POST /api/v2/threads:batchGet': () => ({
       data: { threads: [{ id: 3532, title: 'The Authority', series_cover_image_url: null }] },
     }),
@@ -141,6 +144,7 @@ const ROLL_MOUNT_ROWS = [
   'GET /api/v2/roll/die-state x1',
   'GET /api/v2/roll/tagFilters x1',
   'GET /api/v2/tags?search=physical x1',
+  'GET /api/v2/users/me/preferences x1',
   'POST /api/v2/issues/cards x1',
 ]
 
@@ -174,10 +178,11 @@ describe('#4276 Roll and Queue request budget', () => {
       'GET /api/v2/roll/eligible-issue-ids?snoozed=3532': 112,
       'GET /api/v2/roll/tagFilters': 73,
       'GET /api/v2/tags?search=physical': 34,
+      'GET /api/v2/users/me/preferences': 90,
       'POST /api/v2/issues/cards': 472,
       'POST /api/v2/threads:batchGet': 79,
     })
-    expect(totalResponseBytes(requests)).toBe(942)
+    expect(totalResponseBytes(requests)).toBe(1032)
     expect(app.ledger.unhandled()).toEqual([])
   })
 
@@ -195,7 +200,7 @@ describe('#4276 Roll and Queue request budget', () => {
       'GET /api/v2/roll/eligible-issue-ids x1',
     ].sort())
     expectNoForbiddenRows(rows)
-    expect(totalResponseBytes(app.ledger.requests())).toBe(354)
+    expect(totalResponseBytes(app.ledger.requests())).toBe(444)
     expect(app.ledger.unhandled()).toEqual([])
   })
 
@@ -458,14 +463,14 @@ describe('#4276 Roll and Queue request budget', () => {
       'GET /api/v2/roll/tagFilters x1',
       'GET /api/v2/tags?search=physical x1',
       'PATCH /api/v2/issues/401 x1',
-      'POST /api/v2/threads:batchGet x1',
     ])
     expect(rateRows.some((row) => row.startsWith('GET /api/v2/threads'))).toBe(false)
+    expect(rateRows.some((row) => row.includes('threads:batchGet'))).toBe(false)
     expectNoForbiddenRows(rateRows)
-    // Measured response bytes for those four rows: the spec-justified removal
-    // of the 112-byte eligible read lowers the budget from 595 to 483, and
-    // every remaining row stays pinned exactly.
-    expect(totalResponseBytes(app.ledger.since(rate))).toBe(483)
+    // Measured response bytes for those three rows: the spec-justified removal
+    // of the 112-byte eligible read lowers the budget from 595 to 483, and the
+    // snoozed-series batch read is absent because no series is snoozed.
+    expect(totalResponseBytes(app.ledger.since(rate))).toBe(404)
 
     const roll = app.ledger.mark()
     await app.perform('roll the dice', () => {

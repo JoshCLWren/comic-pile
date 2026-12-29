@@ -28,7 +28,7 @@ export function OfferManageMenu({ thread, issueId, issueNumber, mapping, identit
   const refresh = useExactIssueCoverRefresh({ issueId: issueId ?? null,
     identity: mapping.identity?.comicvine_issue_id ?? null, enabled: missingCover })
   const items: OverflowMenuItem[] = []
-  if (identityUrl) items.push({ key: 'provider', label: 'ComicVine #' + mapping.identity?.comicvine_issue_id,
+  if (identityUrl) items.push({ key: 'provider', label: 'View on ComicVine',
     href: identityUrl })
   if (issueId != null) {
     if (mapping.isError) items.push({ key: 'retry', label: 'Retry ComicVine match', onSelect: () => { void mapping.fetchIdentity() } })

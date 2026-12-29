@@ -48,7 +48,7 @@ pub(crate) async fn event_pending_offer(
                SELECT 1 FROM events c
                 WHERE c.user_id = $1 AND c.id > n.id
                   AND (c.type = 'reset_dice'
-                       OR (COALESCE(c.event_source, c.context->>'source') = 'roll_offer'
+                       OR (c.event_source = 'roll_offer'
                            AND (c.issue_id = n.issue_id
                                 OR (n.issue_id IS NULL
                                     AND c.thread_id = n.thread_id)))))",

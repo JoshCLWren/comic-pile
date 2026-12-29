@@ -278,7 +278,9 @@ describe('Roll header metadata hierarchy (#3011)', () => {
       provider_issue_number: '18',
     }, manual)
 
-    expect(await screen.findByText('COMICVINE #83111')).toBeInTheDocument()
+    const comicvineLink = await screen.findByRole('link', { name: 'View on ComicVine' })
+    expect(comicvineLink).toHaveAttribute('href', 'https://comicvine.gamespot.com/issue/4000-83111/')
+    expect(screen.queryByText('COMICVINE #83111')).not.toBeInTheDocument()
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Generation X #46')
     expect(await screen.findByTestId('comic-story-title')).toHaveTextContent('The Quality of Mercy')
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()

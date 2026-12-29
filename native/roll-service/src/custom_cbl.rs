@@ -106,12 +106,6 @@ pub struct CustomCBLWrite {
     pub issue_ids: Vec<i32>,
     #[serde(default)]
     pub entry_intents: Option<BTreeMap<i32, CustomCBLEntryIntent>>,
-    /// One-release compatibility (#7596): accepted from an open old browser
-    /// tab and ignored; never persisted. Remove next release.
-    #[serde(default)]
-    pub checkpoint_issue_ids: Option<Vec<i32>>,
-    #[serde(default)]
-    pub checkpoint_targets: Option<BTreeMap<i32, Vec<i32>>>,
     #[serde(default)]
     pub confirmed_predecessor_changes: Option<serde_json::Value>,
 }

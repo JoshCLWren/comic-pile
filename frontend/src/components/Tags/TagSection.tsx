@@ -42,6 +42,14 @@ export interface TagSectionProps {
    * tag is an entry point into its own stats and comic list.
    */
   tagInsights?: boolean
+  /**
+   * When provided, the "Edit tags" affordance delegates to this callback
+   * instead of opening TagSection's own editor. Use this to route series tag
+   * edits into the canonical Edit Series workflow without a second editor.
+   */
+  onEditRequest?: () => void
+  /** Custom label for the edit affordance (default "Edit tags"). */
+  editLabel?: string
 }
 
 /**
@@ -64,6 +72,8 @@ export function TagSection({
   collapseAfter,
   removal = 'inline',
   tagInsights = false,
+  onEditRequest,
+  editLabel = 'Edit tags',
 }: TagSectionProps) {
   const [internalEditorOpen, setInternalEditorOpen] = useState(false)
   const [insightsTag, setInsightsTag] = useState<Tag | null>(null)
@@ -88,11 +98,15 @@ export function TagSection({
           type="button"
           onClick={() => {
             setFailure(null)
-            setOpen(true)
+            if (onEditRequest) {
+              onEditRequest()
+            } else {
+              setOpen(true)
+            }
           }}
           className="rounded-lg border border-[var(--theme-border)] px-2.5 py-1 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         >
-          Edit tags
+          {editLabel}
         </button>}
       </div>
       {failure && (
@@ -133,14 +147,16 @@ export function TagSection({
           onClose={() => setInsightsTag(null)}
         />
       )}
-      <TagEditor
-        targetType={targetType}
-        targetId={targetId}
-        targetLabel={targetLabel}
-        isOpen={open}
-        onClose={() => setOpen(false)}
-        isAdmin={canManageGlobals}
-      />
+      {!onEditRequest && (
+        <TagEditor
+          targetType={targetType}
+          targetId={targetId}
+          targetLabel={targetLabel}
+          isOpen={open}
+          onClose={() => setOpen(false)}
+          isAdmin={canManageGlobals}
+        />
+      )}
     </div>
   )
 }

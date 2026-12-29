@@ -8,7 +8,6 @@ import type { UseRollActionsParams } from './rollActionTypes'
 import { useUnseenLanding } from './useUnseenLanding'
 import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../components/diceTypes'
 import { createDiceLaunchContext } from '../../components/diceThrowMotion'
-import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity, passedComicLabel,
   resolveRerollLanding,
@@ -18,6 +17,7 @@ import {
   type RollLandingStep,
 } from './rollSpin'
 import {
+  buildLandingAnnouncement,
   ROLL_ACTION_ANNOUNCE_MS,
   ROLL_SETTLE_TIMEOUT_MS,
   type PendingRollSequence,
@@ -98,7 +98,7 @@ export function useRollActions({
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
   const sequenceRef = useRef<(PendingRollSequence & { passedComic: string }) | null>(null)
-  const { selectionAnimation, setSelectionAnimation, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
+  const { selectionAnimation, setSelectionAnimation, selectionAnimationWinner, setSelectionAnimationWinner, revealRef: nonDieRevealRef, timeoutRef: nonDieRevealTimeoutRef, clearNonDieReveal } = useSelectionAnimationPlayback(refreshPool)
 
   const clearSettleTimeout = useCallback(() => {
     if (settleTimeoutRef.current) { clearTimeout(settleTimeoutRef.current); settleTimeoutRef.current = null }
@@ -169,18 +169,7 @@ export function useRollActions({
 
   /** Briefly announce an intermediate action landing on the lower third. */
   function announceLanding(step: RollLandingStep) {
-    if (step.action) {
-      const detailParts = [diceSpecialFaceTargetLabel(step.action), step.reason]
-        .filter((part): part is string => Boolean(part))
-      setLandingAnnouncement({
-        face: step.face,
-        kind: step.action.kind,
-        label: diceSpecialFaceLabel(step.action),
-        detail: detailParts.length > 0 ? detailParts.join(', ') : null,
-      })
-    } else {
-      setLandingAnnouncement(null)
-    }
+    setLandingAnnouncement(buildLandingAnnouncement(step))
   }
 
   /** Command the renderer to settle on `seq.steps[index]`, with its own clock. */
@@ -248,6 +237,7 @@ export function useRollActions({
     // The resolved reroll pick is on screen now: drop the reroll presentation
     // so the next mount reads the committed die (#7387).
     clearRerollPresentation()
+    rollGuardRef.current = false
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
     if (seq.response.snoozed_thread_id != null) onSeriesSnoozed?.(seq.response.snoozed_thread_id, seq.passedComic)
     requestAnimationFrame(() => refreshPool?.()) // One pool read once the result renders (#7511).
@@ -298,12 +288,7 @@ export function useRollActions({
       if (pending) { void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending)); setErrorMessage(message) }
     }
   }
-
-  const recoverPendingRollConflict = () =>
-    recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
-
-  const recoverReroll = (passedThreadId: number) =>
-    recoverCommittedReroll({ pendingSelection, enterRatingView }, passedThreadId)
+  const recoverPendingRollConflict = () => recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
 
   async function playOffer(launchContext?: DiceLaunchContext, passedThreadId?: number) {
     const isReroll = passedThreadId !== undefined
@@ -343,21 +328,33 @@ export function useRollActions({
       // Non-die animations play the pre-decided server result (response is already in hand).
       if (!isReroll && !isDieSelectionAnimation(choice)) {
         setSelectionAnimation(choice)
+        setSelectionAnimationWinner({
+          threadId: response.thread_id,
+          issueId: response.issue_id ?? null,
+          title: response.title ?? 'Selected issue',
+          issueNumber: response.issue_number ?? null,
+        })
         pendingSelection?.seedFromOffer(response)
         const pending = { token: ++spinTokenRef.current, response, passedComic }
         nonDieRevealRef.current = pending; setRolledResult(response.result ?? null)
         launchRef.current = null; setLaunch(null); setSpin(null)
         const reveal = () => {
           if (nonDieRevealRef.current?.token !== pending.token) return
-          nonDieRevealRef.current = null; nonDieRevealTimeoutRef.current = null; setIsRolling(false)
+          nonDieRevealRef.current = null; nonDieRevealTimeoutRef.current = null; rollGuardRef.current = false; setIsRolling(false)
           void enterRatingView(pending.response.thread_id, pending.response.result, pending.response)
           if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
           requestAnimationFrame(() => refreshPool?.())
         }
-        if (reducedMotion) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, 900)
+        // Reduced motion: keep the static result visible for a short settle so it
+        // is observable before the rating view takes over (#8123). Wheel/grid need
+        // longer spins in normal motion to land on the pre-decided segment.
+        const animatedDelay = choice.id === 'wheel' ? 1800 : choice.id === 'grid' ? 1500 : 900
+        const revealDelay = reducedMotion ? 150 : animatedDelay
+        nonDieRevealTimeoutRef.current = setTimeout(reveal, revealDelay)
         return
       }
       setSelectionAnimation(choice)
+      setSelectionAnimationWinner(null)
 
       // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
@@ -369,6 +366,7 @@ export function useRollActions({
         snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
         if (snapshot.faces.every(face => face.state === 'unused') && response.thread_id > 0 && response.issue_id != null) {
           pendingSelection?.seedFromOffer(response)
+          rollGuardRef.current = false
           setIsRolling(false)
           launchRef.current = null
           setLaunch(null)
@@ -402,7 +400,9 @@ export function useRollActions({
       const lost = 'That roll did not go through. Tap the die to try again.'
       if (status === 409 || isAmbiguousNetworkFailure(error)) {
         try {
-          const recovered = passedThreadId === undefined ? await recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool) : await recoverReroll(passedThreadId)
+          const recovered = passedThreadId === undefined
+            ? await recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
+            : await recoverCommittedReroll({ pendingSelection, enterRatingView }, passedThreadId)
           if (recovered) { clearRerollPresentation(); setIsRolling(false); launchRef.current = null; setLaunch(null); return }
         } catch (recoveryError: unknown) {
           failOffer(getApiErrorDetail(recoveryError) || 'The roll could not be refreshed.', { suppressPending: isReroll }); return
@@ -439,6 +439,7 @@ export function useRollActions({
       void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
       return
     }
+    if (isRatingView) { rollGuardRef.current = false; return }
     void playOffer(launchContext)
   }
 
@@ -494,5 +495,6 @@ export function useRollActions({
     isResolvingSettle,
     landingAnnouncement,
     selectionAnimation,
+    selectionAnimationWinner,
   }
 }

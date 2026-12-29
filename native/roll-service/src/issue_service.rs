@@ -672,7 +672,7 @@ pub(crate) async fn persist(
     let existing = tx
         .query_opt(
             "SELECT context::text FROM events
-         WHERE user_id=$1 AND COALESCE(issue_command_key, context->>'issue_command_key')=$2
+         WHERE user_id=$1 AND issue_command_key=$2
          ORDER BY id DESC LIMIT 1",
             &[&user.id(), &request.idempotency_key],
         )
@@ -1280,9 +1280,10 @@ mod tests {
                      (3, now(), 601, 301, NULL);
                  INSERT INTO events
                      (user_id,type,selected_thread_id,die,result,issue_id,
-                      issue_number,context,timestamp)
+                      issue_number,context,timestamp,roll_offer_key)
                  VALUES (1,'roll',10,6,1,101,'1',
-                         '{"roll_offer_key":"direct-read-fixture-offer"}'::json,now());
+                         '{"roll_offer_key":"direct-read-fixture-offer"}'::json,now(),
+                         'direct-read-fixture-offer');
                  INSERT INTO external_identities
                      (id, provider, entity_type, external_id, metadata_json,
                       created_at, updated_at)

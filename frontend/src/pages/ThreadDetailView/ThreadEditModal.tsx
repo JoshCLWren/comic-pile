@@ -1,10 +1,11 @@
 import type { ChangeEvent, FormEvent, RefObject } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import Modal from '../../components/Modal'
+import { SeriesTagsSection } from '../../components/Tags/SeriesTagsSection'
 import { invalidateAfterIssueEdit } from '../../query/cacheEffects'
 import type { Thread } from '../../types'
 import { IssueToggleList, type IssueToggleListHandle } from '../QueuePage/IssueToggleList'
-import { CreatorInput } from '../QueuePage/QueueModals'
+import { CreatorInput } from '../QueuePage/CreatorInput'
 import type { QueueFormState } from '../QueuePage/types'
 
 interface ThreadEditModalProps {
@@ -21,12 +22,14 @@ interface ThreadEditModalProps {
   handleEditSubmit: (event: FormEvent) => void
   setIsDependencyOpen: (open: boolean) => void
   setHasPendingIssueEdits: (pending: boolean) => void
+  focusSection?: 'tags' | null
 }
 
 /** The Edit Series dialog: title, issues remaining, notes, creators, and issues. */
 export function ThreadEditModal({
   thread, client, isEditOpen, editForm, setEditForm, editError, editNotesId, issueToggleListRef,
   updateMutation, handleEditClose, handleEditSubmit, setIsDependencyOpen, setHasPendingIssueEdits,
+  focusSection = null,
 }: ThreadEditModalProps) {
   return (
     <Modal
@@ -85,6 +88,14 @@ export function ThreadEditModal({
             onChange={(next) => setEditForm({ ...editForm, manualCreatorCredits: next })}
           />
         </form>
+
+        <SeriesTagsSection
+          key={thread.id}
+          threadId={thread.id}
+          title={thread.title}
+          autoOpen={focusSection === 'tags'}
+          onClose={handleEditClose}
+        />
 
         {thread.total_issues !== null && (
           <IssueToggleList

@@ -61,7 +61,14 @@ export type EnterRatingMock = ReturnType<typeof vi.fn<() => Promise<void>>>
 export function renderActions(
   roll: RollMock,
   enterRatingView: EnterRatingMock,
-  options: { reducedMotion?: boolean; pendingThreadId?: number | null; faces?: DiceFaceArt[] } = {},
+  options: {
+    reducedMotion?: boolean
+    pendingThreadId?: number | null
+    faces?: DiceFaceArt[]
+    poolSize?: number
+    selectionAnimationPreference?: 'auto' | 'die' | 'wheel' | 'longbox' | 'deck' | 'grid'
+    selectionAnimationUnlock?: { completedRollCount: number; completedReads: number; distinctSeriesRead: number } | null
+  } = {},
   reroll?: (passedThreadId?: number) => Promise<RollResponse>,
 ): Harness {
   // The pending shortcut reads the browser-owned selection (#6493), seeded
@@ -98,6 +105,9 @@ export function renderActions(
       enterRatingView,
       getFaceArt: () => options.faces ?? faceArt,
       getDieSides: () => 6,
+      getPoolSize: () => options.poolSize ?? 6,
+      getSelectionAnimationPreference: () => options.selectionAnimationPreference ?? 'auto',
+      getSelectionAnimationUnlock: () => options.selectionAnimationUnlock ?? null,
       reducedMotion: options.reducedMotion ?? false,
     })
     return { state, actions }

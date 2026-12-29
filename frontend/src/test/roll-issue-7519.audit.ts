@@ -154,7 +154,9 @@ for (const viewport of VIEWPORTS) {
     }
     await expect(page.getByTestId('comic-header-title')).toContainText('Daredevil', { timeout: 15000 })
     await page.getByRole('button', { name: 'Manage', exact: true }).click()
-    await expect(page.getByRole('menuitem', { name: 'ComicVine #21508' })).toBeVisible()
+    const providerA = page.getByRole('menuitem', { name: 'View on ComicVine' })
+    await expect(providerA).toBeVisible()
+    await expect(providerA).toHaveAttribute('href', /4000-21508/)
     await page.keyboard.press('Escape')
 
     await page.getByRole('button', { name: 'Read it', exact: true }).click()
@@ -235,7 +237,9 @@ for (const viewport of VIEWPORTS) {
 
     // B's own identity renders once its held read answers.
     await page.getByRole('button', { name: 'Manage', exact: true }).click()
-    await expect(page.getByRole('menuitem', { name: 'ComicVine #99003' })).toBeVisible()
+    const providerB = page.getByRole('menuitem', { name: 'View on ComicVine' })
+    await expect(providerB).toBeVisible()
+    await expect(providerB).toHaveAttribute('href', /4000-99003/)
     await page.keyboard.press('Escape')
 
     // Real-screen geometry is usable at this viewport.

@@ -153,5 +153,8 @@ pub(super) async fn confirm(tx: &impl DbExec, pairs: &[(i32, i32)]) -> Result<()
     )
     .await
     .map_err(failure)?;
+    crate::issue_identity::ensure_catalog_rows_for_confirmed_issue_mappings(tx, &ids, &external)
+        .await
+        .map_err(CommitErr::Db)?;
     Ok(())
 }

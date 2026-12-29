@@ -55,7 +55,8 @@ describe('SeriesDetailHero', () => {
     expect(screen.getByText(/8 issues of 12 issues read/)).toBeInTheDocument()
     expect(screen.getByText('Next issue #9')).toBeInTheDocument()
     expect(screen.getByText('Last rating 4.5/5')).toBeInTheDocument()
-    expect(screen.getByText('Series 42')).toBeInTheDocument()
+    expect(screen.queryByText('Series 42')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Series 42/)).not.toBeInTheDocument()
   })
 
   it('keeps the existing Queue breadcrumb and Edit affordance', () => {
@@ -96,6 +97,9 @@ describe('SeriesDetailHero', () => {
 
   it('omits the rating and uses singular remaining wording', () => {
     renderHero({ lastRating: null, nextIssueNumber: null, issuesRemaining: 1 })
+    expect(screen.queryByText(/Last rating/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Series 42/)).not.toBeInTheDocument()
+    // No empty metadata row when there is no rating.
     expect(screen.queryByText(/Last rating/)).not.toBeInTheDocument()
     expect(screen.getByText('1 issue remaining')).toBeInTheDocument()
   })

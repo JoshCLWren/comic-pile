@@ -123,3 +123,71 @@
   text-transform: none;
   letter-spacing: normal;
 }
+
+/* Prize-wheel selection animation (#8121). Lands on the pre-decided winner. */
+.roll-selection-wheel {
+  width: min(var(--roll-hero-size), 100%);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: var(--theme-text-primary);
+}
+
+.roll-selection-wheel:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 3px;
+  border-radius: 16px;
+}
+
+.roll-selection-wheel-frame {
+  position: relative;
+  width: min(var(--roll-hero-size), 100%);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+
+.roll-selection-wheel-pointer {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+}
+
+.roll-selection-wheel-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.roll-selection-wheel-status {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  min-height: 2.5rem;
+}
+
+.roll-selection-wheel-status-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--theme-text-muted);
+}
+
+.roll-selection-wheel-status-result {
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--theme-text-primary);
+  max-width: min(28rem, 100%);
+}
+
+@media (max-width: 390px) {
+  .roll-selection-wheel-status-result {
+    font-size: 0.875rem;
+  }
+}

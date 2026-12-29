@@ -92,15 +92,17 @@ it('hands an issue editor off to the owning Thread with focus containment', asyn
   await user.click(screen.getByTitle(`Inherited from ${THREAD_TITLE}`))
   const issueDialog = screen.getByRole('dialog', { name: 'Tags · #11' })
   await user.click(within(issueDialog).getByRole('link', { name: `Edit tags on Series: ${THREAD_TITLE}` }))
-  const destination = await screen.findByRole('dialog', { name: `Tags · ${THREAD_TITLE}` })
+  // #8260: inherited source links route to the canonical Edit Series workflow.
+  const destination = await screen.findByRole('dialog', { name: 'Edit Series' })
   expect(screen.queryByRole('dialog', { name: 'Tags · #11' })).not.toBeInTheDocument()
+  expect(within(destination).getByRole('heading', { name: 'Tags' })).toBeInTheDocument()
   await waitFor(() => expect(destination.contains(document.activeElement)).toBe(true))
   for (let i = 0; i < 8; i += 1) {
     await user.tab()
     expect(destination.contains(document.activeElement)).toBe(true)
   }
   await user.keyboard('{Escape}')
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit Series' })).not.toBeInTheDocument())
 })
 
 function ReadingListDestination() {

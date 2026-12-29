@@ -169,12 +169,6 @@ pub struct GlobalCblEntryWrite {
     pub external_issue_identity_id: Option<i32>,
     #[serde(default)]
     pub issue_id: Option<i32>,
-    /// One-release compatibility (#7596): accepted from an open old browser
-    /// tab and ignored; never persisted. Remove next release.
-    #[serde(default)]
-    pub is_checkpoint: bool,
-    #[serde(default)]
-    pub checkpoint_target_issue_ids: Vec<i32>,
     /// `none` (default), `hold`, or `after_previous`.
     #[serde(default)]
     pub gate: Option<String>,

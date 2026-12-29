@@ -919,33 +919,33 @@ mod tests {
                (52329, 8417, '2', 'read', now(), 1),
                (90001, 9001, '1', 'unread', now(), 1);
         INSERT INTO events (id, type, timestamp, selected_thread_id, die,
-                            result, issue_id, issue_number, context)
+                            result, issue_id, issue_number, context, roll_offer_key)
         VALUES (1050511, 'roll', '2026-11-08 15:42:35.028+00', 3153, 6, 2,
-                1121330, '4', '{"roll_offer_key":"roll-offer-a1","snoozed_thread_id":null}'),
+                1121330, '4', '{"roll_offer_key":"roll-offer-a1","snoozed_thread_id":null}', 'roll-offer-a1'),
                (1050513, 'roll', '2026-11-08 15:46:25.467+00', 3469, 8, 5,
-                25301, '7', '{"roll_offer_key":"roll-offer-b2","snoozed_thread_id":3153}'),
+                25301, '7', '{"roll_offer_key":"roll-offer-b2","snoozed_thread_id":3153}', 'roll-offer-b2'),
                (1050515, 'roll', '2026-11-08 15:46:34.066+00', 8417, 10, 7,
-                52329, '2', '{"roll_offer_key":"roll-offer-c3","snoozed_thread_id":3469}');
-        INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, linked_roll_event_id, context)
+                52329, '2', '{"roll_offer_key":"roll-offer-c3","snoozed_thread_id":3469}', 'roll-offer-c3');
+        INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, linked_roll_event_id, context, dice_command_key)
         VALUES (1050512, 'snooze', '2026-11-08 15:46:25.515+00', 1, 6, 8, 3153, 1050513,
-                '{"dice_command_key":"roll-offer-b2-snooze"}'),
+                '{"dice_command_key":"roll-offer-b2-snooze"}', 'roll-offer-b2-snooze'),
                (1050514, 'snooze', '2026-11-08 15:46:34.105+00', 1, 8, 10, 3469, 1050515,
-                '{"dice_command_key":"roll-offer-c3-snooze"}');
+                '{"dice_command_key":"roll-offer-c3-snooze"}', 'roll-offer-c3-snooze');
         INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, issue_id,
-                            rating, context)
+                            rating, context, dice_command_key)
         VALUES (1050516, 'rate', '2026-11-08 16:01:54.440+00', 1, 10, 8, 8417, 52329, 4.5,
-                '{"dice_command_key":"roll-rating-8417-rate-key-1"}');
+                '{"dice_command_key":"roll-rating-8417-rate-key-1"}', 'roll-rating-8417-rate-key-1');
         INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
-                            rating, issues_read, die_after, rating_dice_event_id, context)
+                            rating, issues_read, die_after, rating_dice_event_id, context, issue_command_key, event_source)
         VALUES (1050517, 'rate', '2026-11-08 16:01:54.388+00', 1, 8417, 52329, '2', 4.5, 1, 8, 1050516,
-                '{"issue_command_key":"rate-key-1","source":"roll"}');
+                '{"issue_command_key":"rate-key-1","source":"roll"}', 'rate-key-1', 'roll');
         INSERT INTO events (id, type, timestamp, selected_thread_id, die,
-                            result, issue_id, issue_number, context)
+                            result, issue_id, issue_number, context, roll_offer_key)
         VALUES (1050518, 'roll', '2026-11-08 15:46:30.000+00', 9001, 6, 1,
-                90001, '1', '{"roll_offer_key":"roll-offer-b2"}');
-        INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, linked_roll_event_id, context)
+                90001, '1', '{"roll_offer_key":"roll-offer-b2"}', 'roll-offer-b2');
+        INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, linked_roll_event_id, context, dice_command_key)
         VALUES (1050519, 'snooze', '2026-11-08 15:46:30.100+00', 2, 6, 8, 9001, 1050518,
-                '{"dice_command_key":"roll-offer-b2-snooze"}');
+                '{"dice_command_key":"roll-offer-b2-snooze"}', 'roll-offer-b2-snooze');
     "#;
 
     type Summary<'a> = (i32, &'a str, Option<i32>, Option<i32>, Option<f64>);

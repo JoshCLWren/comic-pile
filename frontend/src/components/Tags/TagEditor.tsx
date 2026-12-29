@@ -3,16 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import Modal from '../Modal'
 import { useDebounce } from '../../hooks/useDebounce'
 import { radioGroupNavigationTarget } from '../../utils/radioGroupKeyboard'
-import {
-  useAssignTag,
-  useCreateTag,
-  useDeleteTag,
-  useEffectiveTags,
-  useTagUsage,
-  useTags,
-  useUnassignTag,
-  useUpdateTag,
-} from '../../hooks/useTags'
+import { useAssignTag, useCreateTag, useDeleteTag, useEffectiveTags, useTagUsage, useTags, useUnassignTag, useUpdateTag } from '../../hooks/useTags'
 import {
   DEFAULT_TAG_COLOR_NAME,
   TAG_COLOR_HEX,
@@ -28,6 +19,7 @@ import { TagPicker } from './TagPicker'
 import { SectionTitle } from './SectionTitle'
 import { formatSourceNames } from './sourceLabels'
 import { tagErrorMessage } from './tagErrors'
+import { normalizeTagName } from './tagName'
 
 export interface TagEditorProps {
   targetType: TagTargetType
@@ -38,17 +30,8 @@ export interface TagEditorProps {
   onClose: () => void
   /** True when the viewer is an admin (global tags are admin-managed). */
   isAdmin?: boolean
-}
-
-/**
- * Normalize a typed tag name the same way the API's stored `normalized_name`
- * key does (issue #4182): trim the ends, collapse internal whitespace runs,
- * and lowercase. The duplicate warning, the draft-identity guard, and the
- * create-continuation check all compare through this one helper so a name
- * typed with different internal spacing still means the same tag.
- */
-function normalizeTagName(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLowerCase()
+  /** `inline` renders as a panel inside another workflow instead of a dialog. */
+  variant?: 'modal' | 'inline'
 }
 
 /**
@@ -75,6 +58,7 @@ export function TagEditor({
   isOpen,
   onClose,
   isAdmin,
+  variant = 'modal',
 }: TagEditorProps) {
   const effective = useEffectiveTags(targetType, targetId)
   const [newName, setNewName] = useState('')
@@ -521,9 +505,8 @@ export function TagEditor({
         )
       : 0)
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Tags · ${targetLabel}`} size="large">
-      <div className="flex flex-col gap-4 p-3 md:p-4">
+  const content = (
+      <div className={variant === 'inline' ? 'flex flex-col gap-4' : 'flex flex-col gap-4 p-3 md:p-4'}>
         {failure && (
           <p
             role="alert"
@@ -818,6 +801,15 @@ export function TagEditor({
           </section>
         )}
       </div>
+  )
+
+  if (variant === 'inline') {
+    return <section aria-label={`Tags for ${targetLabel}`} className="min-w-0">{content}</section>
+  }
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title={`Tags · ${targetLabel}`} size="large">
+      {content}
     </Modal>
   )
 }

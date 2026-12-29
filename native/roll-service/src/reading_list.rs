@@ -14,7 +14,7 @@ use crate::{
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
 };
 use axum::{
-    extract::{Path, State},
+    extract::{rejection::JsonRejection, Path, State},
     http::StatusCode,
     Json,
 };
@@ -125,12 +125,6 @@ pub struct ReadingListWrite {
     pub issue_ids: Vec<i32>,
     #[serde(default)]
     pub entry_intents: Option<BTreeMap<i32, ReadingListEntryIntent>>,
-    /// One-release compatibility (#7596): accepted from an open old browser
-    /// tab and ignored; never persisted. Remove next release.
-    #[serde(default)]
-    pub checkpoint_issue_ids: Option<Vec<i32>>,
-    #[serde(default)]
-    pub checkpoint_targets: Option<BTreeMap<i32, Vec<i32>>>,
     /// Creation has no predecessor changes to confirm; only update accepts
     /// them. A present value is rejected exactly like the Python create path.
     #[serde(default)]
@@ -365,8 +359,9 @@ pub async fn get_reading_list(
 pub async fn create_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
-    Json(request): Json<ReadingListWrite>,
+    request: Result<Json<ReadingListWrite>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ReadingList>), ApiError> {
+    let Json(request) = request.map_err(|err| ApiError::Unprocessable(err.body_text()))?;
     if request.confirmed_predecessor_changes.is_some() {
         return Err(ApiError::Unprocessable(
             "reading_list_confirmation_put_only".to_string(),
@@ -703,10 +698,11 @@ pub async fn update_reading_list(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Path(list_id): Path<i32>,
-    Json(request): Json<ReadingListWrite>,
+    request: Result<Json<ReadingListWrite>, JsonRejection>,
 ) -> Result<axum::response::Response, ApiError> {
     use axum::response::IntoResponse;
 
+    let Json(request) = request.map_err(|err| ApiError::Unprocessable(err.body_text()))?;
     let name = validate_name(&request.name)?;
     let mut conn = db::checkout(&state).await?;
     let tx = conn

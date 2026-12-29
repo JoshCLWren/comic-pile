@@ -1,4 +1,11 @@
 export { chooseSelectionAnimation, isDieSelectionAnimation } from './chooser'
+export { DeckSelectionAnimation } from './DeckSelectionAnimation'
+export { GridHighlightAnimation, gridCandidatesFromPool } from './GridHighlightAnimation'
+export type { GridHighlightCandidate } from './GridHighlightAnimation'
+export { LongboxFlipAnimation } from './LongboxFlipAnimation'
+export type { LongboxCandidate } from './LongboxFlipAnimation'
+export { SpinnerWheelSelectionAnimation } from './SpinnerWheelSelectionAnimation'
+export { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
 export {
   NON_DIE_SELECTION_ANIMATIONS,
   SUPPORTED_DIE_SIZES,

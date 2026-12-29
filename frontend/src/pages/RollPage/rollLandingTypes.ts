@@ -1,6 +1,6 @@
 import type { RollResponse } from '../../types'
 import type { RollFaceSnapshot, RollLandingStep } from './rollSpin'
-import type { DiceSpecialFaceKind } from '../../components/diceSpecialFaces'
+import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel, type DiceSpecialFaceKind } from '../../components/diceSpecialFaces'
 
 /**
  * Recovery-only upper bound so an unavailable renderer can never spin forever.
@@ -18,6 +18,20 @@ export interface RollLandingAnnouncement {
   kind: DiceSpecialFaceKind
   label: string
   detail: string | null
+}
+
+/** Builds the lower-third announcement for an intermediate action landing. */
+export function buildLandingAnnouncement(step: RollLandingStep): RollLandingAnnouncement | null {
+  if (!step.action) return null
+  const detailParts = [diceSpecialFaceTargetLabel(step.action), step.reason].filter(
+    (part): part is string => Boolean(part),
+  )
+  return {
+    face: step.face,
+    kind: step.action.kind,
+    label: diceSpecialFaceLabel(step.action),
+    detail: detailParts.length > 0 ? detailParts.join(', ') : null,
+  }
 }
 
 /**
