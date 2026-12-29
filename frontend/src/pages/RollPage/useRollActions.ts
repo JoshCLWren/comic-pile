@@ -24,7 +24,7 @@ import {
   type RollLandingAnnouncement,
 } from './rollLandingTypes'
 
-import { chooseSelectionAnimation, isDieSelectionAnimation } from './selectionAnimations'
+import { chooseSelectionAnimation, isDieSelectionAnimation, readSelectionAnimationPreference, readSelectionAnimationUnlock } from './selectionAnimations'
 import { useSelectionAnimationPlayback } from './selectionAnimations/useSelectionAnimationPlayback'
 
 export { ROLL_ACTION_ANNOUNCE_MS, ROLL_SETTLE_TIMEOUT_MS, type RollLandingAnnouncement } from './rollLandingTypes'
@@ -48,8 +48,8 @@ export function useRollActions({
   getFaceArt = () => null,
   getDieSides = () => 6,
   getPoolSize,
-  getSelectionAnimationPreference,
-  getSelectionAnimationUnlock,
+  getSelectionAnimationPreference = readSelectionAnimationPreference,
+  getSelectionAnimationUnlock = readSelectionAnimationUnlock,
   reducedMotion = false,
 }: UseRollActionsParams) {
   const {
@@ -354,11 +354,7 @@ export function useRollActions({
           if (pending.response.snoozed_thread_id != null) onSeriesSnoozed?.(pending.response.snoozed_thread_id, pending.passedComic)
           requestAnimationFrame(() => refreshPool?.())
         }
-        const revealDelay = (() => {
-          if (reducedMotion) return choice.id === 'grid' ? 150 : 0
-          if (choice.id === 'grid') return 1500
-          return 900
-        })()
+        const revealDelay = reducedMotion ? (choice.id === 'grid' ? 150 : 0) : (choice.id === 'grid' ? 1500 : 900)
         if (revealDelay === 0) reveal(); else nonDieRevealTimeoutRef.current = setTimeout(reveal, revealDelay)
         return
       }

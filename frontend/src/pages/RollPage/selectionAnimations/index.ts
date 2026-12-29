@@ -1,6 +1,7 @@
-export { chooseSelectionAnimation, isDieSelectionAnimation } from './chooser'
+export { chooseSelectionAnimation, isDieSelectionAnimation, readSelectionAnimationPreference, readSelectionAnimationUnlock } from './chooser'
 export { GridHighlightAnimation, gridCandidatesFromPool } from './GridHighlightAnimation'
 export type { GridHighlightCandidate } from './GridHighlightAnimation'
+export { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
 export {
   NON_DIE_SELECTION_ANIMATIONS,
   SUPPORTED_DIE_SIZES,
