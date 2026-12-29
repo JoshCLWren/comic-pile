@@ -42,7 +42,8 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_mappings(
     tx.run_execute(
         "UPDATE issues i
             SET catalog_issue_id = ci.id
-           FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
+           FROM (SELECT DISTINCT issue_id, issue_identity_id
+                   FROM unnest($1::int[], $2::int[]) AS t(issue_id, issue_identity_id)) AS pairs
            JOIN catalog_issues ci ON ci.canonical_external_identity_id = pairs.issue_identity_id
           WHERE i.id = pairs.issue_id
             AND i.catalog_issue_id IS DISTINCT FROM ci.id",
@@ -74,7 +75,7 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_issue_mappings(
 
     tx.run_execute(
         "WITH pairs AS (
-           SELECT *
+           SELECT DISTINCT issue_id, issue_identity_id
              FROM unnest($1::int[], $2::int[]) AS t(issue_id, issue_identity_id)
          ),
          series_map AS (
@@ -95,7 +96,7 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_issue_mappings(
            ON CONFLICT (canonical_external_identity_id) DO UPDATE SET updated_at = NOW()
            RETURNING id, canonical_external_identity_id
          ),
-         issue_series AS (
+         issue_series_candidates AS (
            SELECT DISTINCT pairs.issue_identity_id, us.id AS catalog_series_id
              FROM pairs
              JOIN issues i ON i.id = pairs.issue_id
@@ -106,6 +107,22 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_issue_mappings(
               AND se.provider = 'comicvine'
               AND se.entity_type = 'series'
              JOIN upsert_series us ON us.canonical_external_identity_id = se.id
+         ),
+         issue_series AS (
+           SELECT DISTINCT ON (c.issue_identity_id)
+                  c.issue_identity_id,
+                  c.catalog_series_id
+             FROM issue_series_candidates c
+             LEFT JOIN catalog_issues existing
+               ON existing.canonical_external_identity_id = c.issue_identity_id
+            ORDER BY c.issue_identity_id,
+                     CASE
+                       WHEN existing.catalog_series_id IS NOT NULL
+                        AND existing.catalog_series_id = c.catalog_series_id
+                         THEN 0
+                       ELSE 1
+                     END,
+                     c.catalog_series_id
          ),
          upsert_issues AS (
            INSERT INTO catalog_issues (canonical_external_identity_id, catalog_series_id, created_at, updated_at)
@@ -372,5 +389,53 @@ mod tests {
             .expect("count")
             .get(0);
         assert_eq!(count, 0);
+    }
+
+    #[tokio::test]
+    async fn derived_series_mapping_collapses_multiple_series_mappings_per_thread() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("connection");
+        conn.batch_execute(
+            r#"
+            INSERT INTO external_identities
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+            VALUES
+                (8002, 'comicvine', 'series', '4050-1001', '{}'::json, NOW(), NOW());
+            INSERT INTO thread_external_series_mappings
+                (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+            VALUES
+                (9701, 9201, 8001, 'confirmed', 'test', NOW(), NOW()),
+                (9702, 9201, 8002, 'confirmed', 'test', NOW(), NOW());
+            "#,
+        )
+        .await
+        .expect("seed conflicting series mappings");
+
+        let tx = conn.transaction().await.expect("tx");
+        ensure_catalog_rows_for_confirmed_issue_mappings(&tx, &[9301], &[8101])
+            .await
+            .expect("link with multiple series mappings");
+        tx.commit().await.expect("commit");
+        drop(conn);
+
+        let conn = db::checkout(&state).await.expect("read connection");
+        let catalog_issue_id: Option<i64> = conn
+            .query_one("SELECT catalog_issue_id FROM issues WHERE id = 9301", &[])
+            .await
+            .expect("select linked issue")
+            .get(0);
+        assert!(catalog_issue_id.is_some(), "issue should be linked");
+        let catalog_issue_count: i64 = conn
+            .query_one("SELECT COUNT(*) FROM catalog_issues", &[])
+            .await
+            .expect("count catalog issues")
+            .get(0);
+        let catalog_series_count: i64 = conn
+            .query_one("SELECT COUNT(*) FROM catalog_series", &[])
+            .await
+            .expect("count catalog series")
+            .get(0);
+        assert_eq!(catalog_issue_count, 1);
+        assert_eq!(catalog_series_count, 2, "both series identities get catalog rows");
     }
 }
