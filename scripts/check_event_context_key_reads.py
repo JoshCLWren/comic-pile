@@ -18,11 +18,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "native" / "roll-service" / "src"
 
 # Converted keys that now live on typed events columns.
+# "source" is the legacy JSON key; "event_source" is its typed column name.
 CONVERTED_KEYS = (
     "dice_command_key",
     "issue_command_key",
     "roll_offer_key",
     "idempotency_key",
+    "source",
     "event_source",
     "undone_by_snapshot_id",
     "undo_of_issue_read_operation",

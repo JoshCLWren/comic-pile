@@ -1349,9 +1349,10 @@ mod tests {
                      (3, now(), 601, 301, NULL);
                  INSERT INTO events
                      (user_id,type,selected_thread_id,die,result,issue_id,
-                      issue_number,context,timestamp)
+                      issue_number,context,timestamp,roll_offer_key)
                  VALUES (1,'roll',10,6,1,101,'1',
-                         '{"roll_offer_key":"direct-read-fixture-offer"}'::json,now());
+                         '{"roll_offer_key":"direct-read-fixture-offer"}'::json,now(),
+                         'direct-read-fixture-offer');
                  INSERT INTO external_identities
                      (id, provider, entity_type, external_id, metadata_json,
                       created_at, updated_at)
