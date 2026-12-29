@@ -74,16 +74,6 @@ pub(super) fn int_bound(field: &str, input: &str, kind: &str, bound: i64) -> Val
     }
 }
 
-pub(super) fn too_long(field: &str, input: &str, max: usize, loc_kind: &str) -> ValidationErrorItem {
-    ValidationErrorItem {
-        error_type: "string_too_long".to_string(),
-        loc: vec![loc_kind.to_string(), field.to_string()],
-        msg: format!("String should have at most {max} characters"),
-        input: serde_json::Value::String(input.to_string()),
-        ctx: Some(serde_json::json!({"max_length": max})),
-    }
-}
-
 /// Parse an optional integer query parameter with Python `Query(ge=…, le=…)`
 /// semantics, returning a FastAPI-style validation item on any failure.
 pub(super) fn parse_int(

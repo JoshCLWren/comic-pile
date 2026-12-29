@@ -45,7 +45,6 @@ async fn reader_with_series(count: i32) -> (Reader, Vec<i32>) {
     let (token, csrf, user_id) =
         comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
     let client = state.pool.get().await.unwrap();
-
     let mut threads = Vec::new();
     for position in 1..=count {
         let thread_id: i32 = client
@@ -136,25 +135,21 @@ impl Reader {
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
     }
-
     /// Roll Again names the pending offer; a fresh Roll names none (#4340).
     async fn offer(&self, snoozes: &[i32]) -> Value {
         let (status, body) = self.offer_with_key(snoozes, &key("roll-offer-")).await;
         assert_eq!(status, StatusCode::OK, "offer: {body}");
         body
     }
-
     async fn offer_with_key(&self, snoozes: &[i32], idempotency_key: &str) -> (StatusCode, Value) {
         let expected = self.pending().await;
         self.roll(snoozes, idempotency_key, expected).await
     }
-
     async fn fresh_offer(&self, snoozes: &[i32]) -> Value {
         let (status, body) = self.roll(snoozes, &key("roll-offer-"), None).await;
         assert_eq!(status, StatusCode::OK, "fresh offer: {body}");
         body
     }
-
     async fn roll(&self, snoozes: &[i32], idem: &str, named: Option<i32>) -> (StatusCode, Value) {
         let mut body = json!({"timezone": "America/Chicago", "snoozed_thread_ids": snoozes});
         body["idempotency_key"] = json!(idem);
@@ -164,7 +159,6 @@ impl Reader {
         self.send("POST", "/api/v2/roll/offer", Some(body), snoozes)
             .await
     }
-
     async fn unsnooze(&self, thread_id: i32) -> Value {
         let (status, body) = self
             .send(
@@ -177,7 +171,6 @@ impl Reader {
         assert_eq!(status, StatusCode::OK, "unsnooze: {body}");
         body
     }
-
     /// The pending offer, derived from events (#4350): the newest
     /// offer-setting event (roll/unsnooze) not retired by a newer Reset or
     /// Roll-offer completion. Offers no longer create a session row.
@@ -195,7 +188,6 @@ impl Reader {
             .unwrap()
             .and_then(|row| row.get::<_, Option<i32>>(0))
     }
-
     /// Newest restore point by owner + live delta identity (#3230).
     async fn newest_snapshot(&self) -> (i64, String) {
         let row = self
@@ -212,7 +204,6 @@ impl Reader {
             .unwrap();
         (i64::from(row.get::<_, i32>(0)), row.get(1))
     }
-
     async fn snooze_events(&self) -> i64 {
         self.state
             .pool
@@ -290,18 +281,35 @@ fn window(threads: &[i32], die: usize, snoozed: &[i32]) -> Vec<i32> {
 }
 
 async fn manual_pick(reader: &Reader, thread_id: i32) {
-    let (status, body) = reader
-        .send(
-            "POST",
-            &format!("/api/v1/threads/{thread_id}:setCurrentIssue"),
-            Some(json!({"issue_number": "1"})),
-            &[],
+    let client = reader.state.pool.get().await.unwrap();
+    let issue_id: i32 = client
+        .query_one(
+            "SELECT id FROM issues WHERE thread_id = $1 AND issue_number = '1'",
+            &[&thread_id],
         )
-        .await;
-    assert!(
-        status.is_success(),
-        "manual pick {thread_id}: {status} {body}"
-    );
+        .await
+        .unwrap()
+        .get(0);
+    let die: i32 = client
+        .query_one(
+            "SELECT COALESCE((SELECT die_after FROM events WHERE user_id = $1 \
+             AND type IN ('rate', 'snooze', 'undo', 'unsnooze', 'manual_die', 'reset_dice') \
+             AND die_after IN (2, 4, 6, 8, 10, 12, 20, 30, 50, 100) \
+             ORDER BY timestamp DESC, id DESC LIMIT 1), 6)",
+            &[&reader.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    client
+        .execute(
+            "INSERT INTO events (type, user_id, selected_thread_id, die, result, \
+             selection_method, issue_id, issue_number, timestamp) \
+             VALUES ('roll', $1, $2, $3, 0, 'manual', $4, '1', NOW())",
+            &[&reader.user_id, &thread_id, &die, &issue_id],
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -608,15 +616,7 @@ async fn unsnooze_restores_only_while_the_snooze_is_the_newest_decision() {
                 Some(pending)
             }
             _ => {
-                let (status, body) = reader
-                    .send(
-                        "POST",
-                        &format!("/api/v1/threads/{picked}:setCurrentIssue"),
-                        Some(json!({"issue_number": "1"})),
-                        &[],
-                    )
-                    .await;
-                assert_eq!(status, StatusCode::OK, "setCurrentIssue: {body}");
+                manual_pick(&reader, picked).await;
                 Some(picked)
             }
         };

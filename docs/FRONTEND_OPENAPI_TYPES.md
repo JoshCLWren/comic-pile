@@ -1,19 +1,15 @@
 # Frontend OpenAPI type boundary
 
-Comic Pile generates frontend transport types from native Rust contracts plus a frozen legacy compatibility-schema input. The generated artifacts are transport authority, not a replacement for frontend-owned domain and view-model types.
+Comic Pile generates frontend transport types from the canonical OpenAPI snapshot exported by the native Rust router. The generated artifacts are transport authority, not a replacement for frontend-owned domain and view-model types.
 
 ## Generated artifacts
 
-Only `frontend/src/generated/openapi.json` is committed (#6751); the rest are gitignored build outputs. Never hand-edit or hand-merge the snapshot: regenerate it from Rust with `pnpm run generate:api-contract`.
+Only `frontend/src/generated/openapi.json` is committed (#6751/#6766); the rest are gitignored build outputs. Never hand-edit or hand-merge the snapshot: regenerate it from Rust with `pnpm run generate:api-contract`.
 
-- `native/contracts/v2-runtime.openapi.json` — aggregate declared native v2 operations.
-- `native/contracts/same-path-runtime.openapi.json` — native operations retaining v1/unversioned paths.
-- `native/contracts/python-legacy.openapi.json` — frozen compatibility DTO input; no Python runtime remains.
-- `frontend/src/generated/openapi.json` — the committed merged client schema snapshot; native v2 operations carry `x-comicpile-native-v2`.
+- `frontend/src/generated/openapi.json` — the committed canonical OpenAPI snapshot exported from the handler-coupled Rust router.
 - `frontend/src/generated/openapi.ts` — types rendered from the snapshot by the lockfile-pinned `openapi-typescript` in `tools/openapi-types`.
-- `frontend/src/generated/nativeV2Client.ts` — thin typed request methods that delegate to the shared `HttpClient`.
 
-The shared service layer still owns authentication refresh, CSRF, retries, compatibility routes, and frontend-specific request composition. Do not replace `HttpClient` with a generated transport.
+The shared service layer still owns authentication refresh, CSRF, retries, and frontend-specific request composition. Frontend API calls use typed Axios (`typedOperation` / `HttpClient`) against the generated OpenAPI types; there is no generated SDK client.
 
 ## Migrating one operation (#6753)
 
@@ -35,7 +31,8 @@ Start with the Roll snooze shelf's `POST /api/v2/threads:batchGet`:
    Pass raw path values and separate query/header objects where required. The adapter
    handles encoding and delegates to the existing Axios client. Narrow rejected requests
    with Axios and `OperationError<method, path>`. Do not copy wire interfaces or pass a
-   response generic. The old generated SDK remains only for callers not yet migrated.
+   response generic. There is no generated SDK client; every caller uses
+   `typedOperation` / `HttpClient` against the generated OpenAPI types.
 4. Run `cargo test --locked -p comicpile-roll-service --lib thread_summaries` and, with
    `RUST_ROLL_TEST_DATABASE_URL` pointing to a disposable test database,
    `cargo test --locked -p comicpile-roll-service --test thread_summaries_batch_get_http`.
@@ -49,11 +46,11 @@ Use generated types directly when the public shape is exact. Keep a handwritten 
 
 ## Regeneration
 
-After changing Rust DTOs or retained same-path operations, regenerate the snapshot and commit it in the same PR:
+After changing Rust DTOs or route contracts, regenerate the snapshot and commit it in the same PR:
 
 ```sh
-pnpm run generate:api-contract  # needs cargo: Rust contracts -> committed openapi.json snapshot + types + client
-pnpm run generate:api-types     # Node only: openapi.ts + nativeV2Client.ts from the committed snapshot
+pnpm run generate:api-contract  # needs cargo: Rust router -> committed openapi.json snapshot + types
+pnpm run generate:api-types     # Node only: openapi.ts from the committed snapshot
 pnpm run check:api-contract     # needs cargo: fail unless the committed snapshot matches the Rust router
 ```
 

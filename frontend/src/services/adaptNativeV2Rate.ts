@@ -1,5 +1,7 @@
 import type { RateResponsePayload } from '../types'
-import type { IssueReadRateResponse } from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
+
+type IssueReadRateResponse = components['schemas']['IssueReadRateResponse']
 
 /**
  * Adapt the native V2 issue read/rate response to the Python RateResponse shape

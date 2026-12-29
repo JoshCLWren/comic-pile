@@ -18,6 +18,21 @@ use std::sync::Arc;
 use tokio_postgres::IsolationLevel;
 
 /// Commit status, rating, history and frontier atomically.
+#[utoipa::path(
+    patch,
+    path = "/api/v2/issues/{issue_id}",
+    tag = "issues",
+    operation_id = "issue_read_rate_documentation",
+    params(("issue_id" = i32, Path, description = "Exact owned issue identifier")),
+    request_body = IssueReadRateRequest,
+    responses(
+        (status = 200, description = "Reconciled issue and thread state", body = IssueReadRateResponse),
+        (status = 404, description = "Issue not found for this reader"),
+        (status = 409, description = "Idempotency key reused for a different action"),
+        (status = 422, description = "Invalid status, rating or idempotency key")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn read_rate_issue(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -77,6 +92,18 @@ pub async fn read_rate_issue(
 }
 
 /// Return one bounded owner-scoped card projection for the visible issue group.
+#[utoipa::path(
+    post,
+    path = "/api/v2/issues/cards",
+    tag = "issues",
+    operation_id = "issue_cards_documentation",
+    request_body = IssueCardsRequest,
+    responses(
+        (status = 200, description = "Owner-scoped cards in request order", body = IssueCardsResponse),
+        (status = 422, description = "Invalid or unbounded issue id list")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn issue_cards(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -87,6 +114,14 @@ pub async fn issue_cards(
     Ok(Json(
         issue_service::cards(&connection, user, &request.issue_ids).await?,
     ))
+}
+
+/// The direct issue resource operations, registered and documented from their
+/// handlers (#6756).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(read_rate_issue))
+        .routes(utoipa_axum::routes!(issue_cards))
 }
 
 #[cfg(test)]

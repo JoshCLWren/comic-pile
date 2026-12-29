@@ -53,14 +53,3 @@ pub(crate) fn public_cbl_source_ref(repository: &str, source_path: &str) -> Stri
         public_cbl_source_path(source_path)
     )
 }
-
-/// Escape SQL `LIKE` metacharacters in a literal search term.
-///
-/// Mirrors `cbl_catalog::escape_like` so discover search matches literal `%`,
-/// `_`, and `\` characters the same way as catalog browsing (#5485).
-pub(super) fn escape_like(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
-}
