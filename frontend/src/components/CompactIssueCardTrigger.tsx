@@ -111,11 +111,15 @@ export default function CompactIssueCardTrigger({
           />
         )}
         <span className="min-w-0">
-          {!hideTitle && <span className="block break-words text-xs font-semibold">{title} #{number}</span>}
+          {!hideTitle && !open && <span className="block break-words text-xs font-semibold">{title} #{number}</span>}
           <span className="block text-[11px] text-[var(--theme-text-muted)]">
-            {isRead ? 'Read' : 'Unread'}
-            {(resolved?.rating ?? rating) != null ? ` · Rated ${resolved?.rating ?? rating}` : ''}
-            {' · '}{open ? 'Close actions' : actionLabel ?? 'Read / Rate / Match'}
+            {open
+              ? 'Close actions'
+              : (<>
+                  {isRead ? 'Read' : 'Unread'}
+                  {(resolved?.rating ?? rating) != null ? ` · Rated ${resolved?.rating ?? rating}` : ''}
+                  {' · '}{actionLabel ?? 'Read / Rate / Match'}
+                </>)}
           </span>
         </span>
       </button>
@@ -129,7 +133,7 @@ export default function CompactIssueCardTrigger({
           rating={rating}
           onMutated={onMutated}
           expandedVariant={expandedVariant}
-          showCover={showCover}
+          showCover={false}
           onCardLoaded={setLoadedCard}
         />
       )}

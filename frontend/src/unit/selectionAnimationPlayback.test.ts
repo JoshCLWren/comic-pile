@@ -90,7 +90,7 @@ describe('useRollActions selection animation playback', () => {
     expect(enterRatingView).not.toHaveBeenCalled()
 
     await act(async () => {
-      vi.advanceTimersByTime(900)
+      vi.advanceTimersByTime(1800)
     })
 
     expect(enterRatingView).toHaveBeenCalledWith(902, 3, response)
@@ -189,7 +189,7 @@ describe('useRollActions selection animation playback', () => {
     expect(result.current.actions.selectionAnimation).toEqual({ id: 'wheel', reason: 'rotation' })
 
     await act(async () => {
-      vi.advanceTimersByTime(900)
+      vi.advanceTimersByTime(1800)
     })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(result.current.state.isRolling).toBe(false)
@@ -218,7 +218,7 @@ describe('useRollActions selection animation playback', () => {
     expect(result.current.actions.selectionAnimation).toEqual({ id: 'die', reason: 'die-matching-pool' })
   })
 
-  it('reveals a non-die result immediately when reduced motion is enabled', async () => {
+  it('reveals a non-die result after a short reduced-motion settle', async () => {
     const response = rollResponse(2, 3)
     const rollMutation = { mutate: vi.fn().mockResolvedValue(response), isPending: false, refreshPoolAfterResult: vi.fn() }
     const enterRatingView = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
@@ -258,7 +258,16 @@ describe('useRollActions selection animation playback', () => {
       await Promise.resolve()
     })
 
+    // Reduced motion keeps the static drawn card visible for a short settle so
+    // the result is observable before the rating view takes over (#8123).
     expect(result.current.actions.selectionAnimation).toEqual({ id: 'wheel', reason: 'rotation' })
+    expect(enterRatingView).not.toHaveBeenCalled()
+    expect(result.current.state.isRolling).toBe(true)
+
+    await act(async () => {
+      vi.advanceTimersByTime(150)
+    })
+
     expect(enterRatingView).toHaveBeenCalledWith(902, 3, response)
     expect(result.current.state.isRolling).toBe(false)
   })

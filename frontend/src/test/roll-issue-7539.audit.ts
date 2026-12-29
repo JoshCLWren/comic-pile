@@ -44,7 +44,10 @@ test('the offered comic has one Manage menu for administrative actions', async (
   await expect(page.getByRole('button', { name: /change comicvine mapping|remove comicvine mapping|edit tags|comic corrections/i })).toHaveCount(0)
   await manage.click()
   const menu = page.getByRole('menu', { name: 'Manage' })
-  await expect(menu.getByRole('menuitem', { name: /ComicVine #34567/i })).toHaveAttribute('href', /4000-34567/)
+  const providerLink = menu.getByRole('menuitem', { name: 'View on ComicVine' })
+  await expect(providerLink).toBeVisible()
+  await expect(providerLink).toHaveAttribute('href', /4000-34567/)
+  await expect(providerLink).not.toHaveText(/34567/)
   for (const name of ['Change ComicVine match', 'Edit tags', 'Remove from My Comics', 'Stop reading this series', 'Pick manually']) {
     await expect(menu.getByRole('menuitem', { name, exact: true })).toBeEnabled()
   }

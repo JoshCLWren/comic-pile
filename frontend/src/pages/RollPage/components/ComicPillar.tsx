@@ -191,10 +191,10 @@ export function ComicPillar({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    COMICVINE #{identityState.comicvine_issue_id}
+                    View on ComicVine
                   </a>
                 ) : (
-                  <>COMICVINE #{identityState.comicvine_issue_id}</>
+                  <>ComicVine</>
                 )}
               </div>
             )}

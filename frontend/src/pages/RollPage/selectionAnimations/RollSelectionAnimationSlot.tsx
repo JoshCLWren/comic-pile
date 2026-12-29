@@ -1,20 +1,12 @@
+import { useMemo } from 'react'
+import type { IssueCard } from '../../../services/issueCardsApi'
+import type { RollPoolThread } from '../../../types/roll'
 import type { NonDieSelectionAnimation } from './types'
+import { DeckSelectionAnimation } from './DeckSelectionAnimation'
 import { LongboxFlipAnimation } from './LongboxFlipAnimation'
+import { GridHighlightAnimation } from './GridHighlightAnimation'
 import { SelectionAnimationPlaceholder } from './SelectionAnimationPlaceholder'
-
-interface PoolThread {
-  id: number
-  issue_id?: number | null
-  title: string
-  issue_number?: string | null
-}
-
-interface CardItem {
-  issue_id?: number | null
-  thread_title?: string | null
-  issue_number?: string | null
-  cover_image_url?: string | null
-}
+import { SpinnerWheelSelectionAnimation } from './SpinnerWheelSelectionAnimation'
 
 interface Winner {
   threadId: number
@@ -29,18 +21,51 @@ export function RollSelectionAnimationSlot({
   winner,
   pool,
   cardItems,
+  reducedMotion = false,
+  winnerThreadId = null,
 }: {
   animationId: NonDieSelectionAnimation
   isRolling: boolean
   winner: Winner | null
-  pool: PoolThread[]
-  cardItems: CardItem[]
+  pool: RollPoolThread[]
+  cardItems: IssueCard[]
+  reducedMotion?: boolean
+  winnerThreadId?: number | null
 }) {
+  const cardsByIssueId = useMemo(
+    () => new Map(cardItems.map((card) => [card.issue_id, card])),
+    [cardItems],
+  )
+
+  if (animationId === 'wheel') {
+    return (
+      <SpinnerWheelSelectionAnimation
+        pool={pool}
+        cardsByIssueId={cardsByIssueId}
+        winnerThreadId={winnerThreadId ?? winner?.threadId ?? null}
+        isRolling={isRolling}
+        reducedMotion={reducedMotion}
+      />
+    )
+  }
+
+  if (animationId === 'deck' && winner) {
+    return (
+      <DeckSelectionAnimation
+        pool={pool}
+        cardItems={cardItems}
+        winner={winner}
+        isRolling={isRolling}
+        reducedMotion={reducedMotion}
+      />
+    )
+  }
+
   if (animationId === 'longbox' && winner) {
     return (
       <LongboxFlipAnimation
         candidates={pool.map((thread) => {
-          const card = thread.issue_id != null ? cardItems.find((c) => c.issue_id === thread.issue_id) : undefined
+          const card = thread.issue_id != null ? cardsByIssueId.get(thread.issue_id) : undefined
           return {
             threadId: thread.id,
             issueId: thread.issue_id ?? null,
@@ -51,6 +76,25 @@ export function RollSelectionAnimationSlot({
         })}
         winnerThreadId={winner.threadId}
         winnerIssueId={winner.issueId}
+        isRolling={isRolling}
+        resultLabel={winner.issueNumber ? `${winner.title} #${winner.issueNumber}` : winner.title}
+      />
+    )
+  }
+  if (animationId === 'grid' && winner) {
+    return (
+      <GridHighlightAnimation
+        candidates={pool.map((thread) => {
+          const card = thread.issue_id != null ? cardsByIssueId.get(thread.issue_id) : undefined
+          return {
+            threadId: thread.id,
+            title: card?.thread_title ?? thread.title,
+            issueNumber: `${card?.issue_number ?? thread.issue_number ?? ''}` || null,
+            coverImageUrl: card?.cover_image_url ?? null,
+          }
+        })}
+        winnerThreadId={winner.threadId}
+        reducedMotion={reducedMotion}
         isRolling={isRolling}
         resultLabel={winner.issueNumber ? `${winner.title} #${winner.issueNumber}` : winner.title}
       />

@@ -1,6 +1,6 @@
 # Selection animations spec (v1)
 
-Status: **proposed, pending owner approval**. This document records the decisions required before any implementation child of #7498 starts. No implementation begins until the owner approves this spec.
+Status: **approved by the owner 2026-12-29**. This document records the decisions required before any implementation child of #7498 starts. Implementation may proceed.
 
 Related: #7498 (parent), #7495 (roll/offer latency; pre-draw direction), #7497 (roll offer carries the result view model so one roll is one request).
 
@@ -35,15 +35,15 @@ Exactly five animations ship in v1:
 
 Supported die sizes are the fixed set **{2, 4, 6, 8, 10, 12, 20}** (the sizes the existing die system supports).
 
-1. **Pool size is 0:** no roll animation. The UI shows the existing empty-pool state; no animation is selected or recorded.
+1. **Pool size is 0 or 1:** no roll animation. 0 shows the existing empty-pool state and 1 shows Read Now; no animation is selected or recorded.
 2. **Pool size matches a supported die size (2, 4, 6, 8, 10, 12, 20):** use `die`. This rule wins over user preference and rotation so the signature die is always used when the pool is a real die.
-3. **Pool size is 1, 3, or any value > 20, or any other non-die value >= 1:** use one non-die animation (`wheel`, `longbox`, `deck`, `grid`) chosen by the preference/rotation rule below.
+3. **Pool size is 3, any value > 20, or any other non-die value >= 2:** use one non-die animation (`wheel`, `longbox`, `deck`, `grid`) chosen by the preference/rotation rule below.
 
 "Matches a supported die size" means the eligible pool count is exactly that number (not "closest" and not "at most"). A pool of 7 uses a non-die animation; a pool of 6 uses the die.
 
 ## Unlock and progression rules
 
-Unlocks are computed from durable, owner-scoped reading history (the same completed-read/roll history the product already records). No new schema is required by this spec; implementation reads existing history counts.
+Unlocks are computed from durable, owner-scoped reading history (the same completed-read/roll history the product already records). Unlocks need no new schema (they read existing history counts); storing the preference does.
 
 | Animation | Unlock rule |
 | --- | --- |
@@ -119,7 +119,7 @@ Timing/feel targets below are design targets for implementation review; acceptan
 
 ### `die` (signature)
 
-- **Selection:** pool size is exactly 4, 6, 8, 10, 12, or 20.
+- **Selection:** pool size is exactly 2, 4, 6, 8, 10, 12, or 20.
 - **Pre-decided mapping:** the server/result payload provides the winning issue and the die face/value to display. The animation maps that face to the winner; it does not generate the face.
 - **Timing/feel (target):** 700–1000ms tumble with deceleration; 150ms settle; total ~850–1150ms. Feels physical, weighty, readable.
 - **Motion-reduced:** static reveal of the winning face + result card, <=150ms settle.

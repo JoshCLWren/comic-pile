@@ -13,8 +13,7 @@ reservation or your own unique `agent:*` label; a label is not a lease), reread
 ownership and head before editing and pushing, and stop with `unknown` on
 conflict. Publish only with truthful stage/owner and `via:*` labels matching the
 commit `Model:` trailer, standalone `Closes #N` only for full closure (else
-`Part of #N.`), real 390px/1440px recordings at the reviewed SHA for visual work,
-and a receipt naming the exact blocker and next owner.
+`Part of #N.`), and a receipt naming the exact blocker and next owner.
 
 ## Operating rules
 
