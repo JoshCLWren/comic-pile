@@ -229,7 +229,7 @@ mod tests {
 
         let event = client
             .query_one(
-                "SELECT type,user_id,die,die_after,context->>'dice_command_key'
+                "SELECT type,user_id,die,die_after,dice_command_key
                  FROM events WHERE id=$1",
                 &[&mutation.event_id],
             )

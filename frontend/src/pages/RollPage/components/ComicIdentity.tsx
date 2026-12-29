@@ -1,6 +1,7 @@
 import type { ComicIdentityProps } from './comicIdentityProps'
 import { useEffect, useRef, useState, type CSSProperties, useMemo } from 'react'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
+import MetronPublishingFacts from '../../../components/MetronPublishingFacts'
 import { useComicVineMetadataHydration } from '../../../hooks/useComicVineMetadataHydration'
 import ComicVineMetadataStatus from '../../../components/ComicVineMetadataStatus'
 import { canonicalCreatorKey, useCreatorSummaries } from '../../../hooks/useCreatorSummaries'
@@ -450,9 +451,8 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
           </button>
         </div>
       )}
-      {showPrediction && <IssueAffinityPanel issueId={issueId} rollPending={rollPending} />}
-      {/* #7545: reserve the Summary slot while metadata loads. */}
-      {isLoading && !metadata && !isError && <ComicSummarySkeleton isDesktop={isDesktop} />}
+      {showPrediction && <IssueAffinityPanel issueId={issueId} rollPending={rollPending} />}{/* #7545: reserve the Summary slot while metadata loads. */}
+      {isLoading && !metadata && !isError && <ComicSummarySkeleton isDesktop={isDesktop} />}<MetronPublishingFacts facts={metadata?.metron ?? null} />
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>

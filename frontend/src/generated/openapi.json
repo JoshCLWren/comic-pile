@@ -8570,6 +8570,16 @@
           "metadata_status": {
             "type": "string"
           },
+          "metron": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetronIssueFactsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": [
               "string",
@@ -9483,6 +9493,59 @@
           "issue_id",
           "refreshed",
           "outcome"
+        ],
+        "type": "object"
+      },
+      "MetronIssueFactsResponse": {
+        "description": "Publishing facts about one issue from Metron, displayed on the comic's\ndetails with a Metron attribution.",
+        "properties": {
+          "barcode": {
+            "description": "Barcode: UPC when known, otherwise SKU, preserving leading zeros.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metron_issue_id": {
+            "description": "Metron's remote issue identifier.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "page_count": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "price": {
+            "description": "Decimal price string (USD), preserving the stored precision.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reprints": {
+            "description": "Related Metron issue identifiers for reprints.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "variants": {
+            "description": "Related Metron issue identifiers for variants.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "metron_issue_id",
+          "variants",
+          "reprints"
         ],
         "type": "object"
       },

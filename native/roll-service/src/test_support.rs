@@ -19,7 +19,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{db, AppState};
-mod canonical_schema;
+pub mod canonical_schema;
 #[cfg(test)]
 pub(crate) mod index_path;
 mod migration_order;
@@ -340,7 +340,7 @@ static SCHEMA_FINGERPRINT_CACHE: std::sync::OnceLock<u64> = std::sync::OnceLock:
 fn template_database_name(base: &str) -> String {
     let fingerprint =
         *SCHEMA_FINGERPRINT_CACHE.get_or_init(|| fnv1a(&(canonical_schema() + &provision_sql())));
-    checked_database_name(format!("{base}{TEMPLATE_DB_MARKER}{fingerprint:016x}"))
+    checked_database_name(canonical_schema::template_name(base, fingerprint))
 }
 
 /// Per-process clone name: base, marker, creation epoch seconds, pid.
@@ -607,7 +607,7 @@ async fn sweep_stale_databases(admin: &tokio_postgres::Client, base: &str, templ
             .is_some_and(|rest| rest.starts_with(TEMPLATE_DB_MARKER))
             && name != template
             && !name.ends_with("_b");
-        if stale_clone || old_template {
+        if stale_clone || (old_template && canonical_schema::is_current()) {
             let _ = admin
                 .batch_execute(&format!("DROP DATABASE IF EXISTS \"{name}\""))
                 .await;
