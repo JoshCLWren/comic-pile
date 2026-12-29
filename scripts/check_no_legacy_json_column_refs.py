@@ -46,8 +46,8 @@ SKIP_PREFIXES = [
     ROOT / "scripts" / "tests",
 ]
 SELF = pathlib.Path(__file__).resolve()
-# Rehearses the #7650 additive migration, so it seeds the pre-drop JSON that
-# migration reads. The #7661 drop PR must update this test with the columns.
+# Rehearses the #7650 additive migration on the pre-drop schema, so it seeds
+# the pre-drop JSON that migration reads.
 SKIP_FILES = {
     ROOT / "native" / "roll-service" / "tests" / "source_link_typed_decisions_7650.rs",
 }
