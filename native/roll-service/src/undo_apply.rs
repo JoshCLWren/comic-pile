@@ -466,7 +466,7 @@ async fn invalidate_rating_events(
 ) -> Result<(), ApiError> {
     tx.execute(
         "WITH target AS (
-             SELECT id, thread_id, issue_id, context
+             SELECT id, thread_id, issue_id, issue_command_key
              FROM events WHERE id = $1 AND user_id = $2
          )
          UPDATE events e SET undone_by_snapshot_id = $3::int,
@@ -476,9 +476,9 @@ async fn invalidate_rating_events(
          WHERE e.user_id = $2 AND e.type = 'rate'
            AND (e.id = target.id OR (
                 e.thread_id = target.thread_id AND e.issue_id = target.issue_id
-                AND e.context->>'dice_command_key' =
+                AND e.dice_command_key =
                     'roll-rating-' || target.thread_id || '-' ||
-                    (target.context->>'issue_command_key')
+                    target.issue_command_key
            ))",
         &[&event_id, &user_id, &snapshot_id],
     )
