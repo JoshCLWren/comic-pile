@@ -8,7 +8,6 @@ import type { UseRollActionsParams } from './rollActionTypes'
 import { useUnseenLanding } from './useUnseenLanding'
 import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../components/diceTypes'
 import { createDiceLaunchContext } from '../../components/diceThrowMotion'
-import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity, passedComicLabel,
   resolveRerollLanding,
@@ -18,6 +17,7 @@ import {
   type RollLandingStep,
 } from './rollSpin'
 import {
+  buildLandingAnnouncement,
   ROLL_ACTION_ANNOUNCE_MS,
   ROLL_SETTLE_TIMEOUT_MS,
   type PendingRollSequence,
@@ -169,18 +169,7 @@ export function useRollActions({
 
   /** Briefly announce an intermediate action landing on the lower third. */
   function announceLanding(step: RollLandingStep) {
-    if (step.action) {
-      const detailParts = [diceSpecialFaceTargetLabel(step.action), step.reason]
-        .filter((part): part is string => Boolean(part))
-      setLandingAnnouncement({
-        face: step.face,
-        kind: step.action.kind,
-        label: diceSpecialFaceLabel(step.action),
-        detail: detailParts.length > 0 ? detailParts.join(', ') : null,
-      })
-    } else {
-      setLandingAnnouncement(null)
-    }
+    setLandingAnnouncement(buildLandingAnnouncement(step))
   }
 
   /** Command the renderer to settle on `seq.steps[index]`, with its own clock. */
