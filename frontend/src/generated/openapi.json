@@ -17262,8 +17262,7 @@
           }
         },
         "required": [
-          "user_id",
-          "selection_animation_unlock"
+          "user_id"
         ],
         "type": "object"
       },

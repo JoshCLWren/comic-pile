@@ -121,8 +121,7 @@ export default function RollPage() {
   // user's id. The store falls back to a pre-auth partition only until an id
   // is known, so a logout/account switch never surfaces another reader's
   // selection.
-  const auth = useContext(AuthContext)
-  const pendingUserId = auth?.user?.id ?? null
+  const auth = useContext(AuthContext); const pendingUserId = auth?.user?.id ?? null
   const pendingSelection = useRollPendingSelectionController(pendingUserId)
   const selectionAnimation = useSelectionAnimationPreference({ enabled: auth?.authState?.status === 'authenticated' })
   // Eligible-pool surface migration (#4719): the scoped resource owns the
@@ -187,9 +186,7 @@ export default function RollPage() {
   // canonical series stats; the strip shows the most recent rate's
   // roll_reconciliation.last_read, never a server snapshot.
   const lastRead = useRollLastRead(null)
-  const lastReadKey = lastRead
-    ? `${lastRead.lastRead.issue_id ?? 'none'}:${lastRead.lastRead.read_at ?? ''}`
-    : null
+  const lastReadKey = lastRead ? `${lastRead.lastRead.issue_id ?? 'none'}:${lastRead.lastRead.read_at ?? ''}` : null
   const [dismissedLastReadKey, setDismissedLastReadKey] = useState<string | null>(null)
   const showLastRead = lastRead != null && lastReadKey !== dismissedLastReadKey
 
