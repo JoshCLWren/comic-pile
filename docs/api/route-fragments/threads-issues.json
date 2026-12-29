@@ -64,18 +64,7 @@
     }
   ],
   "v1_dispositions": {
-    "overrides": {
-      "POST /api/v1/threads/{thread_id}:migrateToIssues": {
-        "owner_issue": 5707,
-        "replacement": "POST /api/v2/threads/{thread_id}/issues",
-        "rollout_status": "slice-blocked-on-p0"
-      },
-      "POST /api/v1/threads/{thread_id}:setCurrentIssue": {
-        "owner_issue": 5707,
-        "replacement": "PATCH /api/v2/issues/{issue_id}",
-        "rollout_status": "slice-blocked-on-p0"
-      }
-    },
+    "overrides": {},
     "retired_cross_references": [
       {
         "issue": 5706,
@@ -121,6 +110,24 @@
         "disposition": "retire-without-replacement",
         "notes": "#5958: unowned legacy residue retired after its owning migration closed; no v1 shim remains.",
         "retired_by_issue": 5958
+      },
+      {
+        "issue": 5707,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}:migrateToIssues",
+        "status": "not-live",
+        "disposition": "POST /api/v2/threads/{thread_id}/issues",
+        "notes": "#6766: retired the v1 migrate-to-issues action with the thread action dispatcher; no v1 shim remains.",
+        "retired_by_issue": 6766
+      },
+      {
+        "issue": 5707,
+        "method": "POST",
+        "path": "/api/v1/threads/{thread_id}:setCurrentIssue",
+        "status": "not-live",
+        "disposition": "PATCH /api/v2/issues/{issue_id}",
+        "notes": "#6766: retired the v1 set-current-issue action with the thread action dispatcher; no v1 shim remains.",
+        "retired_by_issue": 6766
       }
     ]
   }

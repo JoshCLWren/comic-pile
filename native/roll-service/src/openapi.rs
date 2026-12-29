@@ -7,7 +7,7 @@
 //! `build.rs`), so adding or changing an API slice touches only that slice's
 //! own file — no central path/schema/merge list.
 //!
-//! The artifact `native/contracts/v2-runtime.openapi.json` is generated from this module and is not committed (see `native/contracts/README.md`); `scripts/export_openapi_schema.mjs` merges this runtime contract into the single generated frontend client.
+//! The canonical committed snapshot `frontend/src/generated/openapi.json` is exported from this router by `pnpm run generate:api-contract` (see `native/contracts/README.md`).
 
 use utoipa::OpenApi;
 
@@ -73,7 +73,7 @@ mod tests {
             if let Some(literal) = after.strip_prefix('"') {
                 if let Some(end) = literal.find('"') {
                     let path = &literal[..end];
-                    if path.starts_with("/api/v2/")
+                    if path.starts_with("/api/")
                         && !path
                             .split('/')
                             .any(|seg| seg.chars().all(|c| c.is_ascii_digit()) && !seg.is_empty())
@@ -86,14 +86,14 @@ mod tests {
         }
     }
 
-    /// Insert every `/api/v2/…` literal written as a utoipa
+    /// Insert every `/api/…` literal written as a utoipa
     /// `path = "…"` annotation value anywhere under `src/`. These are
     /// the mounts spliced in through `contract_routes()`; requiring
     /// the `path =` prefix keeps test URI strings and prose mentions
     /// out of the mounted set.
     fn collect_annotation_paths(src: &str, mounted: &mut std::collections::BTreeSet<String>) {
         let mut rest = src;
-        while let Some(start) = rest.find("\"/api/v2/") {
+        while let Some(start) = rest.find("\"/api/") {
             let before = rest[..start].trim_end();
             if let Some(before_eq) = before.strip_suffix('=').map(str::trim_end) {
                 if before_eq.ends_with("path") {
@@ -213,29 +213,15 @@ mod tests {
             .cloned()
             .collect();
 
-        // Operations published by the retained same-path contract instead of
-        // the canonical v2 document (for example a family that keeps its
-        // pre-cutover wire contract and therefore contributes nothing here).
-        // They are registered, just not as native-v2 operations, so they
-        // satisfy the mounted-without-registration check below. This is
-        // derived from the contracts, not a hand-maintained skip list.
-        let same_path_doc = serde_json::to_value(crate::same_path_openapi::same_path_openapi())
-            .expect("same-path OpenAPI document");
-        let same_path_only: BTreeSet<String> = same_path_doc["paths"]
-            .as_object()
-            .expect("same-path paths")
-            .keys()
-            .filter(|p| p.starts_with("/api/v2/") && !openapi_paths.contains(*p))
-            .cloned()
-            .collect();
 
-        // Collect mounted /api/v2 paths from the two registration shapes
+        // Collect mounted /api paths from the two registration shapes
         // the single router (#6754) actually uses: literal `.route("…")`
         // mounts in route family sources, and `#[utoipa::path(...)]`
         // annotations on the handlers spliced in via
         // `contract_routes()` (whose path literals live in the handler
-        // modules, not in `src/routes/`). This mirrors the derivation in
-        // `tests/support/route_registry.rs` without needing a database.
+        // modules, not in `src/routes/`). Retired-alias tombstones are
+        // intentional 404 pins, not live handlers, so they are excluded.
+        // This mirrors `tests/support/route_registry.rs` without a database.
         let mut mounted: BTreeSet<String> = BTreeSet::new();
         let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut stack = vec![src_root.clone()];
@@ -252,10 +238,28 @@ mod tests {
                 }
                 let src = std::fs::read_to_string(&path).expect("read source");
                 let in_routes = path.parent().is_some_and(|p| p == src_root.join("routes"));
-                collect_route_literals(&src, in_routes, &mut mounted);
+                if path.file_name().is_none_or(|name| name != "retired_aliases.rs") {
+                    collect_route_literals(&src, in_routes, &mut mounted);
+                }
                 collect_annotation_paths(&src, &mut mounted);
             }
         }
+
+        // #6766: no v1 or bare legacy domain routes may remain mounted.
+        let retired_mounted: Vec<_> = mounted
+            .iter()
+            .filter(|p| {
+                p.starts_with("/api/v1/")
+                    || (p.starts_with("/api/")
+                        && !p.starts_with("/api/v2/")
+                        && p.as_str() != "/api/metrics")
+            })
+            .cloned()
+            .collect();
+        assert!(
+            retired_mounted.is_empty(),
+            "retired v1/bare domain routes are still mounted (retire them, do not hide from contract): {retired_mounted:?}"
+        );
 
         // Every registered v2 path must be mounted (or be a custom method on a mounted base/wildcard).
         let unmounted: Vec<_> = openapi_paths
@@ -295,8 +299,7 @@ mod tests {
         let exempt: BTreeSet<&str> = crate::routes::undocumented_v2_paths_all();
         let unregistered: BTreeSet<String> = mounted
             .difference(&openapi_paths)
-            .filter(|p| !same_path_only.contains(p.as_str()))
-            .filter(|p| !p.contains("{*"))
+            .filter(|p| p.starts_with("/api/v2/") && !p.contains("{*"))
             .cloned()
             .collect();
         let missing: Vec<_> = unregistered
@@ -467,12 +470,10 @@ mod tests {
 
     /// The issue read-state and reader-context operations moved from their
     /// `/api/v1/issues/{id}:action` URLs to v2 resources. Every method must stay
-    /// in both the domain document and the aggregate runtime contract with its
-    /// stable operationId and a success response.
+    /// in the aggregate runtime contract with its stable operationId and a
+    /// success response.
     #[test]
     fn issue_read_state_operations_are_in_runtime_contract() {
-        let domain = serde_json::to_value(crate::issue_read_state::issue_read_state_openapi())
-            .expect("issue read-state OpenAPI");
         let aggregate = document();
         for (path, method, operation_id, success) in [
             (
@@ -524,18 +525,16 @@ mod tests {
                 "200",
             ),
         ] {
-            for (name, doc) in [("domain", &domain), ("aggregate", &aggregate)] {
-                let operation = &doc["paths"][path][method];
-                assert!(
-                    operation.is_object(),
-                    "missing {method} {path} in {name} contract"
-                );
-                assert_eq!(operation["operationId"], operation_id, "{name}");
-                assert!(
-                    operation["responses"][success].is_object(),
-                    "{method} {path} has no {success} response in {name} contract"
-                );
-            }
+            let operation = &aggregate["paths"][path][method];
+            assert!(
+                operation.is_object(),
+                "missing {method} {path} in aggregate contract"
+            );
+            assert_eq!(operation["operationId"], operation_id, "aggregate");
+            assert!(
+                operation["responses"][success].is_object(),
+                "{method} {path} has no {success} response in aggregate contract"
+            );
         }
     }
 

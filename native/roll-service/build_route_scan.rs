@@ -2,7 +2,7 @@
 //!
 //! `build.rs` uses these to decide whether a route family exports the
 //! optional top-level registrations (`mount`, `openapi`,
-//! `same_path_openapi`, `undocumented_v2_paths`) without being fooled by
+//! `undocumented_v2_paths`) without being fooled by
 //! comments, strings, nested items, or similarly named helpers.
 
 /// One lexical token of a route-family source file. Comments, string and

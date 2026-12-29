@@ -129,20 +129,8 @@ async fn send(
 
 /// Pick `thread_id` as the Roll offer, then finish its offered issue at 3.5.
 async fn rate_picked_offer(state: &Arc<AppState>, reader: &Reader, thread_id: i32) -> Value {
-    let (status, body) = send(
-        state,
-        reader,
-        "POST",
-        &format!("/api/v1/threads/{thread_id}:setCurrentIssue"),
-        Some(json!({"issue_number": "1"})),
-    )
-    .await;
-    assert!(status.is_success(), "pick {thread_id}: {status} {body}");
-    let issue_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
+    let client = state.pool.get().await.unwrap();
+    let issue_id: i32 = client
         .query_one(
             "SELECT next_unread_issue_id FROM threads WHERE id = $1",
             &[&thread_id],
@@ -150,6 +138,26 @@ async fn rate_picked_offer(state: &Arc<AppState>, reader: &Reader, thread_id: i3
         .await
         .unwrap()
         .get(0);
+    let die: i32 = client
+        .query_one(
+            "SELECT COALESCE((SELECT die_after FROM events WHERE user_id = $1 \
+             AND type IN ('rate', 'snooze', 'undo', 'unsnooze', 'manual_die', 'reset_dice') \
+             AND die_after IN (2, 4, 6, 8, 10, 12, 20, 30, 50, 100) \
+             ORDER BY timestamp DESC, id DESC LIMIT 1), 6)",
+            &[&reader.user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    client
+        .execute(
+            "INSERT INTO events (type, user_id, selected_thread_id, die, result, \
+             selection_method, issue_id, issue_number, timestamp) \
+             VALUES ('roll', $1, $2, $3, 0, 'manual', $4, '1', NOW())",
+            &[&reader.user_id, &thread_id, &die, &issue_id],
+        )
+        .await
+        .unwrap();
     let (status, rated) = send(
         state,
         reader,

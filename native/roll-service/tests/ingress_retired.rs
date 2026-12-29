@@ -64,6 +64,22 @@ async fn retired_unowned_legacy_aliases_return_json_404_at_ingress() {
         ("GET", "/api/v1/threads/completed/threads"),
         ("GET", "/api/v1/threads/excluded/threads"),
         ("GET", "/api/v1/threads/stale"),
+        // #6766: the v1 thread action dispatcher and dependency-order-check
+        // are retired; the dispatcher path is an explicit 404 tombstone.
+        ("POST", "/api/v1/threads/21"),
+        ("POST", "/api/v1/threads/21:setCurrentIssue"),
+        ("POST", "/api/v1/threads/21:migrateToIssues"),
+        ("POST", "/api/v1/threads/21:migrateToIssuesSimple"),
+        ("GET", "/api/v1/threads/21/dependency-order-check"),
+        // #6766: the v1 CBL discovery and catalog reads are retired.
+        ("GET", "/api/v1/issue-identity/cbl-sources"),
+        ("GET", "/api/v1/issue-identity/cbl-sources/7"),
+        (
+            "GET",
+            "/api/v1/issue-identity/cbl-sources/by-comicvine-issue/4000-1",
+        ),
+        ("GET", "/api/v1/issue-identity/cbl-sources/folders"),
+        ("GET", "/api/v1/issue-identity/cbl-sources/browse"),
         ("GET", "/api/v1/metrics"),
         // #6502: the v1 CBL comparison POST and the v1 reading-list
         // candidate read are retired; their tombstones overlap the

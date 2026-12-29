@@ -16,13 +16,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .merge(threads::contract_routes().split_for_parts().0)
         // #5972: the v1 thread detail and completed-collection reads are
         // retired; the canonical reads are GET /api/v2/threads/{thread_id}
-        // and GET /api/v2/threads?collection=completed. The unversioned
-        // /api/threads alias remains transitional debt outside this slice.
+        // and GET /api/v2/threads?collection=completed.
         // #6684: bounded exact-ID summary batch for the Roll snooze shelf.
         // AIP-136 collection custom method so the `GET /api/v2/threads`
         // list/filter contract stays untouched.
         .merge(thread_summaries::contract_routes().split_for_parts().0)
-        .route("/api/threads/{thread_id}", get(threads::get_thread_detail))
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
@@ -39,10 +37,4 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     doc = doc.merge_from(crate::thread_lifecycle::contract_routes().into_openapi());
     doc = doc.merge_from(crate::thread_summaries::contract_routes().into_openapi());
     doc
-}
-
-/// Same-path registration for the retained v1 / unversioned thread reads.
-/// Published from their documented handlers (#7425).
-pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
-    crate::threads::ThreadsApi::openapi()
 }

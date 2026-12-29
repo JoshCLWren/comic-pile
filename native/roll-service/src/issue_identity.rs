@@ -1,15 +1,15 @@
-//! Same-path native Rust handlers for the in-scope issue-identity / CBL
-//! adoption operations migrated for #4843.
+//! Native Rust handlers for the in-scope issue-identity / CBL adoption
+//! operations migrated for #4843.
 //!
-//! This module serves the browser-called operations routed to the native
-//! roll service for this family, including CBL source discovery, comparison,
-//! reading-list candidates, adoption planning, and adoption commits, while
-//! preserving the existing Python wire contracts and same-path ingress.
+//! The v1 CBL source discovery reads are retired (#6766) and return the native
+//! JSON 404; canonical discovery lives under the v2 CBL routes. This module
+//! serves the surviving comparison, reading-list candidate, adoption planning,
+//! and adoption commit operations.
 //!
 //! API version is not implementation language; see AGENTS.md.
 
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
@@ -18,7 +18,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::instrument;
 
-use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
 use crate::{auth::AuthenticatedUser, db::checkout, ApiError, AppState};
 
 // Public projection constants mirror `app.services.cbl_source_public` and the
@@ -29,23 +28,14 @@ const MIRROR_PATH_MARKER: &str = "/CBL-ReadingLists";
 const PUBLIC_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
 const PUBLIC_REPOSITORY_FALLBACK: &str = "CBL source";
 
-/// Python `Query(max_length=200)` for the discovery search term.
-const MAX_SEARCH_LENGTH: usize = 200;
-/// Python `Query(ge=1, le=100)` for the discovery list limit.
-const MAX_DISCOVERY_LIMIT: i64 = 100;
 /// Python `Query(ge=1, le=2000)` for the source-list entry limit.
 pub(crate) const MAX_ENTRIES_LIMIT: i64 = 2000;
-/// Python `Query(ge=1, le=200)` for Comic Vine occurrence limits.
-const MAX_OCCURRENCE_LIMIT: i64 = 200;
-/// Python `Path(max_length=100)` for the Comic Vine issue ID.
-const MAX_COMICVINE_ID_LENGTH: usize = 100;
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
 
 mod wire;
 mod validation;
 mod public_projection;
-mod discovery;
 mod comparison;
 mod occurrence_diff;
 mod comparison_compute;
@@ -67,7 +57,6 @@ mod owned_fallback;
 pub use self::wire::*;
 pub use self::validation::*;
 pub(crate) use self::public_projection::*;
-pub use self::discovery::*;
 pub use self::comparison::*;
 pub(crate) use self::occurrence_diff::*;
 pub(crate) use self::comparison_compute::*;
@@ -97,17 +86,6 @@ fn guard_fact_for_thread(
     let mut fact = entry.clone();
     fact.insert("thread_id".into(), JsonValue::Number(thread_id.into()));
     fact
-}
-
-/// Mounts the three CBL source reads from their annotated handlers, so the
-/// served route and the published same-path contract are one declaration
-/// (#6761). The v2 adoption commit registers from its handler in
-/// `issue_cover::contract_routes`.
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(discovery::discover_cbl_source_lists))
-        .routes(utoipa_axum::routes!(discovery::get_cbl_source_list))
-        .routes(utoipa_axum::routes!(discovery::find_cbl_sources_by_comicvine_issue))
 }
 
 #[cfg(test)]
