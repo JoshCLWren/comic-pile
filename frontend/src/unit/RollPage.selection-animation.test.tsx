@@ -121,7 +121,7 @@ it('uses a non-die selection animation for a real seven-item pool on a d6', asyn
   fireEvent.click(rollButton)
 
   await waitFor(() => {
-    expect(screen.getByTestId('selection-animation-placeholder')).toHaveAttribute('data-selection-animation', 'wheel')
+    expect(screen.getByTestId('selection-wheel')).toHaveAttribute('data-selection-animation', 'wheel')
   })
   // The d6 is displayed, but the authoritative eligible pool is 7.
   expect(screen.queryByTestId('main-die-3d')).not.toBeInTheDocument()
