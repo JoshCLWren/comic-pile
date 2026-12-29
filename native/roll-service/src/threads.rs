@@ -137,7 +137,7 @@ pub struct QueueExclusionGroupRef {
     pub id: i32,
     #[schema(value_type = ExclusionSourceKind)]
     pub source_kind: String,
-    pub source_id: i32,
+    pub source_id: Option<i32>,
     pub source_name: String,
 }
 
@@ -837,7 +837,7 @@ async fn attach_queue_exclusion_groups(
         .get(0);
     let rows = connection
         .query(
-            "SELECT t.id, g.id, g.source_kind, g.source_id, g.source_name \
+            "SELECT t.id, g.id, g.source_kind, g.reading_list_id, g.source_name \
              FROM threads t \
              JOIN queue_exclusion_groups g ON g.id = t.queue_exclusion_group_id \
              WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND t.status = 'excluded'",

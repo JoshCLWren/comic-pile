@@ -175,7 +175,7 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
     assert_eq!(
         scalar_i64(
             &ctx,
-            "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1 AND source_kind = 'reading_list' AND source_id = $2",
+            "SELECT count(*) FROM queue_exclusion_groups WHERE user_id = $1 AND reading_list_id = $2",
             &[&ctx.user_id, &unstarted.list_id]
         )
         .await,
