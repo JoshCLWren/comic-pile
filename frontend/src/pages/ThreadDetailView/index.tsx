@@ -57,24 +57,13 @@ export default function ThreadDetailView() {
 
   // Inherited-source links arrive as `/thread/<id>?tagEditor=thread` so a
   // source that points at this very page (for example a thread tag inherited
-  // by one of its issues) still has a visible effect: it opens the thread's
-  // own tag editor instead of re-entering the same page (issue #4332).
+  // by one of its issues) still has a visible effect: it opens the canonical
+  // Edit Series workflow focused on Tags instead of a second editor (#8260).
   const threadTagEditorRequested =
     new URLSearchParams(location.search).get(TAG_EDITOR_QUERY_PARAM) ===
     TAG_EDITOR_THREAD
-  const setThreadTagEditorOpen = (open: boolean) => {
-    navigate(
-      {
-        pathname: location.pathname || `/thread/${threadId ?? ''}`,
-        search: tagEditorSearch(
-          location.search,
-          open ? TAG_EDITOR_THREAD : null,
-        ),
-        hash: location.hash,
-      },
-      { replace: true },
-    )
-  }
+  const [editFocus, setEditFocus] = useState<'tags' | null>(null)
+  const tagEditorConsumedRef = useRef<string | null>(null)
 
   const boundaryQuery = useReadingBoundaries(threadId ? [threadId] : [])
   // Canonical explanations are only produced while the evaluator is enabled.
@@ -260,6 +249,26 @@ export default function ThreadDetailView() {
     issuesQuery,
   })
 
+  useEffect(() => {
+    if (!isEditOpen) setEditFocus(null)
+  }, [isEditOpen])
+
+  useEffect(() => {
+    if (!thread || !threadTagEditorRequested || tagEditorConsumedRef.current === location.key) return
+    tagEditorConsumedRef.current = location.key
+    openEditModal()
+    setEditFocus('tags')
+    navigate(
+      {
+        pathname: location.pathname || `/thread/${thread.id}`,
+        search: tagEditorSearch(location.search, null),
+        hash: location.hash,
+      },
+      { replace: true },
+    )
+  }, [thread, threadTagEditorRequested, location.key, location.pathname, location.search, location.hash, navigate, openEditModal])
+
+
   function handleToggleIssues() {
     setIssuesExpanded((prev) => !prev)
   }
@@ -322,7 +331,10 @@ export default function ThreadDetailView() {
         progressStatus={progress.status}
         nextIssueNumber={thread.next_unread_issue_number ?? null}
         issuesRemaining={thread.issues_remaining}
-        onEdit={openEditModal}
+        onEdit={() => {
+          setEditFocus(null)
+          openEditModal()
+        }}
       />
 
       <div className="px-2">
@@ -375,8 +387,11 @@ export default function ThreadDetailView() {
             targetType="Thread"
             targetId={thread.id}
             targetLabel={thread.title}
-            editorOpen={threadTagEditorRequested}
-            onEditorOpenChange={setThreadTagEditorOpen}
+            editLabel="Edit tags"
+            onEditRequest={() => {
+              setEditFocus('tags')
+              openEditModal()
+            }}
           />
         </div>
 
@@ -450,6 +465,7 @@ export default function ThreadDetailView() {
         handleEditSubmit={handleEditSubmit}
         setIsDependencyOpen={setIsDependencyOpen}
         setHasPendingIssueEdits={setHasPendingIssueEdits}
+        focusSection={editFocus}
       />
 
       <DiscardEditsModal

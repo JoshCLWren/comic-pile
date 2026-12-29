@@ -9,6 +9,7 @@ import AddSeriesFromComicVineDialog from '../../components/AddSeriesFromComicVin
 import { OnSaleDateField } from '../../components/IssueOnSaleDateEditor'
 import { IssueToggleList, type IssueToggleListHandle } from './IssueToggleList'
 import { CreatorInput } from './CreatorInput'
+import { TagEditor } from '../../components/Tags/TagEditor'
 
 import { PotentialDuplicateAdvisory } from './PotentialDuplicateAdvisory'
 import { usePotentialDuplicates } from '../../hooks/usePotentialDuplicates'
@@ -571,6 +572,25 @@ export function QueueModals({
               </div>
             )}
           </form>
+
+          {editingThread && (
+            <div className="space-y-2 rounded-xl border border-[var(--theme-border)] p-3">
+              <div className="space-y-1">
+                <h3 className="text-sm font-medium text-[var(--theme-text-dim)]">Tags</h3>
+                <p className="text-xs text-[var(--theme-text-muted)]">
+                  Tag changes save immediately. Cancel discards only unsaved series field changes.
+                </p>
+              </div>
+              <TagEditor
+                targetType="Thread"
+                targetId={editingThread.id}
+                targetLabel={editingThread.title}
+                isOpen={openModal === 'edit'}
+                onClose={onCloseEdit}
+                variant="inline"
+              />
+            </div>
+          )}
 
           {editingThread && editingThread.total_issues != null && (
             <IssueToggleList

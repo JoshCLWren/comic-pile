@@ -38,6 +38,14 @@ export interface TagEditorProps {
   onClose: () => void
   /** True when the viewer is an admin (global tags are admin-managed). */
   isAdmin?: boolean
+  /**
+   * `modal` (default) renders inside a dialog. `inline` renders the same
+   * editor as a panel so it can live inside another workflow (for example the
+   * canonical Edit Series dialog) without nesting modals.
+   */
+  variant?: 'modal' | 'inline'
+  /** Heading shown above the inline panel. */
+  heading?: string
 }
 
 /**
@@ -75,6 +83,8 @@ export function TagEditor({
   isOpen,
   onClose,
   isAdmin,
+  variant = 'modal',
+  heading,
 }: TagEditorProps) {
   const effective = useEffectiveTags(targetType, targetId)
   const [newName, setNewName] = useState('')
@@ -521,9 +531,8 @@ export function TagEditor({
         )
       : 0)
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Tags · ${targetLabel}`} size="large">
-      <div className="flex flex-col gap-4 p-3 md:p-4">
+  const content = (
+      <div className={variant === 'inline' ? 'flex flex-col gap-4' : 'flex flex-col gap-4 p-3 md:p-4'}>
         {failure && (
           <p
             role="alert"
@@ -818,6 +827,20 @@ export function TagEditor({
           </section>
         )}
       </div>
+  )
+
+  if (variant === 'inline') {
+    return (
+      <section aria-label={heading ?? `Tags for ${targetLabel}`} className="min-w-0 space-y-2">
+        {heading ? <SectionTitle>{heading}</SectionTitle> : null}
+        {content}
+      </section>
+    )
+  }
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title={`Tags · ${targetLabel}`} size="large">
+      {content}
     </Modal>
   )
 }
