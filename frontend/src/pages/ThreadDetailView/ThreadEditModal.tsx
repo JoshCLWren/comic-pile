@@ -1,11 +1,14 @@
-import type { ChangeEvent, FormEvent, RefObject } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import Modal from '../../components/Modal'
 import { invalidateAfterIssueEdit } from '../../query/cacheEffects'
+import { useEffectiveTags } from '../../hooks/useTags'
 import type { Thread } from '../../types'
 import { IssueToggleList, type IssueToggleListHandle } from '../QueuePage/IssueToggleList'
 import { CreatorInput } from '../QueuePage/QueueModals'
 import type { QueueFormState } from '../QueuePage/types'
+import { TagChips } from '../../components/Tags/TagChips'
+import { TagEditor } from '../../components/Tags/TagEditor'
 
 interface ThreadEditModalProps {
   thread: Thread
@@ -21,13 +24,26 @@ interface ThreadEditModalProps {
   handleEditSubmit: (event: FormEvent) => void
   setIsDependencyOpen: (open: boolean) => void
   setHasPendingIssueEdits: (pending: boolean) => void
+  /** Open the series tag editor as soon as the modal opens (inherited-source deep link). */
+  openSeriesTagsOnOpen?: boolean
 }
 
 /** The Edit Series dialog: title, issues remaining, notes, creators, and issues. */
 export function ThreadEditModal({
   thread, client, isEditOpen, editForm, setEditForm, editError, editNotesId, issueToggleListRef,
   updateMutation, handleEditClose, handleEditSubmit, setIsDependencyOpen, setHasPendingIssueEdits,
+  openSeriesTagsOnOpen = false,
 }: ThreadEditModalProps) {
+  const [seriesTagEditorOpen, setSeriesTagEditorOpen] = useState<boolean>(openSeriesTagsOnOpen)
+  const seriesTags = useEffectiveTags('Thread', thread.id)
+  const wasEditOpenRef = useRef(isEditOpen)
+
+  // Reset the inline tag editor when Edit Series is actually closed (not on the
+  // initial mount while it is still closed) so a reopen starts clean (#8260).
+  useEffect(() => {
+    if (wasEditOpenRef.current && !isEditOpen) setSeriesTagEditorOpen(false)
+    wasEditOpenRef.current = isEditOpen
+  }, [isEditOpen])
   return (
     <Modal
       isOpen={isEditOpen}
@@ -85,6 +101,44 @@ export function ThreadEditModal({
             onChange={(next) => setEditForm({ ...editForm, manualCreatorCredits: next })}
           />
         </form>
+
+        {/* Series tags: direct assignments can be created and removed here, in the
+            same Edit Series workflow, instead of a separate tag editor (#8260). */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-bold text-[var(--theme-text-muted)]">
+              Tags
+            </span>
+            {!seriesTagEditorOpen && (
+              <button
+                type="button"
+                onClick={() => setSeriesTagEditorOpen(true)}
+                aria-label="Edit series tags"
+                className="rounded-lg border border-[var(--theme-border)] px-2.5 py-1 text-xs font-bold text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              >
+                Edit tags
+              </button>
+            )}
+          </div>
+          {seriesTagEditorOpen ? (
+            <TagEditor
+              targetType="Thread"
+              targetId={thread.id}
+              targetLabel={thread.title}
+              isOpen
+              onClose={() => setSeriesTagEditorOpen(false)}
+              inline
+            />
+          ) : (
+            <TagChips
+              data={seriesTags.data}
+              isPending={seriesTags.isPending}
+              isError={seriesTags.isError}
+              label="Tags"
+              onRetry={() => void seriesTags.refetch()}
+            />
+          )}
+        </div>
 
         {thread.total_issues !== null && (
           <IssueToggleList

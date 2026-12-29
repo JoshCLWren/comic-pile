@@ -38,6 +38,8 @@ export interface TagEditorProps {
   onClose: () => void
   /** True when the viewer is an admin (global tags are admin-managed). */
   isAdmin?: boolean
+  /** Render inline in a hosting dialog instead of its own Modal (#8260). */
+  inline?: boolean
 }
 
 /**
@@ -75,6 +77,7 @@ export function TagEditor({
   isOpen,
   onClose,
   isAdmin,
+  inline = false,
 }: TagEditorProps) {
   const effective = useEffectiveTags(targetType, targetId)
   const [newName, setNewName] = useState('')
@@ -144,7 +147,6 @@ export function TagEditor({
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
-
   const assign = useAssignTag()
   const unassign = useUnassignTag()
   const create = useCreateTag()
@@ -212,15 +214,12 @@ export function TagEditor({
     setNotice(null)
     setFailure(null)
   }
-
   /** Keep the ref and the visible draft in lockstep for every name write. */
   const setDraftName = (value: string) => {
     typedNameRef.current = value
     setNewName(value)
   }
-
   const clearDraftName = () => setDraftName('')
-
   /**
    * True while the on-screen draft still names the request that just
    * finished. Name edits rewrite `typedNameRef` through `setDraftName`, so a
@@ -521,9 +520,8 @@ export function TagEditor({
         )
       : 0)
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Tags · ${targetLabel}`} size="large">
-      <div className="flex flex-col gap-4 p-3 md:p-4">
+  const panel = (
+    <div className="flex flex-col gap-4 p-3 md:p-4">
         {failure && (
           <p
             role="alert"
@@ -818,6 +816,8 @@ export function TagEditor({
           </section>
         )}
       </div>
-    </Modal>
   )
+  return inline
+    ? <div className="min-w-0 space-y-4">{panel}</div>
+    : (<Modal isOpen={isOpen} onClose={onClose} title={`Tags · ${targetLabel}`} size="large">{panel}</Modal>)
 }

@@ -10,7 +10,7 @@ import { useThread, useUpdateThread } from '../../hooks/useThread'
 import { useConnectedThreads } from '../../hooks/useReaderContext'
 import { useThreadIssuePages } from '../../hooks/useThreadIssues'
 import { useThreadIssueCreators } from '../../hooks/useThreadIssueCreators'
-import { useThreadIssuesEffectiveTags } from '../../hooks/useTags'
+import { useEffectiveTags, useThreadIssuesEffectiveTags } from '../../hooks/useTags'
 import { invalidateAfterDependencyChange } from '../../query/cacheEffects'
 import { getApiErrorDetail } from '../../utils/apiError'
 import { evaluateReadingProgress } from '../../utils/readingProgress'
@@ -18,8 +18,8 @@ import { parseRequestedIssueId } from '../../utils/threadRoutes'
 import { getManualCreatorCreditList } from '../../types'
 import DependencyBuilder from '../../components/DependencyBuilder'
 import SeriesDetailHero from '../SeriesDetailHero'
+import { TagChips } from '../../components/Tags/TagChips'
 import { TagEditor } from '../../components/Tags/TagEditor'
-import { TagSection } from '../../components/Tags/TagSection'
 import type { IssueToggleListHandle } from '../QueuePage/IssueToggleList'
 import { indexIssueCards, useIssueCards } from '../../hooks/useIssueCards'
 import {
@@ -55,26 +55,12 @@ export default function ThreadDetailView() {
   const threadId =
     Number.isInteger(parsedThreadId) && parsedThreadId > 0 ? parsedThreadId : null
 
-  // Inherited-source links arrive as `/thread/<id>?tagEditor=thread` so a
-  // source that points at this very page (for example a thread tag inherited
-  // by one of its issues) still has a visible effect: it opens the thread's
-  // own tag editor instead of re-entering the same page (issue #4332).
+  // Inherited-source links arrive as `/thread/<id>?tagEditor=thread`. The
+  // standalone series tag editor is retired: this now opens the canonical
+  // Edit Series workflow, whose Tags section owns series assignments (#8260).
   const threadTagEditorRequested =
     new URLSearchParams(location.search).get(TAG_EDITOR_QUERY_PARAM) ===
     TAG_EDITOR_THREAD
-  const setThreadTagEditorOpen = (open: boolean) => {
-    navigate(
-      {
-        pathname: location.pathname || `/thread/${threadId ?? ''}`,
-        search: tagEditorSearch(
-          location.search,
-          open ? TAG_EDITOR_THREAD : null,
-        ),
-        hash: location.hash,
-      },
-      { replace: true },
-    )
-  }
 
   const boundaryQuery = useReadingBoundaries(threadId ? [threadId] : [])
   // Canonical explanations are only produced while the evaluator is enabled.
@@ -89,6 +75,7 @@ export default function ThreadDetailView() {
       boundaryQuery.data?.threads[threadId]?.state === 'unavailable')
   const legacyBlockingInfo = useThreadBlockingInfo(canonicalBoundaryUnavailable ? threadId : null)
   const { data: thread, error: threadError, refetch } = useThread(threadId)
+  const seriesTags = useEffectiveTags('Thread', thread?.id ?? null)
   const {
     connectedThreads,
     isPending: connectedPending,
@@ -260,6 +247,15 @@ export default function ThreadDetailView() {
     issuesQuery,
   })
 
+  // An inherited-source deep link (`?tagEditor=thread`) opens the canonical
+  // Edit Series workflow with its Tags section focused, then clears the param
+  // so a refresh does not re-open the editor (#8260).
+  useEffect(() => {
+    if (!threadTagEditorRequested || !thread) return
+    openEditModal()
+    navigate({ search: tagEditorSearch(location.search, null) }, { replace: true })
+  }, [threadTagEditorRequested, thread, openEditModal, navigate, location.search])
+
   function handleToggleIssues() {
     setIssuesExpanded((prev) => !prev)
   }
@@ -371,12 +367,19 @@ export default function ThreadDetailView() {
 
 
         <div className="surface-panel p-3 md:p-4 space-y-2">
-          <TagSection
-            targetType="Thread"
-            targetId={thread.id}
-            targetLabel={thread.title}
-            editorOpen={threadTagEditorRequested}
-            onEditorOpenChange={setThreadTagEditorOpen}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-bold text-[var(--theme-text-muted)]">
+              Tags
+            </span>
+          </div>
+          {/* Series tags stay visible here read-only; editing them enters the
+              canonical Edit Series workflow (#8260). */}
+          <TagChips
+            data={seriesTags.data}
+            isPending={seriesTags.isPending}
+            isError={seriesTags.isError}
+            label="Tags"
+            onRetry={() => void seriesTags.refetch()}
           />
         </div>
 
@@ -450,6 +453,7 @@ export default function ThreadDetailView() {
         handleEditSubmit={handleEditSubmit}
         setIsDependencyOpen={setIsDependencyOpen}
         setHasPendingIssueEdits={setHasPendingIssueEdits}
+        openSeriesTagsOnOpen={threadTagEditorRequested}
       />
 
       <DiscardEditsModal
