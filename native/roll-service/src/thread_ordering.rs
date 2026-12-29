@@ -1,21 +1,19 @@
-//! Same-path Rust cutover for the browser-called thread ordering and
-//! dependency-inspection reads (#4832, part B).
+//! Thread ordering and dependency-inspection reads (#4832, part B).
 //!
-//! Preserves the frozen Python wire contract (the oracle is
-//! `app/api/dependency.py`, `app/api/issue.py`, `app/api/reading_orders.py`,
-//! `app/services/dependency_service.py`, `comic_pile/dependencies.py` and
-//! `app/services/reading_order_service.py`) at the identical HTTP methods and
-//! paths:
-//!
-//! * `GET  /api/v1/threads/{thread_id}/dependency-order-check`
+//! The v1 thread ordering and dependency-inspection routes
+//! (`GET /api/v1/threads/{thread_id}/dependency-order-check`,
+//! `POST /api/v1/threads/{thread_id}:getBlockingInfo`,
+//! `POST /api/v1/threads:getBlockingInfo`,
+//! `GET /api/v1/threads/{thread_id}/connected`,
+//! `GET /api/v1/threads/{thread_id}/issues:validateOrder` and
+//! `GET /api/v1/threads/{thread_id}/reading-orders`) are retired (#5979/#6766)
+//! and terminate at the native JSON 404.
 //!
 //! The canonical v2 replacements are the only surface for blocking and related
 //! threads: `GET /api/v2/threads/{thread_id}/eligibility`,
-//! `POST /api/v2/threads:explainEligibility` and
-//! `GET /api/v2/threads/{thread_id}/connections`. Their v1 aliases
-//! (`POST /api/v1/threads/{thread_id}:getBlockingInfo`,
-//! `POST /api/v1/threads:getBlockingInfo`, `GET /api/v1/threads/{thread_id}/connected`)
-//! retired in #5979 and now terminate at the native JSON 404.
+//! `POST /api/v2/threads:explainEligibility`,
+//! `GET /api/v2/threads/{thread_id}/connections` and
+//! `GET /api/v2/threads/{thread_id}/readingOrders`.
 //!
 //! Every handler is a read, so there are no transactions or side effects to
 //! preserve; each handler is owner-scoped on every statement.
@@ -113,37 +111,6 @@ pub struct ConnectedThreadInfo {
 pub struct ThreadConnectedResponse {
     pub thread_id: i32,
     pub connected_threads: Vec<ConnectedThreadInfo>,
-}
-
-/// Python `DependencyOrderRequirement`.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct DependencyOrderRequirement {
-    pub issue_id: i32,
-    pub issue_number: String,
-    pub position: i32,
-}
-
-/// Python `DependencyOrderConflict`.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct DependencyOrderConflict {
-    pub issue_id: i32,
-    pub issue_number: String,
-    pub position: i32,
-    pub dependency_requires_before: Vec<DependencyOrderRequirement>,
-    pub conflict: String,
-}
-
-/// Python `ThreadDependencyOrderCheckResponse`.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct ThreadDependencyOrderCheckResponse {
-    pub thread_id: i32,
-    pub conflicts: Vec<DependencyOrderConflict>,
-}
-
-/// Python `IssueOrderValidationResponse`.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
-pub struct IssueOrderValidationResponse {
-    pub warnings: Vec<String>,
 }
 
 /// Python `ReadingOrderItemResponse`.
@@ -391,103 +358,6 @@ pub(crate) fn parse_batch_thread_ids(body: &[u8]) -> Result<Vec<i64>, ApiError> 
         }
     }
     Ok(ids)
-}
-
-// ---------------------------------------------------------------------------
-// Dependency order check / validate order
-// ---------------------------------------------------------------------------
-
-const IN_THREAD_ORDER_SQL: &str = "SELECT t.title, si.id, si.issue_number, si.position, \
-            ti.id, ti.issue_number, ti.position \
-     FROM dependencies d \
-     JOIN issues si ON si.id = d.source_issue_id \
-     JOIN issues ti ON ti.id = d.target_issue_id \
-     JOIN threads t ON t.id = si.thread_id \
-     WHERE t.id = $1 AND t.user_id = $2 AND ti.thread_id = t.id \
-       AND si.position >= ti.position \
-     ORDER BY si.position, ti.position, d.id";
-
-/// Serve `GET /api/v1/threads/{thread_id}/dependency-order-check`.
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}/dependency-order-check",
-    tag = "dependencies",
-    operation_id = "thread_ordering_dependency_order_check",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Dependency edges that disagree with issue positions", body = ThreadDependencyOrderCheckResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub async fn check_thread_dependency_order(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    thread_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<ThreadDependencyOrderCheckResponse>, ApiError> {
-    let thread_id = parse_thread_id(thread_id)?;
-    let connection = db::checkout(&state).await?;
-    require_owned_thread(&**connection, user, thread_id).await?;
-    let rows = connection
-        .query(IN_THREAD_ORDER_SQL, &[&thread_id, &user.id()])
-        .await
-        .map_err(db::query_error)?;
-    let conflicts = rows
-        .iter()
-        .map(|row| {
-            let source_position: i32 = row.get(3);
-            let target_position: i32 = row.get(6);
-            DependencyOrderConflict {
-                issue_id: row.get(1),
-                issue_number: row.get(2),
-                position: source_position,
-                dependency_requires_before: vec![DependencyOrderRequirement {
-                    issue_id: row.get(4),
-                    issue_number: row.get(5),
-                    position: target_position,
-                }],
-                conflict: format!(
-                    "position {source_position} comes after issue at position {target_position}, but dependency says it must come before"
-                ),
-            }
-        })
-        .collect();
-    Ok(Json(ThreadDependencyOrderCheckResponse {
-        thread_id,
-        conflicts,
-    }))
-}
-
-/// Serve `GET /api/v1/threads/{thread_id}/issues:validateOrder`.
-pub async fn validate_issue_order(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    thread_id: Result<Path<String>, PathRejection>,
-) -> Result<Json<IssueOrderValidationResponse>, ApiError> {
-    let thread_id = parse_thread_id(thread_id)?;
-    let connection = db::checkout(&state).await?;
-    require_owned_thread(&**connection, user, thread_id).await?;
-    let rows = connection
-        .query(IN_THREAD_ORDER_SQL, &[&thread_id, &user.id()])
-        .await
-        .map_err(db::query_error)?;
-    let warnings = rows
-        .iter()
-        .map(|row| {
-            let title: String = row.get(0);
-            let source_number: String = row.get(2);
-            let source_position: i32 = row.get(3);
-            let target_number: String = row.get(5);
-            let target_position: i32 = row.get(6);
-            format!(
-                "In thread \"{title}\", issue #{source_number} (position {source_position}) blocks issue #{target_number} (position {target_position}). Position is canonical for in-thread order."
-            )
-        })
-        .collect();
-    Ok(Json(IssueOrderValidationResponse { warnings }))
 }
 
 // ---------------------------------------------------------------------------
@@ -989,64 +859,10 @@ pub async fn get_thread_reading_orders_v2(
 }
 
 /// The canonical v2 thread reading-order read, registered and documented from
-/// its handler (#6756). The retained v1 aliases stay in the same-path contract.
+/// its handler (#6756). The v1 aliases are retired (#6766).
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(get_thread_reading_orders_v2))
-}
-
-// ---------------------------------------------------------------------------
-// OpenAPI documentation
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// OpenAPI document
-// ---------------------------------------------------------------------------
-
-/// OpenAPI document for the native same-path thread ordering surface.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    info(
-        title = "ComicPile native same-path thread ordering API",
-        version = "1.0.0",
-        description = "Generated contract for the native thread ordering and dependency-inspection handlers that retain their original method and path."
-    ),
-    paths(
-        check_thread_dependency_order
-    ),
-    components(schemas(
-        DependencyOrderRequirement,
-        DependencyOrderConflict,
-        ThreadDependencyOrderCheckResponse,
-        IssueOrderValidationResponse,
-        ReadingOrderItemResponse,
-        ReadingOrderResponse,
-        ThreadReadingOrdersResponse
-    )),
-    modifiers(&ThreadOrderingSecurityAddon)
-)]
-pub struct ThreadOrderingApi;
-
-struct ThreadOrderingSecurityAddon;
-impl utoipa::Modify for ThreadOrderingSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
-}
-
-/// Emit the same-path native thread ordering contract.
-pub fn thread_ordering_openapi() -> utoipa::openapi::OpenApi {
-    use utoipa::OpenApi;
-    ThreadOrderingApi::openapi()
 }
 
 #[cfg(test)]
@@ -1133,30 +949,4 @@ mod tests {
         assert!(cyclic_components(&edges).is_empty());
     }
 
-    #[test]
-    fn contract_documents_every_operation_and_stays_current() {
-        let document = serde_json::to_value(thread_ordering_openapi()).unwrap();
-        // Still mounted: the v1 dependency order check has no v2 replacement
-        // yet, so it stays documented from the same-path contract.
-        let path = "/api/v1/threads/{thread_id}/dependency-order-check";
-        assert!(document["paths"].get(path).is_some(), "{path}");
-        for retired in [
-            "/api/v1/threads/{thread_id}:getBlockingInfo",
-            "/api/v1/threads:getBlockingInfo",
-            "/api/v1/threads/{thread_id}/connected",
-            // #6756: #5958 retired these v1 reads without a shim; the inner
-            // router answers 404 (see `retired_unowned_legacy_routes...` in
-            // `lib.rs`), so their documentation-only operations are gone.
-            "/api/v1/threads/{thread_id}/issues:validateOrder",
-            "/api/v1/threads/{thread_id}/reading-orders",
-        ] {
-            assert!(
-                document["paths"].get(retired).is_none(),
-                "retired v1 operation {retired} must not be published"
-            );
-        }
-        let expected = include_str!("../../contracts/thread-ordering-v1.openapi.json");
-        let generated = thread_ordering_openapi().to_pretty_json().unwrap();
-        assert_eq!(expected.trim_end(), generated.trim_end());
-    }
 }

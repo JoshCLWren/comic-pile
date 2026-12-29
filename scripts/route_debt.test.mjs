@@ -98,14 +98,15 @@ test('derived families are longest-prefix first so first-match dispositions matc
       family.prefix,
     );
   }
-  // Concrete regression: the specific dependency-order-check family must
-  // not be shadowed by the /api/v1/threads umbrella.
+  // Concrete regression: the retired dependency-order-check route now
+  // resolves to the /api/v1/threads umbrella (it is no longer a live
+  // family after #6766 retired the remaining v1 thread mounts).
   assert.deepEqual(
     dispositionOf(firstMatch(derived.families, '/api/v1/threads/{thread_id}/dependency-order-check')),
     {
-      prefix: '/api/v1/threads/{thread_id}/dependency-order-check',
-      owner_issue: 5709,
-      replacement: 'GET /api/v2/dependencies/blocked',
+      prefix: '/api/v1/threads',
+      owner_issue: 4832,
+      replacement: 'GET|POST|PATCH|DELETE /api/v2/threads[/{thread_id}]',
     },
   );
 });
