@@ -89,8 +89,8 @@ for (const viewport of VIEWPORTS) {
     const winner = grid.locator('[data-thread-id="5"]')
     await expect(winner).toHaveCount(1)
 
-    // Let the grid animation travel and settle.
-    await page.clock.runFor(2000)
+    // Let the grid animation travel and settle (reveal fires at 1500ms).
+    await page.clock.runFor(1400)
 
     await expect.poll(async () => winner.getAttribute('data-selected')).toBe('true')
     await expect.poll(async () => grid.getAttribute('data-settled')).toBe('true')
@@ -104,7 +104,8 @@ for (const viewport of VIEWPORTS) {
     })
     expect(overflow).toBeLessThanOrEqual(1)
 
-    // The revealed result is the same pre-decided comic.
+    // Cross the reveal boundary and confirm the same pre-decided comic is shown.
+    await page.clock.runFor(200)
     await expect(page.getByTestId('comic-header-title').first()).toContainText('Stage Comic 5', { timeout: 10_000 })
 
     await page.clock.resume()
@@ -156,13 +157,13 @@ test('grid highlight reduced motion shows static selected winner with no travel'
   await expect(winner).toHaveAttribute('data-selected', 'true')
   await expect(winner).toContainText('Selected')
 
-  // No travel: highlight stays on winner (no intermediate movement).
-  await page.clock.runFor(200)
+  // No travel before reveal: highlight stays on winner (no intermediate movement).
+  await page.clock.runFor(100)
   await expect(winner).toHaveAttribute('data-selected', 'true')
   await expect(grid.locator('[data-thread-id="1"]')).toHaveAttribute('data-selected', 'false')
 
-  // Reveal completes and shows the same pre-decided comic.
-  await page.clock.runFor(500)
+  // Reveal completes (150ms) and shows the same pre-decided comic.
+  await page.clock.runFor(100)
   await expect(page.getByTestId('comic-header-title').first()).toContainText('Stage Comic 5', { timeout: 10_000 })
   await page.clock.resume()
 })
