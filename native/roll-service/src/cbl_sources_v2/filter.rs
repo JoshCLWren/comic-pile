@@ -9,14 +9,6 @@ impl std::fmt::Display for CatalogError {
             Self::InvalidFolder(message) | Self::Validation(message) => {
                 write!(formatter, "{message}")
             }
-            Self::FolderNotFound(folder) => write!(formatter, "CBL folder not found: {folder}"),
-            Self::ValidationItems(items) => write!(
-                formatter,
-                "{}",
-                items
-                    .first()
-                    .map_or_else(|| "invalid query".to_string(), |item| item.msg.clone())
-            ),
             Self::Unavailable => write!(
                 formatter,
                 "The shared CBL catalog is temporarily unavailable."

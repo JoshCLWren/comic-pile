@@ -32,7 +32,7 @@ function renderBuilder(ui: ReactElement) {
   return render(ui, { wrapper: ToastStubProvider })
 }
 
-const thread: Thread = { id: 1, title: 'Target', issues_remaining: 1, total_issues: 3, next_unread_issue_id: null, reading_progress: null, queue_position: 1, status: 'active', is_blocked: false, blocking_reasons: [], last_rating: null, last_activity_at: null, notes: null, is_test: false, created_at: 'now' }
+const thread: Thread = { id: 1, title: 'Target', issues_remaining: 1, total_issues: 3, next_unread_issue_id: null, reading_progress: null, queue_position: 1, status: 'active', is_blocked: false, blocking_reasons: [], last_rating: null, last_activity_at: null, notes: null, is_test: false, created_at: 'now', manual_creator_credits: [] }
 // The list endpoint returns the canonical list-item contract; the detail-only
 // fields on `thread` are ignored by its consumers.
 const listThread: ThreadListItem = { ...thread, manual_creator_credits: [], tags: [] }

@@ -9,8 +9,9 @@
 //! * `PATCH /api/v2/readingOrderGroups/{group_id}`
 //! * `DELETE /api/v2/readingOrderGroups/{group_id}`
 //!
-//! The retained same-path order operation stays on its established path:
-//! * `PUT /api/v1/reading-order-groups/{group_id}/order`
+//! The v1 reading-order-group order operation
+//! (`PUT /api/v1/reading-order-groups/{group_id}/order`) is retired (#6766)
+//! and returns the native JSON 404.
 //!
 //! The membership operations moved to their v2-only resources in #5711:
 //!
@@ -1817,79 +1818,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(remove_member))
 }
 
-// ---------------------------------------------------------------------------
-// OpenAPI documentation
-// ---------------------------------------------------------------------------
-
-/// Documentation-only operation for setting crossover order.
-#[utoipa::path(
-    put,
-    path = "/api/v1/reading-order-groups/{group_id}/order",
-    tag = "reading-order-groups",
-    operation_id = "dependency_groups_set_order",
-    params(("group_id" = i32, Path, description = "Owned group identifier")),
-    request_body = DependencyGroupOrderUpdateRequest,
-    responses(
-        (status = 200, description = "Updated group with reordered memberships", body = DependencyGroupResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Group, issue, or membership not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn set_group_order_documentation() {}
-
-/// OpenAPI document for the native same-path reading-order-group surface.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    info(
-        title = "ComicPile native same-path reading-order-groups API",
-        version = "1.0.0",
-        description = "Generated contract for the native reading-order-group handlers that retain their original method and path."
-    ),
-    paths(set_group_order_documentation),
-    components(schemas(
-        DependencyGroupCreateRequest,
-        DependencyGroupUpdateRequest,
-        DependencyGroupMemberCreateRequest,
-        DependencyGroupIssueRangeCreateRequest,
-        DependencyGroupOrderUpdateRequest,
-        DependencyGroupOrderItem,
-        DependencyGroupIssueRangeResponse,
-        DependencyGroupMemberResponse,
-        DependencyGroupResponse,
-        DependencyGroupSummary,
-        DependencyGroupDetailMemberResponse,
-        DependencyGroupDetailResponse
-    )),
-    modifiers(&DependencyGroupsSecurityAddon)
-)]
-pub struct DependencyGroupsApi;
-
-struct DependencyGroupsSecurityAddon;
-impl utoipa::Modify for DependencyGroupsSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
-}
-
-/// Emit the same-path native reading-order-groups contract.
-pub fn dependency_groups_openapi() -> utoipa::openapi::OpenApi {
-    use utoipa::OpenApi;
-    DependencyGroupsApi::openapi()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2311,32 +2239,6 @@ mod tests {
         assert_eq!(ApiError::status(&error), StatusCode::NOT_FOUND);
     }
 
-    #[test]
-    fn contract_documents_every_operation_and_stays_current() {
-        let document = serde_json::to_value(dependency_groups_openapi()).unwrap();
-        // Only the retained same-path order operation stays on v1; CRUD moved
-        // to the canonical v2 collection in #5710.
-        assert!(document["paths"]
-            .get("/api/v1/reading-order-groups/{group_id}/order")
-            .is_some());
-        // The membership and CRUD operations are v2-only: their retired v1
-        // URLs must not remain documented as live operations.
-        for path in [
-            "/api/v1/reading-order-groups/",
-            "/api/v1/reading-order-groups/{group_id}",
-            "/api/v1/reading-order-groups/{group_id}/detail",
-            "/api/v1/reading-order-groups/threads/{thread_id}/groups",
-            "/api/v1/reading-order-groups/{group_id}/issue-ranges",
-            "/api/v1/reading-order-groups/{group_id}/members",
-            "/api/v1/reading-order-groups/{group_id}/members/{member_id}",
-            "/api/v1/reading-order-groups/{group_id}/plans",
-        ] {
-            assert!(document["paths"].get(path).is_none(), "{path}");
-        }
-        let expected = include_str!("../../contracts/reading-order-groups-v1.openapi.json");
-        let generated = dependency_groups_openapi().to_pretty_json().unwrap();
-        assert_eq!(expected.trim_end(), generated.trim_end());
-    }
 
     #[test]
     fn v2_contract_documents_collection_crud_without_detail_action() {

@@ -54,14 +54,6 @@
       ]
     },
     {
-      "bucket": "unversioned_operations",
-      "method": "GET",
-      "path": "/api/threads/{thread_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/threads/[0-9]+$",
-      "exclude_from_inventory": true
-    },
-    {
       "bucket": "v1_operations",
       "method": "PUT",
       "path": "/api/v1/threads/{thread_id}",
@@ -90,25 +82,25 @@
         "owner_issue": 5972,
         "replacement": "GET /api/v2/threads/{thread_id}",
         "rollout_status": "pinned-404",
-        "notes": "#5972: the v1 detail read is retired; the explicit 404 tombstone overlaps the still-owned POST action dispatcher and must not answer 405."
+        "notes": "#5972: the v1 detail read is retired; the explicit 404 tombstone overlaps the retired POST action dispatcher pin and must not answer 405."
       },
       "PUT /api/v1/threads/{thread_id}": {
         "owner_issue": 5958,
         "replacement": "retire-without-replacement",
         "rollout_status": "pinned-404",
-        "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+        "notes": "#5958: explicit 404 tombstone; overlaps the retired GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
       },
       "DELETE /api/v1/threads/{thread_id}": {
         "owner_issue": 5958,
         "replacement": "retire-without-replacement",
         "rollout_status": "pinned-404",
-        "notes": "#5958: explicit 404 tombstone; overlaps the still-registered GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
+        "notes": "#5958: explicit 404 tombstone; overlaps the retired GET /api/v1/threads/{thread_id} 404 pin and must not answer 405."
       },
       "POST /api/v1/threads/{thread_id}": {
-        "owner_issue": 5707,
-        "replacement": "POST /api/v2/threads/{thread_id}/issues | PATCH /api/v2/issues/{issue_id}",
-        "rollout_status": "slice-open",
-        "notes": "#5958: retained only for the still-open #5707/#5707 custom actions; the closed-owner slices are gone."
+        "owner_issue": 6766,
+        "replacement": "retire-without-replacement",
+        "rollout_status": "pinned-404",
+        "notes": "#6766: the v1 thread action dispatcher is retired; the explicit 404 tombstone overlaps the retired GET/PUT/DELETE pins and must not answer 405."
       }
     },
     "retired_cross_references": [
@@ -119,7 +111,7 @@
         "status": "not-live",
         "disposition": "retire-without-replacement",
         "retired_by_issue": 5958,
-        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps the retired v1 method pins on the path."
       },
       {
         "issue": 5703,
@@ -128,7 +120,7 @@
         "status": "not-live",
         "disposition": "retire-without-replacement",
         "retired_by_issue": 5958,
-        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps a still-owned v1 catch-all."
+        "notes": "#5958: retired; retained only as an explicit 404 tombstone because it overlaps the retired v1 method pins on the path."
       },
       {
         "issue": 4335,
@@ -163,8 +155,17 @@
         "path": "/api/v1/threads/{thread_id}",
         "status": "not-live",
         "disposition": "GET /api/v2/threads/{thread_id}",
-        "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress because the POST action dispatcher still owns the path.",
+        "notes": "#5972: retired the v1 thread detail read after the canonical v2 detail read landed (#5970); retained only as an explicit 404 tombstone in the Rust router and ingress so the retired method pins on the path never answer 405.",
         "retired_by_issue": 5972
+      },
+      {
+        "issue": 6766,
+        "method": "GET",
+        "path": "/api/threads/{thread_id}",
+        "status": "not-live",
+        "disposition": "GET /api/v2/threads/{thread_id}",
+        "notes": "#6766: retired the unversioned thread detail alias with the remaining v1/unversioned thread mounts; no shim remains.",
+        "retired_by_issue": 6766
       }
     ]
   }
