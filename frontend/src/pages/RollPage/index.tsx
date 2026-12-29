@@ -124,15 +124,7 @@ export default function RollPage() {
   const auth = useContext(AuthContext)
   const pendingUserId = auth?.user?.id ?? null
   const pendingSelection = useRollPendingSelectionController(pendingUserId)
-  const selectionAnimation = useSelectionAnimationPreference({
-    enabled: auth?.authState?.status === 'authenticated',
-  })
-
-  const selectionAnimationPreferenceRef = useRef(selectionAnimation.preference)
-  selectionAnimationPreferenceRef.current = selectionAnimation.preference
-  const selectionAnimationUnlockRef = useRef(selectionAnimation.unlock)
-  selectionAnimationUnlockRef.current = selectionAnimation.unlock
-
+  const selectionAnimation = useSelectionAnimationPreference({ enabled: auth?.authState?.status === 'authenticated' })
   // Eligible-pool surface migration (#4719): the scoped resource owns the
   // ordered thread ids for the current die, with the browser snooze cookie
   // passed exactly as Roll's offer sends it.
@@ -326,10 +318,7 @@ export default function RollPage() {
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
-    getPoolSize: () => committedPool.pool.length,
-    getSelectionAnimationPreference: () => selectionAnimationPreferenceRef.current,
-    getSelectionAnimationUnlock: () => selectionAnimationUnlockRef.current,
-    reducedMotion,
+    getPoolSize: () => committedPool.pool.length, getSelectionAnimationPreference: () => selectionAnimation.preference, getSelectionAnimationUnlock: () => selectionAnimation.unlock, reducedMotion,
   })
 
   const modals = useRollModals({
