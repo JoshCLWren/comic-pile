@@ -679,7 +679,7 @@ export default function RollPage() {
               presentation={{
                 isRolling: state.isRolling,
                 dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die'
-                  ? <RollSelectionAnimationSlot animationId={actions.selectionAnimation.id} isRolling={state.isRolling} winner={actions.selectionAnimationWinner} pool={pool} cardItems={cardItems} reducedMotion={reducedMotion} />
+                  ? <RollSelectionAnimationSlot animationId={actions.selectionAnimation.id} isRolling={state.isRolling} winner={actions.selectionAnimationWinner} pool={pool} cardItems={cardItems} reducedMotion={reducedMotion} winnerThreadId={pendingSelection.selection?.threadId ?? null} />
                   : (
                     <RollDiceButton
                       // A count that is still loading is not a reason to disable

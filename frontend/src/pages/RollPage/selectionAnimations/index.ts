@@ -4,6 +4,7 @@ export { GridHighlightAnimation, gridCandidatesFromPool } from './GridHighlightA
 export type { GridHighlightCandidate } from './GridHighlightAnimation'
 export { LongboxFlipAnimation } from './LongboxFlipAnimation'
 export type { LongboxCandidate } from './LongboxFlipAnimation'
+export { SpinnerWheelSelectionAnimation } from './SpinnerWheelSelectionAnimation'
 export {
   getSelectionAnimationPreference,
   getSelectionAnimationUnlock,
