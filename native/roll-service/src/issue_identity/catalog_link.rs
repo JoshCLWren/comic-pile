@@ -123,6 +123,7 @@ mod tests {
             .await
             .expect("link mappings");
         tx.commit().await.expect("commit");
+        drop(conn);
 
         let conn = db::checkout(&state).await.expect("read connection");
         let rows = conn
@@ -156,6 +157,7 @@ mod tests {
             .get(0);
         assert_eq!(catalog_issue_count, 1);
         assert_eq!(catalog_series_count, 1);
+        drop(conn);
 
         // A second run changes nothing.
         let mut conn2 = db::checkout(&state).await.expect("connection2");
@@ -164,6 +166,8 @@ mod tests {
             .await
             .expect("relink mappings");
         tx2.commit().await.expect("commit2");
+        drop(conn2);
+
         let conn = db::checkout(&state).await.expect("read connection2");
         let catalog_issue_count2: i64 = conn
             .query_one("SELECT COUNT(*) FROM catalog_issues", &[])
