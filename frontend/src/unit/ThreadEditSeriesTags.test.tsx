@@ -3,7 +3,7 @@
  * the canonical Edit Series workflow, and an issue inside Edit Series can be
  * tagged on its own without tagging the series or sibling issues.
  */
-import { render, screen, waitFor } from '../test/renderWithQueryClient'
+import { render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -154,7 +154,7 @@ it('assigns the existing private physical tag to the series within Edit Series, 
   await waitFor(() => expect(screen.getByText(/Added “Physical”.|Used existing tag/)).toBeInTheDocument())
   expect(assignmentBodies()).toEqual([{ target_type: 'Thread', target_id: 1 }])
 
-  await user.click(screen.getByRole('button', { name: 'Remove tag Physical' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Edit Series' })).getByRole('button', { name: 'Remove tag Physical' }))
   await waitFor(() => expect(screen.getByText(/Removed “Physical”.|Removed direct/)).toBeInTheDocument())
   expect(deletePaths()).toEqual(['/api/v2/tags/1/assignments/Thread/1'])
 })
@@ -178,7 +178,7 @@ it('tags one issue inside Edit Series without tagging the series or siblings (#8
   // Exactly one assignment, targeting issue #5 alone: no series, no sibling.
   expect(assignmentBodies()).toEqual([{ target_type: 'Issue', target_id: 5 }])
 
-  await user.click(screen.getByRole('button', { name: 'Remove tag Physical' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Edit Series' })).getByRole('button', { name: 'Remove tag Physical' }))
   await waitFor(() => expect(screen.getByText(/Removed “Physical”.|Removed direct/)).toBeInTheDocument())
   expect(deletePaths()).toEqual(['/api/v2/tags/1/assignments/Issue/5'])
 })
