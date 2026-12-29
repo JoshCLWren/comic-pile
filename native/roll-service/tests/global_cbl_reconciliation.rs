@@ -65,8 +65,8 @@ async fn seed_migration_snapshot(state: &Arc<AppState>) {
     conn.execute(
         r#"
         INSERT INTO global_cbl_migration_snapshot_entries
-          (snapshot_id, ordinal, "position", issue_id, is_checkpoint, gate)
-        SELECT s.id, v.ord, v.pos, v.issue, false, v.gate
+          (snapshot_id, ordinal, "position", issue_id, gate)
+        SELECT s.id, v.ord, v.pos, v.issue, v.gate
         FROM global_cbl_migration_snapshots s
         CROSS JOIN (VALUES (0, 0, 7101, 'none'), (1, 1, 7102, 'after_previous'), (2, 2, 7103, 'none')) AS v(ord, pos, issue, gate)
         WHERE s.custom_cbl_list_id = 9501
@@ -162,13 +162,7 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
     .await
     .unwrap();
     conn.execute(
-        "INSERT INTO global_cbl_personal_snapshot_sequence_entries (snapshot_id, ordinal, \"position\", identity_key, external_issue_identity_id, issue_id, is_checkpoint, gate)          SELECT $1, x.ordinal, (x.e->>'position')::integer, x.e->>'identity_key', (x.e->>'external_issue_identity_id')::integer, (x.e->>'issue_id')::integer, COALESCE(x.e->>'is_checkpoint', 'false')::boolean, COALESCE(x.e->>'gate', 'none')          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          ON CONFLICT (snapshot_id, ordinal) DO NOTHING",
-        &[&snap_id, &seq_json],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO global_cbl_personal_snapshot_sequence_targets (snapshot_id, entry_ordinal, ordinal, issue_id)          SELECT $1, x.ordinal, t.ordinal, (t.v #>> '{}')::integer          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          CROSS JOIN LATERAL jsonb_array_elements(x.e->'checkpoint_target_issue_ids') WITH ORDINALITY AS t(v, ordinal)          ON CONFLICT (snapshot_id, entry_ordinal, ordinal) DO NOTHING",
+        "INSERT INTO global_cbl_personal_snapshot_sequence_entries (snapshot_id, ordinal, \"position\", identity_key, external_issue_identity_id, issue_id, gate)          SELECT $1, x.ordinal, (x.e->>'position')::integer, x.e->>'identity_key', (x.e->>'external_issue_identity_id')::integer, (x.e->>'issue_id')::integer, COALESCE(x.e->>'gate', 'none')          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          ON CONFLICT (snapshot_id, ordinal) DO NOTHING",
         &[&snap_id, &seq_json],
     )
     .await
@@ -329,13 +323,7 @@ async fn altered_sequence_and_personal_state_are_detected_and_attributed() {
     .await
     .unwrap();
     conn.execute(
-        "INSERT INTO global_cbl_personal_snapshot_sequence_entries (snapshot_id, ordinal, \"position\", identity_key, external_issue_identity_id, issue_id, is_checkpoint, gate)          SELECT $1, x.ordinal, (x.e->>'position')::integer, x.e->>'identity_key', (x.e->>'external_issue_identity_id')::integer, (x.e->>'issue_id')::integer, COALESCE(x.e->>'is_checkpoint', 'false')::boolean, COALESCE(x.e->>'gate', 'none')          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          ON CONFLICT (snapshot_id, ordinal) DO NOTHING",
-        &[&snap_id, &seq_json],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO global_cbl_personal_snapshot_sequence_targets (snapshot_id, entry_ordinal, ordinal, issue_id)          SELECT $1, x.ordinal, t.ordinal, (t.v #>> '{}')::integer          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          CROSS JOIN LATERAL jsonb_array_elements(x.e->'checkpoint_target_issue_ids') WITH ORDINALITY AS t(v, ordinal)          ON CONFLICT (snapshot_id, entry_ordinal, ordinal) DO NOTHING",
+        "INSERT INTO global_cbl_personal_snapshot_sequence_entries (snapshot_id, ordinal, \"position\", identity_key, external_issue_identity_id, issue_id, gate)          SELECT $1, x.ordinal, (x.e->>'position')::integer, x.e->>'identity_key', (x.e->>'external_issue_identity_id')::integer, (x.e->>'issue_id')::integer, COALESCE(x.e->>'gate', 'none')          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(e, ordinal)          ON CONFLICT (snapshot_id, ordinal) DO NOTHING",
         &[&snap_id, &seq_json],
     )
     .await

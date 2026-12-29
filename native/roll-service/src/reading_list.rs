@@ -125,12 +125,6 @@ pub struct ReadingListWrite {
     pub issue_ids: Vec<i32>,
     #[serde(default)]
     pub entry_intents: Option<BTreeMap<i32, ReadingListEntryIntent>>,
-    /// One-release compatibility (#7596): accepted from an open old browser
-    /// tab and ignored; never persisted. Remove next release.
-    #[serde(default)]
-    pub checkpoint_issue_ids: Option<Vec<i32>>,
-    #[serde(default)]
-    pub checkpoint_targets: Option<BTreeMap<i32, Vec<i32>>>,
     /// Creation has no predecessor changes to confirm; only update accepts
     /// them. A present value is rejected exactly like the Python create path.
     #[serde(default)]
