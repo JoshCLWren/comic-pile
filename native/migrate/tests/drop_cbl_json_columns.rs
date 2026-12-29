@@ -420,11 +420,21 @@ async fn the_drop_accepts_legitimate_replacement_and_source_link_drift() {
             "INSERT INTO public.issues
                (id, thread_id, issue_number, status, created_at, position)
              VALUES (7965612, {THREAD}, '3', 'unread', NOW(), 3);
+             INSERT INTO public.cbl_sources
+               (id, repository, revision_sha, synced_at, created_at, updated_at)
+             VALUES (7965620, 'fixture/drop', 'rev', NOW(), NOW(), NOW());
+             INSERT INTO public.cbl_source_lists
+               (id, source_id, source_path, name, declared_issue_count, content_hash,
+                revision_sha, active, created_at, updated_at)
+             VALUES (7965621, 7965620, 'a.cbl', 'A', 2, 'hash-a', 'rev', true, NOW(), NOW());
              INSERT INTO public.custom_cbl_replacement_snapshots
-               (id, user_id, target_list_id, before_state_json, after_state_json,
+               (id, user_id, list_id, source_list_id, source_revision_sha, source_content_hash,
+                list_version_before, list_version_after,
+                before_state_json, after_state_json,
                 response_json, undo_response_json, created_at)
              VALUES (
-               7965700, {USER}, {LIST},
+               7965700, {USER}, {LIST}, 7965621, 'rev', 'hash-a',
+               1, 2,
                '{{\"name\":null,\"description\":\"d\",\"mode\":null,\"entries\":[
                    {{\"issue_id\":{ISSUE1},\"position\":0,\"series_name\":\"Old name\",\"issue_number\":\"99\",\"is_checkpoint\":false,\"checkpoint_target_issue_ids\":[{ISSUE2},{ISSUE1}],\"gate\":\"none\",\"skipped\":false}},
                    {{\"issue_id\":999999,\"position\":1,\"series_name\":\"Gone\",\"issue_number\":\"1\",\"is_checkpoint\":false,\"checkpoint_target_issue_ids\":[],\"gate\":\"none\",\"skipped\":false}}
@@ -459,13 +469,6 @@ async fn the_drop_accepts_legitimate_replacement_and_source_link_drift() {
                (snapshot_id, updated_at)
              VALUES (7965700, '2026-01-01T00:00:00Z'::timestamptz);
 
-             INSERT INTO public.cbl_sources
-               (id, repository, revision_sha, synced_at, created_at, updated_at)
-             VALUES (7965620, 'fixture/drop', 'rev', NOW(), NOW(), NOW());
-             INSERT INTO public.cbl_source_lists
-               (id, source_id, source_path, name, declared_issue_count, content_hash,
-                revision_sha, active, created_at, updated_at)
-             VALUES (7965621, 7965620, 'a.cbl', 'A', 2, 'hash-a', 'rev', true, NOW(), NOW());
              INSERT INTO public.custom_cbl_source_links
                (id, user_id, cbl_source_list_id, custom_cbl_list_id,
                 source_revision_sha, source_content_hash, list_version,
