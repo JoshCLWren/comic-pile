@@ -342,7 +342,7 @@ async fn group_writers_serialize_with_sibling_issue_and_queue_writes() {
     };
     wait_for_queue_lock_waiters(&conn, user_id, 2).await;
 
-    // Sibling queue-affecting write: set current issue takes queue lock.
+    // Sibling queue-affecting write: a queue-order revision takes the queue lock.
     let sibling_queue = {
         let state = state.clone();
         let token = token.clone();
@@ -352,10 +352,10 @@ async fn group_writers_serialize_with_sibling_issue_and_queue_writes() {
                 &state,
                 authed(
                     "POST",
-                    &format!("/api/v1/threads/{thread_id}:setCurrentIssue"),
+                    "/api/v2/queue-orders",
                     &token,
                     &csrf,
-                    Some(json!({"issue_number": "2"})),
+                    Some(json!({"idempotency_key": "dependency-groups-sibling-queue"})),
                 ),
             )
             .await
@@ -380,7 +380,7 @@ async fn group_writers_serialize_with_sibling_issue_and_queue_writes() {
     );
     assert_eq!(
         s_queue_status,
-        StatusCode::OK,
+        StatusCode::CREATED,
         "sibling queue write deadlocked or errored: {s_queue_status} {s_queue_body:?}"
     );
 }

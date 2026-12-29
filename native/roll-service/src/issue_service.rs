@@ -999,81 +999,12 @@ pub(crate) async fn persist(
     Ok(result)
 }
 
-/// Generated OpenAPI document for the direct issue resource.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(issue_read_rate_documentation, issue_cards_documentation),
-    components(schemas(
-        IssueReadRateRequest,
-        IssueReadRateResponse,
-        IssueCardsRequest,
-        IssueCardsResponse,
-        IssueCard,
-        ThreadProgress,
-        RollLastRead,
-        crate::roll_resources::RollDieStateResponse,
-        crate::roll_resources::RollLastRoll
-    )),
-    modifiers(&IssueSecurityAddon)
-)]
-pub struct IssueApi;
-
-struct IssueSecurityAddon;
-impl utoipa::Modify for IssueSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
-}
-
-/// Documentation-only operation used to emit the generated PATCH contract.
-#[utoipa::path(
-    patch,
-    path = "/api/v2/issues/{issue_id}",
-    tag = "issues",
-    params(("issue_id" = i32, Path, description = "Exact owned issue identifier")),
-    request_body = IssueReadRateRequest,
-    responses(
-        (status = 200, description = "Reconciled issue and thread state", body = IssueReadRateResponse),
-        (status = 404, description = "Issue not found for this reader"),
-        (status = 409, description = "Idempotency key reused for a different action"),
-        (status = 422, description = "Invalid status, rating or idempotency key")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn issue_read_rate_documentation() {}
-
-/// Documentation-only operation used to emit the generated batch card contract.
-#[utoipa::path(
-    post,
-    path = "/api/v2/issues/cards",
-    tag = "issues",
-    request_body = IssueCardsRequest,
-    responses(
-        (status = 200, description = "Owner-scoped cards in request order", body = IssueCardsResponse),
-        (status = 422, description = "Invalid or unbounded issue id list")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn issue_cards_documentation() {}
-
 #[cfg(test)]
 mod tests {
     mod card_plan;
 
     use super::*;
     use axum::http::StatusCode;
-    use utoipa::OpenApi;
 
     #[path = "cover_parity_tests.rs"]
     mod cover_parity_tests;
@@ -2393,23 +2324,9 @@ mod tests {
     }
 
     #[test]
-    fn checked_in_openapi_contract_is_current() {
-        let generated = IssueApi::openapi()
-            .to_pretty_json()
-            .expect("serializable OpenAPI document");
-        let checked_in = include_str!("../../../native/contracts/issue-v2.openapi.json");
-        assert_eq!(
-            checked_in.trim_end(),
-            generated.trim_end(),
-            "Regenerate native/contracts/issue-v2.openapi.json with \
-             cargo run --example issue_openapi"
-        );
-    }
-
-    #[test]
     fn generated_openapi_declares_both_owner_scoped_issue_operations() {
-        let document =
-            serde_json::to_value(IssueApi::openapi()).expect("serializable OpenAPI document");
+        let document = serde_json::to_value(crate::openapi::canonical_openapi())
+            .expect("serializable OpenAPI document");
         let patch = &document["paths"]["/api/v2/issues/{issue_id}"]["patch"];
         assert_eq!(patch["security"][0]["HTTPBearer"], serde_json::json!([]));
         assert_eq!(
