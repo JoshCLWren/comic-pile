@@ -5452,34 +5452,6 @@
       "CustomCBLWrite": {
         "additionalProperties": false,
         "properties": {
-          "checkpoint_issue_ids": {
-            "description": "One-release compatibility (#7596): accepted from an open old browser\ntab and ignored; never persisted. Remove next release.",
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "checkpoint_targets": {
-            "additionalProperties": {
-              "items": {
-                "format": "int32",
-                "type": "integer"
-              },
-              "type": "array"
-            },
-            "propertyNames": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": [
-              "object",
-              "null"
-            ]
-          },
           "confirmed_predecessor_changes": {},
           "description": {
             "type": [
@@ -7388,13 +7360,6 @@
         "additionalProperties": false,
         "description": "One authored entry in a trusted definition edit.",
         "properties": {
-          "checkpoint_target_issue_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
           "external_issue_identity_id": {
             "format": "int32",
             "type": [
@@ -7408,10 +7373,6 @@
               "string",
               "null"
             ]
-          },
-          "is_checkpoint": {
-            "description": "One-release compatibility (#7596): accepted from an open old browser\ntab and ignored; never persisted. Remove next release.",
-            "type": "boolean"
           },
           "issue_id": {
             "format": "int32",
@@ -12404,34 +12365,6 @@
       "ReadingListWrite": {
         "additionalProperties": false,
         "properties": {
-          "checkpoint_issue_ids": {
-            "description": "One-release compatibility (#7596): accepted from an open old browser\ntab and ignored; never persisted. Remove next release.",
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "checkpoint_targets": {
-            "additionalProperties": {
-              "items": {
-                "format": "int32",
-                "type": "integer"
-              },
-              "type": "array"
-            },
-            "propertyNames": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": [
-              "object",
-              "null"
-            ]
-          },
           "confirmed_predecessor_changes": {
             "description": "Creation has no predecessor changes to confirm; only update accepts\nthem. A present value is rejected exactly like the Python create path."
           },
