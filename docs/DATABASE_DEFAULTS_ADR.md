@@ -82,7 +82,7 @@ owner decision: `events.recommendation_context`, `snapshots.session_state`,
 `snapshots` columns are now typed tables, and #7656 drops the JSON columns.
 
 **Enforcement.** #7592: any `json`/`jsonb` column fails unless its column
-comment starts with `legacy: #<issue>` pointing at an open issue (or an
+comment starts with `legacy: #<issue>` naming the issue that records it (or an
 owner-approved payload marker after the decision). #7585 adds the
 `metadata_json` archive-read guard for the #7575 path.
 

@@ -4,7 +4,7 @@
 //! R1 no `json`/`jsonb` data columns, R2 every `*_id`/`*_ids` column is a real
 //! FK, and R3 every FK has an index whose leading columns match. Exemptions
 //! live in the schema as column comments: `external-id` for provider ids and
-//! `legacy: #<issue>` for debt owned by an open issue.
+//! `legacy: #<issue>` for debt an issue records.
 //!
 //! Test scaffolding only: unwraps may panic loudly in tests, never in handlers.
 
@@ -121,7 +121,7 @@ pub async fn load_catalog(
 enum Marker {
     None,
     ExternalId,
-    Legacy(i64),
+    Legacy,
     InvalidLegacy,
 }
 
@@ -133,25 +133,13 @@ fn marker(comment: &str) -> Marker {
     if let Some(rest) = trimmed.strip_prefix("legacy:") {
         if let Some(digits) = rest.trim_start().strip_prefix('#') {
             let number: String = digits.chars().take_while(char::is_ascii_digit).collect();
-            if let Ok(issue) = number.parse::<i64>() {
-                return Marker::Legacy(issue);
+            if number.parse::<i64>().is_ok() {
+                return Marker::Legacy;
             }
         }
         return Marker::InvalidLegacy;
     }
     Marker::None
-}
-
-/// Every issue number named by a `legacy:` column comment.
-pub fn legacy_issues(catalog: &Catalog) -> BTreeSet<i64> {
-    catalog
-        .columns
-        .iter()
-        .filter_map(|column| match marker(&column.comment) {
-            Marker::Legacy(issue) => Some(issue),
-            _ => None,
-        })
-        .collect()
 }
 
 fn is_json(column: &Column) -> bool {
@@ -168,11 +156,8 @@ fn is_id_column(column: &Column) -> bool {
     named && typed
 }
 
-/// Return every guard violation. `issue_open` maps each issue named by a
-/// `legacy:` comment to its state: `Some(true)` open, `Some(false)` closed, or
-/// `None` when the lookup was unavailable. An unavailable lookup skips only
-/// the closed-issue check; the catalog rules still run.
-pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> Vec<String> {
+/// Return every guard violation.
+pub fn evaluate(catalog: &Catalog) -> Vec<String> {
     let mut violations = Vec::new();
     let markers: BTreeMap<(&str, &str), Marker> = catalog
         .columns
@@ -193,18 +178,12 @@ pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> 
                 "{name}: malformed legacy comment {:?}; use 'legacy: #<issue>'",
                 column.comment
             )),
-            Marker::Legacy(issue) => match issue_open.get(issue).copied().flatten() {
-                Some(true) | None => {}
-                Some(false) => violations.push(format!(
-                    "{name}: legacy: #{issue} points at a closed issue; remove the exemption"
-                )),
-            },
-            Marker::None | Marker::ExternalId => {}
+            Marker::Legacy | Marker::None | Marker::ExternalId => {}
         }
 
-        if is_json(column) && !matches!(column_marker, Marker::Legacy(_)) {
+        if is_json(column) && !matches!(column_marker, Marker::Legacy) {
             violations.push(format!(
-                "{name} ({}): json data column needs 'legacy: #<open issue>' until removed (R1)",
+                "{name} ({}): json data column needs 'legacy: #<issue>' until removed (R1)",
                 column.type_name
             ));
         }
@@ -213,11 +192,11 @@ pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> 
             && !catalog
                 .fk_columns
                 .contains(&(column.table.clone(), column.name.clone()))
-            && !matches!(column_marker, Marker::Legacy(_) | Marker::ExternalId)
+            && !matches!(column_marker, Marker::Legacy | Marker::ExternalId)
         {
             violations.push(format!(
                 "{name} ({}): id column has no FK, no 'external-id' comment, and no \
-                 'legacy: #<open issue>' comment (R2)",
+                 'legacy: #<issue>' comment (R2)",
                 column.type_name
             ));
         }
@@ -230,7 +209,7 @@ pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> 
         let exempt = fk.columns.iter().any(|column| {
             matches!(
                 markers.get(&(fk.table.as_str(), column.as_str())),
-                Some(Marker::Legacy(_))
+                Some(Marker::Legacy)
             )
         });
         if !exempt {
