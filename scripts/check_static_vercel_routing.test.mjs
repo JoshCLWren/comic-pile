@@ -149,7 +149,7 @@ test('derived catalogue keeps the relationship route and retired records', () =>
   assert.deepEqual(relationships.map(({method, runtime, owning_issue}) => [method, runtime, owning_issue]), [
     ['GET', 'native-rust', 6946],
   ]);
-  assert.equal(inventory.v1_operations.length, 7); // -1: retired v1 project-preview baseline row removed (#3678)
+  assert.equal(inventory.v1_operations.length, 0); // #6766: residual v1 reading-order-groups baseline rows retired with the Rust-only export
   assert.equal(inventory.unversioned_operations.length, 0);
   assert.equal(inventory.retired_legacy_operations.length, 6);
   const keys = inventory.operations.map(operation => `${operation.method} ${operation.path}`);

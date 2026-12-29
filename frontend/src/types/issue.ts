@@ -18,7 +18,7 @@ import type { components } from '../generated/openapi'
  * guard (`tests/test_frontend_server_contract_types.py`) fails when a
  * handwritten object shape reuses a generated schema name.
  */
-export type Issue = Omit<components['schemas']['IssueResponse'], 'status' | 'position'> & {
+export type Issue = Omit<components['schemas']['IssueDetailResponse'], 'status' | 'position' | 'on_sale_date'> & {
   /** Current reading status */
   status: 'unread' | 'read';
   /** Canonical one-based reading-order position when supplied by the API */
@@ -30,7 +30,7 @@ export type Issue = Omit<components['schemas']['IssueResponse'], 'status' | 'pos
   /**
    * Reader-entered on-sale day (`YYYY-MM-DD`) from the native issue read, or
    * `null` when unknown (#6656). Optional because queue-shaped payloads may omit
-   * it while the generated IssueResponse contract catches up.
+   * it while the generated IssueDetailResponse contract catches up.
    */
   on_sale_date?: string | null;
 };
@@ -44,7 +44,7 @@ export type Issue = Omit<components['schemas']['IssueResponse'], 'status' | 'pos
  * (the generated schema marks it optional only because it declares a default).
  */
 export type IssueListResponse = Omit<
-  components['schemas']['IssueListResponse'],
+  components['schemas']['ThreadIssueListResponse'],
   'issues' | 'next_page_token'
 > & {
   /** Array of issues for the current page */

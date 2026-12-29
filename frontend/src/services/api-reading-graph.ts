@@ -119,7 +119,7 @@ export interface ReadingGraphPreviewRequest {
   overlap_choices: ReadingGraphOverlapChoice[]
 }
 
-type NativeReadingGraphPreview = components['schemas']['NativeReadingGraphPreview']
+type NativeReadingGraphPreview = components['schemas']['ReadingGraphPreview']
 
 function asSeriesState(value: string): ReadingGraphSeriesState {
   if (value === 'continues' || value === 'waits' || value === 'mixed') return value

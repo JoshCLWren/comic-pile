@@ -58,7 +58,7 @@
         "path": "/api/v1/threads/{thread_id}:getBlockingInfo",
         "status": "not-live",
         "disposition": "GET /api/v2/threads/{thread_id}/eligibility",
-        "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher still owns #5707 actions.",
+        "notes": "#5979: removed the blocking-info action from the retained thread action dispatcher; the v2 eligibility read is the only surface. The dispatcher retired in #6766.",
         "retired_by_issue": 5979
       },
       {

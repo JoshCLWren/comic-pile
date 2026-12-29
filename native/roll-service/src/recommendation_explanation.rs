@@ -5,7 +5,7 @@
 //! no replacement endpoint; #5886 removed the unmounted handler's legacy
 //! `sessions` join. The deterministic projection from the persisted
 //! decision-time context (`app/services/recommendation_explanation.py`) and the
-//! response types remain as contract documentation and pure projection tests.
+//! response types remain as pure projection tests.
 #![forbid(unsafe_code)]
 use serde::Serialize;
 
@@ -13,7 +13,7 @@ use serde::Serialize;
 pub const MAX_EXPLANATIONS: usize = 5;
 
 /// One human-readable explanation element returned by the API.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExplainableFactor {
     /// Stable machine-readable code identifying the factor family.
     pub code: String,
@@ -24,7 +24,7 @@ pub struct ExplainableFactor {
 }
 
 /// Aggregate recommendation explanation for a single roll event.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize)]
 pub struct RecommendationExplanationResponse {
     /// The roll event whose recommendation context was explained.
     pub event_id: i32,
@@ -326,40 +326,6 @@ fn parse_context_value(context: Option<serde_json::Value>) -> Option<serde_json:
         other => other,
     }
 }
-
-/// Documentation-only operation for the mounted v1 same-path read.
-#[utoipa::path(
-    get,
-    path = "/api/v1/roll/events/{event_id}/recommendation-explanation",
-    tag = "roll",
-    params(("event_id" = i32, Path, description = "Roll event identifier")),
-    responses(
-        (status = 200, description = "Ordered explanation factors for the roll event", body = RecommendationExplanationResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Event does not exist or belongs to another reader"),
-        (status = 422, description = "Event is not a roll event")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn recommendation_explanation_documentation() {}
-
-/// Also mount the legacy-handler alias.
-#[utoipa::path(
-    get,
-    path = "/api/roll/events/{event_id}/recommendation-explanation",
-    tag = "roll",
-    params(("event_id" = i32, Path, description = "Roll event identifier")),
-    responses(
-        (status = 200, description = "Ordered explanation factors for the roll event", body = RecommendationExplanationResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Event does not exist or belongs to another reader"),
-        (status = 422, description = "Event is not a roll event")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn recommendation_explanation_legacy_documentation() {}
 
 #[cfg(test)]
 mod tests {
