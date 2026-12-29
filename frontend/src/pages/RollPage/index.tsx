@@ -161,7 +161,7 @@ export default function RollPage() {
   // The committed pool is the single projection the board, gallery, header
   // count and pending-session hydration read (#6029). It never mixes a read
   // fetched before the latest committed write with a newer one.
-  const cardItems = useMemo(() => scopedIssueCards?.items ?? [], [scopedIssueCards?.items])
+  const cardItems = useMemo(() => scopedIssueCards?.items ?? [], [scopedIssueCards?.items]); const cardByIssueId = useMemo(() => new Map(cardItems.map((card) => [card.issue_id, card])), [cardItems])
   const dieSize = selectedDie || 6
   const committedWriteAt = useCommittedRollWriteAt()
   const committedPool = useRollCommittedPool({
@@ -318,7 +318,8 @@ export default function RollPage() {
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
-    getPoolSize: () => committedPool.pool.length, getSelectionAnimationPreference, getSelectionAnimationUnlock, reducedMotion,
+    getPoolSize: () => committedPool.pool.length, reducedMotion,
+    getSelectionAnimationPreference, getSelectionAnimationUnlock,
   })
 
   const modals = useRollModals({
@@ -391,7 +392,6 @@ export default function RollPage() {
   // it wins: action faces paint exactly where the server planned them, and the
   // pool-only projection remains the fallback for reads without a plan (#6793).
   const dieFaceArt = useMemo<DiceFaceArt[]>(() => {
-    const cardByIssueId = new Map(cardItems.map((card) => [card.issue_id, card]))
     const plan = committedPool.facePlan
     if (plan && plan.die === displayDie) {
       return diceFaceArtFromPlan(plan, rollPool, cardByIssueId)
@@ -408,7 +408,7 @@ export default function RollPage() {
         identityLabel: `${thread.title} #${issueNumber}`,
       }
     })
-  }, [pool, rollPool, committedPool.facePlan, displayDie, cardItems])
+  }, [pool, rollPool, committedPool.facePlan, displayDie, cardByIssueId])
   committedDieRef.current = { faceArt: dieFaceArt, sides: displayDie }
   // The renderer's settle drives Rate presentation, not the domain mutation.
   const effectiveSettleSignal = resolveSettleSignal(rollSettleSignal, state.isRatingView, actions.spin)
@@ -679,7 +679,7 @@ export default function RollPage() {
               presentation={{
                 isRolling: state.isRolling,
                 dieSlot: state.isRolling && actions.selectionAnimation && actions.selectionAnimation.id !== 'die'
-                  ? <RollSelectionAnimationSlot animationId={actions.selectionAnimation.id} isRolling={state.isRolling} winner={actions.selectionAnimationWinner} pool={pool} cardItems={cardItems} />
+                  ? <RollSelectionAnimationSlot animationId={actions.selectionAnimation.id} isRolling={state.isRolling} winner={actions.selectionAnimationWinner} pool={pool} cardItems={cardItems} reducedMotion={reducedMotion} />
                   : (
                     <RollDiceButton
                       // A count that is still loading is not a reason to disable
