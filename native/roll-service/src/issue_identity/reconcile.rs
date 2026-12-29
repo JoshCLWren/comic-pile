@@ -64,9 +64,10 @@ pub struct ConfirmedOwnedIssue {
 pub(crate) const ADOPTION_RECONCILE_MAX_STATEMENTS: usize = 25;
 
 /// Measured round-trip budget for materializing one adoption (#7109),
-/// asserted by the existing counting test at 234–2000 entries.
+/// asserted by the existing counting test at 234–2000 entries. Includes the
+/// single-statement catalog-row link for confirmed mappings (#8267).
 #[allow(dead_code)]
-pub(crate) const ADOPTION_MATERIALIZE_MAX_STATEMENTS: usize = 9;
+pub(crate) const ADOPTION_MATERIALIZE_MAX_STATEMENTS: usize = 10;
 
 /// Measured whole-transaction budget for one adoption commit (#7109), from
 /// `START TRANSACTION` through `COMMIT`, including the reader/queue locks,
@@ -78,9 +79,10 @@ pub(crate) const ADOPTION_MATERIALIZE_MAX_STATEMENTS: usize = 9;
 /// count is a constant, not a function of the entry count or the reader's
 /// library size. Raising it requires re-measuring in those tests; the budget
 /// exists so a future per-entry round trip fails a test instead of a
-/// production deadline.
+/// production deadline. Includes the single-statement catalog-row link for
+/// confirmed mappings (#8267).
 #[allow(dead_code)]
-pub const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 49;
+pub const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 50;
 
 #[derive(Default)]
 pub struct AdoptionIdentityIndex {
