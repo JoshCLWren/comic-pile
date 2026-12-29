@@ -260,7 +260,10 @@ describe('Roll Again result screen issue binding (#7519)', () => {
       { timeout: SETTLE_TIMEOUT },
     )
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
-    expect(await screen.findByRole('menuitem', { name: 'ComicVine #21508' })).toBeVisible()
+    const providerA = await screen.findByRole('menuitem', { name: 'View on ComicVine' })
+    expect(providerA).toBeVisible()
+    expect(providerA).toHaveAttribute('href', expect.stringContaining('4000-21508'))
+    expect(providerA).not.toHaveTextContent(/21508/)
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     expect(offers).toBe(1)
 
@@ -304,7 +307,7 @@ describe('Roll Again result screen issue binding (#7519)', () => {
     expect(resultScreen).not.toHaveTextContent('Daredevil')
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
-    expect(screen.queryByRole('menuitem', { name: 'ComicVine #21508' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'View on ComicVine' })).not.toBeInTheDocument()
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
 
     // Once B's identity lands it replaces the loading state with B's id.
@@ -313,7 +316,10 @@ describe('Roll Again result screen issue binding (#7519)', () => {
       await Promise.resolve()
     })
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
-    expect(await screen.findByRole('menuitem', { name: 'ComicVine #99003' })).toBeVisible()
+    const providerB = await screen.findByRole('menuitem', { name: 'View on ComicVine' })
+    expect(providerB).toBeVisible()
+    expect(providerB).toHaveAttribute('href', expect.stringContaining('4000-99003'))
+    expect(providerB).not.toHaveTextContent(/99003/)
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
 
     // The new result starts a fresh rating session at the prediction floor
