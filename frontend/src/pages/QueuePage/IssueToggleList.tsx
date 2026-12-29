@@ -1,13 +1,4 @@
-import {
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  useId,
-  useRef,
-  forwardRef,
-  useImperativeHandle,
-} from 'react'
+import { useState, useEffect, useCallback, useMemo, useId, useRef, forwardRef, useImperativeHandle } from 'react'
 import type { DragEvent } from 'react'
 import { ArrowDownIcon, ArrowUpIcon } from '@heroicons/react/24/outline'
 import type { Issue, IssueDependenciesResponse, IssueListResponse } from '../../types'
@@ -18,9 +9,7 @@ import { issueDependenciesApi } from '../../services/api-dependencies'
 import type { ThreadIssueDependenciesResponse } from '../../services/api-dependencies'
 import { getApiErrorDetail } from '../../utils/apiError'
 import { parseIssueRangeDetailed, validateIssueRangeForStaging } from '../../utils/issueParser'
-import IssueOnSaleDateEditor, {
-  OnSaleDateField,
-} from '../../components/IssueOnSaleDateEditor'
+import IssueOnSaleDateEditor, { OnSaleDateField } from '../../components/IssueOnSaleDateEditor'
 import { onSaleDateInputError } from '../../utils/onSaleDate'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
@@ -34,6 +23,7 @@ import type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleLis
 export type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 import { IssueDependencyIndicator, IssueReadState } from './IssueStatusIndicators'
 import CompactIssueCardTrigger from '../../components/CompactIssueCardTrigger'
+import { IssueTagsToggle } from './IssueTagsToggle'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import type { IssueReadRateResponse } from '../../services/issueCardsApi'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../../pagination/collectAllPages'
@@ -1108,6 +1098,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 dependencies={dependencies[issue.id]}
                 onViewDependencies={() => setSelectedDepsIssue(issue)}
               />
+              <IssueTagsToggle issueId={issue.id} issueNumber={issue.issue_number} />
                <div className="hidden md:flex border-l border-[var(--theme-border)]">
                  <button
                    type="button"
