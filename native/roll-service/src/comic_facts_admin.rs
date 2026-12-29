@@ -15,7 +15,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use tokio_postgres::Transaction;
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa_axum::router::OpenApiRouter;
 
 use crate::{auth::AuthenticatedUser, db, AppState, ApiError};
 
@@ -283,7 +283,7 @@ pub async fn remove_comic_fact(
 }
 
 pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
-    OpenApiRouter::new().routes(routes!(add_comic_facts, remove_comic_fact))
+    OpenApiRouter::new().routes(utoipa_axum::routes!(add_comic_facts, remove_comic_fact))
 }
 
 #[derive(utoipa::OpenApi)]
