@@ -272,3 +272,143 @@ async fn undo_rating_retires_the_rating_and_its_dice_companion() {
         .expect("the dice companion is retired");
     assert_eq!(companion, 9501, "the companion dice event carries the undo snapshot id");
 }
+
+/// #8274: extras JSON is converted to typed columns (additive first release).
+/// Old-style rows (JSON value present) and typed rows rebuild the same state,
+/// and undo restores the same thread/issue state.
+#[tokio::test]
+async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
+    let state = test_support::test_state(2)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let connection = db::checkout(&state).await.expect("fixture connection");
+    connection
+        .batch_execute(
+            "INSERT INTO users (id, username) VALUES (9201, 'extras-typed');
+             INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
+             VALUES (9301, 9201, 'Extras series', 1, 1, 'in_progress', 1, 'active', false);
+             INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
+             VALUES (9401, 9301, '1', 'read', NOW(), NOW(), 1),
+                    (9402, 9301, '2', 'unread', NULL, NOW(), 2);
+             UPDATE threads SET next_unread_issue_id = 9402 WHERE id = 9301;
+             INSERT INTO events (id, user_id, type, timestamp, thread_id)
+             VALUES (9601, 9201, 'issues_created', NOW(), 9301);
+             INSERT INTO snapshots (id, user_id, event_id, created_at, expires_at, description, snapshot_kind, schema_version)
+             VALUES (9501, 9201, 9601, NOW(), NOW() + interval '90 days', 'Before extras edit', 'delta', 2);
+             SELECT public.snapshot_state_copy(9501,
+               '{\"_version\": 2,
+                 \"9301\": {\"uses_issue_tracking\": true,
+                            \"issue_changes\": [{\"id\": 9401, \"number\": \"1\", \"status\": \"unread\", \"read_at\": null, \"position\": 1, \"catalog_issue_id\": null}],
+                            \"created_issues\": [{\"id\": 9402}],
+                            \"issues_remaining\": 1, \"total_issues\": 1,
+                            \"next_unread_issue_id\": 9401, \"reading_progress\": \"in_progress\",
+                            \"last_rating\": null, \"mystery_key\": \"kept\"},
+                 \"99999\": {\"uses_issue_tracking\": true, \"issue_changes\": []},
+                 \"_queue_changes\": {\"99998\": 7},
+                 \"_blocked_changes\": {\"99997\": true}}'::json,
+               '{\"current_die\": 6, \"pending_thread_id\": 99995, \"snoozed_thread_ids\": [99996]}'::json);",
+        )
+        .await
+        .expect("seed extras fixture");
+    drop(connection);
+
+    let connection = db::checkout(&state).await.expect("inspect connection");
+    let extras: i64 = connection
+        .query_one("SELECT count(*) FROM public.snapshot_state_extras WHERE snapshot_id = 9501", &[])
+        .await
+        .expect("extras count")
+        .get(0);
+    assert!(extras > 0, "fixture must exercise snapshot_state_extras");
+
+    let typed_rows: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM public.snapshot_state_extras
+             WHERE snapshot_id = 9501 AND value_kind IS NOT NULL",
+            &[],
+        )
+        .await
+        .expect("typed count")
+        .get(0);
+    assert_eq!(typed_rows, extras, "every extras row has typed columns");
+
+    // Before/after conversion equivalence: typed rebuild matches legacy JSON.
+    let mismatches: i64 = connection
+        .query_one(
+            "SELECT count(*)
+             FROM public.snapshot_state_extras
+             WHERE snapshot_id = 9501
+               AND public.snapshot_state_value_json(value_kind, value_text, value_int, value_bigint, value_float8, value_bool)::text
+                   IS DISTINCT FROM value::text",
+            &[],
+        )
+        .await
+        .expect("mismatch count")
+        .get(0);
+    assert_eq!(mismatches, 0, "typed value rebuild matches legacy JSON value");
+
+    let before_thread_json: String = connection
+        .query_one("SELECT public.snapshot_thread_states_json(9501)::text", &[])
+        .await
+        .expect("thread json")
+        .get(0);
+    let before_session_json: String = connection
+        .query_one("SELECT public.snapshot_session_state_json(9501)::text", &[])
+        .await
+        .expect("session json")
+        .get(0);
+    let thread_json: serde_json::Value =
+        serde_json::from_str(&before_thread_json).expect("thread json parse");
+    let session_json: serde_json::Value =
+        serde_json::from_str(&before_session_json).expect("session json parse");
+    assert_eq!(thread_json["9301"]["mystery_key"], "kept");
+    assert_eq!(thread_json["9301"]["last_rating"], serde_json::Value::Null);
+    assert!(thread_json["99999"].is_object(), "dangling thread entry preserved");
+    assert_eq!(thread_json["_queue_changes"]["99998"], 7);
+    assert_eq!(thread_json["_blocked_changes"]["99997"], true);
+    assert_eq!(session_json["current_die"], 6);
+    assert_eq!(session_json["pending_thread_id"], 99995);
+    assert_eq!(session_json["snoozed_thread_ids"][0], 99996);
+
+    // Simulate old-snapshot conversion: the same backfill expression maps a
+    // legacy JSON value into typed columns and round-trips without loss.
+    let converted: String = connection
+        .query_one(
+            "SELECT public.snapshot_state_value_json(p.value_kind, p.value_text, p.value_int, p.value_bigint, p.value_float8, p.value_bool)::text
+             FROM public.snapshot_state_value_parts('{\"a\":1,\"b\":null,\"c\":[true,\"x\"]}'::json) AS p",
+            &[],
+        )
+        .await
+        .expect("conversion round trip")
+        .get(0);
+    let converted_json: serde_json::Value =
+        serde_json::from_str(&converted).expect("converted json");
+    assert_eq!(
+        converted_json,
+        serde_json::json!({"a": 1, "b": null, "c": [true, "x"]})
+    );
+    drop(connection);
+
+    let status = undo_snapshot(
+        Path(9501),
+        AuthenticatedUser::for_test(9201),
+        State(state.clone()),
+    )
+    .await
+    .expect("undo");
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let connection = db::checkout(&state).await.expect("post-undo connection");
+    let created: i64 = connection
+        .query_one("SELECT count(*) FROM issues WHERE id = 9402", &[])
+        .await
+        .expect("created issue count")
+        .get(0);
+    assert_eq!(created, 0, "created issue removed by undo");
+    let restored: String = connection
+        .query_one("SELECT status FROM issues WHERE id = 9401", &[])
+        .await
+        .expect("restored issue")
+        .get(0);
+    assert_eq!(restored, "unread", "issue preimage restored");
+}
