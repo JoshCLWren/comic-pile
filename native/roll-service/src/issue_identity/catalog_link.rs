@@ -3,7 +3,7 @@
 //! changes nothing.
 
 use crate::{db, ApiError};
-use tokio_postgres::Transaction;
+use crate::issue_identity::DbExec;
 
 /// Links confirmed issue mappings to shared catalog rows.
 ///
@@ -14,7 +14,7 @@ use tokio_postgres::Transaction;
 /// reused (one row per provider identity); existing issue links are left
 /// unchanged when they already point at the same catalog row.
 pub(crate) async fn ensure_catalog_rows_for_confirmed_mappings(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     series_identity_id: i32,
     issue_ids: &[i32],
     issue_identity_ids: &[i32],
@@ -26,7 +26,7 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_mappings(
 
     ensure_catalog_series(tx, series_identity_id).await?;
 
-    tx.execute(
+    tx.run_execute(
         "INSERT INTO catalog_issues (canonical_external_identity_id, catalog_series_id, created_at, updated_at)
          SELECT DISTINCT pairs.issue_identity_id, cs.id, NOW(), NOW()
          FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
@@ -39,7 +39,74 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_mappings(
     .await
     .map_err(db::query_error)?;
 
-    tx.execute(
+    tx.run_execute(
+        "UPDATE issues i
+            SET catalog_issue_id = ci.id
+           FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
+           JOIN catalog_issues ci ON ci.canonical_external_identity_id = pairs.issue_identity_id
+          WHERE i.id = pairs.issue_id
+            AND i.catalog_issue_id IS DISTINCT FROM ci.id",
+        &[&issue_ids, &issue_identity_ids],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    Ok(())
+}
+
+/// Links confirmed issue mappings to shared catalog rows when the series
+/// identity is known from the thread's confirmed ComicVine series mapping.
+///
+/// This is used by mapping entry points that confirm issue identities without
+/// carrying an explicit series identity id (for example CBL adoption). Only
+/// canonical ComicVine series mappings are used; no name-based inference.
+pub(crate) async fn ensure_catalog_rows_for_confirmed_issue_mappings(
+    tx: &impl DbExec,
+    issue_ids: &[i32],
+    issue_identity_ids: &[i32],
+) -> Result<(), ApiError> {
+    if issue_ids.is_empty() || issue_identity_ids.is_empty() {
+        return Ok(());
+    }
+
+    tx.run_execute(
+        "INSERT INTO catalog_series (canonical_external_identity_id, created_at, updated_at)
+         SELECT DISTINCT tsm.external_identity_id, NOW(), NOW()
+         FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
+         JOIN issues i ON i.id = pairs.issue_id
+         JOIN thread_external_series_mappings tsm
+           ON tsm.thread_id = i.thread_id AND tsm.status = 'confirmed'
+         JOIN external_identities se
+           ON se.id = tsm.external_identity_id
+          AND se.provider = 'comicvine'
+          AND se.entity_type = 'series'
+         ON CONFLICT (canonical_external_identity_id) DO UPDATE SET updated_at = NOW()",
+        &[&issue_ids, &issue_identity_ids],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    tx.run_execute(
+        "INSERT INTO catalog_issues (canonical_external_identity_id, catalog_series_id, created_at, updated_at)
+         SELECT DISTINCT pairs.issue_identity_id, cs.id, NOW(), NOW()
+         FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
+         JOIN issues i ON i.id = pairs.issue_id
+         JOIN thread_external_series_mappings tsm
+           ON tsm.thread_id = i.thread_id AND tsm.status = 'confirmed'
+         JOIN external_identities se
+           ON se.id = tsm.external_identity_id
+          AND se.provider = 'comicvine'
+          AND se.entity_type = 'series'
+         JOIN catalog_series cs ON cs.canonical_external_identity_id = se.id
+         ON CONFLICT (canonical_external_identity_id) DO UPDATE
+           SET catalog_series_id = COALESCE(catalog_issues.catalog_series_id, EXCLUDED.catalog_series_id),
+               updated_at = NOW()",
+        &[&issue_ids, &issue_identity_ids],
+    )
+    .await
+    .map_err(db::query_error)?;
+
+    tx.run_execute(
         "UPDATE issues i
             SET catalog_issue_id = ci.id
            FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
@@ -55,10 +122,10 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_mappings(
 }
 
 async fn ensure_catalog_series(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     series_identity_id: i32,
 ) -> Result<(), ApiError> {
-    tx.execute(
+    tx.run_execute(
         "INSERT INTO catalog_series (canonical_external_identity_id, created_at, updated_at)
          VALUES ($1, NOW(), NOW())
          ON CONFLICT (canonical_external_identity_id) DO UPDATE SET updated_at = NOW()",
@@ -191,7 +258,7 @@ mod tests {
     #[tokio::test]
     async fn unmapped_comic_stays_unlinked() {
         let (state, _guard) = fixture().await;
-        let conn = db::checkout(&state).await.expect("read connection");
+        let mut conn = db::checkout(&state).await.expect("read connection");
         // 9301/9501 are mapped but we never linked them; insert an unmapped issue.
         conn.execute(
             "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
@@ -200,10 +267,94 @@ mod tests {
         )
         .await
         .expect("insert unmapped");
+
+        // Running the linker for the mapped issues must not link the unrelated one.
+        let tx = conn.transaction().await.expect("tx");
+        ensure_catalog_rows_for_confirmed_mappings(&tx, 8001, &[9301], &[8101])
+            .await
+            .expect("link mapped only");
+        tx.commit().await.expect("commit");
+        drop(conn);
+
+        let conn = db::checkout(&state).await.expect("read after link");
         let catalog_issue_id: Option<i64> = conn
             .query_one("SELECT catalog_issue_id FROM issues WHERE id = 9999", &[])
             .await
             .expect("select unmapped")
+            .get(0);
+        assert_eq!(catalog_issue_id, None);
+        let linked: Option<i64> = conn
+            .query_one("SELECT catalog_issue_id FROM issues WHERE id = 9301", &[])
+            .await
+            .expect("select mapped")
+            .get(0);
+        assert!(linked.is_some());
+    }
+
+    #[tokio::test]
+    async fn derived_series_mapping_links_cbl_style_confirmations() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("connection");
+        // Confirm the thread series mapping (the precondition CBL adoption relies on).
+        conn.batch_execute(
+            r#"
+            INSERT INTO thread_external_series_mappings
+                (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+            VALUES
+                (9701, 9201, 8001, 'confirmed', 'test', NOW(), NOW()),
+                (9702, 9401, 8001, 'confirmed', 'test', NOW(), NOW());
+            "#,
+        )
+        .await
+        .expect("seed series mappings");
+
+        let tx = conn.transaction().await.expect("tx");
+        ensure_catalog_rows_for_confirmed_issue_mappings(&tx, &[9301, 9501], &[8101, 8101])
+            .await
+            .expect("link via derived series mapping");
+        tx.commit().await.expect("commit");
+        drop(conn);
+
+        let conn = db::checkout(&state).await.expect("read connection");
+        let rows = conn
+            .query(
+                "SELECT i.id, i.catalog_issue_id
+                   FROM issues i
+                  WHERE i.id IN (9301, 9501)
+                  ORDER BY i.id",
+                &[],
+            )
+            .await
+            .expect("select linked issues");
+        let first: Option<i64> = rows[0].get("catalog_issue_id");
+        let second: Option<i64> = rows[1].get("catalog_issue_id");
+        assert!(first.is_some());
+        assert_eq!(first, second, "same comicvine issue shares one catalog row");
+        let catalog_issue_count: i64 = conn
+            .query_one("SELECT COUNT(*) FROM catalog_issues", &[])
+            .await
+            .expect("count catalog issues")
+            .get(0);
+        assert_eq!(catalog_issue_count, 1);
+    }
+
+    #[tokio::test]
+    async fn derived_series_mapping_skips_when_thread_series_unmapped() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("connection");
+        let tx = conn.transaction().await.expect("tx");
+        // No thread_external_series_mappings rows exist; linking must not guess.
+        ensure_catalog_rows_for_confirmed_issue_mappings(&tx, &[9301], &[8101])
+            .await
+            .expect("skip without series mapping");
+        tx.commit().await.expect("commit");
+        drop(conn);
+
+        let conn = db::checkout(&state).await.expect("read connection");
+        let catalog_issue_id: Option<i64> = conn
+            .query_one("SELECT catalog_issue_id FROM issues WHERE id = 9301", &[])
+            .await
+            .expect("select issue")
             .get(0);
         assert_eq!(catalog_issue_id, None);
         let count: i64 = conn
