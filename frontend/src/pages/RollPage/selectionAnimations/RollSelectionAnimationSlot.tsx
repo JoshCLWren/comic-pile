@@ -72,7 +72,7 @@ export function RollSelectionAnimationSlot({
       />
     )
   }
-  if (animationId === 'grid') {
+  if (animationId === 'grid' && winner) {
     return (
       <GridHighlightAnimation
         candidates={pool.map((thread) => {
@@ -84,10 +84,10 @@ export function RollSelectionAnimationSlot({
             coverImageUrl: card?.cover_image_url ?? null,
           }
         })}
-        winnerThreadId={winner?.threadId ?? null}
+        winnerThreadId={winner.threadId}
         reducedMotion={reducedMotion}
         isRolling={isRolling}
-        resultLabel={winner ? (winner.issueNumber ? `${winner.title} #${winner.issueNumber}` : winner.title) : null}
+        resultLabel={winner.issueNumber ? `${winner.title} #${winner.issueNumber}` : winner.title}
       />
     )
   }
