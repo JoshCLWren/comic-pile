@@ -351,7 +351,10 @@ export function useRollActions({
         }
         // Reduced motion: keep the static drawn card visible for a short settle
         // so the result is observable before the rating view takes over (#8123).
-        nonDieRevealTimeoutRef.current = setTimeout(reveal, reducedMotion ? 150 : 900)
+        const revealDelay = choice.id === 'grid'
+          ? (reducedMotion ? 150 : 1500)
+          : (reducedMotion ? 150 : 900)
+        nonDieRevealTimeoutRef.current = setTimeout(reveal, revealDelay)
         return
       }
       setSelectionAnimation(choice)
