@@ -60,9 +60,10 @@ function wrapper({ children }: { children: ReactNode }) {
 
 /**
  * The real slider, dependency builder and migration dialog stay mounted but
- * closed. Only the open edit form's read-only duplicate advisory, CSRF request,
- * and the canonical inline series-tags editor reads are expected; every other
- * request fails the ledger assertion.
+ * closed. Only the open edit form's read-only duplicate advisory and its
+ * CSRF request are expected; every other request fails the ledger assertion.
+ * The canonical Tags section (#8260) mounts its editor only when opened, so
+ * opening Edit Series must not fetch tags.
  */
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
@@ -72,10 +73,6 @@ beforeEach(() => {
     handlers: {
       'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'edit-failure-test-token' } }),
       'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
-      'GET /api/v2/tags': () => ({ data: { tags: [] } }),
-      'GET /api/v2/tags/effective/threads/99': () => ({
-        data: { target_type: 'Thread', target_id: 99, direct_tags: [], effective_tags: [] },
-      }),
     },
   })
 })

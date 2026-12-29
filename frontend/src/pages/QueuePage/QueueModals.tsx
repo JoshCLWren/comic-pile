@@ -9,18 +9,13 @@ import AddSeriesFromComicVineDialog from '../../components/AddSeriesFromComicVin
 import { OnSaleDateField } from '../../components/IssueOnSaleDateEditor'
 import { IssueToggleList, type IssueToggleListHandle } from './IssueToggleList'
 import { CreatorInput } from './CreatorInput'
-import { TagEditor } from '../../components/Tags/TagEditor'
+import { SeriesTagsSection } from '../../components/Tags/SeriesTagsSection'
 
 import { PotentialDuplicateAdvisory } from './PotentialDuplicateAdvisory'
 import { usePotentialDuplicates } from '../../hooks/usePotentialDuplicates'
-import { getManualCreatorCreditList } from '../../types'
-import type { Thread, ThreadListItem } from '../../types'
-import { DEFAULT_CREATE_STATE } from './types'
-import type { QueueFormState } from './types'
+import { getManualCreatorCreditList, type Thread, type ThreadListItem } from '../../types'
+import { DEFAULT_CREATE_STATE, type QueueFormState } from './types'
 import type { ParsedTokenBreakdown } from '../../utils/issueParser'
-
-export { CreatorInput } from './CreatorInput'
-
 
 interface QueueModalsProps {
   openModal: 'create' | 'edit' | 'reactivate' | 'dependency' | 'reposition' | 'migration' | 'addSeriesComicVine' | null
@@ -574,22 +569,7 @@ export function QueueModals({
           </form>
 
           {editingThread && (
-            <div className="space-y-2 rounded-xl border border-[var(--theme-border)] p-3">
-              <div className="space-y-1">
-                <h3 className="text-sm font-medium text-[var(--theme-text-dim)]">Tags</h3>
-                <p className="text-xs text-[var(--theme-text-muted)]">
-                  Tag changes save immediately. Cancel discards only unsaved series field changes.
-                </p>
-              </div>
-              <TagEditor
-                targetType="Thread"
-                targetId={editingThread.id}
-                targetLabel={editingThread.title}
-                isOpen={openModal === 'edit'}
-                onClose={onCloseEdit}
-                variant="inline"
-              />
-            </div>
+            <SeriesTagsSection key={editingThread.id} threadId={editingThread.id} title={editingThread.title} onClose={onCloseEdit} />
           )}
 
           {editingThread && editingThread.total_issues != null && (

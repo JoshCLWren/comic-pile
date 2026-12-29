@@ -1,11 +1,11 @@
-import { useEffect, useRef, type ChangeEvent, type FormEvent, type RefObject } from 'react'
+import type { ChangeEvent, FormEvent, RefObject } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import Modal from '../../components/Modal'
-import { TagEditor } from '../../components/Tags/TagEditor'
+import { SeriesTagsSection } from '../../components/Tags/SeriesTagsSection'
 import { invalidateAfterIssueEdit } from '../../query/cacheEffects'
 import type { Thread } from '../../types'
 import { IssueToggleList, type IssueToggleListHandle } from '../QueuePage/IssueToggleList'
-import { CreatorInput } from '../QueuePage/QueueModals'
+import { CreatorInput } from '../QueuePage/CreatorInput'
 import type { QueueFormState } from '../QueuePage/types'
 
 interface ThreadEditModalProps {
@@ -31,14 +31,6 @@ export function ThreadEditModal({
   updateMutation, handleEditClose, handleEditSubmit, setIsDependencyOpen, setHasPendingIssueEdits,
   focusSection = null,
 }: ThreadEditModalProps) {
-  const tagsSectionRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!isEditOpen || focusSection !== 'tags') return
-    tagsSectionRef.current?.scrollIntoView({ block: 'start' })
-    const heading = tagsSectionRef.current?.querySelector<HTMLElement>('h3, h2, button, input')
-    heading?.focus?.()
-  }, [isEditOpen, focusSection])
   return (
     <Modal
       isOpen={isEditOpen}
@@ -97,22 +89,13 @@ export function ThreadEditModal({
           />
         </form>
 
-        <div ref={tagsSectionRef} className="space-y-2 rounded-xl border border-[var(--theme-border)] p-3">
-          <div className="space-y-1">
-            <h3 className="text-sm font-medium text-[var(--theme-text-dim)]">Tags</h3>
-            <p className="text-xs text-[var(--theme-text-muted)]">
-              Tag changes save immediately. Cancel discards only unsaved series field changes.
-            </p>
-          </div>
-          <TagEditor
-            targetType="Thread"
-            targetId={thread.id}
-            targetLabel={thread.title}
-            isOpen={isEditOpen}
-            onClose={handleEditClose}
-            variant="inline"
-          />
-        </div>
+        <SeriesTagsSection
+          key={thread.id}
+          threadId={thread.id}
+          title={thread.title}
+          autoOpen={focusSection === 'tags'}
+          onClose={handleEditClose}
+        />
 
         {thread.total_issues !== null && (
           <IssueToggleList

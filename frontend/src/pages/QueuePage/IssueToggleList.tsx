@@ -1,13 +1,4 @@
-import {
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  useId,
-  useRef,
-  forwardRef,
-  useImperativeHandle,
-} from 'react'
+import { useState, useEffect, useCallback, useMemo, useId, useRef, forwardRef, useImperativeHandle } from 'react'
 import type { DragEvent } from 'react'
 import { ArrowDownIcon, ArrowUpIcon } from '@heroicons/react/24/outline'
 import type { Issue, IssueDependenciesResponse, IssueListResponse } from '../../types'
@@ -18,9 +9,7 @@ import { issueDependenciesApi } from '../../services/api-dependencies'
 import type { ThreadIssueDependenciesResponse } from '../../services/api-dependencies'
 import { getApiErrorDetail } from '../../utils/apiError'
 import { parseIssueRangeDetailed, validateIssueRangeForStaging } from '../../utils/issueParser'
-import IssueOnSaleDateEditor, {
-  OnSaleDateField,
-} from '../../components/IssueOnSaleDateEditor'
+import IssueOnSaleDateEditor, { OnSaleDateField } from '../../components/IssueOnSaleDateEditor'
 import { onSaleDateInputError } from '../../utils/onSaleDate'
 import { isWindowDefined, isFunction } from '../../utils/runtimeChecks'
 import Modal from '../../components/Modal'
@@ -34,7 +23,7 @@ import type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleLis
 export type { IssueToggleListApi, IssueToggleListDependenciesApi, IssueToggleListHandle } from './IssueToggleList.api'
 import { IssueDependencyIndicator, IssueReadState } from './IssueStatusIndicators'
 import CompactIssueCardTrigger from '../../components/CompactIssueCardTrigger'
-import { TagEditor } from '../../components/Tags/TagEditor'
+import { IssueTagsToggle } from './IssueTagsToggle'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import type { IssueReadRateResponse } from '../../services/issueCardsApi'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../../pagination/collectAllPages'
@@ -115,7 +104,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
   const [dragOverIssueId, setDragOverIssueId] = useState<number | null>(null)
   const [dependencies, setDependencies] = useState<Record<number, IssueDependenciesResponse>>({})
   const [selectedDepsIssue, setSelectedDepsIssue] = useState<Issue | null>(null)
-  const [tagEditorIssue, setTagEditorIssue] = useState<Issue | null>(null)
   const [isExpanded, setIsExpanded] = useState(false)
   const [isReorderMode, setIsReorderMode] = useState(false)
   const [previewState, setPreviewState] = useState<{
@@ -1110,7 +1098,7 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 dependencies={dependencies[issue.id]}
                 onViewDependencies={() => setSelectedDepsIssue(issue)}
               />
-              <button type="button" onClick={() => setTagEditorIssue((current) => (current?.id === issue.id ? null : issue))} aria-label={`Edit tags for issue #${issue.issue_number}`} aria-expanded={tagEditorIssue?.id === issue.id} className="min-h-[36px] md:min-h-[44px] px-2 text-[11px] font-bold text-[var(--theme-text-dim)] underline decoration-dotted underline-offset-2 hover:text-[var(--theme-comic-accent)]" data-testid={`issue-tags-${issue.id}`}>Tags</button>
+              <IssueTagsToggle issueId={issue.id} issueNumber={issue.issue_number} />
                <div className="hidden md:flex border-l border-[var(--theme-border)]">
                  <button
                    type="button"
@@ -1143,7 +1131,6 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    <ArrowDownIcon className="h-4 w-4" aria-hidden="true" />
                  </button>
                </div>
-            {tagEditorIssue?.id === issue.id && (<div className="w-full border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"><p className="mb-2 text-xs font-semibold text-[var(--theme-text-muted)]">Issue #{issue.issue_number} tags (this issue only)</p><TagEditor targetType="Issue" targetId={issue.id} targetLabel={`#${issue.issue_number}`} isOpen={true} onClose={() => setTagEditorIssue(null)} variant="inline" /></div>)}
              </div>
            )
          })}

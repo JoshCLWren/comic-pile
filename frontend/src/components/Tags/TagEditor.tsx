@@ -3,16 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import Modal from '../Modal'
 import { useDebounce } from '../../hooks/useDebounce'
 import { radioGroupNavigationTarget } from '../../utils/radioGroupKeyboard'
-import {
-  useAssignTag,
-  useCreateTag,
-  useDeleteTag,
-  useEffectiveTags,
-  useTagUsage,
-  useTags,
-  useUnassignTag,
-  useUpdateTag,
-} from '../../hooks/useTags'
+import { useAssignTag, useCreateTag, useDeleteTag, useEffectiveTags, useTagUsage, useTags, useUnassignTag, useUpdateTag } from '../../hooks/useTags'
 import {
   DEFAULT_TAG_COLOR_NAME,
   TAG_COLOR_HEX,
@@ -28,6 +19,7 @@ import { TagPicker } from './TagPicker'
 import { SectionTitle } from './SectionTitle'
 import { formatSourceNames } from './sourceLabels'
 import { tagErrorMessage } from './tagErrors'
+import { normalizeTagName } from './tagName'
 
 export interface TagEditorProps {
   targetType: TagTargetType
@@ -38,25 +30,8 @@ export interface TagEditorProps {
   onClose: () => void
   /** True when the viewer is an admin (global tags are admin-managed). */
   isAdmin?: boolean
-  /**
-   * `modal` (default) renders inside a dialog. `inline` renders the same
-   * editor as a panel so it can live inside another workflow (for example the
-   * canonical Edit Series dialog) without nesting modals.
-   */
+  /** `inline` renders as a panel inside another workflow instead of a dialog. */
   variant?: 'modal' | 'inline'
-  /** Heading shown above the inline panel. */
-  heading?: string
-}
-
-/**
- * Normalize a typed tag name the same way the API's stored `normalized_name`
- * key does (issue #4182): trim the ends, collapse internal whitespace runs,
- * and lowercase. The duplicate warning, the draft-identity guard, and the
- * create-continuation check all compare through this one helper so a name
- * typed with different internal spacing still means the same tag.
- */
-function normalizeTagName(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
 /**
@@ -84,7 +59,6 @@ export function TagEditor({
   onClose,
   isAdmin,
   variant = 'modal',
-  heading,
 }: TagEditorProps) {
   const effective = useEffectiveTags(targetType, targetId)
   const [newName, setNewName] = useState('')
@@ -830,12 +804,7 @@ export function TagEditor({
   )
 
   if (variant === 'inline') {
-    return (
-      <section aria-label={heading ?? `Tags for ${targetLabel}`} className="min-w-0 space-y-2">
-        {heading ? <SectionTitle>{heading}</SectionTitle> : null}
-        {content}
-      </section>
-    )
+    return <section aria-label={`Tags for ${targetLabel}`} className="min-w-0">{content}</section>
   }
 
   return (
