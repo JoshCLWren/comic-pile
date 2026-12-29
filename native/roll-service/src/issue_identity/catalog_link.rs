@@ -60,6 +60,9 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_mappings(
 /// This is used by mapping entry points that confirm issue identities without
 /// carrying an explicit series identity id (for example CBL adoption). Only
 /// canonical ComicVine series mappings are used; no name-based inference.
+///
+/// One statement so adoption materialization's bounded statement budget stays
+/// constant (no per-row fan-out, no extra round trips per call).
 pub(crate) async fn ensure_catalog_rows_for_confirmed_issue_mappings(
     tx: &impl DbExec,
     issue_ids: &[i32],
@@ -70,49 +73,55 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_issue_mappings(
     }
 
     tx.run_execute(
-        "INSERT INTO catalog_series (canonical_external_identity_id, created_at, updated_at)
-         SELECT DISTINCT tsm.external_identity_id, NOW(), NOW()
-         FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
-         JOIN issues i ON i.id = pairs.issue_id
-         JOIN thread_external_series_mappings tsm
-           ON tsm.thread_id = i.thread_id AND tsm.status = 'confirmed'
-         JOIN external_identities se
-           ON se.id = tsm.external_identity_id
-          AND se.provider = 'comicvine'
-          AND se.entity_type = 'series'
-         ON CONFLICT (canonical_external_identity_id) DO UPDATE SET updated_at = NOW()",
-        &[&issue_ids, &issue_identity_ids],
-    )
-    .await
-    .map_err(db::query_error)?;
-
-    tx.run_execute(
-        "INSERT INTO catalog_issues (canonical_external_identity_id, catalog_series_id, created_at, updated_at)
-         SELECT DISTINCT pairs.issue_identity_id, cs.id, NOW(), NOW()
-         FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
-         JOIN issues i ON i.id = pairs.issue_id
-         JOIN thread_external_series_mappings tsm
-           ON tsm.thread_id = i.thread_id AND tsm.status = 'confirmed'
-         JOIN external_identities se
-           ON se.id = tsm.external_identity_id
-          AND se.provider = 'comicvine'
-          AND se.entity_type = 'series'
-         JOIN catalog_series cs ON cs.canonical_external_identity_id = se.id
-         ON CONFLICT (canonical_external_identity_id) DO UPDATE
-           SET catalog_series_id = COALESCE(catalog_issues.catalog_series_id, EXCLUDED.catalog_series_id),
-               updated_at = NOW()",
-        &[&issue_ids, &issue_identity_ids],
-    )
-    .await
-    .map_err(db::query_error)?;
-
-    tx.run_execute(
-        "UPDATE issues i
-            SET catalog_issue_id = ci.id
-           FROM unnest($1::int[], $2::int[]) AS pairs(issue_id, issue_identity_id)
-           JOIN catalog_issues ci ON ci.canonical_external_identity_id = pairs.issue_identity_id
+        "WITH pairs AS (
+           SELECT *
+             FROM unnest($1::int[], $2::int[]) AS t(issue_id, issue_identity_id)
+         ),
+         series_map AS (
+           SELECT DISTINCT tsm.external_identity_id AS series_identity_id
+             FROM pairs
+             JOIN issues i ON i.id = pairs.issue_id
+             JOIN thread_external_series_mappings tsm
+               ON tsm.thread_id = i.thread_id AND tsm.status = 'confirmed'
+             JOIN external_identities se
+               ON se.id = tsm.external_identity_id
+              AND se.provider = 'comicvine'
+              AND se.entity_type = 'series'
+         ),
+         upsert_series AS (
+           INSERT INTO catalog_series (canonical_external_identity_id, created_at, updated_at)
+           SELECT series_identity_id, NOW(), NOW()
+             FROM series_map
+           ON CONFLICT (canonical_external_identity_id) DO UPDATE SET updated_at = NOW()
+           RETURNING id, canonical_external_identity_id
+         ),
+         issue_series AS (
+           SELECT DISTINCT pairs.issue_identity_id, us.id AS catalog_series_id
+             FROM pairs
+             JOIN issues i ON i.id = pairs.issue_id
+             JOIN thread_external_series_mappings tsm
+               ON tsm.thread_id = i.thread_id AND tsm.status = 'confirmed'
+             JOIN external_identities se
+               ON se.id = tsm.external_identity_id
+              AND se.provider = 'comicvine'
+              AND se.entity_type = 'series'
+             JOIN upsert_series us ON us.canonical_external_identity_id = se.id
+         ),
+         upsert_issues AS (
+           INSERT INTO catalog_issues (canonical_external_identity_id, catalog_series_id, created_at, updated_at)
+           SELECT issue_identity_id, catalog_series_id, NOW(), NOW()
+             FROM issue_series
+           ON CONFLICT (canonical_external_identity_id) DO UPDATE
+             SET catalog_series_id = COALESCE(catalog_issues.catalog_series_id, EXCLUDED.catalog_series_id),
+                 updated_at = NOW()
+           RETURNING id, canonical_external_identity_id
+         )
+         UPDATE issues i
+            SET catalog_issue_id = ui.id
+           FROM pairs
+           JOIN upsert_issues ui ON ui.canonical_external_identity_id = pairs.issue_identity_id
           WHERE i.id = pairs.issue_id
-            AND i.catalog_issue_id IS DISTINCT FROM ci.id",
+            AND i.catalog_issue_id IS DISTINCT FROM ui.id",
         &[&issue_ids, &issue_identity_ids],
     )
     .await
