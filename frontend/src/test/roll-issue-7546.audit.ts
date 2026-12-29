@@ -57,8 +57,8 @@ test('#7546 next comic has readable title, body and credits at this viewport', a
     expect(elapsed, 'in-page wait before the offer answer').toBeGreaterThanOrEqual(2000)
   } finally {
     releaseOffer()
-    await page.clock.resume()
   }
+  await page.clock.resume()
   expect((await response).ok()).toBe(true)
   const result = page.getByRole('region', { name: 'Your next comic' })
   const title = result.getByTestId('comic-header-title')

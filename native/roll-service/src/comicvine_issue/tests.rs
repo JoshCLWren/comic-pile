@@ -138,6 +138,7 @@ fn seven_creators_read_through_production_path() {
         store_date: Some("2026-01-01".into()),
         creators: creators.clone(),
         metadata_status: "complete".into(),
+        metron: None,
     };
     let wire = serde_json::to_value(response(
         mapped,
@@ -174,6 +175,7 @@ fn render_the_existing_issue_intelligence_shape() {
         store_date: Some("1988-03-24".into()),
         creators: vec![Creator { creator_id: Some(1), name: "Jamie Delano".into(), roles: vec!["writer".into()] }],
         metadata_status: "needs_hydration".into(),
+        metron: None,
     };
     let wire = serde_json::to_value(response(
         mapped,
@@ -195,6 +197,51 @@ fn render_the_existing_issue_intelligence_shape() {
     assert!(wire["related_creators"].is_array());
     assert_eq!(wire["series_name"], "Hellblazer");
     assert_eq!(wire["publisher"], "DC Comics");
+    assert!(wire.get("metron").is_none());
+}
+
+#[test]
+fn metron_facts_are_included_on_the_comic_details_wire_when_known() {
+    let mapped = Mapped {
+        external_id: "29319".into(),
+        external_url: None,
+        site_url: None,
+        publisher: None,
+        series_id: Some(4050),
+        series_name: Some("Hellblazer".into()),
+        issue_number: Some("1".into()),
+        name: Some("Going For It".into()),
+        description: None,
+        image_url: None,
+        cover_date: None,
+        store_date: None,
+        creators: vec![],
+        metron: Some(crate::metron_facts::MetronIssueFactsResponse {
+            metron_issue_id: 9001,
+            price: Some("3.99".into()),
+            page_count: Some(32),
+            barcode: Some("001234567890".into()),
+            variants: vec![9002],
+            reprints: vec![9100],
+        }),
+        metadata_status: "complete".into(),
+    };
+    let wire = serde_json::to_value(response(
+        mapped,
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+    ))
+    .unwrap();
+    assert_eq!(wire["metron"]["price"], "3.99");
+    assert_eq!(wire["metron"]["barcode"], "001234567890");
+    assert_eq!(wire["metron"]["variants"], json!([9002]));
+    assert_eq!(wire["metron"]["reprints"], json!([9100]));
 }
 
 #[test]
@@ -232,6 +279,7 @@ fn related_discovery_groups_render_wire_shape_with_transparent_reasons() {
         store_date: None,
         creators: vec![Creator { creator_id: Some(30), name: "Writer One".into(), roles: vec!["writer".into()] }],
         metadata_status: "complete".into(),
+        metron: None,
     };
     let character_refs = vec![EntityReference {
         id: 10,
@@ -330,6 +378,7 @@ fn related_discovery_groups_handle_empty_metadata() {
         store_date: None,
         creators: vec![],
         metadata_status: "not_deep_fetched".into(),
+        metron: None,
     };
     let wire = serde_json::to_value(response(mapped, vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![])).unwrap();
     assert!(wire["related_characters"].as_array().unwrap().is_empty());
@@ -358,6 +407,7 @@ fn parity_issue_intelligence_output_from_typed_projection() {
             Creator { creator_id: Some(2), name: "John Ridgway".into(), roles: vec!["artist".into(), "cover".into()] },
         ],
         metadata_status: "complete".into(),
+        metron: None,
     };
     let arcs = vec![ArcReference { id: 77, reference: json!({"id":77,"name":"Arc One","site_detail_url":"https://comicvine.example/arc/77"}), total: 1 }];
     let related = vec![Related {

@@ -49,7 +49,8 @@ WITH auth AS (
              LIMIT 1
            ),
            NULLIF(ci.publisher_name, '')
-         ) AS publisher
+         ) AS publisher,
+         (SELECT jsonb_build_object('metron_issue_id', f.metron_issue_key, 'price', f.price::text, 'page_count', f.page_count, 'barcode', COALESCE(NULLIF(btrim(f.upc), ''), NULLIF(btrim(f.sku), '')), 'variants', COALESCE((SELECT array_agg(variant_metron_issue_id ORDER BY variant_metron_issue_id) FROM (SELECT variant_metron_issue_id FROM metron_issue_variants WHERE external_identity_id = f.external_identity_id ORDER BY variant_metron_issue_id LIMIT $5) v), ARRAY[]::bigint[]), 'reprints', COALESCE((SELECT array_agg(reprint_metron_issue_id ORDER BY reprint_metron_issue_id) FROM (SELECT reprint_metron_issue_id FROM metron_issue_reprints WHERE external_identity_id = f.external_identity_id ORDER BY reprint_metron_issue_id LIMIT $5) r), ARRAY[]::bigint[])) FROM metron_issue_facts f WHERE f.external_identity_id = ei.id LIMIT 1) AS metron -- #7808
   FROM issue_external_identity_mappings iem
   JOIN external_identities ei ON ei.id=iem.external_identity_id
   JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
@@ -148,7 +149,7 @@ SELECT jsonb_build_object(
  'owned', EXISTS(SELECT 1 FROM owned),
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
-   'site_url',site_url,'publisher',publisher,'needs_repair',needs_repair,
+   'site_url',site_url,'publisher',publisher,'metron',metron,'needs_repair',needs_repair,
    'series_id',volume_comicvine_id,'series_name',volume_name,
    'issue_number',issue_number,'name',name,'description',description,
    'image_url',cover_image_url,'cover_date',cover_date,'store_date',store_date,
@@ -391,7 +392,7 @@ SELECT jsonb_build_object(
  'owned', EXISTS(SELECT 1 FROM owned),
  'mapped', (SELECT jsonb_build_object(
    'external_id',external_id,'external_url',external_url,
-   'site_url',site_url,'publisher',publisher,'needs_repair',needs_repair,
+   'site_url',site_url,'publisher',publisher,'metron',metron,'needs_repair',needs_repair,
    'series_id',volume_comicvine_id,'series_name',volume_name,
    'issue_number',issue_number,'name',name,'description',description,
    'image_url',cover_image_url,'cover_date',cover_date,'store_date',store_date,
@@ -491,6 +492,8 @@ struct Mapped {
     #[serde(default)]
     creators: Vec<Creator>,
     metadata_status: String,
+    #[serde(default)]
+    metron: Option<crate::metron_facts::MetronIssueFactsResponse>, // #7808
 }
 
 #[derive(Deserialize)]
@@ -602,6 +605,7 @@ pub struct IssueIntelligence {
     related_creators: Vec<RelatedDiscoveryGroup>,
     metadata_status: String,
     refresh_retry_after_seconds: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] metron: Option<crate::metron_facts::MetronIssueFactsResponse>, // #7808
 }
 /// An issue's credited creator with stable provider identity and merged roles.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
@@ -877,6 +881,7 @@ fn response(
         related_creators,
         metadata_status: mapped.metadata_status,
         refresh_retry_after_seconds: None,
+        metron: mapped.metron,
     }
 }
 
@@ -922,7 +927,7 @@ pub async fn issue_intelligence(
         } else {
             CORE_READ_SQL
         },
-        &[&username, &jti, &epoch, &issue_id],
+        &[&username, &jti, &epoch, &issue_id, &(crate::metron_facts::MAX_RELATED_IDS as i64)],
     )
     .await?
     .ok_or_else(|| ApiError::Internal("Internal Server Error".into()))?;
