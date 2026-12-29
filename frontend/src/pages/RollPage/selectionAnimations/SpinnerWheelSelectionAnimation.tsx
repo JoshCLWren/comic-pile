@@ -30,6 +30,14 @@ function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: numb
 }
 
 function describeSlice(cx: number, cy: number, radius: number, startAngle: number, endAngle: number): string {
+  // A full circle can't be represented by one SVG arc (start == end). Use two
+  // half-arcs so a single-candidate pool still renders a visible segment.
+  if (endAngle - startAngle >= 359.999) {
+    const mid = startAngle + 180
+    const a = polarToCartesian(cx, cy, radius, startAngle)
+    const b = polarToCartesian(cx, cy, radius, mid)
+    return `M ${cx} ${cy} L ${a.x} ${a.y} A ${radius} ${radius} 0 1 0 ${b.x} ${b.y} A ${radius} ${radius} 0 1 0 ${a.x} ${a.y} Z`
+  }
   const start = polarToCartesian(cx, cy, radius, endAngle)
   const end = polarToCartesian(cx, cy, radius, startAngle)
   const largeArc = endAngle - startAngle > 180 ? 1 : 0
@@ -153,10 +161,12 @@ export function SpinnerWheelSelectionAnimation({
               const textRotate = mid
               const flip = textRotate > 90 && textRotate < 270
               const finalRotate = flip ? textRotate + 180 : textRotate
+              // A single segment has no neighbors to separate; keep it a full ring.
+              const gap = count === 1 ? 0 : 0.6
               return (
                 <g key={thread.id} data-testid="selection-wheel-segment" data-thread-id={thread.id} data-selected={isWinner ? 'true' : 'false'}>
                   <path
-                    d={describeSlice(cx, cy, radius, startAngle + 0.6, endAngle - 0.6)}
+                    d={describeSlice(cx, cy, radius, startAngle + gap, endAngle - gap)}
                     fill={isWinner ? 'var(--theme-primary-action)' : index % 2 === 0 ? 'var(--theme-bg-panel)' : 'var(--theme-bg-hover)'}
                     stroke={isWinner ? 'var(--theme-comic-accent)' : 'var(--theme-bg-page)'}
                     strokeWidth={isWinner ? 3 : 1.5}

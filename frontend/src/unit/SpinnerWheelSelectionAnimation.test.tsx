@@ -88,4 +88,32 @@ describe('SpinnerWheelSelectionAnimation (#8121)', () => {
     expect(selected[0]).toHaveAttribute('data-thread-id', '4')
     expect(screen.getByTestId('selection-wheel-status')).toHaveTextContent('Series 4')
   })
+
+  it('renders a full-circle segment for a single-candidate pool (#8252 review)', () => {
+    const pool = makePool(1)
+    const { container } = render(
+      <SpinnerWheelSelectionAnimation
+        pool={pool}
+        cardsByIssueId={makeCards(pool)}
+        winnerThreadId={1}
+        isRolling={false}
+        reducedMotion={true}
+      />,
+    )
+
+    const segments = screen.getAllByTestId('selection-wheel-segment')
+    expect(segments).toHaveLength(1)
+    expect(segments[0]).toHaveAttribute('data-thread-id', '1')
+    expect(segments[0]).toHaveAttribute('data-selected', 'true')
+
+    // The single segment must render as a real full-circle path (two arcs), not a
+    // degenerate zero-length arc.
+    const path = container.querySelector('[data-testid="selection-wheel-segment"] path')
+    expect(path).not.toBeNull()
+    const d = path?.getAttribute('d') ?? ''
+    expect(d).not.toContain('NaN')
+    // Two arc commands form the full circle.
+    expect(d.match(/ A /g)).toHaveLength(2)
+    expect(screen.getByTestId('selection-wheel-status')).toHaveTextContent('Series 1')
+  })
 })
