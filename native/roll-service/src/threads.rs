@@ -229,10 +229,8 @@ pub struct ThreadListQuery {
     pub collection: Option<String>,
     /// Stale horizon in days (stale collection only; default 30).
     pub days: Option<i64>,
-    /// Retired v1 filter: reject it instead of silently changing its meaning.
-    pub collection_id: Option<String>,
-    /// Tag filter: comma-separated list of visible tag IDs (any-match).
-    pub tags: Option<String>,
+    pub collection_id: Option<String>, // Retired v1 filter: reject, do not reinterpret.
+    pub tags: Option<String>,          // Tag filter: comma-separated visible tag IDs (any-match).
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
