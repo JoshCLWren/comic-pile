@@ -147,8 +147,8 @@ async fn deleting_an_issue_nulls_its_source_arc_link_and_keeps_the_journal_row()
     let event_arc: Option<i32> = client
         .query_one(
             "SELECT source_event_id FROM reader_history_records \
-             WHERE source_table = 'events' AND source_id = $1::bigint",
-            &[&event_id],
+             WHERE source_table = 'events' AND source_id = $1",
+            &[&i64::from(event_id)],
         )
         .await
         .unwrap()
@@ -177,8 +177,8 @@ async fn deleting_a_thread_cascades_and_nulls_the_source_arc_links() {
     let thread_arc: Option<i32> = client
         .query_one(
             "SELECT source_thread_id FROM reader_history_records \
-             WHERE source_table = 'threads' AND source_id = $1::bigint",
-            &[&thread_id],
+             WHERE source_table = 'threads' AND source_id = $1",
+            &[&i64::from(thread_id)],
         )
         .await
         .unwrap()
@@ -191,8 +191,8 @@ async fn deleting_a_thread_cascades_and_nulls_the_source_arc_links() {
     let issue_arc: Option<i32> = client
         .query_one(
             "SELECT source_issue_id FROM reader_history_records \
-             WHERE source_table = 'issues' AND source_id = $1::bigint",
-            &[&issue_id],
+             WHERE source_table = 'issues' AND source_id = $1",
+            &[&i64::from(issue_id)],
         )
         .await
         .unwrap()
@@ -215,7 +215,7 @@ async fn the_source_arc_rejects_a_row_with_two_live_links() {
             "INSERT INTO reader_history_records \
              (source_table, source_id, operation, reason, source_issue_id, source_thread_id) \
              VALUES ('issues', $1, 'delete', 'two links', $2, $3)",
-            &[&fx.issue_id, &fx.issue_id, &fx.thread_id],
+            &[&i64::from(fx.issue_id), &fx.issue_id, &fx.thread_id],
         )
         .await
         .unwrap_err();
@@ -239,7 +239,7 @@ async fn the_source_arc_rejects_a_link_that_disagrees_with_its_source_table() {
             "INSERT INTO reader_history_records \
              (source_table, source_id, operation, reason, source_issue_id) \
              VALUES ('threads', $1, 'delete', 'mismatch', $2)",
-            &[&fx.thread_id, &fx.issue_id],
+            &[&i64::from(fx.thread_id), &fx.issue_id],
         )
         .await
         .unwrap_err();
@@ -268,7 +268,7 @@ async fn the_source_arc_accepts_a_row_with_one_matching_link() {
             "INSERT INTO reader_history_records \
              (source_table, source_id, operation, reason, source_issue_id) \
              VALUES ('issues', $1, 'delete', 'valid', $2)",
-            &[&fx.issue_id, &fx.issue_id],
+            &[&i64::from(fx.issue_id), &fx.issue_id],
         )
         .await
         .expect("one link matching source_table is accepted");
