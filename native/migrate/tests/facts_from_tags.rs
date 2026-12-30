@@ -114,6 +114,54 @@ fn sqlstate_of(error: &tokio_postgres::Error) -> String {
         .unwrap_or_default()
 }
 
+async fn insert_entity(client: &Client, kind: &str, name: &str) -> i64 {
+    client
+        .query_one(
+            "INSERT INTO public.entities (kind, display_name, normalized_name)
+             VALUES ($1, $2, $3) RETURNING id",
+            &[&kind, &name, &name.to_ascii_lowercase()],
+        )
+        .await
+        .expect("entity")
+        .get(0)
+}
+
+async fn insert_tag(
+    client: &Client,
+    name: &str,
+    scope: &str,
+    owner_user_id: Option<i32>,
+) -> i32 {
+    client
+        .query_one(
+            "INSERT INTO public.tags
+                (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+             VALUES ($1, lower($1), $2, $3, '#DC2626', now(), now())
+             RETURNING id",
+            &[&name, &scope, &owner_user_id],
+        )
+        .await
+        .expect("tag")
+        .get(0)
+}
+
+async fn assign_tag(
+    client: &Client,
+    tag_id: i32,
+    issue_id: Option<i32>,
+    thread_id: Option<i32>,
+) {
+    client
+        .execute(
+            "INSERT INTO public.tag_assignments_arc
+                (tag_id, created_at, issue_id, thread_id)
+             VALUES ($1, now(), $2, $3)",
+            &[&tag_id, &issue_id, &thread_id],
+        )
+        .await
+        .expect("tag assignment");
+}
+
 #[tokio::test]
 async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags() {
     let admin = admin_url();
@@ -250,32 +298,19 @@ async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags()
         .expect("unmapped issue")
         .get(0);
 
-    let entity = |client: &Client, kind: &str, name: &str| async move {
-        let normalized = name.to_ascii_lowercase();
-        let id: i64 = client
-            .query_one(
-                "INSERT INTO public.entities (kind, display_name, normalized_name)
-                 VALUES ($1, $2, $3) RETURNING id",
-                &[&kind, &name, &normalized],
-            )
-            .await
-            .expect("entity")
-            .get(0);
-        id
-    };
-    let ben = entity(&client, "character", "Ben Urich").await;
-    let defenders = entity(&client, "team", "Defenders").await;
-    let big_arc = entity(&client, "story_arc", "Big Arc").await;
-    let ace_one = entity(&client, "character", "Ace").await;
-    let ace_two = entity(&client, "character", "Ace").await;
+    let ben = insert_entity(&client, "character", "Ben Urich").await;
+    let defenders = insert_entity(&client, "team", "Defenders").await;
+    let big_arc = insert_entity(&client, "story_arc", "Big Arc").await;
+    let ace_one = insert_entity(&client, "character", "Ace").await;
+    let ace_two = insert_entity(&client, "character", "Ace").await;
     assert_ne!(
         ace_one, ace_two,
         "same-name characters are distinct entities"
     );
-    let existing_hero = entity(&client, "character", "Existing Hero").await;
-    let private_hero = entity(&client, "character", "Private Hero").await;
-    let no_provenance = entity(&client, "character", "No Provenance").await;
-    let unmapped_hero = entity(&client, "character", "Unmapped Hero").await;
+    let existing_hero = insert_entity(&client, "character", "Existing Hero").await;
+    insert_entity(&client, "character", "Private Hero").await;
+    insert_entity(&client, "character", "No Provenance").await;
+    insert_entity(&client, "character", "Unmapped Hero").await;
     let entities_before = count(&client, "SELECT COUNT(*) FROM public.entities", &[]).await;
 
     // A fact that already exists from another source is not tag-only.
@@ -462,7 +497,7 @@ async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags()
         )
         .await
         .expect_err("blank GCD ref cannot be copied");
-    assert_eq!(sqlstate_of(&blank_ref), "P0001");
+    assert_eq!(sqlstate_of(&blank_ref), "P0001", "{blank_ref}");
 
     let non_admin = client
         .execute(
@@ -471,7 +506,7 @@ async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags()
         )
         .await
         .expect_err("non-admin cannot copy");
-    assert_eq!(sqlstate_of(&non_admin), "P0001");
+    assert_eq!(sqlstate_of(&non_admin), "P0001", "{non_admin}");
     assert_eq!(
         count(&client, "SELECT COUNT(*) FROM public.facts", &[]).await,
         facts_before,
@@ -498,38 +533,50 @@ async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags()
     )
     .await;
 
-    let fact_row: (i64, i64, String) = client
+    let row = client
         .query_one(
             "SELECT subject_catalog_issue_id, entity_id, fact_kind::text
              FROM public.facts WHERE id = $1",
             &[&ben_fact],
         )
         .await
-        .expect("ben fact")
-        .into();
+        .expect("ben fact");
+    let fact_row = (
+        row.get::<_, i64>(0),
+        row.get::<_, i64>(1),
+        row.get::<_, String>(2),
+    );
     assert_eq!(fact_row, (catalog_issues[0], ben, "character".to_string()));
-    let defenders_row: (i64, i64, String) = client
+    let row = client
         .query_one(
             "SELECT subject_catalog_issue_id, entity_id, fact_kind::text
              FROM public.facts WHERE id = $1",
             &[&defenders_fact],
         )
         .await
-        .expect("defenders fact")
-        .into();
+        .expect("defenders fact");
+    let defenders_row = (
+        row.get::<_, i64>(0),
+        row.get::<_, i64>(1),
+        row.get::<_, String>(2),
+    );
     assert_eq!(
         defenders_row,
         (catalog_issues[0], defenders, "team".to_string())
     );
-    let arc_row: (Option<i64>, i64, String) = client
+    let row = client
         .query_one(
             "SELECT subject_catalog_series_id, entity_id, fact_kind::text
              FROM public.facts WHERE id = $1",
             &[&arc_fact],
         )
         .await
-        .expect("arc fact")
-        .into();
+        .expect("arc fact");
+    let arc_row = (
+        row.get::<_, Option<i64>>(0),
+        row.get::<_, i64>(1),
+        row.get::<_, String>(2),
+    );
     assert_eq!(arc_row, (Some(series_id), big_arc, "story_arc".to_string()));
 
     let gcd_sources: Vec<(i64, String, String, String)> = client
