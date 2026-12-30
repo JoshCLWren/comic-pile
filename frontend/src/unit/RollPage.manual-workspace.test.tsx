@@ -70,10 +70,7 @@ function renderRollPage() {
 /** Hydrate the rolled rating workspace from a seeded browser pending selection. */
 function enterPendingRating(overrides: Partial<PendingSeed> = {}) {
   seedPending({ ...DEFAULT_PENDING, ...overrides })
-  if (currentUnmount) {
-    currentUnmount()
-    renderRollPage()
-  }
+  renderRollPage()
 }
 interface PendingSeed {
   threadId: number; title: string; issueId?: number | null; result?: number | null
@@ -252,6 +249,20 @@ async function openManualWorkspace(user: ReturnType<typeof userEvent.setup>, tit
   return screen.getByTestId('manual-rating-workspace')
 }
 
+
+/** Pending rating hydrated from the browser store; reach the manual pick from its Manage menu (#7543). */
+async function openManualWorkspaceFromPending(user: ReturnType<typeof userEvent.setup>, title = 'Saga') {
+  renderRollPage()
+  await waitFor(() => expect(screen.getByTestId('rating-pillars-grid')).toBeInTheDocument())
+  await user.click(screen.getByRole('button', { name: 'Manage' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Pick manually' }))
+  await user.click(screen.getAllByRole('combobox').at(-1)!)
+  await user.click(await screen.findByRole('option', { name: title }))
+  await user.click(screen.getByRole('button', { name: 'Open issue card' }))
+  await user.click(await screen.findByRole('button', { name: 'Read now' }))
+  await waitFor(() => expect(screen.getByTestId('manual-rating-workspace')).toBeInTheDocument())
+}
+
 describe('Roll manual reading workspace (#8285)', () => {
   it('presents the same workspace as a rolled result for the exact chosen issue', async () => {
     const user = userEvent.setup()
@@ -290,7 +301,7 @@ describe('Roll manual reading workspace (#8285)', () => {
   it('keeps a pending Roll unrelated to the manual selection across a save', async () => {
     seedPending({ threadId: 2, title: 'X-Men', issueId: 201, result: 4, issuesRemaining: 3, issueNumber: '9', nextIssueId: 202, nextIssueNumber: '10' })
     const user = userEvent.setup()
-    await openManualWorkspace(user)
+    await openManualWorkspaceFromPending(user)
     chooseSliderValue('4.5')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
@@ -303,7 +314,7 @@ describe('Roll manual reading workspace (#8285)', () => {
     seedPending({ threadId: 2, title: 'X-Men', issueId: 201, result: 4, issuesRemaining: 3, issueNumber: '9', nextIssueId: 202, nextIssueNumber: '10' })
     rateFails = true
     const user = userEvent.setup()
-    await openManualWorkspace(user)
+    await openManualWorkspaceFromPending(user)
     chooseSliderValue('4')
     await user.click(screen.getByTestId('save-and-continue'))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
@@ -320,7 +331,6 @@ describe('Roll manual reading workspace (#8285)', () => {
   })
 
   it('renders the rolled workspace with the same shared regions', async () => {
-    renderRollPage()
     enterPendingRating()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
     expect(screen.getByTestId('rating-pillars-grid')).toBeInTheDocument()
