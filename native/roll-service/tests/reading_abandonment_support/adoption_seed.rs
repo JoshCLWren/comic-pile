@@ -131,7 +131,7 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
     // Old reversible-stop payload that discard must clean up.
     let group_id: i32 = conn
         .query_one(
-            "INSERT INTO queue_exclusion_groups (user_id, source_kind, source_id, source_name) \
+            "INSERT INTO queue_exclusion_groups (user_id, source_kind, reading_list_id, source_name) \
              VALUES ($1, 'reading_list', $2, $3) RETURNING id",
             &[&ctx.user_id, &list_id, &format!("{prefix}-group")],
         )
