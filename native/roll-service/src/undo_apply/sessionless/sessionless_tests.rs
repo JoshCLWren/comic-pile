@@ -332,20 +332,30 @@ async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
         .get(0);
     assert_eq!(typed_rows, extras, "every extras row has typed columns");
 
-    // Before/after conversion equivalence: typed rebuild matches legacy JSON.
-    let mismatches: i64 = connection
+    // Second release (#8274) dropped the legacy JSON `value` column; verify
+    // every stored row round-trips through typed rebuild without loss.
+    let round_trip_mismatches: i64 = connection
         .query_one(
-            "SELECT count(*)
-             FROM public.snapshot_state_extras
-             WHERE snapshot_id = 9501
-               AND public.snapshot_state_value_json(value_kind, value_text, value_int, value_bigint, value_float8, value_bool)::text
-                   IS DISTINCT FROM value::text",
+            "WITH rebuilt AS (
+                SELECT value_kind, value_text, value_int, value_bigint, value_float8, value_bool,
+                       public.snapshot_state_value_json(value_kind, value_text, value_int, value_bigint, value_float8, value_bool) AS json_value
+                FROM public.snapshot_state_extras
+                WHERE snapshot_id = 9501
+            )
+            SELECT count(*)
+            FROM rebuilt AS r
+            CROSS JOIN LATERAL public.snapshot_state_value_parts(r.json_value) AS p
+            WHERE public.snapshot_state_value_json(p.value_kind, p.value_text, p.value_int, p.value_bigint, p.value_float8, p.value_bool)::text
+                  IS DISTINCT FROM r.json_value::text",
             &[],
         )
         .await
-        .expect("mismatch count")
+        .expect("round-trip count")
         .get(0);
-    assert_eq!(mismatches, 0, "typed value rebuild matches legacy JSON value");
+    assert_eq!(
+        round_trip_mismatches, 0,
+        "typed value rebuild round-trips without loss"
+    );
 
     let before_thread_json: String = connection
         .query_one("SELECT public.snapshot_thread_states_json(9501)::text", &[])
