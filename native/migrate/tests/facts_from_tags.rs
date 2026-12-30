@@ -126,12 +126,7 @@ async fn insert_entity(client: &Client, kind: &str, name: &str) -> i64 {
         .get(0)
 }
 
-async fn insert_tag(
-    client: &Client,
-    name: &str,
-    scope: &str,
-    owner_user_id: Option<i32>,
-) -> i32 {
+async fn insert_tag(client: &Client, name: &str, scope: &str, owner_user_id: Option<i32>) -> i32 {
     client
         .query_one(
             "INSERT INTO public.tags
@@ -145,12 +140,7 @@ async fn insert_tag(
         .get(0)
 }
 
-async fn assign_tag(
-    client: &Client,
-    tag_id: i32,
-    issue_id: Option<i32>,
-    thread_id: Option<i32>,
-) {
+async fn assign_tag(client: &Client, tag_id: i32, issue_id: Option<i32>, thread_id: Option<i32>) {
     client
         .execute(
             "INSERT INTO public.tag_assignments_arc
@@ -324,66 +314,39 @@ async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags()
         .await
         .expect("pre-existing fact");
 
-    let tag = |client: &Client, name: &str, scope: &str, owner_user_id: Option<i32>| async move {
-        let id: i32 = client
-            .query_one(
-                "INSERT INTO public.tags
-                    (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-                 VALUES ($1, lower($1), $2, $3, '#DC2626', now(), now())
-                 RETURNING id",
-                &[&name, &scope, &owner_user_id],
-            )
-            .await
-            .expect("tag")
-            .get(0);
-        id
-    };
-    let assign = |client: &Client, tag_id: i32, issue_id: Option<i32>, thread_id: Option<i32>| async move {
-        client
-            .execute(
-                "INSERT INTO public.tag_assignments_arc
-                    (tag_id, created_at, issue_id, thread_id)
-                 VALUES ($1, now(), $2, $3)",
-                &[&tag_id, &issue_id, &thread_id],
-            )
-            .await
-            .expect("tag assignment");
-    };
-
-    let t_ben = tag(&client, "character:Ben Urich", "global", None).await;
-    assign(&client, t_ben, Some(issue_a), None).await;
-    let t_defenders = tag(&client, "team:Defenders", "global", None).await;
-    assign(&client, t_defenders, Some(issue_a), None).await;
-    let t_arc = tag(&client, "arc:Big Arc", "global", None).await;
-    assign(&client, t_arc, None, Some(thread_b)).await;
-    let t_ace = tag(&client, "character:Ace", "global", None).await;
-    assign(&client, t_ace, Some(issue_a), None).await;
-    let t_private = tag(
+    let t_ben = insert_tag(&client, "character:Ben Urich", "global", None).await;
+    assign_tag(&client, t_ben, Some(issue_a), None).await;
+    let t_defenders = insert_tag(&client, "team:Defenders", "global", None).await;
+    assign_tag(&client, t_defenders, Some(issue_a), None).await;
+    let t_arc = insert_tag(&client, "arc:Big Arc", "global", None).await;
+    assign_tag(&client, t_arc, None, Some(thread_b)).await;
+    let t_ace = insert_tag(&client, "character:Ace", "global", None).await;
+    assign_tag(&client, t_ace, Some(issue_a), None).await;
+    let t_private = insert_tag(
         &client,
         "character:Private Hero",
         "private",
         Some(admin_user),
     )
     .await;
-    assign(&client, t_private, Some(issue_a), None).await;
-    let t_unknown = tag(&client, "character:Unknown Person", "global", None).await;
-    assign(&client, t_unknown, Some(issue_a), None).await;
-    let t_no_provenance = tag(&client, "character:No Provenance", "global", None).await;
-    assign(&client, t_no_provenance, Some(issue_a), None).await;
-    let t_unmapped = tag(&client, "character:Unmapped Hero", "global", None).await;
-    assign(&client, t_unmapped, Some(issue_unmapped), None).await;
-    let t_existing = tag(&client, "character:Existing Hero", "global", None).await;
-    assign(&client, t_existing, Some(issue_a), None).await;
-    let t_empty = tag(&client, "character:", "global", None).await;
-    assign(&client, t_empty, Some(issue_a), None).await;
-    let t_wrong_kind = tag(&client, "character:Defenders", "global", None).await;
-    assign(&client, t_wrong_kind, Some(issue_a), None).await;
-    let t_other = tag(&client, "favorite", "global", None).await;
-    assign(&client, t_other, Some(issue_a), None).await;
+    assign_tag(&client, t_private, Some(issue_a), None).await;
+    let t_unknown = insert_tag(&client, "character:Unknown Person", "global", None).await;
+    assign_tag(&client, t_unknown, Some(issue_a), None).await;
+    let t_no_provenance = insert_tag(&client, "character:No Provenance", "global", None).await;
+    assign_tag(&client, t_no_provenance, Some(issue_a), None).await;
+    let t_unmapped = insert_tag(&client, "character:Unmapped Hero", "global", None).await;
+    assign_tag(&client, t_unmapped, Some(issue_unmapped), None).await;
+    let t_existing = insert_tag(&client, "character:Existing Hero", "global", None).await;
+    assign_tag(&client, t_existing, Some(issue_a), None).await;
+    let t_empty = insert_tag(&client, "character:", "global", None).await;
+    assign_tag(&client, t_empty, Some(issue_a), None).await;
+    let t_wrong_kind = insert_tag(&client, "character:Defenders", "global", None).await;
+    assign_tag(&client, t_wrong_kind, Some(issue_a), None).await;
+    let t_other = insert_tag(&client, "favorite", "global", None).await;
+    assign_tag(&client, t_other, Some(issue_a), None).await;
 
     let tags_before = tag_snapshot(&client).await;
     let facts_before = count(&client, "SELECT COUNT(*) FROM public.facts", &[]).await;
-    let sources_before = count(&client, "SELECT COUNT(*) FROM public.fact_sources", &[]).await;
 
     // Step 1: list the review report; nothing is copied yet.
     client
