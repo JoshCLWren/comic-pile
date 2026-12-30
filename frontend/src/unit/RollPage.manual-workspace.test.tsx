@@ -277,12 +277,10 @@ describe('Roll manual reading workspace (#8285)', () => {
     expect(screen.getByTestId('save-and-continue')).toBeDisabled()
     // The Roll header now carries the same rating chrome as a rolled result.
     expect(screen.getByTestId('roll-header-workspace')).toBeInTheDocument()
-    // The phone copy of Go to My Comics sits on the stage; the header copy is
-    // display-only below md. Both stay mounted, exactly one visible per width.
-    const stageBack = screen.getByTestId('manual-rating-workspace').querySelector('[data-testid="roll-rate-back-to-queue"]')
-    expect(stageBack).not.toBeNull()
-    expect(stageBack!.className).toContain('md:hidden')
-    expect(screen.getByTestId('roll-back-to-queue').className).toContain('hidden')
+    // Both copies of Go to My Comics stay mounted; which one is visible at a
+    // given width is proven in Chromium by issue-6671-rate-back-placement.spec.ts.
+    expect(within(manual).getByRole('button', { name: 'Go to My Comics' })).toBeInTheDocument()
+    expect(screen.getByTestId('roll-back-to-queue')).toBeInTheDocument()
   })
 
   it('opens the exact chosen issue rather than a different next-unread issue', async () => {
