@@ -681,6 +681,14 @@ pub(crate) fn failure_status(sqlstate: Option<&str>, transport: bool) -> StatusC
 pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Error) -> ApiError {
     let sqlstate = error.as_db_error().map(|e| e.code().code());
     let transport = is_transport_failure(&error);
+    if error.code() == Some(&tokio_postgres::error::SqlState::T_R_DEADLOCK_DETECTED) {
+        tracing::warn!(
+            operation,
+            sqlstate = sqlstate.unwrap_or("none"),
+            "database deadlock detected"
+        );
+        return ApiError::DeadlockDetected;
+    }
     match failure_status(sqlstate, transport) {
         StatusCode::SERVICE_UNAVAILABLE => {
             // Transport failures have no SQLSTATE; the cause is an OS/TLS
