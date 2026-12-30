@@ -1,0 +1,44 @@
+utc: 2026-12-30T18:17:16Z
+uptime: 99.16s load: 2.32 0.97 0.36
+processes: 186
+--- memory (MiB)
+               total        used        free      shared  buff/cache   available
+Mem:           15982        1924       10154          50        4298       14057
+Swap:           3071           0        3071
+--- disk
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   61G   84G  42% /
+/dev/root       145G   61G   84G  42% /
+--- top rss (KiB, name only)
+422136 hosted-compute-
+161780 Runner.Worker
+139644 provjobd2338084
+105440 Runner.Listener
+80832 dockerd
+56052 php-fpm8.5
+51572 containerd
+43788 ExtHandler
+36992 Daemon
+29848 networkd-dispat
+21392 php-fpm8.5
+21392 php-fpm8.5
+17736 systemd-journal
+17108 systemd
+14920 udisksd
+--- top cpu (name only)
+ 100 python3
+ 7.7 Runner.Worker
+ 5.5 hosted-compute-
+ 3.4 systemd
+ 2.0 provjobd2338084
+ 1.4 kworker/3:2-events
+ 1.3 Runner.Listener
+ 0.9 pr/ttyS0
+--- kernel oom/kill
+--- shutdown/session signals
+2026-12-30T18:15:50+00:00 runnervmee2he python3[1498]: 2026-12-30T18:15:50.430758Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=e8931977-d5ed-4329-9ca2-a56cb39e1597, current=3ea62f36-f789-4838-98d9-2076ebb52776). Resetting timestamp watermark due to reboot.
+2026-12-30T18:15:50+00:00 runnervmee2he systemd[1]: Stopping docker.service - Docker Application Container Engine...
+2026-12-30T18:15:50+00:00 runnervmee2he dockerd[1516]: time="2026-12-30T18:15:50.484880995Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
+2026-12-30T18:15:50+00:00 runnervmee2he dockerd[1516]: time="2026-12-30T18:15:50.485000227Z" level=info msg="Daemon shutdown complete"
+2026-12-30T18:15:50+00:00 runnervmee2he systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
+2026-12-30T18:15:51+00:00 runnervmee2he hosted-compute-agent[2571]: {"level":"INFO","ts":1798654551.2060752,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
