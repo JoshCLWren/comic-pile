@@ -152,7 +152,7 @@ pub async fn load_core_inputs(
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
-            Err(ApiError::DatabaseUnavailable)
+            Err(ApiError::database_unavailable())
         }
         Ok(Err(error)) => Err(db::query_error(error)),
         Ok(Ok(inputs)) => {
