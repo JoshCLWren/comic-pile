@@ -48,7 +48,8 @@ function poolCard(thread: PoolThread): IssueCard {
   return {
     issue_id: thread.issueId, thread_id: thread.id, thread_title: thread.title,
     issue_number: thread.issueNumber ?? '1', status: 'unread',
-    mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null,
+    mapping_state: 'unmapped', has_confirmed_identity: false,
+    cover_image_url: `https://example.com/${thread.issueId}.jpg`,
   }
 }
 
