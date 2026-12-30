@@ -1058,13 +1058,8 @@ it('shows direct and inherited tag chips on issue rows without opening an editor
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
-
-  // #8278: tag provenance is disclosed per row instead of crowding the
-  // collapsed card. With no editor opened, each row's details reveal its
-  // chips: the direct chip is solid while the inherited chip is dashed and
-  // marked read-only.
-  await user.click(within(screen.getByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
+  // #8278: chips live in each row's details disclosure; still no editor opened.
+  await user.click(within(await screen.findByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
   await user.click(within(screen.getByRole('group', { name: 'Issue #2 in Saga' })).getByRole('button', { name: 'Show details for issue #2' }))
   await waitFor(() => expect(screen.getByText('Mine')).toBeInTheDocument())
   expect(screen.getByText('Physical')).toBeInTheDocument()
@@ -1095,12 +1090,10 @@ it('offers per-issue tag editing directly without enabling Select mode (#3424)',
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
-
   // The regression: the per-issue tag button used to render only after
   // enabling bulk Select mode, leaving no tag access on plain issue rows.
   // #8278 keeps it one disclosure away: the row's own details region.
-  await user.click(within(screen.getByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
+  await user.click(within(await screen.findByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
   const tagButton = screen.getByRole('button', { name: 'Edit tags for issue #1' })
   expect(tagButton).toBeInTheDocument()
 
@@ -1330,10 +1323,8 @@ it("renders each issue's own provider creators instead of shared series credits 
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
-  // #8278: full credits live in the row's details disclosure, not the
-  // collapsed card, so a long credit block cannot squeeze the identity.
-  await user.click(within(screen.getByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
+  // #8278: full credits live in the row's details disclosure.
+  await user.click(within(await screen.findByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
   await user.click(within(screen.getByRole('group', { name: 'Issue #2 in Saga' })).getByRole('button', { name: 'Show details for issue #2' }))
   expect(await screen.findByText('by Alan Moore (Writer)')).toBeInTheDocument()
   expect(screen.getByText('by Dave Gibbons (Artist)')).toBeInTheDocument()
