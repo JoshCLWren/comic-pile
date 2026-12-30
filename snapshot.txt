@@ -1,9 +1,9 @@
-utc: 2026-12-30T15:10:52Z
-uptime: 197.39s load: 0.47 0.56 0.25
+utc: 2026-12-30T15:11:08Z
+uptime: 214.11s load: 0.44 0.55 0.26
 processes: 171
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1395       10609          50        4373       14586
+Mem:           15982        1401       10603          50        4373       14580
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
@@ -11,9 +11,9 @@ Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  42% /
 --- top rss (KiB, name only)
 391636 hosted-compute-
-216456 Runner.Worker
-115796 provjobd1796530
-105624 Runner.Listener
+216596 Runner.Worker
+117864 provjobd1796530
+107784 Runner.Listener
 80608 dockerd
 55808 php-fpm8.5
 46840 containerd
@@ -26,17 +26,16 @@ Filesystem      Size  Used Avail Use% Mounted on
 16932 systemd
 15096 udisksd
 --- top cpu (name only)
- 6.9 provjobd1796530
- 3.0 Runner.Worker
- 2.1 hosted-compute-
- 1.3 systemd
+ 6.4 provjobd1796530
+ 2.8 Runner.Worker
+ 1.9 hosted-compute-
+ 1.2 systemd
  0.5 Runner.Listener
- 0.4 pr/ttyS0
  0.4 hv_kvp_daemon
+ 0.4 pr/ttyS0
  0.3 ExtHandler
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-30T15:07:45+00:00 runnervmee2he python3[1321]: 2026-12-30T15:07:45.798668Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=e8931977-d5ed-4329-9ca2-a56cb39e1597, current=ed27319b-d448-4207-8553-98a2c2a63b5c). Resetting timestamp watermark due to reboot.
 2026-12-30T15:07:46+00:00 runnervmee2he systemd[1]: Stopping docker.service - Docker Application Container Engine...
 2026-12-30T15:07:46+00:00 runnervmee2he dockerd[1320]: time="2026-12-30T15:07:46.643257694Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
 2026-12-30T15:07:46+00:00 runnervmee2he dockerd[1320]: time="2026-12-30T15:07:46.643861777Z" level=info msg="Daemon shutdown complete"
