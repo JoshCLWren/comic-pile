@@ -195,8 +195,7 @@ describe('series issue card hierarchy (#8278)', () => {
   it('keeps read+rated state concise and discloses full credits, tag provenance, and secondary actions on demand', async () => {
     const user = userEvent.setup()
     renderRow({
-      cardsByIssue: new Map([[162, cardFor('read', 4.5)]],
-      ),
+      cardsByIssue: new Map([[162, cardFor('read', 4.5)]]),
       issue: readIssue,
     })
     const row = rowElement()
@@ -266,10 +265,7 @@ describe('series issue card hierarchy (#8278)', () => {
   it('shows read-state corrections for a read issue and no rating segment when unrated', () => {
     renderRow({
       cardsByIssue: new Map([[162, cardFor('read', null)]]),
-      issue: {
-        id: 162, thread_id: 55, issue_number: '162', status: 'read',
-        read_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z',
-      } as RowIssue,
+      issue: readIssue,
     })
     const trigger = within(rowElement()).getByRole('button', {
       name: 'Reading and ComicVine match actions for Daredevil #162',
