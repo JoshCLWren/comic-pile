@@ -237,7 +237,7 @@ async fn events_legacy_id_columns_null_on_delete_subject() {
                 &[],
             )
             .await
-            .expect(&format!("{column} query"))
+            .unwrap_or_else(|_| panic!("{column} query"))
             .get(0);
         assert_eq!(
             value, None,
