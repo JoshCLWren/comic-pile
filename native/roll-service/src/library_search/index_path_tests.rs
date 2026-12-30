@@ -35,6 +35,7 @@ async fn issue_matches_browse_reads_an_index_path_on_the_thousand_series_library
     seed_library(&conn).await;
     let reader = 1i32;
     let pattern: Option<String> = None;
+    let normalized_query: Option<String> = None;
     let scope = "library".to_owned();
     let tags: Vec<i32> = Vec::new();
     let kinds: Vec<String> = Vec::new();
@@ -47,6 +48,7 @@ async fn issue_matches_browse_reads_an_index_path_on_the_thousand_series_library
         &[
             &reader,
             &pattern,
+            &normalized_query,
             &scope,
             &tags,
             &kinds,
@@ -68,6 +70,7 @@ async fn issue_matches_queue_scope_reads_an_index_path_on_the_thousand_series_li
     seed_library(&conn).await;
     let reader = 1i32;
     let pattern: Option<String> = None;
+    let normalized_query: Option<String> = None;
     let scope = "queue".to_owned();
     let tags: Vec<i32> = Vec::new();
     let kinds: Vec<String> = Vec::new();
@@ -80,6 +83,7 @@ async fn issue_matches_queue_scope_reads_an_index_path_on_the_thousand_series_li
         &[
             &reader,
             &pattern,
+            &normalized_query,
             &scope,
             &tags,
             &kinds,
