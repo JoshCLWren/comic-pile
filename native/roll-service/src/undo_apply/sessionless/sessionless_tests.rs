@@ -273,9 +273,8 @@ async fn undo_rating_retires_the_rating_and_its_dice_companion() {
     assert_eq!(companion, 9501, "the companion dice event carries the undo snapshot id");
 }
 
-/// #8274: extras JSON is converted to typed columns (additive first release).
-/// Old-style rows (JSON value present) and typed rows rebuild the same state,
-/// and undo restores the same thread/issue state.
+/// #8274: extras use typed columns (legacy JSON value column dropped).
+/// Typed rows rebuild the same state and undo restores thread/issue state.
 #[tokio::test]
 async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
     let state = test_support::test_state(2)

@@ -110,41 +110,57 @@ fn mode_from_context(context: &serde_json::Value) -> ReadingModeResponse {
     }
 }
 
+fn mode_from_typed_or_context(
+    bandwidth: Option<String>,
+    intent: Option<String>,
+    source: Option<String>,
+    suggested: Option<bool>,
+    context: Option<serde_json::Value>,
+) -> ReadingModeResponse {
+    if bandwidth.is_some() || intent.is_some() || source.is_some() || suggested.is_some() {
+        return ReadingModeResponse {
+            bandwidth,
+            intent,
+            source,
+            suggested: suggested.unwrap_or(false),
+        };
+    }
+    match context {
+        Some(context) => mode_from_context(&context),
+        None => ReadingModeResponse {
+            bandwidth: None,
+            intent: None,
+            source: None,
+            suggested: false,
+        },
+    }
+}
+
 /// Effective reading-mode state: the newest owner-scoped `reading_mode`
-/// event wins; with no event the state is empty. #3230: the legacy
-/// session-row fallback was migrated onto `reading_mode` event identity by
-/// `U1797453837__backfill_reading_mode_events`, and #5886 dropped the
-/// session storage. `events.context` is nullable and is read as
-/// `Option<serde_json::Value>`: a SQL NULL context (no context recorded) is
-/// handled explicitly instead of panicking the row decoder. SQL NULL is
-/// distinct from a JSON `null` context, though both carry no mode fields and
-/// yield the same empty state.
+/// event wins; with no event the state is empty. Typed columns are preferred;
+/// legacy context JSON is the fallback during rollout (#8275).
 pub(crate) async fn effective_reading_mode(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
 ) -> Result<ReadingModeResponse, ApiError> {
     let event = tx
         .query_opt(
-            "SELECT context FROM events
+            "SELECT reading_bandwidth, reading_intent, event_source, reading_suggested, context
+             FROM events
              WHERE user_id = $1 AND type = $2 ORDER BY id DESC LIMIT 1",
             &[&user.id(), &READING_MODE_EVENT],
         )
         .await
         .map_err(db::query_error)?;
     if let Some(event) = event {
-        let context: Option<serde_json::Value> = event.try_get(0).map_err(db::query_error)?;
-        return Ok(match context {
-            // A recorded context (including a JSON `null`) is the event's state.
-            Some(context) => mode_from_context(&context),
-            // SQL NULL: no context was recorded. Distinct from a JSON `null`
-            // context, but both carry no mode fields, so the state stays empty.
-            None => ReadingModeResponse {
-                bandwidth: None,
-                intent: None,
-                source: None,
-                suggested: false,
-            },
-        });
+        let bandwidth: Option<String> = event.try_get(0).map_err(db::query_error)?;
+        let intent: Option<String> = event.try_get(1).map_err(db::query_error)?;
+        let source: Option<String> = event.try_get(2).map_err(db::query_error)?;
+        let suggested: Option<bool> = event.try_get(3).map_err(db::query_error)?;
+        let context: Option<serde_json::Value> = event.try_get(4).map_err(db::query_error)?;
+        return Ok(mode_from_typed_or_context(
+            bandwidth, intent, source, suggested, context,
+        ));
     }
     Ok(ReadingModeResponse {
         bandwidth: None,
@@ -176,14 +192,17 @@ pub(crate) async fn persist_reading_mode(
         "suggested": state.suggested,
     });
     tx.execute(
-        "INSERT INTO events (type,user_id,context,timestamp,event_source)
-         VALUES ($1,$2,$3::text::json,NOW(),$4)",
+        "INSERT INTO events (type,user_id,context,timestamp,event_source,reading_bandwidth,reading_intent,reading_suggested)
+         VALUES ($1,$2,$3::text::json,NOW(),$4,$5,$6,$7)",
         &[
             &READING_MODE_EVENT,
             &user.id(),
             &serde_json::to_string(&context)
                 .map_err(|_| ApiError::Internal("Invalid reading-mode state".to_string()))?,
             &state.source.as_deref(),
+            &state.bandwidth.as_deref(),
+            &state.intent.as_deref(),
+            &state.suggested,
         ],
     )
     .await
