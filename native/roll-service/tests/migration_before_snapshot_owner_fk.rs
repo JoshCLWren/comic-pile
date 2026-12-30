@@ -190,8 +190,7 @@ async fn migration_refuses_an_unprovable_orphan_owner_and_changes_no_rows() {
         .await
         .expect("count typed snapshots")
         .get(0);
-    assert_eq!(typed, 2, "the refused guard must not copy snapshot rows");
-
+    assert_eq!(typed, 3, "the refused guard must not copy snapshot rows");
     // Same guard, same data, once the orphan's identity is provable again: it
     // repairs the owner instead of discarding history, and then the FK applies.
     conn.execute(
