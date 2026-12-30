@@ -126,3 +126,39 @@ async fn prune_removes_orphan_candidate_ids_and_preserves_valid_candidates() {
 
     tx.rollback().await.unwrap();
 }
+
+#[tokio::test]
+async fn prune_noops_when_source_column_is_absent() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let pool_conn = db::checkout(&state).await.expect("connection");
+    let db_name: String = pool_conn
+        .query_one("SELECT current_database()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    drop(pool_conn);
+
+    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix.to_string())
+        .unwrap_or(base_url);
+    let admin_url = format!("{base}/{db_name}");
+    let (mut client, connection) = tokio_postgres::connect(&admin_url, tokio_postgres::NoTls)
+        .await
+        .expect("connect admin");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+
+    let tx = client.transaction().await.expect("tx");
+    // No rolling_recommendation_context column present (post-release-2 shape).
+    tx.batch_execute(PRUNE_SQL)
+        .await
+        .expect("prune must no-op when source column is absent");
+    tx.rollback().await.unwrap();
+}

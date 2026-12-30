@@ -13,13 +13,26 @@
 -- (V24 / #7598 rule) and U1798563259 does not FK-check them.
 --
 -- This migration is idempotent and only updates rows that contain at least one
--- orphaned candidate id.
+-- orphaned candidate id. It no-ops when the JSON source column is absent
+-- (already-migrated environments past release 2).
 
 DO $$
 DECLARE
     pruned_rows bigint := 0;
     pruned_ids bigint := 0;
 BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'events'
+          AND column_name = 'rolling_recommendation_context'
+    ) THEN
+        RAISE NOTICE
+            'rolling_recommendation_context pre-backfill prune: source column absent, no-op (#8305)';
+        RETURN;
+    END IF;
+
     WITH normalized AS (
         SELECT
             e.ctid,
@@ -49,20 +62,6 @@ BEGIN
             END
         ) WITH ORDINALITY AS cand(value, ordinality)
         WHERE jsonb_typeof(n.ctx) = 'object'
-    ),
-    orphan_counts AS (
-        SELECT
-            c.ctid,
-            count(*) FILTER (
-                WHERE jsonb_typeof(c.value) = 'number'
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM public.threads t
-                      WHERE t.id = (c.value #>> '{}')::integer
-                  )
-            ) AS orphan_count
-        FROM candidates c
-        GROUP BY c.ctid
     ),
     rebuilt AS (
         SELECT
