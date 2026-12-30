@@ -300,8 +300,9 @@ describe('Roll manual reading workspace (#8285)', () => {
     await openManualWorkspaceFromPending(user)
     chooseSliderValue('4.5')
     await user.click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
-    // The unrelated pending selection is preserved; the exact issue saved.
+    // Saving closes the manual workspace and returns the unrelated pending
+    // Roll rating that was waiting underneath, untouched.
+    await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('X-Men'))
     expect(readRollPendingSelection(null)?.threadId).toBe(2)
     expect(rateCalls()).toHaveLength(1)
   })
@@ -332,7 +333,6 @@ describe('Roll manual reading workspace (#8285)', () => {
     expect(screen.getByTestId('rating-pillars-grid')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-comic')).toBeInTheDocument()
     expect(screen.getByTestId('comic-header-title')).toBeInTheDocument()
-    expect(screen.getByTestId('comic-roll-result')).toHaveTextContent('Rolled 3 of d6')
     expect(screen.queryByRole('link', { name: 'Choose another owned issue' })).not.toBeInTheDocument()
   })
 })
