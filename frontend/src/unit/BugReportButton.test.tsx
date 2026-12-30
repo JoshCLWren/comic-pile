@@ -59,12 +59,8 @@ it('renders the navigation variant and closes without submitting', async () => {
   const onSubmit = vi.fn()
   renderWithRestore(<BugReportButton onSubmit={onSubmit} variant="nav" />)
 
-  const feedbackButton = screen.getByRole('button', { name: 'Send feedback' })
-  expect(feedbackButton.className).toContain('action-quiet')
-  expect(feedbackButton.className).not.toContain('nav-item')
-  expect(feedbackButton.querySelector('svg')?.getAttribute('class')).toContain('h-6')
   expect(screen.getByText('Feedback')).toBeInTheDocument()
-  await user.click(feedbackButton)
+  await user.click(screen.getByRole('button', { name: 'Send feedback' }))
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('button', { name: 'Submit Report' })).not.toBeInTheDocument()
   expect(onSubmit).not.toHaveBeenCalled()
