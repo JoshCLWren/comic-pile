@@ -16,7 +16,7 @@ pub fn is_search_kept(ch: char) -> bool {
 /// Normalize a search query or a title: case-fold, then drop every character
 /// that is not kept, so hyphens, spaces and other punctuation are ignored.
 pub fn normalize_search_text(value: &str) -> String {
-    value.to_lowercase().chars().filter(is_search_kept).collect()
+    value.to_lowercase().chars().filter(|c| is_search_kept(*c)).collect()
 }
 
 /// SQL literal for the character class that drops every character the
