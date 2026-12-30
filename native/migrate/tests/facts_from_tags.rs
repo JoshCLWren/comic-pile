@@ -118,7 +118,7 @@ async fn insert_entity(client: &Client, kind: &str, name: &str) -> i64 {
     client
         .query_one(
             "INSERT INTO public.entities (kind, display_name, normalized_name)
-             VALUES ($1::public.entity_kind, $2, $3) RETURNING id",
+             VALUES ($1::text::public.entity_kind, $2, $3) RETURNING id",
             &[&kind, &name, &name.to_ascii_lowercase()],
         )
         .await
