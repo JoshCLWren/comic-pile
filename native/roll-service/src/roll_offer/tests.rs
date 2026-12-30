@@ -270,9 +270,6 @@ async fn offer_event_insert_binds_text_json_context() {
     let context = json!({
         "roll_offer_key": "roll-offer-0123456789",
         "snoozed_thread_id": null,
-        "face_landings": [6, 2],
-        "resolving_face": 2,
-        "direct_face": 2,
     })
     .to_string();
 
@@ -280,7 +277,6 @@ async fn offer_event_insert_binds_text_json_context() {
     // cast server-side by `$7::text::json`. The old direct JSON cast
     // rejected the String and caused a 500.
     // #3230: the event insert carries no session linkage.
-    // #8275: typed columns carry the remaining context keys.
     let row = client
         .query_one(
             OFFER_EVENT_INSERT,
@@ -293,10 +289,6 @@ async fn offer_event_insert_binds_text_json_context() {
                 &Some("1".to_string()),
                 &context,
                 &"roll-offer-0123456789",
-                &Option::<i32>::None,
-                &vec![6i32, 2i32],
-                &2i32,
-                &2i32,
             ],
         )
         .await

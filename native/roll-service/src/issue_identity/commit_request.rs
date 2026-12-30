@@ -1,16 +1,16 @@
 use super::*;
 
-#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CommitSeriesDecision {
     pub series_name: String,
     pub decision: String,
 }
-#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CommitEntryOverride {
     pub cbl_position: i32,
     pub decision: String,
 }
-#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CblAdoptionCommitRequest {
     #[serde(default)]
     pub entry_decisions: std::collections::HashMap<i32, String>,
@@ -92,21 +92,9 @@ pub async fn cbl_adoption_commit(
     if let Some(err) = validate_commit_request(&request) {
         return Err(err);
     }
-    const DEADLOCK_ATTEMPTS: u32 = 3;
-    const DEADLOCK_BASE_DELAY_MS: u64 = 25;
-    let mut attempt = 0u32;
-    loop {
-        match do_cbl_adoption_commit(&state, auth, list_id, request.clone()).await {
-            Ok((status, resp)) => return Ok((status, Json(resp))),
-            Err(CommitErr::Db(ApiError::DeadlockDetected)) if attempt + 1 < DEADLOCK_ATTEMPTS => {
-                tokio::time::sleep(std::time::Duration::from_millis(
-                    DEADLOCK_BASE_DELAY_MS.saturating_mul(1u64 << attempt.min(16)),
-                ))
-                .await;
-                attempt += 1;
-            }
-            Err(e) => return Err(map_commit_error(e)),
-        }
+    match do_cbl_adoption_commit(&state, auth, list_id, request).await {
+        Ok((status, resp)) => Ok((status, Json(resp))),
+        Err(e) => Err(map_commit_error(e)),
     }
 }
 
@@ -190,9 +178,6 @@ pub(super) fn validate_commit_request(
 // Return the existing retryable response so the reader replays the frozen
 // request, not a second adoption. Keep confirmed server rejections separate.
 pub(super) fn adoption_commit_failure(sqlstate: Option<&str>) -> CommitErr {
-    if sqlstate == Some("40P01") {
-        return CommitErr::Db(ApiError::DeadlockDetected);
-    }
     if matches!(sqlstate, None | Some("40003"))
         || crate::db::failure_status(sqlstate, false) == StatusCode::SERVICE_UNAVAILABLE
     {
@@ -213,10 +198,6 @@ pub(super) fn map_commit_error(e: CommitErr) -> (StatusCode, Json<JsonValue>) {
         ),
         CommitErr::Unexpected(_) => adoption_unexpected(),
         CommitErr::GraphCycle(message) => adoption_conflict("reading_constraint_cycle", &message),
-        CommitErr::Db(api) if api.is_deadlock() => {
-            let status = api.status();
-            (status, Json(serde_json::json!({"detail": api.detail()})))
-        }
         CommitErr::Db(api) => {
             if api.is_database_unavailable() {
                 (

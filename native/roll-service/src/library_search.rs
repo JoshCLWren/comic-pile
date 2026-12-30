@@ -35,8 +35,6 @@ use utoipa::ToSchema;
 #[cfg(test)]
 mod contract_tests;
 mod filters;
-#[cfg(test)]
-mod index_path_tests;
 mod sql;
 
 use filters::{encode_cursor, normalize_facets, normalize_search};
@@ -268,7 +266,6 @@ pub async fn search(
             &[
                 &user.id(),
                 &filters.pattern,
-                &filters.normalized_query,
                 &filters.scope,
                 &filters.tags,
                 &filters.kinds,
