@@ -1323,7 +1323,6 @@ it("renders each issue's own provider creators instead of shared series credits 
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  // #8278: full credits live in the row's details disclosure.
   await user.click(within(await screen.findByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
   await user.click(within(screen.getByRole('group', { name: 'Issue #2 in Saga' })).getByRole('button', { name: 'Show details for issue #2' }))
   expect(await screen.findByText('by Alan Moore (Writer)')).toBeInTheDocument()
