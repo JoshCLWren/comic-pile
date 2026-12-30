@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { ComicIssueCard, ComicIssueCover, ComicIssueIdentity } from './ComicIssueCard'
-import { DirectReaderHeading, ReaderPickerLink } from './DirectReaderHeading'
+import { ReaderPickerLink } from './DirectReaderHeading'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
@@ -353,13 +353,7 @@ export function DirectReadIssuePanel({
               </button>
             </p>
           )}
-          {!canShowEditor && (
-            <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-              {cards.isFetching
-                ? 'Loading the saved rating before editing…'
-                : 'Saved rating details are unavailable. Retry details before editing.'}
-            </p>
-          )}
+          {!canShowEditor && savedRatingGate}
           <div className="@container space-y-4" data-testid="direct-read-comic-details">
             {/* Cover-forward exact-issue detail: title first on mobile, fixed-ratio
                 cover left when the panel itself is wide, actions/details right.
@@ -519,33 +513,11 @@ export function DirectReadIssuePanel({
           </div>
         </>
       )}
-      {!lookup.isPending && !lookup.isError && !issue && (
-        onMigrate && (issuesRemaining == null || issuesRemaining > 0) ? (
-          <div role="status" className="space-y-2 text-sm text-[var(--theme-text-muted)]">
-            <p>
-              {issuesRemaining != null
-                ? `This series has ${issuesRemaining} unread ${issuesRemaining === 1 ? 'comic' : 'comics'} but no individually tracked unread issue.`
-                : 'No unread issue is individually tracked for this series.'}
-              {' '}Set up issue tracking to read it directly.
-            </p>
-            <button
-              type="button"
-              onClick={() => onMigrate()}
-              className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
-            >
-              Set up issue tracking
-            </button>
-          </div>
-        ) : (
-          <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-            No unread tracked issue remains. You can browse previously read issues below.
-          </p>
-        )
-      )}
-      {!reader && onCancel && (!issue || wrongThread || !canShowEditor) && (
+      {emptyState}
+      {onCancel && (!issue || wrongThread || !canShowEditor) && (
         <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 font-bold">Cancel reading</button>
       )}
-      {!reader && picker}
+      {picker}
 
     </section>
   )
