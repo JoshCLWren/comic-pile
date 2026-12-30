@@ -201,7 +201,7 @@ BEGIN
                     THEN 'copied'
                 WHEN EXISTS (
                     SELECT 1 FROM public.facts f
-                    WHERE f.fact_kind = d.entity_kind
+                    WHERE f.fact_kind = d.entity_kind::text::public.fact_kind
                       AND f.entity_id = m.unique_entity_id
                       AND (
                           (d.catalog_issue_id IS NOT NULL
@@ -365,13 +365,13 @@ BEGIN
     )
     VALUES (
         review.subject_catalog_issue_id, review.subject_catalog_series_id,
-        v_entity_id, review.entity_kind
+        v_entity_id, review.entity_kind::text::public.fact_kind
     )
     ON CONFLICT DO NOTHING;
 
     SELECT f.id INTO v_fact_id
     FROM public.facts f
-    WHERE f.fact_kind = review.entity_kind
+    WHERE f.fact_kind = review.entity_kind::text::public.fact_kind
       AND f.entity_id = v_entity_id
       AND (
           (review.subject_catalog_issue_id IS NOT NULL
