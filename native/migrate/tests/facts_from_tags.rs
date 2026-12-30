@@ -701,15 +701,18 @@ async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags()
     tx.execute("SET LOCAL enable_seqscan = off", &[])
         .await
         .expect("disable seqscan");
-    let plan: String = tx
-        .query_one(
+    let plan_lines: Vec<String> = tx
+        .query(
             "EXPLAIN (FORMAT TEXT) SELECT id FROM public.fact_tag_copy_reviews
              WHERE reason = 'copied' AND entity_kind = 'character'",
             &[],
         )
         .await
         .expect("explain")
-        .get(0);
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    let plan = plan_lines.join("\n");
     assert!(
         !plan.contains("Seq Scan"),
         "review report listing uses an index: {plan}"
