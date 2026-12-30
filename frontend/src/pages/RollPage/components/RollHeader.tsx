@@ -21,6 +21,27 @@ import type { DieStateResponse } from '../../../services/rollResourcesApi'
 export const ROLL_BACK_ACTION_CLASSES =
   'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
 
+/**
+ * The single phone Back control over the Rate stage's cover (#6671), shared
+ * by the rolled result and the manual reading workspace (#8285). Both use the
+ * exact same markup and breakpoint so neither copy can drift apart.
+ */
+export function RollStageBackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid="roll-rate-back-to-queue"
+      className={`absolute left-3 top-3 z-20 flex ${ROLL_BACK_ACTION_CLASSES} md:hidden`}
+    >
+      <span aria-hidden="true" className="text-xs">
+        &larr;
+      </span>
+      Go to My Comics
+    </button>
+  )
+}
+
 interface RollHeaderProps {
   currentDie: number
   pool: RollPoolThread[]

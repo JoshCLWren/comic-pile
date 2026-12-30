@@ -61,7 +61,7 @@ import { ThreadPool } from './components/ThreadPool'
 import { BlockedPoolRecovery } from './components/BlockedPoolRecovery'
 import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollTagFiltersBar'
 import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
-import { RollHeader, ROLL_BACK_ACTION_CLASSES } from './components/RollHeader'
+import { RollHeader, RollStageBackButton } from './components/RollHeader'
 import { RollModals } from './components/RollModals'
 import { RollLoading, RollSessionError } from './components/RollPageFallbacks'
 import { CoverFlight } from './components/CoverFlight'
@@ -545,21 +545,8 @@ export default function RollPage() {
           <div className={`flex flex-col ${workspaceShown ? 'shrink-0' : 'min-h-0 flex-1'}`}>
             {manualReadOpen && state.selectedThread ? (
               <div ref={ratingViewTopRef} tabIndex={-1} className="roll-rate-stage" data-testid="manual-rating-workspace">
-                {/* Same phone Back placement as a rolled result (#6671): the
-                    absolute control over the cover below `md`, the header
-                    action at `md` and above. Exactly one is exposed at any
-                    width, and the stage clears its footprint. */}
-                <button
-                  type="button"
-                  onClick={handleBackToQueue}
-                  data-testid="roll-rate-back-to-queue"
-                  className={`absolute left-3 top-3 z-20 flex ${ROLL_BACK_ACTION_CLASSES} md:hidden`}
-                >
-                  <span aria-hidden="true" className="text-xs">
-                    &larr;
-                  </span>
-                  Go to My Comics
-                </button>
+                {/* #6671/#8285: same phone Back as the rolled result. */}
+                <RollStageBackButton onClick={handleBackToQueue} />
                 <DirectReadIssuePanel
                   showPrediction
                   key={state.selectedThread.id}
@@ -611,21 +598,8 @@ export default function RollPage() {
               <div className="roll-rate-stage" data-testid="roll-rate-stage" hidden={rerollStageOpen} inert={rerollStageOpen}>
                 {/* #6671: on phones the winning cover owns the one Back to
                     queue action, over the art where #6663 can put a scrim
-                    behind it. Absolute placement keeps the artwork rectangle
-                    untouched, and `md:hidden` hands the action back to the
-                    header at the desktop breakpoint, so exactly one control
-                    is exposed at any width. */}
-                <button
-                  type="button"
-                  onClick={handleBackToQueue}
-                  data-testid="roll-rate-back-to-queue"
-                  className={`absolute left-3 top-3 z-20 flex ${ROLL_BACK_ACTION_CLASSES} md:hidden`}
-                >
-                  <span aria-hidden="true" className="text-xs">
-                    &larr;
-                  </span>
-                  Go to My Comics
-                </button>
+                    behind it. */}
+                <RollStageBackButton onClick={handleBackToQueue} />
                 <RatingView pending={pendingSelection.selection} data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
               </div>
             ) : null}

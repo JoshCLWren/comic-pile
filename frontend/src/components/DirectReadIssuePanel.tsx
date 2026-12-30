@@ -36,20 +36,16 @@ interface DirectReadIssuePanelProps {
 /**
  * Exact-owned-issue manual reading, shared by Queue and Roll.
  *
- * Opening this panel and choosing an issue perform only authenticated reads.
- * Neither the next-unread lookup nor the optional all-issues picker checks
- * automatic Roll eligibility. ComicIssueCard Save writes through the
- * owner-scoped, idempotent Rust v2 direct command, which never creates or
- * consumes a pending random Roll offer. The reused provider and tag detail
- * components retain their own explicit edit actions; none run on open.
+ * Opening this panel and choosing an issue perform only authenticated reads;
+ * neither lookup checks automatic Roll eligibility, and Save uses the
+ * owner-scoped idempotent Rust v2 direct command without touching a pending
+ * Roll offer. Reused provider/tag detail edit actions never run on open.
  *
  * Reader mode (`renderEditor` + `onCancel`, Roll's manual selection) presents
  * the same workspace as a rolled result — one comic identity, one cover, the
- * same rating and reading-context regions in the same two-region tracks — with
- * the owned-issue picker kept as the genuine manual difference. Other callers
- * keep the cover-forward layout, which opens the same provider details as a
- * completed roll (cover, summary, creators with roles, story arcs) plus that
- * exact issue's tags (#5751).
+ * same rating and reading-context regions — with the owned-issue picker kept
+ * as the genuine manual difference. Other callers keep the cover-forward
+ * layout with the same provider details and exact-issue tags (#5751).
  */
 export function DirectReadIssuePanel({
   threadId,
