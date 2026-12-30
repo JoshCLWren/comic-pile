@@ -28,7 +28,7 @@ async fn orphan_is_refused_on_the_pre_fk_schema() {
     let conn = db::checkout(&state).await.expect("connection");
 
     let fk: Option<String> = conn
-        .query_one(
+        .query_opt(
             "SELECT conname FROM pg_constraint \
              WHERE conrelid = 'public.global_cbl_migration_snapshots'::regclass \
                AND conname = 'global_cbl_migration_snapshots_user_id_fkey'",
@@ -36,7 +36,7 @@ async fn orphan_is_refused_on_the_pre_fk_schema() {
         )
         .await
         .expect("look for the user FK")
-        .get(0);
+        .map(|row| row.get(0));
     println!("pre-FK constraint present: {fk:?}");
 
     conn.batch_execute(
