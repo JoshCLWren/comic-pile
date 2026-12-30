@@ -39,9 +39,10 @@ async fn prune_removes_orphan_candidate_ids_and_preserves_valid_candidates() {
 
     let tx = client.transaction().await.expect("tx");
 
-    // Recreate the pre-release-1 column shape.
+    // The JSON column is still present (the drop is deferred, #8305); the
+    // prune reads it exactly as it did before release 1.
     tx.execute(
-        "ALTER TABLE public.events ADD COLUMN rolling_recommendation_context json",
+        "ALTER TABLE public.events ADD COLUMN IF NOT EXISTS rolling_recommendation_context json",
         &[],
     )
     .await
@@ -156,7 +157,13 @@ async fn prune_noops_when_source_column_is_absent() {
     });
 
     let tx = client.transaction().await.expect("tx");
-    // No rolling_recommendation_context column present (post-release-2 shape).
+    // Simulate the eventual post-drop shape: no source column present.
+    tx.execute(
+        "ALTER TABLE public.events DROP COLUMN rolling_recommendation_context",
+        &[],
+    )
+    .await
+    .unwrap();
     tx.batch_execute(PRUNE_SQL)
         .await
         .expect("prune must no-op when source column is absent");

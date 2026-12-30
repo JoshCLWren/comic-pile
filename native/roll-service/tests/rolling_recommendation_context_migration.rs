@@ -1,25 +1,33 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #8273 release 2 of 2: drop the rolling recommendation context JSON columns.
+//! #8273 release 2 of 2, drop deferred (#8305): reconcile the rolling
+//! recommendation context typed copy and keep the JSON columns.
 //!
 //! Release 1 added the typed tables, copied every stored JSON value into them,
 //! and made archiving and the archive row-json reader dual-write and
 //! dual-read the typed copy while the JSON columns stayed as the rollback
-//! copy. Release 2 re-runs the copy, refuses to drop while any non-null JSON
-//! value lacks a typed row, drops both JSON columns, and makes the archive
-//! writer and the archive row-json reader typed-only.
+//! copy. Release 1 was never live in production (deploys run migrations
+//! first and this release kept failing), so the pending release-2 migration
+//! no longer drops the columns: it reconciles the typed copy to exact parity
+//! with the JSON and refuses values typed storage cannot represent. The drop
+//! lands in a later migration, after this release is live and verified.
 
 use comicpile_roll_service::db;
 use comicpile_roll_service::test_support;
 
+const RELEASE_TWO_SQL: &str = include_str!(
+    "../../migrate/migrations/U1798590683__drop_rolling_recommendation_context_json_columns.sql"
+);
+
 #[tokio::test]
-async fn release_two_drops_json_columns_and_serves_typed_context() {
+async fn release_two_keeps_json_columns_and_serves_typed_context() {
     let state = test_support::test_state(1)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
     let conn = db::checkout(&state).await.expect("connection");
 
-    // Release 2 dropped both legacy JSON columns; only the typed tables remain.
+    // The drop is deferred until release 1 is live in production, so both
+    // legacy JSON columns remain alongside the typed tables.
     let json_columns: i64 = conn
         .query_one(
             "SELECT count(*) FROM information_schema.columns \
@@ -31,7 +39,10 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(json_columns, 0, "release 2 drops both JSON columns");
+    assert_eq!(
+        json_columns, 2,
+        "both JSON columns stay until the later guarded drop"
+    );
 
     let typed_tables: i64 = conn
         .query_one(
@@ -86,8 +97,8 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .get(0);
 
     // Typed context exists on the live event before archive (release 1 wrote it
-    // to the typed table; the JSON column is gone in release 2). The delete
-    // trigger must copy it into the archive typed tables with no manual repair.
+    // to the typed table). The delete trigger must copy it into the archive
+    // typed tables with no manual repair.
     conn.execute(
         "INSERT INTO public.event_rolling_recommendation_contexts \
              (event_id, schema_version, algorithm_version, control_mode, \
@@ -184,8 +195,7 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .collect();
     assert_eq!(candidates, thread_ids, "candidate order is preserved");
 
-    // The archive row-json reader serves the context from typed storage, with
-    // no JSON fallback column left to read.
+    // The archive row-json reader serves the context from typed storage.
     let row_json: String = conn
         .query_one(
             "SELECT reader_history_events_row_json($1)::text",
@@ -266,7 +276,7 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
 }
 
 #[tokio::test]
-async fn release_two_guard_refuses_untyped_non_null_context() {
+async fn release_two_guard_refuses_unrepresentable_non_null_context() {
     let state = test_support::test_state(1)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
@@ -294,20 +304,6 @@ async fn release_two_guard_refuses_untyped_non_null_context() {
     });
 
     let tx = client.transaction().await.expect("tx");
-
-    // Simulate the pre-drop shape: a non-null JSON value with no typed row.
-    tx.execute(
-        "ALTER TABLE public.events ADD COLUMN rolling_recommendation_context json",
-        &[],
-    )
-    .await
-    .unwrap();
-    tx.execute(
-        "ALTER TABLE public.reader_history_events_archive ADD COLUMN rolling_recommendation_context json",
-        &[],
-    )
-    .await
-    .unwrap();
 
     let user_id: i32 = tx
         .query_one(
@@ -338,54 +334,19 @@ async fn release_two_guard_refuses_untyped_non_null_context() {
     .await
     .unwrap();
 
-    // The release-2 guard refuses to drop when a non-null JSON value has no
-    // typed row (acceptance: "refuses if one would be"). A non-object value is
-    // not copied by the release-1 copy step, so the guard must catch it.
+    // A non-object value cannot be represented in typed storage, so the
+    // migration refuses instead of letting the later drop lose it
+    // (acceptance: "refuses if one would be").
     let err = tx
-        .batch_execute(
-            "DO $$
-DECLARE
-    missing_live bigint := 0;
-    missing_archive bigint := 0;
-BEGIN
-    SELECT count(*) INTO missing_live
-    FROM public.events e
-    WHERE e.rolling_recommendation_context IS NOT NULL
-      AND jsonb_typeof(e.rolling_recommendation_context::jsonb) <> 'null'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM public.event_rolling_recommendation_contexts t
-          WHERE t.event_id = e.id);
-    IF missing_live > 0 THEN
-        RAISE EXCEPTION
-            'refusing to drop events.rolling_recommendation_context: % live event(s) hold a non-null context with no typed row (#8273); run the copy first',
-            missing_live;
-    END IF;
-
-    SELECT count(*) INTO missing_archive
-    FROM public.reader_history_events_archive a
-    WHERE a.rolling_recommendation_context IS NOT NULL
-      AND jsonb_typeof(a.rolling_recommendation_context::jsonb) <> 'null'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM public.reader_history_event_rolling_recommendation_contexts t
-          WHERE t.history_record_id = a.history_record_id);
-    IF missing_archive > 0 THEN
-        RAISE EXCEPTION
-            'refusing to drop reader_history_events_archive.rolling_recommendation_context: % archive row(s) hold a non-null context with no typed row (#8273); run the copy first',
-            missing_archive;
-    END IF;
-END
-$$;",
-        )
+        .batch_execute(RELEASE_TWO_SQL)
         .await
-        .expect_err("guard must refuse an untyped non-null context");
+        .expect_err("guard must refuse an unrepresentable non-null context");
     let msg = err
         .as_db_error()
         .map(|e| e.message().to_string())
         .unwrap_or_else(|| format!("{err:?}"));
     assert!(
-        msg.contains("refusing to drop events.rolling_recommendation_context"),
+        msg.contains("cannot represent"),
         "unexpected error: {msg}"
     );
 
@@ -425,9 +386,8 @@ async fn pre_control_mode_legacy_context_archives_with_derived_legacy_mode() {
     // Pre-2026-09-18 rows had no control_mode key and hardcoded
     // algorithm_version 'legacy' (#8296). The backfill (fixed in
     // U1798563259__rolling_recommendation_context_typed_storage.sql) derives
-    // control_mode as 'legacy' for that shape. In the release-2 schema the
-    // JSON columns are gone, so seed the typed row directly with the derived
-    // values and confirm the archive trigger preserves them.
+    // control_mode as 'legacy' for that shape. Seed the typed row directly
+    // with the derived values and confirm the archive trigger preserves them.
     let event_id: i32 = conn
         .query_one(
             "INSERT INTO events (type, timestamp, user_id, thread_id) \
