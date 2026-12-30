@@ -419,11 +419,11 @@ async fn record_undo_event(
         target_ref.and_then(|row| row.try_get::<_, Option<String>>(6).ok().flatten());
 
     let mut context = json!({"snapshot_id": snapshot_id});
-    if let Some(automatic_die) = snapshot_session_state
+    let automatic_die_after = snapshot_session_state
         .as_ref()
-        .and_then(|state| state.get("automatic_die").and_then(Value::as_i64))
-    {
-        // Python preserves the suspended automatic die on the undo event.
+        .and_then(|s| s.get("automatic_die").and_then(Value::as_i64))
+        .and_then(|v| i32::try_from(v).ok());
+    if let Some(automatic_die) = automatic_die_after {
         context["automatic_die_after"] = json!(automatic_die);
     }
 
@@ -436,8 +436,8 @@ async fn record_undo_event(
     tx.execute(
         "INSERT INTO events
             (user_id, type, timestamp, thread_id, selected_thread_id,
-             die, die_after, rating, issue_id, issue_number, context)
-         VALUES ($1, 'undo', clock_timestamp(), $2, $3, $4, $5, $6, $7, $8, $9::text::json)",
+             die, die_after, rating, issue_id, issue_number, context, undo_snapshot_id, automatic_die_after)
+         VALUES ($1, 'undo', clock_timestamp(), $2, $3, $4, $5, $6, $7, $8, $9::text::json, $10, $11)",
         &[
             &user_id,
             &read_target(0),
@@ -447,7 +447,7 @@ async fn record_undo_event(
             &rating,
             &issue_id,
             &issue_number,
-            &context.to_string(),
+            &context.to_string(), &snapshot_id, &automatic_die_after,
         ],
     )
     .await
