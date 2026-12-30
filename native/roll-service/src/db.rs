@@ -8,8 +8,10 @@ use axum::http::StatusCode;
 use deadpool_postgres::{Object, PoolError, TimeoutType};
 use std::time::{Duration, Instant};
 use tokio_postgres::{types::ToSql, Row};
+pub mod probe_budget;
 pub mod snapshot_cost;
 pub mod transfer;
+pub(crate) use probe_budget::probe_timeout;
 
 /// Physical connections one checkout may try before reporting unavailability.
 /// A single idle socket is the production failure (#4732); a few attempts also
@@ -17,13 +19,6 @@ pub mod transfer;
 /// acquisition that times out before the dependency comes back (#6039). The
 /// shared acquisition/probe budget prevents an unbounded connect loop.
 const CHECKOUT_ATTEMPTS: usize = 3;
-
-/// A live database answers `SELECT 1` in milliseconds; a half-open socket hangs.
-///
-/// The probe is capped so a bounded recovery still fits inside the request
-/// deadline instead of letting the outer middleware turn it into a generic
-/// request timeout.
-const MAX_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Base and ceiling of the full-jitter backoff between recovery attempts (#6039).
 ///
@@ -142,7 +137,7 @@ pub(crate) fn checkout_attempt_timeout(remaining: Duration, attempts_left: u32, 
 ///
 /// When the shared request deadline has passed, the honest outcome is the
 /// request deadline error already used by the ingress middleware, not a
-/// retryable `database_unavailable` with `Retry-After: 30`. Pool
+/// retryable `database_unavailable` with a derived `Retry-After`. Pool
 /// wait/create/recycle and probe timeouts that still have budget left remain
 /// transient unavailability (#6039).
 pub(crate) fn request_deadline_error() -> ApiError {
@@ -321,7 +316,9 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
                 continue;
             }
         };
-        match probe(state, connection, attempt_timeout).await {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let probe_budget = probe_timeout(remaining, attempts_left, state.request_timeout);
+        match probe(state, connection, probe_budget).await {
             Ok(connection) => return Ok(connection),
             Err(error) => {
                 let class = error.class();
@@ -445,13 +442,13 @@ impl Drop for Pending {
 async fn probe(
     state: &AppState,
     connection: Object,
-    attempt_timeout: Duration,
+    probe_budget_limit: Duration,
 ) -> Result<Object, DbPhaseError> {
     let _phase = crate::request_phase::hold(Phase::Probe);
     let mut pending = Pending(Some(connection));
-    // The probe shares the same per-attempt slice as acquisition so a hung
-    // socket cannot push recovery past the reserved final slice (#6039 / F1).
-    let probe_budget = db_budget(state).min(attempt_timeout).min(MAX_PROBE_TIMEOUT);
+    // Remaining deadline less the reserved slice (#8293); `db_budget`
+    // clips it to the deadline actually left.
+    let probe_budget = db_budget(state).min(probe_budget_limit);
     #[cfg(test)]
     if let Some(fault) = test_faults::next_probe() {
         return match fault {
@@ -664,13 +661,10 @@ fn is_availability_code(code: &str) -> bool {
 /// produces that, and the diagnostic log records the operation label and
 /// SQLSTATE so it stays attributable.
 pub(crate) fn failure_status(sqlstate: Option<&str>, transport: bool) -> StatusCode {
-    if transport {
+    if transport || sqlstate.is_some_and(is_availability_code) {
         return StatusCode::SERVICE_UNAVAILABLE;
     }
-    match sqlstate {
-        Some(code) if is_availability_code(code) => StatusCode::SERVICE_UNAVAILABLE,
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    }
+    StatusCode::INTERNAL_SERVER_ERROR
 }
 
 /// Map a database-layer failure using only an operation label, the SQLSTATE
@@ -681,6 +675,10 @@ pub(crate) fn failure_status(sqlstate: Option<&str>, transport: bool) -> StatusC
 pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Error) -> ApiError {
     let sqlstate = error.as_db_error().map(|e| e.code().code());
     let transport = is_transport_failure(&error);
+    if error.code() == Some(&tokio_postgres::error::SqlState::T_R_DEADLOCK_DETECTED) {
+        tracing::warn!(operation, sqlstate = sqlstate.unwrap_or("none"), "database deadlock detected");
+        return ApiError::DeadlockDetected;
+    }
     match failure_status(sqlstate, transport) {
         StatusCode::SERVICE_UNAVAILABLE => {
             // Transport failures have no SQLSTATE; the cause is an OS/TLS
@@ -711,10 +709,9 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
 /// deadlock retry in restore/undo handlers actually engages.
 pub(crate) fn tx_error(error: tokio_postgres::Error) -> ApiError {
     if error.code() == Some(&tokio_postgres::error::SqlState::T_R_DEADLOCK_DETECTED) {
-        ApiError::DeadlockDetected
-    } else {
-        query_error(error)
+        return ApiError::DeadlockDetected;
     }
+    query_error(error)
 }
 
 pub(crate) fn query_error(error: tokio_postgres::Error) -> ApiError {
@@ -972,11 +969,14 @@ mod tests {
     /// live TCP proxy and no wall-clock race against a shared CI runner.
     #[tokio::test]
     async fn a_hung_probe_is_bounded_and_discards_the_physical_connection() {
-        let state = crate::test_support::test_state(2).await.unwrap();
+        let mut state = crate::test_support::test_state(2).await.unwrap();
         let _guard = crate::test_support::reset_for_test(&state).await;
-        // Warm the single pooled slot so recovery must replace a socket.
-        drop(checkout(&state).await.expect("warm connection"));
-
+        // Warm both slots: replacement reuses an idle socket, not a fresh connect.
+        let first = checkout(&state).await.expect("warm first connection");
+        let second = checkout(&state).await.expect("warm second connection");
+        drop((first, second));
+        // #8293: probe takes most of the window; 4s leaves a 1s reserve.
+        Arc::get_mut(&mut state).unwrap().request_timeout = Duration::from_secs(4);
         let attempts = Arc::new(AtomicUsize::new(0));
         let connection = test_faults::scope(
             vec![None, None],
