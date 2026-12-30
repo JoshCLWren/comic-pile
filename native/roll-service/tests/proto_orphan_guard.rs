@@ -108,8 +108,11 @@ $$;
         .batch_execute(guard)
         .await
         .expect_err("the guard must refuse the unprovable orphan owner");
-    let message = error.to_string();
-    println!("guard error: {message}");
+    let message = match &error {
+        tokio_postgres::Error::Db(db_error) => db_error.message().to_owned(),
+        other => panic!("guard refusal must be a database error: {other:?}"),
+    };
+    println!("guard message: {message}");
     assert!(message.contains("1 global CBL snapshot owner(s) cannot be recovered"));
     assert!(
         message.contains("refusing to discard or reassign history"),
