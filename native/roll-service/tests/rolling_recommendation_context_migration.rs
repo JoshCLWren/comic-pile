@@ -392,3 +392,87 @@ $$;",
     tx.rollback().await.unwrap();
 }
 
+#[tokio::test]
+async fn pre_control_mode_legacy_context_archives_with_derived_legacy_mode() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let conn = db::checkout(&state).await.expect("connection");
+
+    let user_id: i32 = conn
+        .query_one(
+            "INSERT INTO users (username, email, password_hash) \
+             VALUES ('rolling-context-legacy', 'rolling-context-legacy@example.com', 'hash') \
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let thread_id: i32 = conn
+        .query_one(
+            "INSERT INTO threads (title, format, issues_remaining, queue_position, \
+                 status, user_id, created_at, total_issues, reading_progress, is_blocked) \
+             VALUES ('Legacy Candidate', 'comic', 1, 1, 'active', $1, now(), 1, 'in_progress', false) \
+             RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    // Pre-2026-09-18 rows had no control_mode key and hardcoded
+    // algorithm_version 'legacy' (#8296). The backfill (fixed in
+    // U1798563259__rolling_recommendation_context_typed_storage.sql) derives
+    // control_mode as 'legacy' for that shape. In the release-2 schema the
+    // JSON columns are gone, so seed the typed row directly with the derived
+    // values and confirm the archive trigger preserves them.
+    let event_id: i32 = conn
+        .query_one(
+            "INSERT INTO events (type, timestamp, user_id, thread_id) \
+             VALUES ('roll', now(), $1, $2) RETURNING id",
+            &[&user_id, &thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO public.event_rolling_recommendation_contexts \
+             (event_id, schema_version, algorithm_version, control_mode, \
+              die_size, selected_queue_position, selected_index, selection_method, \
+              session_timezone, local_hour, selected_thread_last_rating, \
+              selected_thread_last_activity_at, effort_estimate) \
+          VALUES ($1, 1, 'legacy', 'legacy', 6, 1, 0, 'random', \
+                  NULL, NULL, NULL, NULL, NULL)",
+        &[&event_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO public.event_rolling_recommendation_context_candidates \
+             (event_id, position, candidate_thread_id) \
+         VALUES ($1, 0, $2)",
+        &[&event_id, &thread_id],
+    )
+    .await
+    .unwrap();
+
+    conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
+        .await
+        .unwrap();
+
+    let typed = conn
+        .query_one(
+            "SELECT t.algorithm_version, t.control_mode \
+             FROM reader_history_event_rolling_recommendation_contexts t \
+             JOIN reader_history_events_archive a \
+               ON a.history_record_id = t.history_record_id \
+             WHERE a.id = $1",
+            &[&event_id],
+        )
+        .await
+        .expect("pre-control_mode derived legacy context should archive to typed storage");
+    assert_eq!(typed.get::<_, String>(0), "legacy");
+    assert_eq!(typed.get::<_, String>(1), "legacy");
+}
