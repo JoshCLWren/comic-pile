@@ -1,4 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+// Each `tests/*.rs` file is a module of one shared test binary, so helpers in
+// this module are dead code in binaries where only the other module's tests
+// run. That is why the sibling modules under the same suite cannot be counted on
+// to use these.
+#![allow(dead_code)]
 //! #8309: `global_cbl_migration_snapshots.user_id` is a real foreign key.
 //!
 //! The constraint itself landed in #7833
@@ -10,12 +15,17 @@
 //! resulting schema behavior so the FK cannot silently regress to a fake id:
 //! an orphan owner is refused with no row written, and deleting the owner
 //! cascades the snapshot while leaving an unrelated list in place.
+//!
+//! The migration's own orphan-refusal guard runs before the constraint exists,
+//! so it cannot be exercised against the canonical schema. That path lives in
+//! `migration_before_snapshot_owner_fk.rs`, a single-test binary pinned to the
+//! pre-`U1797958347` schema (see `test_support::canonical_schema`).
 
 use comicpile_roll_service::{config::Config, db, test_support, AppState};
 use std::sync::Arc;
 use tokio::sync::MutexGuard;
 
-async fn database() -> (Arc<AppState>, MutexGuard<'static, ()>) {
+pub async fn database() -> (Arc<AppState>, MutexGuard<'static, ()>) {
     let url = test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(
         Config::from_lookup(|key| match key {
