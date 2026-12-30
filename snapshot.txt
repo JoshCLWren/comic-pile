@@ -1,42 +1,40 @@
-utc: 2026-12-30T18:20:57Z
-uptime: 320.05s load: 0.20 0.56 0.33
-processes: 187
+utc: 2026-12-30T18:21:14Z
+uptime: 337.02s load: 0.14 0.52 0.32
+processes: 175
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982         993       11054          51        4331       14988
+Mem:           15982         976       11071          51        4331       15005
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  42% /
 /dev/root       145G   61G   84G  42% /
 --- top rss (KiB, name only)
-162936 Runner.Worker
-117684 provjobd2338084
-106204 Runner.Listener
+162972 Runner.Worker
+117672 provjobd2338084
+106408 Runner.Listener
 80716 dockerd
 56052 php-fpm8.5
-46676 containerd
-43820 ExtHandler
+46680 containerd
+43948 ExtHandler
 36992 Daemon
-32508 python3
 29848 networkd-dispat
 21392 php-fpm8.5
 21392 php-fpm8.5
-19404 hosted-compute-
+19432 hosted-compute-
 18040 systemd-journal
 17108 systemd
+14920 udisksd
 --- top cpu (name only)
- 4.6 python3
- 3.4 provjobd2338084
- 2.2 Runner.Worker
- 1.5 hosted-compute-
+ 3.2 provjobd2338084
+ 2.1 Runner.Worker
+ 1.4 hosted-compute-
  1.0 systemd
- 0.4 kworker/3:2-mm_percpu_wq
- 0.4 Runner.Listener
  0.4 hv_kvp_daemon
+ 0.4 kworker/3:2-events
+ 0.4 Runner.Listener
+ 0.2 ExtHandler
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-30T18:15:50+00:00 runnervmee2he dockerd[1516]: time="2026-12-30T18:15:50.484880995Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
-2026-12-30T18:15:50+00:00 runnervmee2he dockerd[1516]: time="2026-12-30T18:15:50.485000227Z" level=info msg="Daemon shutdown complete"
 2026-12-30T18:15:50+00:00 runnervmee2he systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
 2026-12-30T18:15:51+00:00 runnervmee2he hosted-compute-agent[2571]: {"level":"INFO","ts":1798654551.2060752,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
