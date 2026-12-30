@@ -34,7 +34,6 @@ interface PoolThread { id: number; title: string; issueId: number; issueNumber?:
 let transport: ReadingListTransport
 let servedPool: PoolThread[]
 let rateFails: boolean
-let currentUnmount: (() => void) | null
 
 function facePlan(die: number, pool: PoolThread[]) {
   const faces: Array<{ number: number; kind: 'comic'; thread_id: number; issue_id: number } | { number: number; kind: 'roll_again' }> =
@@ -54,7 +53,7 @@ function poolCard(thread: PoolThread): IssueCard {
 }
 
 function renderRollPage() {
-  const result = render(
+  return render(
     <MemoryRouter initialEntries={['/roll']}>
       <ToastProvider>
         <BugReportRestoreProvider>
@@ -63,8 +62,6 @@ function renderRollPage() {
       </ToastProvider>
     </MemoryRouter>,
   )
-  currentUnmount = result.unmount
-  return result
 }
 
 /** Hydrate the rolled rating workspace from a seeded browser pending selection. */
@@ -117,7 +114,6 @@ beforeEach(() => {
     { id: 2, title: 'X-Men', issueId: 201 },
   ]
   rateFails = false
-  currentUnmount = null
   const handlers: HandlerMap = {
     'GET /api/v2/roll/die-state': () => ({ data: { die: 6, ladder: LADDER, default_die: 6, last_roll: null } }),
     'GET /api/v2/roll/eligible-issue-ids': () => {
