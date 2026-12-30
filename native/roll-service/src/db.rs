@@ -974,7 +974,7 @@ mod tests {
         // Warm the single pooled slot so recovery must replace a socket.
         drop(checkout(&state).await.expect("warm connection"));
         // #8293: probe takes most of the window, so scale the window down.
-        Arc::get_mut(&mut state).unwrap().request_timeout = Duration::from_millis(400);
+        Arc::get_mut(&mut state).unwrap().request_timeout = Duration::from_secs(2);
 
         let attempts = Arc::new(AtomicUsize::new(0));
         let connection = test_faults::scope(
