@@ -1414,8 +1414,8 @@ async fn queue_search_matches_titles_punctuation_insensitively() {
     let (_, _, other_id) = second_user(&ctx).await;
     seed_thread(&ctx, other_id, "Star-Lord of Another", "active", 1, 1).await;
     let star = seed_thread(&ctx, ctx.user_id, "Star-Lord", "active", 1, 1).await;
-    let spider = seed_thread(&ctx, ctx.user_id, "Spider-Man", 2, 1).await;
-    let batman = seed_thread(&ctx, ctx.user_id, "Batman", 3, 1).await;
+    let spider = seed_thread(&ctx, ctx.user_id, "Spider-Man", "active", 2, 1).await;
+    let batman = seed_thread(&ctx, ctx.user_id, "Batman", "active", 3, 1).await;
 
     for query in ["starlord", "Star-Lord", "STAR-LORD"] {
         let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?search={query}"), None).await;
