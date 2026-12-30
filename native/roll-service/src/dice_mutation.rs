@@ -63,26 +63,16 @@ fn typed_dice_command_value(
     obj.insert("kind".to_string(), Value::String(kind.clone()));
     match kind.as_str() {
         "manual_select" => {
-            if let Some(die) = die {
-                obj.insert("die".to_string(), json!(die));
-            }
+            obj.insert("die".to_string(), json!(die?));
         }
         "reset" => {}
         "reroll" => {
-            if let Some(thread_id) = thread_id {
-                obj.insert("thread_id".to_string(), json!(thread_id));
-            }
+            obj.insert("thread_id".to_string(), json!(thread_id?));
         }
         "roll_rating" => {
-            if let Some(thread_id) = thread_id {
-                obj.insert("thread_id".to_string(), json!(thread_id));
-            }
-            if let Some(issue_id) = issue_id {
-                obj.insert("issue_id".to_string(), json!(issue_id));
-            }
-            if let Some(rating) = rating {
-                obj.insert("rating".to_string(), json!(rating));
-            }
+            obj.insert("thread_id".to_string(), json!(thread_id?));
+            obj.insert("issue_id".to_string(), json!(issue_id?));
+            obj.insert("rating".to_string(), json!(rating?));
         }
         _ => return None,
     }

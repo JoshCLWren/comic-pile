@@ -63,7 +63,7 @@ UPDATE public.events
 
 UPDATE public.events
    SET face_landings = ARRAY(
-       SELECT (value)::integer
+       SELECT (value #>> '{}')::integer
        FROM jsonb_array_elements((context::jsonb)->'face_landings') AS value
    )
  WHERE face_landings IS NULL
@@ -163,7 +163,7 @@ UPDATE public.reader_history_events_archive
 
 UPDATE public.reader_history_events_archive
    SET face_landings = ARRAY(
-       SELECT (value)::integer
+       SELECT (value #>> '{}')::integer
        FROM jsonb_array_elements((context::jsonb)->'face_landings') AS value
    )
  WHERE face_landings IS NULL
@@ -393,7 +393,7 @@ BEGIN
             (p_row ->> 'shuffled_count')::integer,
             (p_row ->> 'snoozed_thread_id')::integer,
             CASE WHEN jsonb_typeof(p_row -> 'face_landings') = 'array'
-                 THEN ARRAY(SELECT (value)::integer FROM jsonb_array_elements(p_row -> 'face_landings') AS value)
+                 THEN ARRAY(SELECT (value #>> '{}')::integer FROM jsonb_array_elements(p_row -> 'face_landings') AS value)
                  ELSE NULL END,
             (p_row ->> 'resolving_face')::integer,
             (p_row ->> 'direct_face')::integer,
