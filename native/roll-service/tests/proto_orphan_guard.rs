@@ -51,9 +51,9 @@ async fn orphan_is_refused_on_the_pre_fk_schema() {
             (830911, 830902, 'list-830911', NULL, NOW(), NOW(), 'loose', NOW()),
             (830912, 830902, 'list-830912', NULL, NOW(), NOW(), 'loose', NOW());
         INSERT INTO global_cbl_migration_snapshots
-            (custom_cbl_list_id, user_id, definition_key)
-        VALUES (830911, 830901, 'def-8309'),
-               (830912, 830999, 'def-8309-unprovable');
+            (custom_cbl_list_id, user_id, definition_key, snapshot_json)
+        VALUES (830911, 830901, 'def-8309', '{}'::jsonb),
+               (830912, 830999, 'def-8309-unprovable', '{}'::jsonb);
         INSERT INTO global_cbl_migration_snapshot_fields
             (snapshot_id, custom_cbl_list_id, user_id, name, description, mode,
              source_cbl_source_list_id, source_revision_sha, source_content_hash,
