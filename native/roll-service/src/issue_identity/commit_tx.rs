@@ -97,6 +97,23 @@ pub(super) async fn do_cbl_adoption_commit(
         )));
     }
 
+    // Serialize concurrent adoptions of the same source list. Two readers can
+    // adopt the same source at once and deadlock on shared catalog rows and
+    // definition integration; per-reader queue/user locks do not cover the
+    // shared source. Replay returns above, so a retried request never blocks.
+    tx.run_query_one(
+        "SELECT pg_advisory_xact_lock(hashtext('cbl_source_adoption_list'), $1)",
+        &[&list_id],
+    )
+    .await
+    .map_err(|e| {
+        if crate::db::is_transport_failure(&e) {
+            CommitErr::Db(ApiError::database_unavailable())
+        } else {
+            CommitErr::Unexpected(format!("lock source adoption: {e}"))
+        }
+    })?;
+
     // #6634: an exact retry above still replays its receipt, but a plain
     // *new* add for a source this reader already has must fail before any
     // write. The durable source link is the duplicate test, and it is the only

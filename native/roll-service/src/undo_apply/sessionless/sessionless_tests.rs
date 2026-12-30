@@ -273,9 +273,8 @@ async fn undo_rating_retires_the_rating_and_its_dice_companion() {
     assert_eq!(companion, 9501, "the companion dice event carries the undo snapshot id");
 }
 
-/// #8274: extras JSON is converted to typed columns (additive first release).
-/// Old-style rows (JSON value present) and typed rows rebuild the same state,
-/// and undo restores the same thread/issue state.
+/// #8274: extras use typed columns (legacy JSON value column dropped).
+/// Typed rows rebuild the same state and undo restores thread/issue state.
 #[tokio::test]
 async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
     let state = test_support::test_state(2)
@@ -331,21 +330,6 @@ async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
         .expect("typed count")
         .get(0);
     assert_eq!(typed_rows, extras, "every extras row has typed columns");
-
-    // Before/after conversion equivalence: typed rebuild matches legacy JSON.
-    let mismatches: i64 = connection
-        .query_one(
-            "SELECT count(*)
-             FROM public.snapshot_state_extras
-             WHERE snapshot_id = 9501
-               AND public.snapshot_state_value_json(value_kind, value_text, value_int, value_bigint, value_float8, value_bool)::text
-                   IS DISTINCT FROM value::text",
-            &[],
-        )
-        .await
-        .expect("mismatch count")
-        .get(0);
-    assert_eq!(mismatches, 0, "typed value rebuild matches legacy JSON value");
 
     let before_thread_json: String = connection
         .query_one("SELECT public.snapshot_thread_states_json(9501)::text", &[])
