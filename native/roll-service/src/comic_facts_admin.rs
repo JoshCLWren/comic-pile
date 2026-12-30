@@ -177,6 +177,20 @@ async fn add_facts_impl(
         .await
         .map_err(db::query_error)?;
 
+        // An explicit admin add retracts a whole-fact hide correction for this
+        // fact so a removed fact can be restored. The retraction is performed by
+        // this authenticated admin action (actor recorded on the assertion above).
+        tx.execute(
+            "DELETE FROM fact_sources
+             WHERE fact_id = $1
+               AND is_correction = true
+               AND target_source_kind IS NULL
+               AND target_record_ref IS NULL",
+            &[&fact_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+
         fact_ids.push(fact_id);
     }
     Ok(fact_ids)
@@ -213,8 +227,9 @@ async fn remove_fact_impl(
     fact_id: i64,
 ) -> Result<bool, ApiError> {
     require_admin(tx, admin_user_id).await?;
-    // Record who did it by marking a durable admin correction (whole-fact hide)
-    // before removing. Replay is a no-op. Then delete the fact.
+    // Hiding is a durable admin correction (whole-fact hide). Replay is a no-op.
+    // Do NOT delete supporting source rows: provenance stays intact and the hide
+    // can be explicitly retracted by a later admin add.
     let exists = tx
         .query_opt("SELECT id FROM facts WHERE id = $1", &[&fact_id])
         .await
@@ -223,7 +238,7 @@ async fn remove_fact_impl(
         return Ok(false);
     };
 
-    // Durable record of who removed it.
+    // Durable record of who removed (hid) it.
     tx.execute(
         "INSERT INTO fact_sources
             (fact_id, source_kind, admin_user_id, is_correction, target_source_kind, target_record_ref)
@@ -234,26 +249,6 @@ async fn remove_fact_impl(
     )
     .await
     .map_err(db::query_error)?;
-
-    // Remove the fact (cascade removes source rows including the correction we
-    // just wrote; the admin action itself was the authorized, recorded remove).
-    // Actually: we need to record who did it. If we cascade delete, the record is gone.
-    // Instead: keep the fact hidden by correction and delete supporting sources.
-    // But "remove a fact" - hide is sufficient for visibility. We'll delete
-    // supporting (non-correction) sources so the fact has no support, but keep
-    // the correction row as the record. The fact becomes invisible and inert.
-    tx.execute(
-        "DELETE FROM fact_sources WHERE fact_id = $1 AND is_correction = false",
-        &[&fact_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    // The fact may now have only the correction row (or none). The design says
-    // "When the last supporting source row is removed, delete the fact in the same
-    // transaction (unless an admin `fact_sources` row exists)". An admin correction
-    // row exists, so we must NOT delete the fact. That preserves the record of who
-    // did it. The fact is invisible (whole-fact hide). This satisfies "remove a fact"
-    // (no longer visible) and "record who did it" (correction row with admin_user_id).
     Ok(true)
 }
 

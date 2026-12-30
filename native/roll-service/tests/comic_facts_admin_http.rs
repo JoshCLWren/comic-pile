@@ -325,3 +325,81 @@ async fn non_admin_gets_403_for_add_and_remove() {
     .await;
     assert_eq!(status2, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn admin_add_after_remove_restores_visibility() {
+    let (state, _guard) = setup("facts-restore").await;
+    let (admin_token, admin_csrf, admin_id) = register(&state, "facts-restore").await;
+    promote_admin(&state, admin_id).await;
+    let (catalog_issue_id, _series_id) = seed_catalog(&state).await;
+    let entity_id = seed_entity(&state).await;
+    let app = router(state.clone());
+
+    let add_body = json!({
+        "subject_catalog_issue_id": catalog_issue_id,
+        "subject_catalog_series_id": null,
+        "facts": [{
+            "entity_id": entity_id,
+            "fact_kind": "credit",
+            "role": "writer",
+            "source_record_ref": null
+        }]
+    });
+
+    let (status, body) = read_json(
+        app.clone()
+            .oneshot(authed_json(
+                "POST",
+                "/api/v2/comicFacts",
+                &admin_token,
+                &admin_csrf,
+                add_body.clone(),
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "add: {body}");
+    let fact_id = body["fact_ids"][0].as_i64().unwrap();
+
+    let (status2, _) = read_json(
+        app.clone()
+            .oneshot(authed_empty(
+                "DELETE",
+                &format!("/api/v2/comicFacts/{fact_id}"),
+                &admin_token,
+                &admin_csrf,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status2, StatusCode::NO_CONTENT);
+
+    // Explicit admin add after remove must restore visibility (retract hide).
+    let (status3, body3) = read_json(
+        app.clone()
+            .oneshot(authed_json(
+                "POST",
+                "/api/v2/comicFacts",
+                &admin_token,
+                &admin_csrf,
+                add_body,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status3, StatusCode::OK, "re-add: {body3}");
+    assert_eq!(body3["fact_ids"][0].as_i64().unwrap(), fact_id);
+
+    let client = comicpile_roll_service::db::checkout(&state).await.unwrap();
+    let visible =
+        comicpile_roll_service::comic_facts::comic_facts_for_issue(&client, catalog_issue_id)
+            .await
+            .unwrap();
+    assert!(
+        visible.iter().any(|f| f.fact_id == fact_id),
+        "re-added fact should be visible again: {visible:?}"
+    );
+}
