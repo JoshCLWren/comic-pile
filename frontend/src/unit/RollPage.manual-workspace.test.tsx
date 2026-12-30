@@ -292,9 +292,7 @@ describe('Roll manual reading workspace (#8285)', () => {
     seedPending({ threadId: 2, title: 'X-Men', issueId: 201, result: 4, issuesRemaining: 3, issueNumber: '9', nextIssueId: 202, nextIssueNumber: '10' })
     const user = userEvent.setup()
     await openManualWorkspace(user)
-    const { fireEvent } = await import('@testing-library/react')
-    const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
-    fireEvent.change(slider, { target: { value: '4.5' } })
+    chooseSliderValue('4.5')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
     // The unrelated pending selection is preserved; the exact issue saved.
@@ -307,9 +305,7 @@ describe('Roll manual reading workspace (#8285)', () => {
     rateFails = true
     const user = userEvent.setup()
     await openManualWorkspace(user)
-    const { fireEvent } = await import('@testing-library/react')
-    const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
-    fireEvent.change(slider, { target: { value: '4' } })
+    chooseSliderValue('4')
     await user.click(screen.getByTestId('save-and-continue'))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByTestId('manual-rating-workspace')).toBeInTheDocument()
@@ -322,5 +318,16 @@ describe('Roll manual reading workspace (#8285)', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }))
     await waitFor(() => expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument())
     expect(document.activeElement).toBe(screen.getByTestId('roll-candidates-trigger'))
+  })
+
+  it('renders the rolled workspace with the same shared regions', async () => {
+    renderRollPage()
+    enterPendingRating()
+    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    expect(screen.getByTestId('rating-pillars-grid')).toBeInTheDocument()
+    expect(screen.getByTestId('rating-region-comic')).toBeInTheDocument()
+    expect(screen.getByTestId('comic-header-title')).toBeInTheDocument()
+    expect(screen.getByTestId('comic-roll-result')).toHaveTextContent('Rolled 3 of d6')
+    expect(screen.queryByRole('link', { name: 'Choose another owned issue' })).not.toBeInTheDocument()
   })
 })
