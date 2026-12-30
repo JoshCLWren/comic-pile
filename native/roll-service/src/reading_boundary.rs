@@ -661,7 +661,7 @@ async fn get_reading_boundary_explanations(
                 error_kind = crate::error_kind(&error),
                 "preserved underlying error before mapping"
             );
-            return Err(ApiError::database_unavailable());
+            return Err(ApiError::DatabaseUnavailable);
         }
         Ok(Err(error)) => return Err(error),
         Ok(Ok(threads)) => {
