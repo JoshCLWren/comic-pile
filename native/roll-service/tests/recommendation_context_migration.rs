@@ -2,15 +2,15 @@
 //! #8272 release 1 of 2: recommendation context typed storage.
 //!
 //! Release 1 is additive only: typed tables exist, the legacy JSON columns
-//! stay as the rollback copy, archiving an event dual-writes both copies,
-//! and the archive row-json reader prefers the typed copy. Dropping the
-//! JSON columns is release 2, after this is live.
+//! stay as the rollback copy, live writes dual-write typed rows, live/archive
+//! reads prefer typed storage, and the backfill copies pre-existing JSON rows.
+//! Dropping the JSON columns is release 2, after this is live.
 
 use comicpile_roll_service::db;
 use comicpile_roll_service::test_support;
 
 #[tokio::test]
-async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() {
+async fn release_one_backfills_live_rows_dual_writes_and_serves_same_explanation() {
     let state = test_support::test_state(1)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
@@ -75,12 +75,121 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
     let context = serde_json::json!({
         "bandwidth": "band_light",
         "intent": "intent_momentum",
-        "taste_bank_factors": [{"code": "taste_high_affinity", "detail": "strong"}, {"code": "taste_series_momentum"}],
+        "taste_bank_factors": [
+            {"code": "taste_high_affinity", "detail": "strong"},
+            {"code": "taste_series_momentum", "detail": null}
+        ],
         "primary_score": {"code": "score_recency_boost", "value": 0.91},
         "affinity_notes": ["taste_high_affinity", "taste_confirmed_creator"],
         "selection_method": "override"
     });
-    let event_id: i32 = conn
+    let before = context.clone();
+
+    // Simulate a pre-migration live row: JSON column populated, no typed copy.
+    // Insert (trigger dual-writes), then remove typed rows to model a row that
+    // existed before backfill/trigger.
+    let legacy_event_id: i32 = conn
+        .query_one(
+            "INSERT INTO events (type, timestamp, user_id, thread_id, \
+                 recommendation_context) \
+             VALUES ('roll', now(), $1, $2, $3::text::json) RETURNING id",
+            &[&user_id, &thread_id, &context.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "DELETE FROM event_recommendation_contexts WHERE event_id = $1",
+        &[&legacy_event_id],
+    )
+    .await
+    .unwrap();
+
+    let missing_before_backfill: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM events e \
+             WHERE e.id = $1 \
+               AND NOT EXISTS (SELECT 1 FROM event_recommendation_contexts t WHERE t.event_id = e.id)",
+            &[&legacy_event_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        missing_before_backfill, 1,
+        "pre-backfill simulation leaves a JSON-only live row"
+    );
+
+    // Run the same backfill the migration uses for live rows.
+    conn.batch_execute(
+        "INSERT INTO public.event_recommendation_contexts (
+            event_id, bandwidth, intent, selection_method, primary_score_code, primary_score_value
+        )
+        SELECT
+            e.id,
+            (e.recommendation_context::jsonb) ->> 'bandwidth',
+            (e.recommendation_context::jsonb) ->> 'intent',
+            (e.recommendation_context::jsonb) ->> 'selection_method',
+            ((e.recommendation_context::jsonb) -> 'primary_score') ->> 'code',
+            CASE
+                WHEN jsonb_typeof((e.recommendation_context::jsonb) -> 'primary_score' -> 'value') = 'number'
+                    THEN ((e.recommendation_context::jsonb) -> 'primary_score' ->> 'value')::double precision
+                ELSE NULL
+            END
+        FROM public.events e
+        WHERE e.recommendation_context IS NOT NULL
+          AND jsonb_typeof(e.recommendation_context::jsonb) = 'object'
+        ON CONFLICT (event_id) DO NOTHING;
+        INSERT INTO public.event_recommendation_context_taste_bank_factors (
+            event_id, position, code, detail
+        )
+        SELECT
+            e.id,
+            (cand.ordinality - 1)::integer,
+            (cand.value ->> 'code'),
+            (cand.value ->> 'detail')
+        FROM public.events e
+        CROSS JOIN LATERAL jsonb_array_elements(
+            e.recommendation_context::jsonb -> 'taste_bank_factors'
+        ) WITH ORDINALITY AS cand(value, ordinality)
+        WHERE e.recommendation_context IS NOT NULL
+          AND jsonb_typeof(e.recommendation_context::jsonb) = 'object'
+        ON CONFLICT (event_id, position) DO NOTHING;
+        INSERT INTO public.event_recommendation_context_affinity_notes (
+            event_id, position, note
+        )
+        SELECT
+            e.id,
+            (cand.ordinality - 1)::integer,
+            cand.value #>> '{}'
+        FROM public.events e
+        CROSS JOIN LATERAL jsonb_array_elements(
+            e.recommendation_context::jsonb -> 'affinity_notes'
+        ) WITH ORDINALITY AS cand(value, ordinality)
+        WHERE e.recommendation_context IS NOT NULL
+          AND jsonb_typeof(e.recommendation_context::jsonb) = 'object'
+          AND jsonb_typeof(cand.value) = 'string'
+        ON CONFLICT (event_id, position) DO NOTHING;",
+    )
+    .await
+    .unwrap();
+
+    let backfilled: String = conn
+        .query_one(
+            "SELECT event_recommendation_context_json($1)::text",
+            &[&legacy_event_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let backfilled_value: serde_json::Value = serde_json::from_str(&backfilled).unwrap();
+    assert_eq!(
+        before, backfilled_value,
+        "live backfill preserves the same explanation"
+    );
+
+    // Live write path: a new insert dual-writes typed rows via trigger.
+    let live_event_id: i32 = conn
         .query_one(
             "INSERT INTO events (type, timestamp, user_id, thread_id, \
                  recommendation_context) \
@@ -91,8 +200,32 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
         .unwrap()
         .get(0);
 
+    let live_typed: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM event_recommendation_contexts WHERE event_id = $1",
+            &[&live_event_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(live_typed, 1, "live insert dual-writes typed context");
+
+    let live_read: String = conn
+        .query_one(
+            "SELECT event_recommendation_context_json($1)::text",
+            &[&live_event_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let live_value: serde_json::Value = serde_json::from_str(&live_read).unwrap();
+    assert_eq!(
+        before, live_value,
+        "live typed read preserves the same explanation"
+    );
+
     // Archiving the event dual-writes the JSON copy and the typed copy.
-    conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
+    conn.execute("DELETE FROM events WHERE id = $1", &[&live_event_id])
         .await
         .unwrap();
 
@@ -100,7 +233,7 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
         .query_one(
             "SELECT history_record_id, recommendation_context::text \
              FROM reader_history_events_archive WHERE id = $1",
-            &[&event_id],
+            &[&live_event_id],
         )
         .await
         .unwrap();
@@ -162,12 +295,13 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
         .collect();
     assert_eq!(
         notes,
-        vec!["taste_high_affinity".to_string(), "taste_confirmed_creator".to_string()],
+        vec![
+            "taste_high_affinity".to_string(),
+            "taste_confirmed_creator".to_string()
+        ],
         "affinity note order is preserved"
     );
 
-    // The archive reader serves the context from typed storage, matching the
-    // stored explanation (bandwidth, intent, score, notes, factors, method).
     let row_json: String = conn
         .query_one(
             "SELECT reader_history_events_row_json($1)::text",
@@ -178,28 +312,12 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
         .get(0);
     let row: serde_json::Value = serde_json::from_str(&row_json).unwrap();
     let served = &row["recommendation_context"];
-    assert_eq!(served["bandwidth"], "band_light");
-    assert_eq!(served["intent"], "intent_momentum");
-    assert_eq!(served["selection_method"], "override");
-    assert_eq!(served["primary_score"]["code"], "score_recency_boost");
     assert_eq!(
-        served["affinity_notes"],
-        serde_json::json!(["taste_high_affinity", "taste_confirmed_creator"])
-    );
-    let factor_codes: Vec<&str> = served["taste_bank_factors"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|f| f["code"].as_str().unwrap())
-        .collect();
-    assert_eq!(
-        factor_codes,
-        vec!["taste_high_affinity", "taste_series_momentum"],
-        "served taste bank factors match the stored explanation order"
+        before, *served,
+        "archive typed read preserves the same explanation"
     );
 
-    // No stored value is without a typed copy: the invariant release 2's
-    // drop guard will refuse on.
+    // No stored value is without a typed copy (live + archive).
     let missing: i64 = conn
         .query_one(
             "SELECT \

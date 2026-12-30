@@ -118,11 +118,26 @@ BEGIN
         OR jsonb_typeof((e.recommendation_context::jsonb) -> 'taste_bank_factors') <> 'array'
         OR jsonb_typeof((e.recommendation_context::jsonb) -> 'affinity_notes') <> 'array'
         OR jsonb_typeof((e.recommendation_context::jsonb) -> 'primary_score') <> 'object'
-        OR (jsonb_typeof((e.recommendation_context::jsonb) -> 'bandwidth') NOT IN ('string'))
-        OR (jsonb_typeof((e.recommendation_context::jsonb) -> 'intent') NOT IN ('string'))
-        OR (jsonb_typeof((e.recommendation_context::jsonb) -> 'selection_method') NOT IN ('string'))
+        OR jsonb_typeof((e.recommendation_context::jsonb) -> 'bandwidth') <> 'string'
+        OR jsonb_typeof((e.recommendation_context::jsonb) -> 'intent') <> 'string'
+        OR jsonb_typeof((e.recommendation_context::jsonb) -> 'selection_method') <> 'string'
         OR NOT ((e.recommendation_context::jsonb) -> 'primary_score' ? 'code')
-        OR (jsonb_typeof((e.recommendation_context::jsonb) -> 'primary_score' -> 'code') NOT IN ('string'))
+        OR jsonb_typeof((e.recommendation_context::jsonb) -> 'primary_score' -> 'code') <> 'string'
+        OR (((e.recommendation_context::jsonb) -> 'primary_score') ? 'value'
+            AND jsonb_typeof(((e.recommendation_context::jsonb) -> 'primary_score') -> 'value') NOT IN ('number', 'null'))
+        OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements((e.recommendation_context::jsonb) -> 'taste_bank_factors') AS f(value)
+            WHERE jsonb_typeof(f.value) <> 'object'
+               OR NOT (f.value ? 'code')
+               OR jsonb_typeof(f.value -> 'code') <> 'string'
+               OR ((f.value ? 'detail') AND jsonb_typeof(f.value -> 'detail') NOT IN ('string', 'null'))
+        )
+        OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements((e.recommendation_context::jsonb) -> 'affinity_notes') AS n(value)
+            WHERE jsonb_typeof(n.value) <> 'string'
+        )
       );
     IF bad_live_count > 0 THEN
         RAISE EXCEPTION
@@ -173,13 +188,14 @@ BEGIN
     SELECT
         e.id,
         (cand.ordinality - 1)::integer,
-        cand.value
+        cand.value #>> '{}'
     FROM public.events e
-    CROSS JOIN LATERAL jsonb_array_elements_text(
+    CROSS JOIN LATERAL jsonb_array_elements(
         e.recommendation_context::jsonb -> 'affinity_notes'
     ) WITH ORDINALITY AS cand(value, ordinality)
     WHERE e.recommendation_context IS NOT NULL
       AND jsonb_typeof(e.recommendation_context::jsonb) = 'object'
+      AND jsonb_typeof(cand.value) = 'string'
     ON CONFLICT (event_id, position) DO NOTHING;
 
     RAISE NOTICE 'recommendation_context backfill: copied % live event context rows', copied_live;
@@ -203,11 +219,26 @@ BEGIN
         OR jsonb_typeof((a.recommendation_context::jsonb) -> 'taste_bank_factors') <> 'array'
         OR jsonb_typeof((a.recommendation_context::jsonb) -> 'affinity_notes') <> 'array'
         OR jsonb_typeof((a.recommendation_context::jsonb) -> 'primary_score') <> 'object'
-        OR (jsonb_typeof((a.recommendation_context::jsonb) -> 'bandwidth') NOT IN ('string'))
-        OR (jsonb_typeof((a.recommendation_context::jsonb) -> 'intent') NOT IN ('string'))
-        OR (jsonb_typeof((a.recommendation_context::jsonb) -> 'selection_method') NOT IN ('string'))
+        OR jsonb_typeof((a.recommendation_context::jsonb) -> 'bandwidth') <> 'string'
+        OR jsonb_typeof((a.recommendation_context::jsonb) -> 'intent') <> 'string'
+        OR jsonb_typeof((a.recommendation_context::jsonb) -> 'selection_method') <> 'string'
         OR NOT ((a.recommendation_context::jsonb) -> 'primary_score' ? 'code')
-        OR (jsonb_typeof((a.recommendation_context::jsonb) -> 'primary_score' -> 'code') NOT IN ('string'))
+        OR jsonb_typeof((a.recommendation_context::jsonb) -> 'primary_score' -> 'code') <> 'string'
+        OR (((a.recommendation_context::jsonb) -> 'primary_score') ? 'value'
+            AND jsonb_typeof(((a.recommendation_context::jsonb) -> 'primary_score') -> 'value') NOT IN ('number', 'null'))
+        OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements((a.recommendation_context::jsonb) -> 'taste_bank_factors') AS f(value)
+            WHERE jsonb_typeof(f.value) <> 'object'
+               OR NOT (f.value ? 'code')
+               OR jsonb_typeof(f.value -> 'code') <> 'string'
+               OR ((f.value ? 'detail') AND jsonb_typeof(f.value -> 'detail') NOT IN ('string', 'null'))
+        )
+        OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements((a.recommendation_context::jsonb) -> 'affinity_notes') AS n(value)
+            WHERE jsonb_typeof(n.value) <> 'string'
+        )
       );
     IF bad_archive_count > 0 THEN
         RAISE EXCEPTION
@@ -258,13 +289,14 @@ BEGIN
     SELECT
         a.history_record_id,
         (cand.ordinality - 1)::integer,
-        cand.value
+        cand.value #>> '{}'
     FROM public.reader_history_events_archive a
-    CROSS JOIN LATERAL jsonb_array_elements_text(
+    CROSS JOIN LATERAL jsonb_array_elements(
         a.recommendation_context::jsonb -> 'affinity_notes'
     ) WITH ORDINALITY AS cand(value, ordinality)
     WHERE a.recommendation_context IS NOT NULL
       AND jsonb_typeof(a.recommendation_context::jsonb) = 'object'
+      AND jsonb_typeof(cand.value) = 'string'
     ON CONFLICT (history_record_id, position) DO NOTHING;
 
     RAISE NOTICE 'recommendation_context backfill: copied % archive event context rows', copied_archive;
@@ -511,6 +543,21 @@ BEGIN
           AND jsonb_typeof(p_row -> 'recommendation_context' -> 'primary_score') = 'object'
           AND (p_row -> 'recommendation_context' -> 'primary_score' ? 'code')
           AND jsonb_typeof(p_row -> 'recommendation_context' -> 'primary_score' -> 'code') = 'string'
+          AND (NOT ((p_row -> 'recommendation_context' -> 'primary_score') ? 'value')
+               OR jsonb_typeof((p_row -> 'recommendation_context' -> 'primary_score') -> 'value') IN ('number', 'null'))
+          AND NOT EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(p_row -> 'recommendation_context' -> 'taste_bank_factors') AS f(value)
+              WHERE jsonb_typeof(f.value) <> 'object'
+                 OR NOT (f.value ? 'code')
+                 OR jsonb_typeof(f.value -> 'code') <> 'string'
+                 OR ((f.value ? 'detail') AND jsonb_typeof(f.value -> 'detail') NOT IN ('string', 'null'))
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(p_row -> 'recommendation_context' -> 'affinity_notes') AS n(value)
+              WHERE jsonb_typeof(n.value) <> 'string'
+          )
         ON CONFLICT (history_record_id) DO NOTHING;
 
         INSERT INTO public.reader_history_event_recommendation_context_taste_bank_factors (
@@ -537,11 +584,12 @@ BEGIN
         SELECT
             p_history_id,
             (cand.ordinality - 1)::integer,
-            cand.value
-        FROM jsonb_array_elements_text(
+            cand.value #>> '{}'
+        FROM jsonb_array_elements(
             p_row -> 'recommendation_context' -> 'affinity_notes'
         ) WITH ORDINALITY AS cand(value, ordinality)
-        WHERE EXISTS (
+        WHERE jsonb_typeof(cand.value) = 'string'
+          AND EXISTS (
               SELECT 1
               FROM public.reader_history_event_recommendation_contexts c
               WHERE c.history_record_id = p_history_id
@@ -613,7 +661,7 @@ $$;
 -- archive_reader_history() is deliberately not replaced: the live journal
 -- writer (with its FK link guard for mid-cascade deletes) already calls
 -- reader_history_archive_typed() above, which now dual-writes the typed
--- recommendation context alongside the legacy JSON column.
+-- rolling and recommendation contexts alongside the legacy JSON columns.
 
 CREATE OR REPLACE FUNCTION public.reader_history_events_row_json(p_history_id bigint)
 RETURNS jsonb
@@ -712,3 +760,145 @@ BEGIN
     RETURN result;
 END;
 $$;
+
+-- Live read path (release 1): prefer typed storage, fall back to the legacy
+-- JSON column so pre-trigger rows are still readable before backfill runs in
+-- edge cases. Release 2 will drop the JSON fallback with the column.
+CREATE OR REPLACE FUNCTION public.event_recommendation_context_json(p_event_id integer)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT CASE
+        WHEN c.event_id IS NULL THEN (
+            SELECT CASE
+                WHEN e.recommendation_context IS NULL THEN NULL
+                ELSE e.recommendation_context::jsonb
+            END
+            FROM public.events e
+            WHERE e.id = p_event_id
+        )
+        ELSE jsonb_build_object(
+            'bandwidth', c.bandwidth,
+            'intent', c.intent,
+            'taste_bank_factors', COALESCE((
+                SELECT jsonb_agg(jsonb_build_object('code', f.code, 'detail', f.detail) ORDER BY f.position)
+                FROM public.event_recommendation_context_taste_bank_factors f
+                WHERE f.event_id = c.event_id
+            ), '[]'::jsonb),
+            'primary_score', jsonb_build_object('code', c.primary_score_code, 'value', c.primary_score_value),
+            'affinity_notes', COALESCE((
+                SELECT jsonb_agg(n.note ORDER BY n.position)
+                FROM public.event_recommendation_context_affinity_notes n
+                WHERE n.event_id = c.event_id
+            ), '[]'::jsonb),
+            'selection_method', c.selection_method
+        )
+    END
+    FROM (SELECT p_event_id AS event_id_lookup) q
+    LEFT JOIN public.event_recommendation_contexts c ON c.event_id = q.event_id_lookup;
+$$;
+
+-- Live write path (release 1): dual-write typed rows whenever the legacy JSON
+-- column is written. This keeps post-migration live rows in sync so the
+-- "every stored context has a typed copy" invariant holds before release 2.
+CREATE OR REPLACE FUNCTION public.sync_event_recommendation_context()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    ctx jsonb;
+BEGIN
+    IF NEW.recommendation_context IS NULL THEN
+        DELETE FROM public.event_recommendation_contexts WHERE event_id = NEW.id;
+        RETURN NEW;
+    END IF;
+
+    ctx := NEW.recommendation_context::jsonb;
+    IF jsonb_typeof(ctx) = 'null' THEN
+        DELETE FROM public.event_recommendation_contexts WHERE event_id = NEW.id;
+        RETURN NEW;
+    END IF;
+
+    IF jsonb_typeof(ctx) <> 'object'
+       OR NOT (ctx ? 'bandwidth')
+       OR NOT (ctx ? 'intent')
+       OR NOT (ctx ? 'selection_method')
+       OR NOT (ctx ? 'taste_bank_factors')
+       OR NOT (ctx ? 'primary_score')
+       OR NOT (ctx ? 'affinity_notes')
+       OR jsonb_typeof(ctx -> 'bandwidth') <> 'string'
+       OR jsonb_typeof(ctx -> 'intent') <> 'string'
+       OR jsonb_typeof(ctx -> 'selection_method') <> 'string'
+       OR jsonb_typeof(ctx -> 'taste_bank_factors') <> 'array'
+       OR jsonb_typeof(ctx -> 'affinity_notes') <> 'array'
+       OR jsonb_typeof(ctx -> 'primary_score') <> 'object'
+       OR NOT ((ctx -> 'primary_score') ? 'code')
+       OR jsonb_typeof((ctx -> 'primary_score') -> 'code') <> 'string'
+       OR (((ctx -> 'primary_score') ? 'value')
+           AND jsonb_typeof((ctx -> 'primary_score') -> 'value') NOT IN ('number', 'null'))
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(ctx -> 'taste_bank_factors') AS f(value)
+           WHERE jsonb_typeof(f.value) <> 'object'
+              OR NOT (f.value ? 'code')
+              OR jsonb_typeof(f.value -> 'code') <> 'string'
+              OR ((f.value ? 'detail') AND jsonb_typeof(f.value -> 'detail') NOT IN ('string', 'null'))
+       )
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(ctx -> 'affinity_notes') AS n(value)
+           WHERE jsonb_typeof(n.value) <> 'string'
+       )
+    THEN
+        RAISE EXCEPTION
+            'recommendation_context write refused: event % has a non-null value that does not match the pinned shape',
+            NEW.id;
+    END IF;
+
+    INSERT INTO public.event_recommendation_contexts (
+        event_id, bandwidth, intent, selection_method, primary_score_code, primary_score_value
+    ) VALUES (
+        NEW.id,
+        ctx ->> 'bandwidth',
+        ctx ->> 'intent',
+        ctx ->> 'selection_method',
+        (ctx -> 'primary_score') ->> 'code',
+        CASE
+            WHEN jsonb_typeof((ctx -> 'primary_score') -> 'value') = 'number'
+                THEN ((ctx -> 'primary_score') ->> 'value')::double precision
+            ELSE NULL
+        END
+    )
+    ON CONFLICT (event_id) DO UPDATE SET
+        bandwidth = EXCLUDED.bandwidth,
+        intent = EXCLUDED.intent,
+        selection_method = EXCLUDED.selection_method,
+        primary_score_code = EXCLUDED.primary_score_code,
+        primary_score_value = EXCLUDED.primary_score_value;
+
+    DELETE FROM public.event_recommendation_context_taste_bank_factors WHERE event_id = NEW.id;
+    INSERT INTO public.event_recommendation_context_taste_bank_factors (event_id, position, code, detail)
+    SELECT
+        NEW.id,
+        (cand.ordinality - 1)::integer,
+        cand.value ->> 'code',
+        cand.value ->> 'detail'
+    FROM jsonb_array_elements(ctx -> 'taste_bank_factors') WITH ORDINALITY AS cand(value, ordinality);
+
+    DELETE FROM public.event_recommendation_context_affinity_notes WHERE event_id = NEW.id;
+    INSERT INTO public.event_recommendation_context_affinity_notes (event_id, position, note)
+    SELECT
+        NEW.id,
+        (cand.ordinality - 1)::integer,
+        cand.value #>> '{}'
+    FROM jsonb_array_elements(ctx -> 'affinity_notes') WITH ORDINALITY AS cand(value, ordinality)
+    WHERE jsonb_typeof(cand.value) = 'string';
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS sync_event_recommendation_context_trigger ON public.events;
+CREATE TRIGGER sync_event_recommendation_context_trigger
+AFTER INSERT OR UPDATE OF recommendation_context ON public.events
+FOR EACH ROW
+EXECUTE FUNCTION public.sync_event_recommendation_context();
