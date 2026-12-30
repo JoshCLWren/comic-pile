@@ -12,6 +12,14 @@ use source_link_decisions::{
     commit_source_link, parse_json_text, SourceLinkCommit, SourceLinkWriteError,
 };
 
+
+fn tx_err(e: tokio_postgres::Error, context: impl std::fmt::Display) -> CommitErr {
+    if crate::db::is_transport_failure(&e) {
+        CommitErr::Db(ApiError::database_unavailable())
+    } else {
+        CommitErr::Unexpected(format!("{context}: {e}"))
+    }
+}
 pub(super) async fn do_cbl_adoption_commit(
     state: &Arc<AppState>,
     auth: AuthenticatedUser,
@@ -20,13 +28,11 @@ pub(super) async fn do_cbl_adoption_commit(
 ) -> Result<(StatusCode, CblAdoptionCommitResponseWire), CommitErr> {
     let user_id = auth.id();
     let mut client = checkout(state).await.map_err(CommitErr::Db)?;
-    let tx = client.build_transaction().start().await.map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(e.to_string())
-        }
-    })?;
+    let tx = client
+        .build_transaction()
+        .start()
+        .await
+        .map_err(|e| tx_err(e, "start transaction"))?;
 
     crate::queue::lock_queue(&tx, user_id)
         .await
@@ -34,19 +40,15 @@ pub(super) async fn do_cbl_adoption_commit(
     // Lock reader row (Python lock_reader): serialize list writes per reader.
     tx.run_execute("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", &[&user_id])
         .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("lock reader: {e}"))
-            }
-        })?;
+        .map_err(|e| tx_err(e, "lock reader"))?;
 
     let list_row = tx.run_query_opt(
         "SELECT csl.id, cs.repository, csl.source_path, csl.content_hash, csl.revision_sha, csl.name, csl.active
          FROM cbl_source_lists csl JOIN cbl_sources cs ON cs.id = csl.source_id WHERE csl.id = $1",
         &[&list_id]
-    ).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("list lookup: {e}")) })?
+    )
+    .await
+    .map_err(|e| tx_err(e, "list lookup"))?
         .ok_or_else(|| CommitErr::Adoption("CBL source list not found".to_string()))?;
     let active: bool = list_row.get(6);
     let source_repository: String = list_row.get(1);
@@ -106,13 +108,7 @@ pub(super) async fn do_cbl_adoption_commit(
         &[&list_id],
     )
     .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("lock source adoption: {e}"))
-        }
-    })?;
+    .map_err(|e| tx_err(e, "lock source adoption"))?;
 
     // #6634: an exact retry above still replays its receipt, but a plain
     // *new* add for a source this reader already has must fail before any
@@ -200,13 +196,7 @@ pub(super) async fn do_cbl_adoption_commit(
                 &[&user_id, &list_id],
             )
             .await
-            .map_err(|e| {
-                if crate::db::is_transport_failure(&e) {
-                    CommitErr::Db(ApiError::database_unavailable())
-                } else {
-                    CommitErr::Unexpected(format!("lookup adoption source link: {e}"))
-                }
-            })?;
+            .map_err(|e| tx_err(e, "lookup adoption source link"))?;
         if let Some(row) = link {
             let linked_list_id: i32 = row.get(0);
             let version: i32 = row.get(1);
@@ -263,13 +253,7 @@ pub(super) async fn do_cbl_adoption_commit(
                     &[&user_id, &display_name, &mode],
                 )
                 .await
-                .map_err(|e| {
-                    if crate::db::is_transport_failure(&e) {
-                        CommitErr::Db(ApiError::database_unavailable())
-                    } else {
-                        CommitErr::Unexpected(format!("create reading list: {e}"))
-                    }
-                })?;
+                .map_err(|e| tx_err(e, "create reading list"))?;
             (row.get::<_, i32>(0), 0, None, display_name, true)
         }
     };
@@ -284,13 +268,7 @@ pub(super) async fn do_cbl_adoption_commit(
             &[&canonical_list_id, &user_id],
         )
         .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("update reading list: {e}"))
-            }
-        })?;
+        .map_err(|e| tx_err(e, "update reading list"))?;
     }
 
     // The source link is the durable identity and carries the last adopted
@@ -357,13 +335,7 @@ pub(super) async fn do_cbl_adoption_commit(
                 ],
             )
             .await
-            .map_err(|e| {
-                if crate::db::is_transport_failure(&e) {
-                    CommitErr::Db(ApiError::database_unavailable())
-                } else {
-                    CommitErr::Unexpected(format!("reconcile reading list entries: {e}"))
-                }
-            })? != 0;
+            .map_err(|e| tx_err(e, "reconcile reading list entries"))? != 0;
     }
 
     // Insert the missing entries with one set-based statement rather than one
@@ -398,13 +370,7 @@ pub(super) async fn do_cbl_adoption_commit(
                 &[&canonical_list_id, &adopted_issue_ids],
             )
             .await
-            .map_err(|e| {
-                if crate::db::is_transport_failure(&e) {
-                    CommitErr::Db(ApiError::database_unavailable())
-                } else {
-                    CommitErr::Unexpected(format!("insert reading list entries: {e}"))
-                }
-            })? != 0;
+            .map_err(|e| tx_err(e, "insert reading list entries"))? != 0;
     }
 
     // Persist the committed source identity, checkbox decisions and approved
@@ -435,13 +401,7 @@ pub(super) async fn do_cbl_adoption_commit(
     .await
     .map_err(|error| match error {
         SourceLinkWriteError::Overlap(message) => CommitErr::Adoption(message),
-        SourceLinkWriteError::Db(e) => {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("persist adoption source link: {e}"))
-            }
-        }
+        SourceLinkWriteError::Db(e) => tx_err(e, "persist adoption source link"),
     })?;
     if linked_list_id != canonical_list_id {
         return Err(CommitErr::AlreadyAdopted(format!(
