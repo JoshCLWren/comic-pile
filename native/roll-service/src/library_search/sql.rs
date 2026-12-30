@@ -207,7 +207,7 @@ page AS (
       AND (NOT EXISTS (SELECT 1 FROM requested_tags)
            OR EXISTS (SELECT 1 FROM tag_match tm WHERE tm.issue_id = o.id))
   ORDER BY o.id
-  LIMIT $8::bigint
+  LIMIT $9::bigint
 ),
 -- Publishing display is a projection of already-persisted provider evidence:
 -- the typed volume id of the confirmed issue identity, then the typed
@@ -254,6 +254,10 @@ ORDER BY o.id
     .replace(
         "{cover_url}",
         &crate::issue_cover::typed_cover_sql("o.cover_image_url"),
+    )
+    .replace(
+        "{title_search}",
+        &crate::search_normalize::normalized_title_match("$3", "t.title"),
     )
 });
 
