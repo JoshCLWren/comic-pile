@@ -231,6 +231,8 @@ pub struct ThreadListQuery {
     pub days: Option<i64>,
     /// Retired v1 filter: reject it instead of silently changing its meaning.
     pub collection_id: Option<String>,
+    /// Tag filter: comma-separated list of visible tag IDs (any-match).
+    pub tags: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
