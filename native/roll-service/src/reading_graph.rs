@@ -630,38 +630,31 @@ fn repair_receipt_context(action: &ReadingGraphRepairAction) -> serde_json::Valu
     }
 }
 
-async fn repair_receipt_exists(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    action: &ReadingGraphRepairAction,
-) -> Result<bool, crate::ApiError> {
+fn repair_receipt_typed(action: &ReadingGraphRepairAction) -> (&'static str, Option<i32>, Option<i32>, Option<i32>) {
+    match action {
+        ReadingGraphRepairAction::DeleteList { list_id } => ("delete_list", None, Some(*list_id), None),
+        ReadingGraphRepairAction::DeletePrerequisite { prerequisite_id } => ("delete_prerequisite", Some(*prerequisite_id), None, None),
+        ReadingGraphRepairAction::DeleteListEntry { list_id, issue_id } => ("delete_list_entry", None, Some(*list_id), Some(*issue_id)),
+    }
+}
+
+async fn repair_receipt_exists(tx: &Transaction<'_>, user_id: i32, action: &ReadingGraphRepairAction) -> Result<bool, crate::ApiError> {
     let context = repair_receipt_context(action).to_string();
-    let receipt = tx
-        .query_opt(
-            "SELECT id FROM events
-             WHERE user_id=$1 AND type='reading_graph_repair'
-               AND context::jsonb @> $2::text::jsonb
-             ORDER BY id DESC LIMIT 1",
-            &[&user_id, &context],
-        )
-        .await
-        .map_err(db::query_error)?;
+    let (a, pid, lid, iid) = repair_receipt_typed(action);
+    let receipt = tx.query_opt(
+        "SELECT id FROM events WHERE user_id=$1 AND type='reading_graph_repair' AND ((repair_action = $3 AND repair_prerequisite_id IS NOT DISTINCT FROM $4 AND repair_list_id IS NOT DISTINCT FROM $5 AND repair_issue_id IS NOT DISTINCT FROM $6) OR context::jsonb @> $2::text::jsonb) ORDER BY id DESC LIMIT 1",
+        &[&user_id, &context, &a, &pid, &lid, &iid],
+    ).await.map_err(db::query_error)?;
     Ok(receipt.is_some())
 }
 
-async fn record_repair_receipt(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    action: &ReadingGraphRepairAction,
-) -> Result<(), crate::ApiError> {
+async fn record_repair_receipt(tx: &Transaction<'_>, user_id: i32, action: &ReadingGraphRepairAction) -> Result<(), crate::ApiError> {
     let context = repair_receipt_context(action).to_string();
+    let (a, pid, lid, iid) = repair_receipt_typed(action);
     tx.execute(
-        "INSERT INTO events (type,timestamp,user_id,context)
-         VALUES ('reading_graph_repair',NOW(),$1,$2::text::json)",
-        &[&user_id, &context],
-    )
-    .await
-    .map_err(db::query_error)?;
+        "INSERT INTO events (type,timestamp,user_id,context,repair_action,repair_prerequisite_id,repair_list_id,repair_issue_id) VALUES ('reading_graph_repair',NOW(),$1,$2::text::json,$3,$4,$5,$6)",
+        &[&user_id, &context, &a, &pid, &lid, &iid],
+    ).await.map_err(db::query_error)?;
     Ok(())
 }
 
