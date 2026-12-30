@@ -62,7 +62,10 @@ mod tests {
     #[test]
     fn normalize_sql_expr_keeps_the_literal_metacharacters() {
         let expr = normalize_sql_expr("$4");
-        assert!(expr.contains("regexp_replace(lower($4)"), "unexpected expression: {expr}");
+        assert!(
+            expr.contains("regexp_replace(lower($4)"),
+            "unexpected expression: {expr}"
+        );
         assert!(
             expr.contains(r"'[^[:alnum:]%_\\]'"),
             "unexpected drop class: {expr}"
@@ -70,9 +73,21 @@ mod tests {
     }
 
     #[test]
-    fn title_search_predicate_keeps_the_no_filter_gate() {
+    fn title_search_predicate_normalizes_the_query_and_the_title() {
         let predicate = title_search_predicate("$4", "t.title");
         assert!(predicate.contains("$4 = ''"), "gate missing: {predicate}");
+        assert!(
+            predicate.contains("regexp_replace(lower($4)"),
+            "query must be normalized: {predicate}"
+        );
+        assert!(
+            predicate.contains("regexp_replace(lower(t.title)"),
+            "title must be normalized: {predicate}"
+        );
         assert!(predicate.contains("position("), "substring test missing: {predicate}");
+        assert!(
+            predicate.contains("<> ''"),
+            "an empty normalized query must match nothing: {predicate}"
+        );
     }
 }
