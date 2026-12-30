@@ -20,6 +20,12 @@
 --   selected_thread_last_activity_at: ISO-8601 timestamptz string | null
 --   effort_estimate: text | null
 --
+-- Rows written before 2026-09-18 have no control_mode key: the writer then
+-- hardcoded algorithm_version 'legacy' and the control-mode vocabulary did
+-- not exist yet. Those rows are accepted and their typed control_mode is
+-- derived from algorithm_version ('legacy' -> 'legacy', otherwise
+-- 'contextual'), matching the retired recommendation_version mapping.
+--
 -- Retention: both live tables cascade from events -> context -> candidates, so
 -- no separate purge path is needed. Archive tables cascade from
 -- reader_history_records.
@@ -128,7 +134,6 @@ BEGIN
         jsonb_typeof(n.ctx) <> 'object'
         OR NOT (n.ctx ? 'schema_version')
         OR NOT (n.ctx ? 'algorithm_version')
-        OR NOT (n.ctx ? 'control_mode')
         OR NOT (n.ctx ? 'die_size')
         OR NOT (n.ctx ? 'selected_queue_position')
         OR NOT (n.ctx ? 'selected_index')
@@ -137,7 +142,8 @@ BEGIN
         OR jsonb_typeof(n.ctx -> 'bounded_candidate_ids') NOT IN ('array', 'null')
         OR (jsonb_typeof(n.ctx -> 'schema_version') NOT IN ('number'))
         OR (jsonb_typeof(n.ctx -> 'algorithm_version') NOT IN ('string'))
-        OR (jsonb_typeof(n.ctx -> 'control_mode') NOT IN ('string'))
+        OR ((n.ctx ? 'control_mode')
+            AND jsonb_typeof(n.ctx -> 'control_mode') NOT IN ('string', 'null'))
         OR (jsonb_typeof(n.ctx -> 'die_size') NOT IN ('number'))
         OR (jsonb_typeof(n.ctx -> 'selected_queue_position') NOT IN ('number'))
         OR (jsonb_typeof(n.ctx -> 'selected_index') NOT IN ('number'))
@@ -217,7 +223,11 @@ BEGIN
         e.id,
         (n.ctx ->> 'schema_version')::integer,
         n.ctx ->> 'algorithm_version',
-        n.ctx ->> 'control_mode',
+        COALESCE(
+            NULLIF(n.ctx ->> 'control_mode', ''),
+            CASE WHEN n.ctx ->> 'algorithm_version' = 'legacy'
+                 THEN 'legacy' ELSE 'contextual' END
+        ),
         (n.ctx ->> 'die_size')::integer,
         (n.ctx ->> 'selected_queue_position')::integer,
         (n.ctx ->> 'selected_index')::integer,
@@ -309,7 +319,6 @@ BEGIN
         jsonb_typeof(n.ctx) <> 'object'
         OR NOT (n.ctx ? 'schema_version')
         OR NOT (n.ctx ? 'algorithm_version')
-        OR NOT (n.ctx ? 'control_mode')
         OR NOT (n.ctx ? 'die_size')
         OR NOT (n.ctx ? 'selected_queue_position')
         OR NOT (n.ctx ? 'selected_index')
@@ -359,7 +368,11 @@ BEGIN
         a.history_record_id,
         (n.ctx ->> 'schema_version')::integer,
         n.ctx ->> 'algorithm_version',
-        n.ctx ->> 'control_mode',
+        COALESCE(
+            NULLIF(n.ctx ->> 'control_mode', ''),
+            CASE WHEN n.ctx ->> 'algorithm_version' = 'legacy'
+                 THEN 'legacy' ELSE 'contextual' END
+        ),
         (n.ctx ->> 'die_size')::integer,
         (n.ctx ->> 'selected_queue_position')::integer,
         (n.ctx ->> 'selected_index')::integer,
@@ -578,7 +591,11 @@ BEGIN
             p_history_id,
             ((p_row -> 'rolling_recommendation_context') ->> 'schema_version')::integer,
             (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version',
-            (p_row -> 'rolling_recommendation_context') ->> 'control_mode',
+            COALESCE(
+                NULLIF((p_row -> 'rolling_recommendation_context') ->> 'control_mode', ''),
+                CASE WHEN (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version' = 'legacy'
+                     THEN 'legacy' ELSE 'contextual' END
+            ),
             ((p_row -> 'rolling_recommendation_context') ->> 'die_size')::integer,
             ((p_row -> 'rolling_recommendation_context') ->> 'selected_queue_position')::integer,
             ((p_row -> 'rolling_recommendation_context') ->> 'selected_index')::integer,
@@ -609,7 +626,9 @@ BEGIN
           AND jsonb_typeof(p_row -> 'rolling_recommendation_context') = 'object'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'schema_version') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'algorithm_version') = 'string'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'control_mode') = 'string'
+          AND (NOT ((p_row -> 'rolling_recommendation_context') ? 'control_mode')
+               OR jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'control_mode')
+                  IN ('string', 'null'))
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'die_size') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_queue_position') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_index') = 'number'

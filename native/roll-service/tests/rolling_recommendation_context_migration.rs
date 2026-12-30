@@ -370,3 +370,80 @@ async fn release_one_backfill_accepts_double_encoded_live_context() {
         .get(0);
     assert_eq!(candidate, thread_id);
 }
+
+#[tokio::test]
+async fn pre_control_mode_legacy_context_archives_with_derived_legacy_mode() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let conn = db::checkout(&state).await.expect("connection");
+
+    let user_id: i32 = conn
+        .query_one(
+            "INSERT INTO users (username, email, password_hash) \
+             VALUES ('rolling-context-legacy', 'rolling-context-legacy@example.com', 'hash') \
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let thread_id: i32 = conn
+        .query_one(
+            "INSERT INTO threads (title, format, issues_remaining, queue_position, \
+                 status, user_id, created_at, total_issues, reading_progress, is_blocked) \
+             VALUES ('Legacy Candidate', 'comic', 1, 1, 'active', $1, now(), 1, 'in_progress', false) \
+             RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    // Exact shape the retired writer stored before 2026-09-18: no
+    // control_mode key, algorithm_version hardcoded to 'legacy'. The
+    // production backfill refused 145 such live rows (#8296).
+    let context = serde_json::json!({
+        "schema_version": 1,
+        "algorithm_version": "legacy",
+        "die_size": 6,
+        "selected_queue_position": 1,
+        "bounded_candidate_ids": [thread_id],
+        "selected_index": 0,
+        "selection_method": "random",
+        "session_timezone": null,
+        "local_hour": null,
+        "selected_thread_last_rating": null,
+        "selected_thread_last_activity_at": null,
+        "effort_estimate": null
+    });
+    let event_id: i32 = conn
+        .query_one(
+            "INSERT INTO events (type, timestamp, user_id, thread_id, \
+                 rolling_recommendation_context) \
+             VALUES ('roll', now(), $1, $2, $3::text::json) RETURNING id",
+            &[&user_id, &thread_id, &context.to_string()],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
+        .await
+        .unwrap();
+
+    let typed = conn
+        .query_one(
+            "SELECT t.algorithm_version, t.control_mode \
+             FROM reader_history_event_rolling_recommendation_contexts t \
+             JOIN reader_history_events_archive a \
+               ON a.history_record_id = t.history_record_id \
+             WHERE a.id = $1",
+            &[&event_id],
+        )
+        .await
+        .expect("pre-control_mode context should dual-write to typed storage");
+    assert_eq!(typed.get::<_, String>(0), "legacy");
+    assert_eq!(typed.get::<_, String>(1), "legacy");
+}
