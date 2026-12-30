@@ -11,9 +11,8 @@
 import { affinityInsufficientHistory } from './affinityFixtures'
 import { render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import RollPage from '../pages/RollPage'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
@@ -55,17 +54,13 @@ function poolCard(thread: PoolThread): IssueCard {
 
 function renderRollPage() {
   const result = render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/roll']}>
-        <ToastProvider>
-          <BugReportRestoreProvider>
-            <Routes>
-              <Route path="/roll" element={<RollPage />} />
-            </Routes>
-          </BugReportRestoreProvider>
-        </ToastProvider>
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <MemoryRouter initialEntries={['/roll']}>
+      <ToastProvider>
+        <BugReportRestoreProvider>
+          <RollPage />
+        </BugReportRestoreProvider>
+      </ToastProvider>
+    </MemoryRouter>,
   )
   currentUnmount = result.unmount
   return result
