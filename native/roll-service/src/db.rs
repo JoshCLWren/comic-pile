@@ -664,13 +664,10 @@ fn is_availability_code(code: &str) -> bool {
 /// produces that, and the diagnostic log records the operation label and
 /// SQLSTATE so it stays attributable.
 pub(crate) fn failure_status(sqlstate: Option<&str>, transport: bool) -> StatusCode {
-    if transport {
+    if transport || sqlstate.is_some_and(is_availability_code) {
         return StatusCode::SERVICE_UNAVAILABLE;
     }
-    match sqlstate {
-        Some(code) if is_availability_code(code) => StatusCode::SERVICE_UNAVAILABLE,
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    }
+    StatusCode::INTERNAL_SERVER_ERROR
 }
 
 /// Map a database-layer failure using only an operation label, the SQLSTATE
@@ -682,11 +679,7 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
     let sqlstate = error.as_db_error().map(|e| e.code().code());
     let transport = is_transport_failure(&error);
     if error.code() == Some(&tokio_postgres::error::SqlState::T_R_DEADLOCK_DETECTED) {
-        tracing::warn!(
-            operation,
-            sqlstate = sqlstate.unwrap_or("none"),
-            "database deadlock detected"
-        );
+        tracing::warn!(operation, sqlstate = sqlstate.unwrap_or("none"), "database deadlock detected");
         return ApiError::DeadlockDetected;
     }
     match failure_status(sqlstate, transport) {
@@ -719,10 +712,9 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
 /// deadlock retry in restore/undo handlers actually engages.
 pub(crate) fn tx_error(error: tokio_postgres::Error) -> ApiError {
     if error.code() == Some(&tokio_postgres::error::SqlState::T_R_DEADLOCK_DETECTED) {
-        ApiError::DeadlockDetected
-    } else {
-        query_error(error)
+        return ApiError::DeadlockDetected;
     }
+    query_error(error)
 }
 
 pub(crate) fn query_error(error: tokio_postgres::Error) -> ApiError {
