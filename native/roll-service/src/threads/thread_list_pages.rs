@@ -440,7 +440,8 @@ fn stale_statement(
                  ) ORDER BY p.page_ord)
                  FROM page p
              ), '[]'::json)
-         )::text"
+         )::text",
+        title_search = crate::search_normalize::title_search_predicate("$6", "t.title"),
     );
     params.extend(cursor_params);
     params.push(StaleParam::BigInt(page_size + 1));
