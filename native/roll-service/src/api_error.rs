@@ -9,6 +9,7 @@ use axum::{
     Json,
 };
 use serde::Serialize;
+use std::time::{Duration, Instant};
 
 /// Python-compatible JSON detail boundary; never serialize a dependency error.
 ///
@@ -22,8 +23,13 @@ use serde::Serialize;
 /// leaking every dynamic message for the life of the process.
 #[derive(Debug)]
 pub enum ApiError {
-    /// 503 with `Retry-After: 30` and the `database_unavailable` envelope.
-    DatabaseUnavailable,
+    /// 503 with a derived `Retry-After` and the `database_unavailable`
+    /// envelope. The value is the remaining recovery budget at construction
+    /// (#8293), never a fixed wait.
+    DatabaseUnavailable {
+        /// Seconds a client should wait before retrying.
+        retry_after_seconds: u64,
+    },
     /// A PostgreSQL deadlock victim (`40P01`). Retryable by variant.
     DeadlockDetected,
     /// 503 request deadline was exceeded by the outer middleware.
@@ -70,9 +76,17 @@ pub enum ApiError {
 
 impl ApiError {
     /// Retryable database-availability error. Always the same variant so the
-    /// `Retry-After` header survives message rewording.
+    /// `Retry-After` header survives message rewording. The wait is derived
+    /// from the recovery budget still left in the shared request deadline
+    /// (#8293): a client that waits it out retries after the original
+    /// deadline would have passed, by which time a cold database has had the
+    /// full window to wake, instead of waiting a fixed 30s.
     pub fn database_unavailable() -> Self {
-        Self::DatabaseUnavailable
+        let remaining = crate::request_deadline()
+            .map(|deadline| deadline.saturating_duration_since(Instant::now()));
+        Self::DatabaseUnavailable {
+            retry_after_seconds: retry_after_seconds(remaining),
+        }
     }
     /// Explicit status + detail for statuses without a dedicated variant.
     pub fn with_status(status: StatusCode, detail: impl Into<String>) -> Self {
@@ -102,7 +116,7 @@ impl ApiError {
     /// HTTP status for this error. Branches on the variant, never the message.
     pub fn status(&self) -> StatusCode {
         match self {
-            ApiError::DatabaseUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            ApiError::DatabaseUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
             ApiError::DeadlockDetected => StatusCode::INTERNAL_SERVER_ERROR,
             ApiError::RequestTimeout => StatusCode::SERVICE_UNAVAILABLE,
             ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -123,7 +137,7 @@ impl ApiError {
     /// where the variant carries no payload; owned details borrow the payload.
     pub fn detail(&self) -> &str {
         match self {
-            ApiError::DatabaseUnavailable => "Database temporarily unavailable",
+            ApiError::DatabaseUnavailable { .. } => "Database temporarily unavailable",
             ApiError::DeadlockDetected => "Reading session deadlock",
             ApiError::RequestTimeout => "Request timed out",
             ApiError::UniqueViolation => "Internal Server Error",
@@ -151,7 +165,7 @@ impl ApiError {
 
     /// True only for the `DatabaseUnavailable` variant (not message text).
     pub fn is_database_unavailable(&self) -> bool {
-        matches!(self, ApiError::DatabaseUnavailable)
+        matches!(self, ApiError::DatabaseUnavailable { .. })
     }
 
     /// True only for the `DeadlockDetected` variant (not message text).
@@ -163,6 +177,23 @@ impl ApiError {
     pub fn is_unique_violation(&self) -> bool {
         matches!(self, ApiError::UniqueViolation)
     }
+}
+
+/// Derived `Retry-After` for a database-unavailable 503 (#8293).
+///
+/// The wait is the recovery budget remaining in the shared request deadline,
+/// rounded up to whole seconds and at least one second, capped by the
+/// existing default request timeout so a long-deadline route never tells a
+/// client to wait longer than an ordinary request window. Outside a request
+/// task no remaining budget is known, so the minimum applies.
+pub(crate) fn retry_after_seconds(remaining: Option<Duration>) -> u64 {
+    let cap = crate::config::DEFAULT_REQUEST_TIMEOUT_MS / 1_000;
+    remaining
+        .map(|remaining| {
+            remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0)
+        })
+        .unwrap_or(1)
+        .clamp(1, cap)
 }
 
 /// Secret-free classification of an error being replaced by a mapped error.
@@ -188,10 +219,13 @@ pub(crate) struct ErrorBody<'a> {
 }
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        if self.is_database_unavailable() {
+        if let ApiError::DatabaseUnavailable {
+            retry_after_seconds,
+        } = self
+        {
             return (
-                self.status(),
-                [("Retry-After", "30")],
+                StatusCode::SERVICE_UNAVAILABLE,
+                [("Retry-After", retry_after_seconds.to_string())],
                 Json(serde_json::json!({"error": {
                     "code": "database_unavailable",
                     "message": "Database temporarily unavailable. Please retry.",
@@ -235,7 +269,7 @@ mod tests {
     fn api_error_variants_carry_typed_status_and_detail() {
         let cases = [
             (
-                ApiError::DatabaseUnavailable,
+                ApiError::database_unavailable(),
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Database temporarily unavailable",
             ),
@@ -314,7 +348,7 @@ mod tests {
         // Rewording a message must not change behavior. Only the dedicated
         // variants are database-unavailable or deadlock; other variants that
         // happen to carry the same text (or 503/500 statuses) are neither.
-        assert!(ApiError::DatabaseUnavailable.is_database_unavailable());
+        assert!(ApiError::database_unavailable().is_database_unavailable());
         assert!(
             !ApiError::Internal("Database temporarily unavailable".to_string())
                 .is_database_unavailable()
@@ -344,17 +378,43 @@ mod tests {
 
     #[tokio::test]
     async fn database_unavailable_response_keeps_retry_after_and_wire_body() {
-        let response = ApiError::DatabaseUnavailable.into_response();
+        // #8293: the header is derived from the remaining recovery budget,
+        // not fixed at 30. With 2.5s left in the request deadline the client
+        // is told to wait 3s (rounded up), landing its retry after the
+        // original deadline.
+        let deadline = Instant::now() + Duration::from_millis(2_500);
+        let response = crate::REQUEST_DEADLINE
+            .scope(deadline, async {
+                ApiError::database_unavailable().into_response()
+            })
+            .await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         let retry_after = response
             .headers()
             .get("Retry-After")
             .and_then(|value| value.to_str().ok());
-        assert_eq!(retry_after, Some("30"));
+        assert_eq!(retry_after, Some("3"));
         let body = to_bytes(response.into_body(), 4096).await.unwrap();
         let text = std::str::from_utf8(&body).unwrap();
         assert!(text.contains("\"code\":\"database_unavailable\""));
         assert!(text.contains("Database temporarily unavailable. Please retry."));
+    }
+
+    #[test]
+    fn retry_after_is_derived_from_the_remaining_recovery_budget() {
+        // #8293: remaining budget in, whole seconds out. Exhausted or
+        // unknown budgets still ask for a one-second wait; a long-deadline
+        // route is capped by the existing default request timeout instead
+        // of the old fixed 30.
+        assert_eq!(retry_after_seconds(None), 1);
+        assert_eq!(retry_after_seconds(Some(Duration::ZERO)), 1);
+        assert_eq!(retry_after_seconds(Some(Duration::from_millis(400))), 1);
+        assert_eq!(retry_after_seconds(Some(Duration::from_secs(4))), 4);
+        assert_eq!(retry_after_seconds(Some(Duration::from_millis(4_001))), 5);
+        assert_eq!(
+            retry_after_seconds(Some(Duration::from_secs(120))),
+            crate::config::DEFAULT_REQUEST_TIMEOUT_MS / 1_000
+        );
     }
 
     #[tokio::test]
