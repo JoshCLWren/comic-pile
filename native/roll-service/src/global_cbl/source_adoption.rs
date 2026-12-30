@@ -143,6 +143,17 @@ pub(crate) async fn integrate_shared_definition_adoption(
     // First equivalent adopter creates the definition; a concurrent
     // equivalent adoption by another reader observes the winner's row via
     // the definition_key unique index instead of duplicating it.
+    //
+    // Serialize on the definition key: two concurrent adopters can compute the
+    // same key and race the unique index. Without this lock Postgres can report
+    // a deadlock/unique conflict between the speculative inserts, which surfaces
+    // as an unexpected adoption failure.
+    tx.execute(
+        "SELECT pg_advisory_xact_lock(hashtext('global_cbl_definition_key'), hashtext($1))",
+        &[&definition_key],
+    )
+    .await
+    .map_err(db::query_error)?;
     let created = tx
         .query_opt(
             // The template default is deterministic: a catalog reading order
