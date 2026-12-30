@@ -151,12 +151,19 @@ export function DirectReadIssuePanel({
   // ComicIdentity's own request, so provider art costs no extra fetch.
   const intelligence = useComicVineIssueIntelligence(issue?.id)
   const wrongThread = issue != null && issue.thread_id !== threadId
+  const lookup = preferredIssueId == null ? nextUnread : preferredIssue
+  const savedRatingGate = (
+    <p role="status" className="text-sm text-[var(--theme-text-muted)]">
+      {cards.isFetching
+        ? 'Loading the saved rating before editing…'
+        : 'Saved rating details are unavailable. Retry details before editing.'}
+    </p>
+  )
   // A previously read issue's rating is only available in the authoritative
   // card projection. Opening Edit rating before that fetch resolves would
   // default to 3.5 and silently overwrite a saved rating. Unread issue cards
   // remain usable when optional metadata/cover lookups fail.
   const canShowEditor = issue?.status !== 'read' || card != null
-  const lookup = preferredIssueId == null ? nextUnread : preferredIssue
   const choices = useMemo(
     () => browse.data?.pages.flatMap((page) => page.issues) ?? [],
     [browse.data],
