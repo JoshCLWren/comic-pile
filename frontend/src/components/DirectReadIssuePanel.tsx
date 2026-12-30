@@ -256,19 +256,8 @@ export function DirectReadIssuePanel({
       </fieldset>
   )
 
-  return (
-    <section className="relative space-y-3" data-testid="direct-read-issue-panel">
-      {reader && onCancel ? (
-        <DirectReaderHeading threadId={threadId} seriesTitle={threadTitle} issueTitle={resolvedTitle}
-          issueNumber={wrongThread ? '' : resolvedNumber} busy={editorBusy} onBack={onCancel}>
-          {picker}
-        </DirectReaderHeading>
-      ) : (
-        <p className="text-xs text-[var(--theme-text-muted)]">
-          Choose an owned issue to read or rate. Automatic Roll advice about what to read first is advisory only.
-          Nothing is saved until you select Save; your pending Roll and die are preserved.
-        </p>
-      )}
+  const lookupStates = (
+    <>
       {lookup.isPending && !selectedIssue && (
         <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading exact issue…</p>
       )}
@@ -280,11 +269,72 @@ export function DirectReadIssuePanel({
           </button>
         </div>
       )}
-      {wrongThread && (
-        <p role="alert" className="text-sm text-[var(--theme-danger)]">
-          This issue does not belong to the selected series.
-        </p>
+    </>
+  )
+  const wrongThreadAlert = wrongThread ? (
+    <p role="alert" className="text-sm text-[var(--theme-danger)]">
+      This issue does not belong to the selected series.
+    </p>
+  ) : null
+  const emptyState = (
+    <>
+      {!lookup.isPending && !lookup.isError && !issue && (
+        onMigrate && (issuesRemaining == null || issuesRemaining > 0) ? (
+          <div role="status" className="space-y-2 text-sm text-[var(--theme-text-muted)]">
+            <p>
+              {issuesRemaining != null
+                ? `This series has ${issuesRemaining} unread ${issuesRemaining === 1 ? 'comic' : 'comics'} but no individually tracked unread issue.`
+                : 'No unread issue is individually tracked for this series.'}
+              {' '}Set up issue tracking to read it directly.
+            </p>
+            <button
+              type="button"
+              onClick={() => onMigrate()}
+              className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
+            >
+              Set up issue tracking
+            </button>
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-[var(--theme-text-muted)]">
+            No unread tracked issue remains. You can browse previously read issues below.
+          </p>
+        )
       )}
+    </>
+  )
+
+  // Reader mode (Roll's manual selection) presents the same workspace as a
+  // rolled result: one comic identity, one cover, the same decision and
+  // reading-context regions in the same two-region tracks. The owned-issue
+  // picker stays available as the genuine manual difference. The Queue path
+  // keeps the cover-forward layout below.
+  if (reader) {
+    return (
+      <section className="relative space-y-3" data-testid="direct-read-issue-panel">
+        {lookupStates}
+        {wrongThreadAlert}
+        {issue && !wrongThread && (
+          canShowEditor && renderEditor
+            ? renderEditor(issue, card, setEditorBusy)
+            : savedRatingGate
+        )}
+        {emptyState}
+        <div className="border-t border-[var(--theme-border)] pt-3">
+          {picker}
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <section className="relative space-y-3" data-testid="direct-read-issue-panel">
+      <p className="text-xs text-[var(--theme-text-muted)]">
+        Choose an owned issue to read or rate. Automatic Roll advice about what to read first is advisory only.
+        Nothing is saved until you select Save; your pending Roll and die are preserved.
+      </p>
+      {lookupStates}
+      {wrongThreadAlert}
       {issue && !wrongThread && (
         <>
           {seriesNavigation && (
