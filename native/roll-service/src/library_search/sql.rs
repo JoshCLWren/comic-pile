@@ -284,10 +284,10 @@ mod tests {
             );
         }
         assert!(
-            SEARCH_SQL.contains("i.id > $7::bigint"),
+            SEARCH_SQL.contains("i.id > $8::bigint"),
             "keyset predicate missing"
         );
-        assert!(SEARCH_SQL.contains("LIMIT $8::bigint"), "unbounded page");
+        assert!(SEARCH_SQL.contains("LIMIT $9::bigint"), "unbounded page");
         assert!(
             SEARCH_SQL.contains("t.status = 'active'"),
             "queue scope must require an active thread"
