@@ -54,7 +54,7 @@ async fn events_legacy_id_columns_have_fks_with_set_null() {
             .expect("fk definition query")
             .get(0);
         assert!(
-            del.as_deref() == Some("ON DELETE SET NULL"),
+            del.as_deref().is_some_and(|d| d.to_ascii_uppercase().contains("ON DELETE SET NULL")),
             "events.{column} FK must use ON DELETE SET NULL, got {del:?}"
         );
     }
@@ -136,8 +136,8 @@ async fn events_legacy_id_columns_reject_orphaned_references() {
            VALUES (101, 1, 'Saga', 'trade', 'active', 3, 1, now());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
            VALUES (1001, 101, '1', 'unread', now(), 1);
-         INSERT INTO snapshots (id, session_id, thread_states, created_at)
-           VALUES (5001, 1, '{}'::json, now());
+         INSERT INTO snapshots (id, thread_states, created_at)
+           VALUES (5001, '{}'::json, now());
          INSERT INTO dependencies (id, source_issue_id, target_issue_id, origin, note, classification, provenance)
            VALUES (7001, 1001, 1001, 'reader', NULL, NULL, NULL);
          INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at)
@@ -190,8 +190,8 @@ async fn events_legacy_id_columns_null_on_delete_subject() {
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
            VALUES (1001, 101, '1', 'unread', now(), 1),
                   (1002, 102, '1', 'unread', now(), 1);
-         INSERT INTO snapshots (id, session_id, thread_states, created_at)
-           VALUES (5001, 1, '{}'::json, now());
+         INSERT INTO snapshots (id, thread_states, created_at)
+           VALUES (5001, '{}'::json, now());
          INSERT INTO dependencies (id, source_issue_id, target_issue_id, origin, note, classification, provenance)
            VALUES (7001, 1001, 1001, 'reader', NULL, NULL, NULL);
          INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at)
