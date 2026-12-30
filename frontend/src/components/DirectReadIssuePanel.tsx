@@ -154,8 +154,7 @@ export function DirectReadIssuePanel({
   const lookup = preferredIssueId == null ? nextUnread : preferredIssue
   const savedRatingGate = (
     <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-      {cards.isFetching
-        ? 'Loading the saved rating before editing…'
+      {cards.isFetching ? 'Loading the saved rating before editing…'
         : 'Saved rating details are unavailable. Retry details before editing.'}
     </p>
   )
@@ -264,17 +263,13 @@ export function DirectReadIssuePanel({
       {lookup.isError && !selectedIssue && (
         <div role="alert" className="space-y-2 text-sm text-[var(--theme-danger)]">
           <p>Could not load the owned issue: {getApiErrorDetail(lookup.error)}</p>
-          <button type="button" onClick={() => void lookup.refetch()} className="min-h-11 font-bold underline">
-            Retry issue lookup
-          </button>
+          <button type="button" onClick={() => void lookup.refetch()} className="min-h-11 font-bold underline">Retry issue lookup</button>
         </div>
       )}
     </>
   )
   const wrongThreadAlert = wrongThread ? (
-    <p role="alert" className="text-sm text-[var(--theme-danger)]">
-      This issue does not belong to the selected series.
-    </p>
+    <p role="alert" className="text-sm text-[var(--theme-danger)]">This issue does not belong to the selected series.</p>
   ) : null
   const emptyState = (
     <>
@@ -287,42 +282,30 @@ export function DirectReadIssuePanel({
                 : 'No unread issue is individually tracked for this series.'}
               {' '}Set up issue tracking to read it directly.
             </p>
-            <button
-              type="button"
-              onClick={() => onMigrate()}
-              className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
-            >
+            <button type="button" onClick={() => onMigrate()} className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline">
               Set up issue tracking
             </button>
           </div>
         ) : (
-          <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-            No unread tracked issue remains. You can browse previously read issues below.
-          </p>
+          <p role="status" className="text-sm text-[var(--theme-text-muted)]">No unread tracked issue remains. You can browse previously read issues below.</p>
         )
       )}
     </>
   )
 
   // Reader mode (Roll's manual selection) presents the same workspace as a
-  // rolled result: one comic identity, one cover, the same decision and
-  // reading-context regions in the same two-region tracks. The owned-issue
-  // picker stays available as the genuine manual difference. The Queue path
-  // keeps the cover-forward layout below.
+  // rolled result; the owned-issue picker stays the genuine manual difference.
+  // The Queue path keeps the cover-forward layout below.
   if (reader) {
     return (
       <section className="relative space-y-3" data-testid="direct-read-issue-panel">
         {lookupStates}
         {wrongThreadAlert}
         {issue && !wrongThread && (
-          canShowEditor && renderEditor
-            ? renderEditor(issue, card, setEditorBusy)
-            : savedRatingGate
+          canShowEditor && renderEditor ? renderEditor(issue, card, setEditorBusy) : savedRatingGate
         )}
         {emptyState}
-        <div className="border-t border-[var(--theme-border)] pt-3">
-          {picker}
-        </div>
+        <div className="border-t border-[var(--theme-border)] pt-3">{picker}</div>
       </section>
     )
   }
@@ -442,23 +425,16 @@ export function DirectReadIssuePanel({
                 <section className="space-y-2" aria-label="History and ratings" data-testid="direct-read-issue-history">
                   <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">History and ratings</h3>
                   {cards.isError ? (
-                    <p className="text-sm text-[var(--theme-text-muted)]">
-                      History unavailable: {getApiErrorDetail(cards.error)}
-                    </p>
+                    <p className="text-sm text-[var(--theme-text-muted)]">History unavailable: {getApiErrorDetail(cards.error)}</p>
                   ) : cards.isPending || cards.isPlaceholderData ? (
-                    // The card batch is the authoritative read/rating
-                    // projection. An unread issue can still carry a saved
-                    // rating (a rating-only update preserves read state), so
-                    // pending history is unknown for every status. The hook
-                    // keeps a memoized placeholder while a batch loads, which
-                    // TanStack reports as success, hence the explicit flag.
+                    // The card batch is authoritative; pending history is unknown
+                    // even for unread issues (rating-only updates preserve read
+                    // state), and a memoized placeholder reports as success.
                     <p className="text-sm text-[var(--theme-text-muted)]">Loading personal history…</p>
                   ) : card == null ? (
-                    // A successful response that omits this issue is not proof
-                    // of no activity; it is missing authoritative data.
-                    <p className="text-sm text-[var(--theme-text-muted)]">
-                      Saved history details are unavailable. Retry details.
-                    </p>
+                    // A response omitting this issue is missing data, not proof
+                    // of no activity.
+                    <p className="text-sm text-[var(--theme-text-muted)]">Saved history details are unavailable. Retry details.</p>
                   ) : hasPersonalActivity ? (
                     <dl className="space-y-1 text-sm">
                       <div className="flex gap-2">
@@ -502,11 +478,7 @@ export function DirectReadIssuePanel({
                 </section>
 
                 <div className="min-w-0" data-testid="direct-read-issue-tags">
-                  <TagSection
-                    targetType="Issue"
-                    targetId={issue.id}
-                    targetLabel={`${threadTitle} #${issue.issue_number}`}
-                  />
+                  <TagSection targetType="Issue" targetId={issue.id} targetLabel={`${threadTitle} #${issue.issue_number}`} />
                 </div>
               </div>
             </div>
