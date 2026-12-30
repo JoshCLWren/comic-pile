@@ -85,9 +85,34 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .unwrap()
         .get(0);
 
-    // The delete trigger archives the event the way production does. The event
-    // row no longer carries the context column, so the trigger payload has no
-    // context and writes no typed row; the journal row still lands cleanly.
+    // Typed context exists on the live event before archive (release 1 wrote it
+    // to the typed table; the JSON column is gone in release 2). The delete
+    // trigger must copy it into the archive typed tables with no manual repair.
+    conn.execute(
+        "INSERT INTO public.event_rolling_recommendation_contexts \
+             (event_id, schema_version, algorithm_version, control_mode, \
+              die_size, selected_queue_position, selected_index, selection_method, \
+              session_timezone, local_hour, selected_thread_last_rating, \
+              selected_thread_last_activity_at, effort_estimate) \
+          VALUES ($1, 1, 'v1', 'contextual', 6, 2, 1, 'bandwidth', \
+                  'America/New_York', 9, 4.5, '2026-01-01T12:00:00Z', 'light')",
+        &[&event_id],
+    )
+    .await
+    .unwrap();
+    for (position, candidate_thread_id) in thread_ids.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO public.event_rolling_recommendation_context_candidates \
+                 (event_id, position, candidate_thread_id) \
+             VALUES ($1, $2, $3)",
+            &[&event_id, &(position as i32), candidate_thread_id],
+        )
+        .await
+        .unwrap();
+    }
+
+    // The delete trigger archives the event the way production does. It must
+    // preserve the typed context without manual repair.
     conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
         .await
         .unwrap();
@@ -102,31 +127,20 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .unwrap()
         .get(0);
 
-    // The typed copy exists for this archived event, dual-written the way the
-    // archive writer does it: the context row first, then the candidates in
-    // queue-position order.
-    conn.execute(
-        "INSERT INTO public.reader_history_event_rolling_recommendation_contexts \
-             (history_record_id, schema_version, algorithm_version, control_mode, \
-              die_size, selected_queue_position, selected_index, selection_method, \
-              session_timezone, local_hour, selected_thread_last_rating, \
-              selected_thread_last_activity_at, effort_estimate) \
-          VALUES ($1, 1, 'v1', 'contextual', 6, 2, 1, 'bandwidth', \
-                  'America/New_York', 9, 4.5, '2026-01-01T12:00:00Z', 'light')",
-        &[&history_record_id],
-    )
-    .await
-    .unwrap();
-    for (position, candidate_thread_id) in thread_ids.iter().enumerate() {
-        conn.execute(
-            "INSERT INTO public.reader_history_event_rolling_recommendation_context_candidates \
-                 (history_record_id, position, candidate_thread_id) \
-             VALUES ($1, $2, $3)",
-            &[&history_record_id, &(position as i32), candidate_thread_id],
+    let archived_context_rows: i64 = conn
+        .query_one(
+            "SELECT count(*) \
+             FROM reader_history_event_rolling_recommendation_contexts \
+             WHERE history_record_id = $1",
+            &[&history_record_id],
         )
         .await
-        .unwrap();
-    }
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        archived_context_rows, 1,
+        "delete/archive must copy typed context with no manual repair"
+    );
 
     // Exact typed values and candidate order preserved.
     let typed = conn

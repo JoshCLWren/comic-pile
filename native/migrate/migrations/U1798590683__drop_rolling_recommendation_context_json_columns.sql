@@ -429,6 +429,46 @@ BEGIN
               WHERE c.history_record_id = p_history_id
           )
         ON CONFLICT (history_record_id, position) DO NOTHING;
+
+        -- Fallback: release 2 drops events.rolling_recommendation_context, so the
+        -- delete trigger's to_jsonb(OLD) payload no longer carries it. Copy the
+        -- live typed row (still present because the archive trigger runs BEFORE
+        -- DELETE, before the event_rolling_recommendation_contexts ON DELETE
+        -- CASCADE fires) so archiving never loses stored context.
+        INSERT INTO public.reader_history_event_rolling_recommendation_contexts (
+            history_record_id, schema_version, algorithm_version, control_mode,
+            die_size, selected_queue_position, selected_index, selection_method,
+            session_timezone, local_hour, selected_thread_last_rating,
+            selected_thread_last_activity_at, effort_estimate
+        )
+        SELECT
+            p_history_id,
+            c.schema_version, c.algorithm_version, c.control_mode,
+            c.die_size, c.selected_queue_position, c.selected_index, c.selection_method,
+            c.session_timezone, c.local_hour, c.selected_thread_last_rating,
+            c.selected_thread_last_activity_at, c.effort_estimate
+        FROM public.event_rolling_recommendation_contexts c
+        WHERE c.event_id = (p_row ->> 'id')::integer
+          AND NOT EXISTS (
+              SELECT 1 FROM public.reader_history_event_rolling_recommendation_contexts x
+              WHERE x.history_record_id = p_history_id
+          )
+        ON CONFLICT (history_record_id) DO NOTHING;
+
+        INSERT INTO public.reader_history_event_rolling_recommendation_context_candidates (
+            history_record_id, position, candidate_thread_id
+        )
+        SELECT
+            p_history_id,
+            cand.position,
+            cand.candidate_thread_id
+        FROM public.event_rolling_recommendation_context_candidates cand
+        WHERE cand.event_id = (p_row ->> 'id')::integer
+          AND EXISTS (
+              SELECT 1 FROM public.reader_history_event_rolling_recommendation_contexts c
+              WHERE c.history_record_id = p_history_id
+          )
+        ON CONFLICT (history_record_id, position) DO NOTHING;
     ELSIF p_source_table = 'issue_external_identity_mappings' THEN
         INSERT INTO public.reader_history_issue_mappings (
             history_record_id, reason, archived_at, id, issue_id,
@@ -584,3 +624,12 @@ BEGIN
     RETURN result;
 END;
 $$;
+
+-- Archive events BEFORE DELETE so the live typed rolling recommendation context
+-- row (FK ON DELETE CASCADE to events) is still present for the fallback copy in
+-- reader_history_archive_typed(). The function already returns OLD for DELETE and
+-- V24 used BEFORE DELETE for issues/threads for the same cascade reason.
+DROP TRIGGER IF EXISTS tr_events_reader_history_delete ON public.events;
+CREATE TRIGGER tr_events_reader_history_delete
+BEFORE DELETE ON public.events
+FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
