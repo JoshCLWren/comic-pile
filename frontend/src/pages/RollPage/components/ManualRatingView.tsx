@@ -1,168 +1,118 @@
-import { useState } from 'react'
-import { beginReadingOffer, type RollPendingSelection } from '../../../state/rollPendingSelection'
-import type { RatingViewData } from '../useRatingView'
-import {
-  ROLL_WORKSPACE_GUTTER,
-  ROLL_WORKSPACE_MAX_WIDTH,
-  ROLL_WORKSPACE_TRACKS,
-} from '../workspaceLayout'
-import { NextComic } from './NextComic'
-import { ComicPillar } from './ComicPillar'
-import { DecisionCard } from './DecisionCard'
-import { OptionalReadingCards } from './OptionalReadingCards'
+import { useRef, useState } from 'react'
+import { useComicIssueActions } from '../../../hooks/useComicIssueActions'
+import { useConnectedThreads, useReaderContext, useReadingOrdersForThread } from '../../../hooks/useReaderContext'
+import { useReadingBoundaries } from '../../../hooks/useReadingBoundaries'
+import type { IssueCard } from '../../../services/issueCardsApi'
+import type { Issue } from '../../../types'
+import { ratingSaveError } from '../ratingSaveError'
+import type { RatingThread } from '../types'
+import { RatingView } from './RatingView'
 
-interface RatingViewProps {
-  pending?: RollPendingSelection | null
-  data: RatingViewData
-  coverUrl?: string | null
-  manual?: boolean
-  alreadyRead?: boolean
+interface ManualRatingViewProps {
+  issue: Issue
+  card: IssueCard | null
+  threadTitle: string
+  currentDie: number
+  onClose: () => void
+  onBusy: (busy: boolean) => void
   /**
-   * The host shell already owns the comic pillar (cover, identity, mapping,
-   * tags); render only the decision and optional reading regions.
+   * Called with the exact issue id after a successful direct read/rating
+   * save (#6493). The page clears the browser pending selection only when
+   * this issue is the pending issue; an unrelated direct read keeps it.
    */
-  embedded?: boolean
-  /**
-   * #7411: the phone winning-Rate Back control is absolutely placed at the
-   * top-left of the stage. Reserve its vertical footprint on phones so the
-   * ComicPillar cover starts below the control instead of under it. Desktop
-   * keeps the normal padding so the workspace geometry never changes.
-   */
-  phoneBackClearance?: boolean
+  onSaved?: (issueId: number) => void
   /** Opens the existing manual series picker from the result's Manage menu. */
   onOpenOverride?: () => void
-  /**
-   * True while a Roll is in flight or its result is still settling. Gates the
-   * heavy creator-summaries read to the settled result (#7491).
-   */
-  rollPending?: boolean
 }
 
-export function RatingView({
-  data,
-  pending,
-  coverUrl,
-  manual = false,
-  alreadyRead = false,
-  embedded = false,
-  phoneBackClearance = false,
-  onOpenOverride,
-  rollPending = false,
-}: RatingViewProps) {
-  const {
-    activeRatingThread,
-    currentDie,
-    rating,
-    predictedDie,
-    errorMessage,
-    rateIsPending,
-    onUpdateRating,
-    onSubmitRating,
-    onReroll,
-    rerollIsPending,
-    onCancel,
-    onRefreshThread,
-    readerContext,
-    isReaderContextLoading,
-    ratingViewTopRef,
-  } = data
-  // Local component state (identity, tags, mapping, cards) resets with each
-  // offered issue so no frame can pair the new title with the old issue's
-  // ComicVine identity, cover or controls (#7519).
-  const optionalCardsKey = data.activeRatingThread?.issue_id
-    ?? data.activeRatingThread?.next_issue_id
-    ?? data.activeRatingThread?.id
-    ?? 'none'
+/**
+ * Same Rate workspace as a rolled result — one comic identity, one cover,
+ * the same decision card and reading context in the same two-region tracks —
+ * but a direct issue intent never enters the offer lifecycle. The manual
+ * pick keeps its genuinely different action (the owned-issue picker, plus no
+ * reroll); the rolled result keeps its roll-specific ones. No fake roll is
+ * played for a manual selection.
+ */
+export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose, onBusy, onSaved, onOpenOverride }: ManualRatingViewProps) {
+  // A saved rating still loads and displays; an unrated issue starts empty and
+  // the reader must pick a value before saving (#7506).
+  const [rating, setRating] = useState<number | null>(card?.rating ?? null)
+  const [readingContextRequested, setReadingContextRequested] = useState(false)
+  const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
+  const saving = useRef(false)
+  const actions = useComicIssueActions(issue.id)
+  const context = useReaderContext(issue.id, readingContextRequested)
+  const orders = useReadingOrdersForThread(issue.thread_id, readingContextRequested)
+  const connected = useConnectedThreads(issue.thread_id, readingContextRequested)
+  const boundaries = useReadingBoundaries([issue.thread_id], readingBoundariesRequested)
+  const activeRatingThread: RatingThread = {
+    id: issue.thread_id,
+    title: threadTitle,
+    issues_remaining: 0,
+    queue_position: 0,
+    total_issues: null,
+    reading_progress: null,
+    issue_id: issue.id,
+    issue_number: String(issue.issue_number),
+    issue_number_alias: card?.issue_number_alias ?? null,
+    provider_issue_number: card?.provider_issue_number ?? null,
+    next_issue_id: null,
+    next_issue_number: null,
+    last_rolled_result: null,
+  }
 
-  const [manageSlot, setManageSlot] = useState<HTMLDivElement | null>(null)
-  const onBeginReading = !manual && pending?.reading === false && activeRatingThread?.id === pending.threadId
-    && (activeRatingThread.issue_id ?? null) === pending.issueId
-    ? () => { beginReadingOffer(pending.userId, pending.threadId, pending.issueId) }
-    : undefined
-  const decision = (
-    <DecisionCard
-      onBeginReading={onBeginReading}
-      offerManageSlot={setManageSlot}
-      embeddedReader={manual && embedded}
-      key={`decision-${optionalCardsKey}`}
-      activeRatingThread={activeRatingThread}
-      currentDie={currentDie}
-      manual={manual}
-      alreadyRead={alreadyRead}
-      rating={rating}
-      predictedDie={predictedDie}
-      prediction={data.prediction}
-      predictionIsPending={data.predictionIsPending}
-      predictionIsError={data.predictionIsError}
-      errorMessage={errorMessage}
-      rateIsPending={rateIsPending}
-      onUpdateRating={onUpdateRating}
-      onSubmitRating={onSubmitRating}
-      onReroll={onReroll}
-      onResetDice={data.onResetDice}
-      rerollIsPending={rerollIsPending}
-      onCancel={onCancel}
-      onOpenOverride={onOpenOverride}
-    />
-  )
+  async function save() {
+    if (rating === null) return
+    if (saving.current) return
+    saving.current = true
+    onBusy(true)
+    try {
+      if (issue.status === 'read') await actions.updateRating(rating)
+      else await actions.markReadAndRate(rating)
+      // Only reached on success; a failed save keeps any pending selection.
+      onSaved?.(issue.id)
+      onClose()
+    } catch {
+      // The shared hook retains the idempotency key and exposes a retryable error.
+    } finally {
+      saving.current = false
+      onBusy(false)
+    }
+  }
 
-    return (
-      <div
-        ref={ratingViewTopRef}
-        data-testid="rating-view-top"
-        tabIndex={-1}
-        className={`relative z-10 space-y-4 ${phoneBackClearance ? 'px-3 pt-16 pb-3 md:p-4' : 'p-3 md:p-4'} focus:outline-none`}
-      >
-      {onBeginReading && activeRatingThread && (
-        <NextComic thread={activeRatingThread} coverUrl={coverUrl}>{decision}</NextComic>
-      )}
-      <div
-        className={`grid items-start ${ROLL_WORKSPACE_GUTTER} ${ROLL_WORKSPACE_MAX_WIDTH} lg:justify-center ${embedded ? '' : ROLL_WORKSPACE_TRACKS}`}
-        data-testid="rating-pillars-grid"
-      >
-        {!embedded && (
-          <div className="cover-wall-backing reading-surface min-w-0 p-3" data-testid="rating-region-comic">
-            <ComicPillar
-              key={`comic-${optionalCardsKey}`}
-              activeRatingThread={activeRatingThread}
-              coverUrl={coverUrl}
-              manual={manual}
-              onRefreshThread={onRefreshThread}
-              rollPending={rollPending}
-              offerDetails={Boolean(onBeginReading)}
-              offerManageSlot={manageSlot}
-              onRemoveFromQueue={onCancel}
-              onOpenOverride={onOpenOverride}
-            />
-          </div>
-        )}
-
-        <div className="min-w-0 space-y-4 w-full lg:w-auto lg:sticky lg:top-4" data-testid="rating-region-decision">
-          {!onBeginReading && decision}
-
-          <OptionalReadingCards
-            key={`reading-${optionalCardsKey}`}
-            activeRatingThread={data.activeRatingThread}
-            readerContext={readerContext}
-            isReaderContextLoading={isReaderContextLoading}
-            readerContextError={data.readerContextError}
-            readingContextRequested={data.readingContextRequested}
-            readingBoundariesRequested={data.readingBoundariesRequested}
-            readingBoundary={data.readingBoundary}
-            readingBoundaryPending={data.readingBoundaryPending}
-            readingBoundaryError={data.readingBoundaryError}
-            onRetryBoundaries={data.onRetryBoundaries}
-            readingOrders={data.readingOrders}
-            readingOrdersIsLoading={data.readingOrdersIsLoading}
-            readingOrdersError={data.readingOrdersError}
-            connectedThreads={data.connectedThreads}
-            connectedThreadsIsLoading={data.connectedThreadsIsLoading}
-            connectedThreadsError={data.connectedThreadsError}
-            onShowContext={data.onShowContext}
-            onShowBoundaries={data.onShowBoundaries}
-          />
-        </div>
-      </div>
-    </div>
+  return (
+    <RatingView manual phoneBackClearance coverUrl={card?.cover_image_url} alreadyRead={issue.status === 'read'} onOpenOverride={onOpenOverride} data={{
+        activeRatingThread,
+        currentDie,
+        rolledResult: null,
+        rating,
+        predictedDie: currentDie,
+        predictionIsPending: false,
+        predictionIsError: false,        errorMessage: actions.isError ? ratingSaveError(actions.error) : '',
+        rateIsPending: actions.isPending,
+        onUpdateRating: (value) => setRating(Number(value)),
+        onSubmitRating: () => { void save() },
+        onCancel: () => { if (!saving.current) onClose() },
+        onRefreshThread: () => { if (readingContextRequested) context.refetch() },
+        readerContext: context.context,
+        isReaderContextLoading: context.isLoading,
+        readerContextError: context.error,
+        ratingViewTopRef: null,
+        issuesRemaining: 0,
+        readingContextRequested,
+        readingBoundariesRequested,
+        readingOrders: orders.readingOrders,
+        connectedThreads: connected.connectedThreads,
+        readingOrdersIsLoading: readingContextRequested && orders.isPending,
+        readingOrdersError: orders.error,
+        connectedThreadsIsLoading: readingContextRequested && connected.isPending,
+        connectedThreadsError: connected.error,
+        readingBoundary: boundaries.data?.threads[issue.thread_id],
+        readingBoundaryPending: readingBoundariesRequested && boundaries.isPending,
+        readingBoundaryError: boundaries.isError,
+        onRetryBoundaries: () => { void boundaries.refetch() },
+        onShowContext: () => setReadingContextRequested(true),
+        onShowBoundaries: () => setReadingBoundariesRequested(true),
+      }} />
   )
 }
