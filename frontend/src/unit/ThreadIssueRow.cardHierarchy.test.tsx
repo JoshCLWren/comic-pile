@@ -91,6 +91,8 @@ function baseProps(overrides: Partial<RowProps> = {}): RowProps {
       id: 162, thread_id: 55, issue_number: '162', status: 'unread',
       read_at: null, created_at: '2026-01-01T00:00:00Z',
     } as RowIssue,
+    // The row reads the single `issue`, never the panel-wide list.
+    issues: [],
     rowTags,
     thread: { id: 55, title: 'Daredevil' } as RowProps['thread'],
     deepLinkedIssueId: null,
@@ -104,7 +106,7 @@ function baseProps(overrides: Partial<RowProps> = {}): RowProps {
     cardsByIssue: new Map([[162, cardFor('unread', null)]]),
     issuesQuery: { refetch: vi.fn() } as never,
     ...overrides,
-  }
+  } as RowProps
 }
 
 function renderRow(props: Partial<RowProps> = {}) {
