@@ -580,7 +580,7 @@ pub async fn load_option_diagnostics(
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
-            Err(ApiError::DatabaseUnavailable)
+            Err(ApiError::database_unavailable())
         }
         Ok(Err(error)) => Err(error),
         Ok(Ok(inputs)) => {
@@ -666,7 +666,7 @@ pub async fn load_frontier_diagnostics(
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
             );
-            Err(ApiError::DatabaseUnavailable)
+            Err(ApiError::database_unavailable())
         }
         Ok(Err(error)) => Err(error),
         Ok(Ok(diagnostics)) => {
