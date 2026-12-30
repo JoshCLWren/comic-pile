@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
+import { fireEvent, render, screen, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
@@ -218,10 +218,7 @@ describe('series issue card hierarchy (#8278)', () => {
 
     // Secondary actions keep accessible labels: canonical tag editing and
     // shared reading-list discovery.
-    const editTags = within(details).getByRole('button', { name: 'Edit tags for issue #162' })
-    expect(editTags).toHaveClass('min-h-9')
-    await user.click(editTags)
-    expect(baseProps().setTagEditorIssue).not.toHaveBeenCalled() // the stub above is a different instance
+    expect(within(details).getByRole('button', { name: 'Edit tags for issue #162' })).toHaveClass('min-h-9')
     expect(within(details).getByTestId('cbl-comic-162-open')).toHaveTextContent('Find shared reading lists')
 
     // Closing the disclosure unmounts the region and drops the IDREF.
@@ -314,8 +311,7 @@ describe('series issue card hierarchy (#8278)', () => {
     expect(screen.queryByTestId('issue-details-162')).not.toBeInTheDocument()
     await user.click(detailsToggle())
     const details = screen.getByTestId('issue-details-162')
-    expect(details).not.toHaveTextContent('by ')
+    expect(within(details).queryByText(/^by /)).not.toBeInTheDocument()
     expect(within(details).getByRole('button', { name: 'Edit tags for issue #162' })).toBeInTheDocument()
-    await waitFor(() => expect(detailsToggle).toBeDefined())
   })
 })
