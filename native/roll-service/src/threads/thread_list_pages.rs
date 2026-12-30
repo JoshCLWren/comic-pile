@@ -388,7 +388,7 @@ fn stale_statement(
                AND t.id = ANY($4::int[])
                AND (t.last_activity_at < NOW() - make_interval(days => $5::int)
                     OR t.last_activity_at IS NULL)
-               {title_search}
+               AND ($6 = '' OR t.title ILIKE '%' || $6 || '%')
          ),
          page AS (
              SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
@@ -440,8 +440,7 @@ fn stale_statement(
                  ) ORDER BY p.page_ord)
                  FROM page p
              ), '[]'::json)
-         )::text",
-        title_search = crate::search_normalize::title_search_predicate("$6", "t.title"),
+         )::text"
     );
     params.extend(cursor_params);
     params.push(StaleParam::BigInt(page_size + 1));

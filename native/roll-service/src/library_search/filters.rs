@@ -23,8 +23,6 @@ pub(super) struct Filters {
     /// `ILIKE` pattern including both wildcards and literal escaping.
     pub(super) pattern: Option<String>,
     pub(super) trimmed_query: Option<String>,
-    /// Query normalized for punctuation-insensitive title matching.
-    pub(super) normalized_query: Option<String>,
     pub(super) scope: String,
     pub(super) tags: Vec<i32>,
     pub(super) kinds: Vec<String>,
@@ -67,13 +65,9 @@ fn bound_limit(raw: Option<i64>, default: i64, maximum: i64) -> i64 {
 
 pub(super) fn normalize_facets(query: &FacetsQuery) -> Result<Filters, ApiError> {
     let (pattern, trimmed_query) = like_filter(query.q.as_deref())?;
-    let normalized_query = trimmed_query
-        .as_deref()
-        .map(crate::search_normalize::normalize_search_text);
     Ok(Filters {
         pattern,
         trimmed_query,
-        normalized_query,
         scope: "library".to_owned(),
         tags: Vec::new(),
         kinds: Vec::new(),
@@ -85,9 +79,6 @@ pub(super) fn normalize_facets(query: &FacetsQuery) -> Result<Filters, ApiError>
 
 pub(super) fn normalize_search(query: &SearchQuery) -> Result<Filters, ApiError> {
     let (pattern, trimmed_query) = like_filter(query.q.as_deref())?;
-    let normalized_query = trimmed_query
-        .as_deref()
-        .map(crate::search_normalize::normalize_search_text);
     let scope = match query.scope.as_deref().map(str::trim) {
         None | Some("") => "library".to_owned(),
         Some("library") => "library".to_owned(),
@@ -143,7 +134,6 @@ pub(super) fn normalize_search(query: &SearchQuery) -> Result<Filters, ApiError>
     Ok(Filters {
         pattern,
         trimmed_query,
-        normalized_query,
         scope,
         tags,
         kinds,
