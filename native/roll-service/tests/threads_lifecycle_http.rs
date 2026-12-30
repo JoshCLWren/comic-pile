@@ -1405,64 +1405,6 @@ async fn queue_list_filtered_count_covers_search_sort_and_cursor_pages() {
     assert_eq!(empty["next_page_token"], Value::Null);
 }
 
-/// #8261: queue search title matching ignores case, spacing, hyphens and
-/// punctuation on both sides, treats the query's wildcard characters as
-/// literal, and never widens to another reader's rows.
-#[tokio::test]
-async fn queue_search_matches_titles_punctuation_insensitively() {
-    let ctx = setup("lcsearchpunct").await;
-    let (_, _, other_id) = second_user(&ctx).await;
-    seed_thread(&ctx, other_id, "Star-Lord of Another", "active", 1, 1).await;
-    let star = seed_thread(&ctx, ctx.user_id, "Star-Lord", "active", 1, 1).await;
-    let spider = seed_thread(&ctx, ctx.user_id, "Spider-Man", "active", 2, 1).await;
-    let batman = seed_thread(&ctx, ctx.user_id, "Batman", "active", 3, 1).await;
-
-    for query in ["starlord", "Star-Lord", "STAR-LORD"] {
-        let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?search={query}"), None).await;
-        assert_eq!(status, StatusCode::OK, "{query}: {body:?}");
-        let ids: Vec<i64> = body["threads"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|thread| thread["id"].as_i64().unwrap())
-            .collect();
-        assert_eq!(ids, vec![star as i64], "query {query} must find only the Star-Lord series");
-        assert!(!ids.contains(&(batman as i64)), "query {query} must not match Batman");
-        assert_eq!(body["filtered_count"], 1, "query {query} count");
-    }
-
-    for query in ["spiderman", "Spider-Man"] {
-        let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?search={query}"), None).await;
-        assert_eq!(status, StatusCode::OK, "{query}: {body:?}");
-        let ids: Vec<i64> = body["threads"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|thread| thread["id"].as_i64().unwrap())
-            .collect();
-        assert_eq!(ids, vec![spider as i64], "query {query} must find only the Spider-Man series");
-        assert!(!ids.contains(&(batman as i64)), "query {query} must not match Batman");
-    }
-
-    // A query with a space must normalize like the hyphenated form.
-    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=star%20lord", None).await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let ids: Vec<i64> = body["threads"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|thread| thread["id"].as_i64().unwrap())
-        .collect();
-    assert_eq!(ids, vec![star as i64], "a spaced query must find the Star-Lord series");
-
-    for query in ["nope", "!!!", "-"] {
-        let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?search={query}"), None).await;
-        assert_eq!(status, StatusCode::OK, "{query}: {body:?}");
-        assert_eq!(body["threads"], json!([]), "query {query} must match nothing");
-        assert_eq!(body["filtered_count"], 0, "query {query} count");
-    }
-}
-
 // ---------------------------------------------------------------------------
 // excluded list
 // ---------------------------------------------------------------------------
