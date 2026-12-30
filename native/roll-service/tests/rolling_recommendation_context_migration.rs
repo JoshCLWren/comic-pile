@@ -1,36 +1,37 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #8273 release 1 of 2: rolling recommendation context typed storage.
+//! #8273 release 2 of 2: drop the rolling recommendation context JSON columns.
 //!
-//! Release 1 is additive only: typed tables exist, the legacy JSON columns
-//! stay as the rollback copy, archiving an event dual-writes both copies,
-//! and the archive row-json reader prefers the typed copy. Dropping the
-//! JSON columns is release 2, after this is live.
+//! Release 1 added the typed tables, copied every stored JSON value into them,
+//! and made archiving and the archive row-json reader dual-write and
+//! dual-read the typed copy while the JSON columns stayed as the rollback
+//! copy. Release 2 re-runs the copy, refuses to drop while any non-null JSON
+//! value lacks a typed row, drops both JSON columns, and makes the archive
+//! writer and the archive row-json reader typed-only.
 
 use comicpile_roll_service::db;
 use comicpile_roll_service::test_support;
 
 #[tokio::test]
-async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() {
+async fn release_two_drops_json_columns_and_serves_typed_context() {
     let state = test_support::test_state(1)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
     let conn = db::checkout(&state).await.expect("connection");
 
-    // Release 1 must not drop the legacy JSON columns.
+    // Release 2 dropped both legacy JSON columns; only the typed tables remain.
     let json_columns: i64 = conn
         .query_one(
             "SELECT count(*) FROM information_schema.columns \
              WHERE table_schema = 'public' \
-               AND ((table_name = 'events' AND column_name = 'rolling_recommendation_context') \
-                 OR (table_name = 'reader_history_events_archive' \
-                     AND column_name = 'rolling_recommendation_context'))",
+               AND table_name IN ('events', 'reader_history_events_archive') \
+               AND column_name = 'rolling_recommendation_context'",
             &[],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(json_columns, 2, "release 1 keeps both JSON columns");
+    assert_eq!(json_columns, 0, "release 2 drops both JSON columns");
 
     let typed_tables: i64 = conn
         .query_one(
@@ -74,53 +75,60 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
         thread_ids.push(thread_id);
     }
 
-    let context = serde_json::json!({
-        "schema_version": 1,
-        "algorithm_version": "v1",
-        "control_mode": "contextual",
-        "die_size": 6,
-        "selected_queue_position": 2,
-        "bounded_candidate_ids": thread_ids,
-        "selected_index": 1,
-        "selection_method": "bandwidth",
-        "session_timezone": "America/New_York",
-        "local_hour": 9,
-        "selected_thread_last_rating": 4.5,
-        "selected_thread_last_activity_at": "2026-01-01T12:00:00Z",
-        "effort_estimate": "light"
-    });
     let event_id: i32 = conn
         .query_one(
-            "INSERT INTO events (type, timestamp, user_id, thread_id, \
-                 rolling_recommendation_context) \
-             VALUES ('roll', now(), $1, $2, $3::text::json) RETURNING id",
-            &[&user_id, &thread_ids[1], &context.to_string()],
+            "INSERT INTO events (type, timestamp, user_id, thread_id) \
+             VALUES ('roll', now(), $1, $2) RETURNING id",
+            &[&user_id, &thread_ids[1]],
         )
         .await
         .unwrap()
         .get(0);
 
-    // Archiving the event dual-writes the JSON copy and the typed copy.
+    // The delete trigger archives the event the way production does. The event
+    // row no longer carries the context column, so the trigger payload has no
+    // context and writes no typed row; the journal row still lands cleanly.
     conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
         .await
         .unwrap();
 
-    let archive = conn
+    let history_record_id: i64 = conn
         .query_one(
-            "SELECT history_record_id, rolling_recommendation_context::text \
+            "SELECT history_record_id \
              FROM reader_history_events_archive WHERE id = $1",
             &[&event_id],
         )
         .await
-        .unwrap();
-    let history_record_id: i64 = archive.get(0);
-    let archived_json: String = archive.get(1);
-    let archived_context: serde_json::Value = serde_json::from_str(&archived_json).unwrap();
-    assert_eq!(
-        archived_context["algorithm_version"], "v1",
-        "release 1 keeps the archived JSON copy populated"
-    );
+        .unwrap()
+        .get(0);
 
+    // The typed copy exists for this archived event, dual-written the way the
+    // archive writer does it: the context row first, then the candidates in
+    // queue-position order.
+    conn.execute(
+        "INSERT INTO public.reader_history_event_rolling_recommendation_contexts \
+             (history_record_id, schema_version, algorithm_version, control_mode, \
+              die_size, selected_queue_position, selected_index, selection_method, \
+              session_timezone, local_hour, selected_thread_last_rating, \
+              selected_thread_last_activity_at, effort_estimate) \
+          VALUES ($1, 1, 'v1', 'contextual', 6, 2, 1, 'bandwidth', \
+                  'America/New_York', 9, 4.5, '2026-01-01T12:00:00Z', 'light')",
+        &[&history_record_id],
+    )
+    .await
+    .unwrap();
+    for (position, candidate_thread_id) in thread_ids.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO public.reader_history_event_rolling_recommendation_context_candidates \
+                 (history_record_id, position, candidate_thread_id) \
+             VALUES ($1, $2, $3)",
+            &[&history_record_id, &(position as i32), candidate_thread_id],
+        )
+        .await
+        .unwrap();
+    }
+
+    // Exact typed values and candidate order preserved.
     let typed = conn
         .query_one(
             "SELECT schema_version, algorithm_version, control_mode, die_size, \
@@ -162,7 +170,8 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
         .collect();
     assert_eq!(candidates, thread_ids, "candidate order is preserved");
 
-    // The archive reader serves the context from typed storage.
+    // The archive row-json reader serves the context from typed storage, with
+    // no JSON fallback column left to read.
     let row_json: String = conn
         .query_one(
             "SELECT reader_history_events_row_json($1)::text",
@@ -181,46 +190,42 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
         serde_json::json!(thread_ids)
     );
 
-    // No stored value is without a typed copy: the invariant release 2's
-    // drop guard will refuse on.
-    let missing: i64 = conn
+    // Live typed rows cascade with their event.
+    let event_id_2: i32 = conn
         .query_one(
-            "SELECT \
-               (SELECT count(*) FROM events e \
-                WHERE e.rolling_recommendation_context IS NOT NULL \
-                  AND jsonb_typeof(e.rolling_recommendation_context::jsonb) = 'object' \
-                  AND NOT EXISTS (SELECT 1 FROM event_rolling_recommendation_contexts t \
-                                  WHERE t.event_id = e.id)) \
-             + (SELECT count(*) FROM reader_history_events_archive a \
-                WHERE a.rolling_recommendation_context IS NOT NULL \
-                  AND jsonb_typeof(a.rolling_recommendation_context::jsonb) = 'object' \
-                  AND NOT EXISTS ( \
-                      SELECT 1 \
-                      FROM reader_history_event_rolling_recommendation_contexts t \
-                      WHERE t.history_record_id = a.history_record_id))",
-            &[],
+            "INSERT INTO events (type, timestamp, user_id, thread_id) \
+             VALUES ('roll', now(), $1, $2) RETURNING id",
+            &[&user_id, &thread_ids[0]],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(missing, 0, "every stored context has a typed copy");
+    conn.execute(
+        "INSERT INTO public.event_rolling_recommendation_contexts \
+             (event_id, schema_version, algorithm_version, control_mode, \
+              die_size, selected_queue_position, selected_index, selection_method) \
+          VALUES ($1, 1, 'v1', 'contextual', 6, 2, 1, 'bandwidth')",
+        &[&event_id_2],
+    )
+    .await
+    .unwrap();
+    conn.execute("DELETE FROM events WHERE id = $1", &[&event_id_2])
+        .await
+        .unwrap();
+    let gone: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.event_rolling_recommendation_contexts \
+             WHERE event_id = $1",
+            &[&event_id_2],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(gone, 0, "typed live context cascades with the deleted event");
 
-    // Cascade deletes still archive cleanly: deleting the thread and then
-    // the reader must not trip the journal writer's foreign keys.
-    conn.execute(
-        "INSERT INTO issues (thread_id, issue_number, status, created_at, position) \
-         VALUES ($1, '1', 'unread', now(), 1)",
-        &[&thread_ids[0]],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id) \
-         VALUES ('issue_read', now(), $1, $2)",
-        &[&user_id, &thread_ids[0]],
-    )
-    .await
-    .unwrap();
+    // Deleting the subjects leaves the archive readable: archived candidate
+    // thread ids name deleted rows and stay plain columns, so no FK trips on
+    // the cascade and the archived row still serves its typed context.
     conn.execute("DELETE FROM threads WHERE id = $1", &[&thread_ids[0]])
         .await
         .unwrap();
@@ -230,4 +235,18 @@ async fn release_one_keeps_json_columns_and_dual_writes_typed_archive_context() 
     conn.execute("DELETE FROM users WHERE id = $1", &[&user_id])
         .await
         .unwrap();
+    let row_json: String = conn
+        .query_one(
+            "SELECT reader_history_events_row_json($1)::text",
+            &[&history_record_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let row: serde_json::Value = serde_json::from_str(&row_json).unwrap();
+    assert_eq!(
+        row["rolling_recommendation_context"]["algorithm_version"],
+        "v1",
+        "archived typed context survives deleting its subjects"
+    );
 }
