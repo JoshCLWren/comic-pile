@@ -273,9 +273,8 @@ async fn undo_rating_retires_the_rating_and_its_dice_companion() {
     assert_eq!(companion, 9501, "the companion dice event carries the undo snapshot id");
 }
 
-/// #8274: extras JSON is converted to typed columns (additive first release).
-/// Old-style rows (JSON value present) and typed rows rebuild the same state,
-/// and undo restores the same thread/issue state.
+/// #8274: extras use typed columns (legacy JSON value column dropped).
+/// Typed rows rebuild the same state and undo restores thread/issue state.
 #[tokio::test]
 async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
     let state = test_support::test_state(2)
@@ -332,21 +331,9 @@ async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
         .get(0);
     assert_eq!(typed_rows, extras, "every extras row has typed columns");
 
-    // Before/after conversion equivalence: typed rebuild matches legacy JSON.
-    let mismatches: i64 = connection
-        .query_one(
-            "SELECT count(*)
-             FROM public.snapshot_state_extras
-             WHERE snapshot_id = 9501
-               AND public.snapshot_state_value_json(value_kind, value_text, value_int, value_bigint, value_float8, value_bool)::text
-                   IS DISTINCT FROM value::text",
-            &[],
-        )
-        .await
-        .expect("mismatch count")
-        .get(0);
-    assert_eq!(mismatches, 0, "typed value rebuild matches legacy JSON value");
-
+    // Before/after conversion equivalence: the typed columns rebuild the same
+    // state the legacy JSON held (no silent default or discard), asserted
+    // through the read path below.
     let before_thread_json: String = connection
         .query_one("SELECT public.snapshot_thread_states_json(9501)::text", &[])
         .await
@@ -412,7 +399,72 @@ async fn undo_restores_state_when_snapshot_extras_use_typed_values() {
         .get(0);
     assert_eq!(restored, "unread", "issue preimage restored");
 }
-
+/// #8274 second release: the legacy `snapshot_state_extras.value` JSON column
+/// is gone, so undo replays from typed columns; text, null and dangling
+/// values restore the same state and the evidence is consumed once.
+#[tokio::test]
+async fn undo_restores_state_from_typed_extras_after_json_drop() {
+    let state = test_support::test_state(2)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let connection = db::checkout(&state).await.expect("fixture connection");
+    connection
+        .batch_execute(
+            "INSERT INTO users (id, username) VALUES (9201, 'extras-drop');
+             INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
+             VALUES (9301, 9201, 'Drop series', 1, 1, 'in_progress', 1, 'active', false);
+             INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
+             VALUES (9401, 9301, '1', 'read', NOW(), NOW(), 1),
+                    (9402, 9301, '2', 'unread', NULL, NOW(), 2);
+             UPDATE threads SET next_unread_issue_id = 9402 WHERE id = 9301;
+             INSERT INTO events (id, user_id, type, timestamp, thread_id)
+             VALUES (9601, 9201, 'issues_created', NOW(), 9301);
+             INSERT INTO snapshots (id, user_id, event_id, created_at, expires_at, description, snapshot_kind, schema_version)
+             VALUES (9501, 9201, 9601, NOW(), NOW() + interval '90 days', 'Before drop edit', 'delta', 2);
+             SELECT public.snapshot_state_copy(9501,
+               '{\"_version\": 2,
+                 \"9301\": {\"uses_issue_tracking\": true,
+                            \"issue_changes\": [{\"id\": 9401, \"number\": \"1\", \"status\": \"unread\", \"read_at\": null, \"position\": 1, \"catalog_issue_id\": null}],
+                            \"created_issues\": [{\"id\": 9402}],
+                            \"issues_remaining\": 1, \"total_issues\": 1,
+                            \"next_unread_issue_id\": 9401, \"reading_progress\": \"in_progress\",
+                            \"last_rating\": null, \"mystery_key\": \"kept\"},
+                \"99999\": {\"uses_issue_tracking\": true, \"issue_changes\": []},
+                \"_queue_changes\": {\"99998\": 7},
+                \"_blocked_changes\": {\"99997\": true}}'::json,
+               '{\"current_die\": 6, \"pending_thread_id\": 99995, \"snoozed_thread_ids\": [99996]}'::json);",
+        )
+        .await
+        .expect("seed extras drop fixture");
+    drop(connection);
+    let connection = db::checkout(&state).await.expect("inspect connection");
+    // Typed columns rebuild the same observable state the legacy JSON held,
+    // including a number preserved as text and an explicit JSON null.
+    let thread_json_text: String = connection.query_one("SELECT public.snapshot_thread_states_json(9501)::text", &[])
+        .await.expect("thread json").get(0);
+    let thread_json: serde_json::Value = serde_json::from_str(&thread_json_text)
+        .expect("thread json parse");
+    assert_eq!(thread_json["9301"]["mystery_key"], "kept");
+    assert_eq!(thread_json["9301"]["last_rating"], serde_json::Value::Null);
+    assert!(thread_json["99999"].is_object(), "dangling thread entry preserved");
+    assert_eq!(thread_json["_queue_changes"]["99998"], 7);
+    assert_eq!(thread_json["_blocked_changes"]["99997"], true);
+    let status = undo_snapshot(Path(9501), AuthenticatedUser::for_test(9201), State(state.clone()))
+        .await
+        .expect("undo");
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let connection = db::checkout(&state).await.expect("post-undo connection");
+    let created: i64 = connection.query_one("SELECT count(*) FROM issues WHERE id = 9402", &[])
+        .await.expect("created issue count").get(0);
+    assert_eq!(created, 0, "created issue removed by undo");
+    let restored: String = connection.query_one("SELECT status FROM issues WHERE id = 9401", &[])
+        .await.expect("restored issue").get(0);
+    assert_eq!(restored, "unread", "issue preimage restored");
+    // The evidence is consumed: a second restore answers as missing.
+    undo_snapshot(Path(9501), AuthenticatedUser::for_test(9201), State(state.clone()))
+        .await.expect_err("consumed evidence is not a restore point");
+}
 /// #8274 review: malformed typed payloads must not coerce to JSON null.
 #[tokio::test]
 async fn snapshot_state_value_json_rejects_malformed_typed_payloads() {
