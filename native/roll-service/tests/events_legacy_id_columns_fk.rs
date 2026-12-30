@@ -138,8 +138,8 @@ async fn events_legacy_id_columns_reject_orphaned_references() {
            VALUES (1001, 101, '1', 'unread', now(), 1);
          INSERT INTO snapshots (id, user_id, created_at, snapshot_kind, schema_version, expires_at)
            VALUES (5001, 1, now(), 'delta', 2, now() + interval '90 days');
-         INSERT INTO dependencies (id, source_issue_id, target_issue_id, origin, note, classification, provenance)
-           VALUES (7001, 1001, 1001, 'reader', NULL, NULL, NULL);
+         INSERT INTO dependencies (id, created_at, source_issue_id, target_issue_id, origin, note, classification, provenance)
+           VALUES (7001, now(), 1001, 1001, 'reader', NULL, NULL, NULL);
          INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at)
            VALUES (8001, 1, 'List', now(), now());",
     )
@@ -192,8 +192,8 @@ async fn events_legacy_id_columns_null_on_delete_subject() {
                   (1002, 102, '1', 'unread', now(), 1);
          INSERT INTO snapshots (id, user_id, created_at, snapshot_kind, schema_version, expires_at)
            VALUES (5001, 1, now(), 'delta', 2, now() + interval '90 days');
-         INSERT INTO dependencies (id, source_issue_id, target_issue_id, origin, note, classification, provenance)
-           VALUES (7001, 1001, 1001, 'reader', NULL, NULL, NULL);
+         INSERT INTO dependencies (id, created_at, source_issue_id, target_issue_id, origin, note, classification, provenance)
+           VALUES (7001, now(), 1001, 1001, 'reader', NULL, NULL, NULL);
          INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at)
            VALUES (8001, 1, 'List', now(), now());
          INSERT INTO events (id, type, timestamp, user_id,
