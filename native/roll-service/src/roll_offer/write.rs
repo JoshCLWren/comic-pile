@@ -52,44 +52,6 @@ impl OfferSequence {
             direct_face,
         }
     }
-
-    /// Prefer typed columns; fall back to legacy JSON context.
-    pub(crate) fn replay_typed_or_context(
-        face_landings: Option<&[i32]>,
-        resolving_face: Option<i32>,
-        direct_face: Option<i32>,
-        context: &Value,
-        result: i32,
-    ) -> Self {
-        if face_landings.is_some() || resolving_face.is_some() || direct_face.is_some() {
-            let direct = direct_face
-                .and_then(|v| usize::try_from(v).ok())
-                .filter(|v| *v > 0)
-                .or_else(|| positive(context.get("direct_face")))
-                .unwrap_or_else(|| result.max(1) as usize);
-            let resolving = resolving_face
-                .and_then(|v| usize::try_from(v).ok())
-                .filter(|v| *v > 0)
-                .or_else(|| positive(context.get("resolving_face")))
-                .unwrap_or(direct);
-            let landings = match face_landings {
-                Some(faces) => faces
-                    .iter()
-                    .filter_map(|v| usize::try_from(*v).ok().filter(|n| *n > 0))
-                    .collect(),
-                None => match context.get("face_landings").and_then(Value::as_array) {
-                    Some(faces) => faces.iter().filter_map(positive_value).collect(),
-                    None => vec![direct],
-                },
-            };
-            return Self {
-                landings,
-                resolving_face: resolving,
-                direct_face: direct,
-            };
-        }
-        Self::replay(context, result)
-    }
 }
 
 fn positive(value: Option<&Value>) -> Option<usize> {
@@ -124,8 +86,7 @@ pub(crate) async fn existing_offer(
     let row = conn
         .query_opt(
             "SELECT selected_thread_id,die,result,issue_id,issue_number,
-                    COALESCE(snoozed_thread_id, NULLIF(context->>'snoozed_thread_id','')::int),
-                    context::text, face_landings, resolving_face, direct_face
+                    NULLIF(context->>'snoozed_thread_id','')::int,context::text
              FROM events
              WHERE user_id=$1 AND type='roll'
                AND selected_thread_id IS NOT NULL
@@ -144,9 +105,6 @@ pub(crate) async fn existing_offer(
                 tracing::error!(%error, "Invalid stored Roll offer context");
                 ApiError::Internal("Roll offer unavailable".to_string())
             })?;
-            let face_landings: Option<Vec<i32>> = row.try_get(7).map_err(db::query_error)?;
-            let resolving_face: Option<i32> = row.try_get(8).map_err(db::query_error)?;
-            let direct_face: Option<i32> = row.try_get(9).map_err(db::query_error)?;
             Ok(Some(StoredOffer {
                 thread_id: row.try_get(0).map_err(db::query_error)?,
                 die: row.try_get(1).map_err(db::query_error)?,
@@ -154,13 +112,7 @@ pub(crate) async fn existing_offer(
                 issue_id: row.try_get(3).map_err(db::query_error)?,
                 issue_number: row.try_get(4).map_err(db::query_error)?,
                 snoozed_thread_id: row.try_get(5).map_err(db::query_error)?,
-                sequence: OfferSequence::replay_typed_or_context(
-                    face_landings.as_deref(),
-                    resolving_face,
-                    direct_face,
-                    &context,
-                    result,
-                ),
+                sequence: OfferSequence::replay(&context, result),
             }))
         }
         None => Ok(None),
@@ -172,13 +124,11 @@ pub(crate) async fn existing_offer(
 ///
 /// #3230: events are keyed by operation/identity, never by reading session.
 /// The offer event alone carries the pending offer for every reader; session
-/// storage was dropped in #5886. Typed columns carry the remaining context
-/// keys (#8275); context is retained for rollout compatibility.
+/// storage was dropped in #5886.
 pub(crate) const OFFER_EVENT_INSERT: &str = "INSERT INTO events
    (type,user_id,selected_thread_id,die,result,issue_id,
-    issue_number,selection_method,context,timestamp,roll_offer_key,
-    snoozed_thread_id,face_landings,resolving_face,direct_face)
- VALUES ('roll',$1,$2,$3,$4,$5,$6,'rust_uniform',$7::text::json,NOW(),$8,$9,$10,$11,$12)
+    issue_number,selection_method,context,timestamp,roll_offer_key)
+ VALUES ('roll',$1,$2,$3,$4,$5,$6,'rust_uniform',$7::text::json,NOW(),$8)
  RETURNING id";
 
 pub(crate) struct OfferWrite<'a> {
@@ -207,14 +157,6 @@ pub(crate) async fn persist_offer(
         "resolving_face": write.sequence.resolving_face,
         "direct_face": write.sequence.direct_face,
     });
-    let face_landings: Vec<i32> = write
-        .sequence
-        .landings
-        .iter()
-        .map(|v| i32::try_from(*v).unwrap_or(i32::MAX))
-        .collect();
-    let resolving_face = i32::try_from(write.sequence.resolving_face).unwrap_or(i32::MAX);
-    let direct_face = i32::try_from(write.sequence.direct_face).unwrap_or(i32::MAX);
     let row = tx
         .query_one(
             OFFER_EVENT_INSERT,
@@ -227,10 +169,6 @@ pub(crate) async fn persist_offer(
                 &write.issue_number,
                 &context.to_string(),
                 &write.idempotency_key,
-                &write.snoozed_thread_id,
-                &face_landings,
-                &resolving_face,
-                &direct_face,
             ],
         )
         .await
@@ -288,29 +226,5 @@ mod tests {
         assert_eq!(sequence.landings, vec![2]);
         assert_eq!(sequence.resolving_face, 5);
         assert_eq!(sequence.direct_face, 5);
-    }
-
-    #[test]
-    fn replay_prefers_typed_columns() {
-        let context = json!({"face_landings": [9], "resolving_face": 9, "direct_face": 9});
-        let sequence = OfferSequence::replay_typed_or_context(
-            Some(&[4, 3, 1]),
-            Some(1),
-            Some(1),
-            &context,
-            2,
-        );
-        assert_eq!(sequence.landings, vec![4, 3, 1]);
-        assert_eq!(sequence.resolving_face, 1);
-        assert_eq!(sequence.direct_face, 1);
-    }
-
-    #[test]
-    fn replay_typed_empty_landings_stays_empty() {
-        let context = json!({"face_landings": [9]});
-        let sequence = OfferSequence::replay_typed_or_context(Some(&[]), Some(1), Some(1), &context, 1);
-        assert!(sequence.landings.is_empty());
-        assert_eq!(sequence.resolving_face, 1);
-        assert_eq!(sequence.direct_face, 1);
     }
 }

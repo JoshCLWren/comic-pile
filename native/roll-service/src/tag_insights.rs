@@ -164,7 +164,7 @@ WITH sources AS (
     JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
     WHERE ta.tag_id = $2 AND ta.custom_cbl_list_id IS NOT NULL
 ),
-tagged AS (
+tagged AS MATERIALIZED (
     SELECT issue_id,
            array_agg(DISTINCT target_type::text ORDER BY target_type::text) AS sources
       FROM sources

@@ -59,7 +59,7 @@ Test modules read these keys to check stored rows. They change when the writers 
 
 ## Recommendation context columns
 
-The Rust service does not read or query `events.recommendation_context` or `events.rolling_recommendation_context`. No SQL in `native/roll-service/src` names either column. The function `project_recommendation_context` in `native/roll-service/src/recommendation_explanation.rs` takes a JSON value from its caller. It does not read these columns. `events.rolling_recommendation_context` was dropped by #8273 release 2 (migration `U1798590683`); its values live in `event_rolling_recommendation_contexts` / `event_rolling_recommendation_context_candidates` now. The database defaults epic tracks the owner decision on the remaining write-once column `events.recommendation_context`.
+The Rust service does not read or query `events.recommendation_context` or `events.rolling_recommendation_context`. No SQL in `native/roll-service/src` names either column. The function `project_recommendation_context` in `native/roll-service/src/recommendation_explanation.rs` takes a JSON value from its caller. It does not read these columns. The database defaults epic tracks the owner decision on these write-once columns.
 
 ## How to check this list again
 
