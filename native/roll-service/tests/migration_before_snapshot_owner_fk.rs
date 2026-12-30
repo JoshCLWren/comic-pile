@@ -204,7 +204,13 @@ async fn migration_refuses_an_unprovable_orphan_owner_and_changes_no_rows() {
     conn.batch_execute(landed_guard())
         .await
         .expect("the guard must accept recoverable owners");
-    conn.batch_execute(migration_tail)
+    // The rest of the migration, without its provenance header comments.
+    let ddl = migration_tail
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("--"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    conn.batch_execute(&ddl)
         .await
         .expect("the index and FK must apply once no orphan remains");
     let constraint = conn
