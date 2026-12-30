@@ -251,3 +251,130 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
     );
 }
 
+#[tokio::test]
+async fn release_two_guard_refuses_untyped_non_null_context() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let pool_conn = db::checkout(&state).await.expect("connection");
+    let db_name: String = pool_conn
+        .query_one("SELECT current_database()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    drop(pool_conn);
+
+    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix.to_string())
+        .unwrap_or(base_url);
+    let admin_url = format!("{base}/{db_name}");
+    let (mut client, connection) = tokio_postgres::connect(&admin_url, tokio_postgres::NoTls)
+        .await
+        .expect("connect admin");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+
+    let tx = client.transaction().await.expect("tx");
+
+    // Simulate the pre-drop shape: a non-null JSON value with no typed row.
+    tx.execute(
+        "ALTER TABLE public.events ADD COLUMN rolling_recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+    tx.execute(
+        "ALTER TABLE public.reader_history_events_archive ADD COLUMN rolling_recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let user_id: i32 = tx
+        .query_one(
+            "INSERT INTO users (username, email, password_hash) \
+             VALUES ('rolling-context-guard', 'rolling-context-guard@example.com', 'hash') \
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let thread_id: i32 = tx
+        .query_one(
+            "INSERT INTO threads (title, format, issues_remaining, queue_position, \
+                 status, user_id, created_at, total_issues, reading_progress, is_blocked) \
+             VALUES ('Guard Thread', 'comic', 1, 1, 'active', $1, now(), 1, 'in_progress', false) \
+             RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    tx.execute(
+        "INSERT INTO events (type, timestamp, user_id, thread_id, rolling_recommendation_context) \
+         VALUES ('roll', now(), $1, $2, '\"orphan\"'::json)",
+        &[&user_id, &thread_id],
+    )
+    .await
+    .unwrap();
+
+    // The release-2 guard refuses to drop when a non-null JSON value has no
+    // typed row (acceptance: "refuses if one would be"). A non-object value is
+    // not copied by the release-1 copy step, so the guard must catch it.
+    let err = tx
+        .batch_execute(
+            "DO $$
+DECLARE
+    missing_live bigint := 0;
+    missing_archive bigint := 0;
+BEGIN
+    SELECT count(*) INTO missing_live
+    FROM public.events e
+    WHERE e.rolling_recommendation_context IS NOT NULL
+      AND jsonb_typeof(e.rolling_recommendation_context::jsonb) <> 'null'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM public.event_rolling_recommendation_contexts t
+          WHERE t.event_id = e.id);
+    IF missing_live > 0 THEN
+        RAISE EXCEPTION
+            'refusing to drop events.rolling_recommendation_context: % live event(s) hold a non-null context with no typed row (#8273); run the copy first',
+            missing_live;
+    END IF;
+
+    SELECT count(*) INTO missing_archive
+    FROM public.reader_history_events_archive a
+    WHERE a.rolling_recommendation_context IS NOT NULL
+      AND jsonb_typeof(a.rolling_recommendation_context::jsonb) <> 'null'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM public.reader_history_event_rolling_recommendation_contexts t
+          WHERE t.history_record_id = a.history_record_id);
+    IF missing_archive > 0 THEN
+        RAISE EXCEPTION
+            'refusing to drop reader_history_events_archive.rolling_recommendation_context: % archive row(s) hold a non-null context with no typed row (#8273); run the copy first',
+            missing_archive;
+    END IF;
+END
+$$;",
+        )
+        .await
+        .expect_err("guard must refuse an untyped non-null context");
+    let msg = err
+        .as_db_error()
+        .map(|e| e.message().to_string())
+        .unwrap_or_else(|| format!("{err:?}"));
+    assert!(
+        msg.contains("refusing to drop events.rolling_recommendation_context"),
+        "unexpected error: {msg}"
+    );
+
+    tx.rollback().await.unwrap();
+}
+

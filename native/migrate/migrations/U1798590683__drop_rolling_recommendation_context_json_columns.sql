@@ -293,7 +293,13 @@ BEGIN
             user_id, linked_roll_event_id, rating_dice_event_id,
             dice_command_key, issue_command_key, roll_offer_key,
             idempotency_key, event_source, undone_by_snapshot_id,
-            undo_of_issue_read_operation, session_id
+            undo_of_issue_read_operation, session_id,
+            shuffled_count, snoozed_thread_id, face_landings,
+            resolving_face, direct_face, reading_bandwidth, reading_intent,
+            reading_suggested, dice_command_kind, dice_command_die,
+            dice_command_thread_id, dice_command_issue_id, dice_command_rating,
+            undo_snapshot_id, automatic_die_after, repair_action,
+            repair_prerequisite_id, repair_list_id, repair_issue_id
         ) VALUES (
             p_history_id, p_reason, p_archived_at,
             (p_row ->> 'id')::integer, p_row ->> 'type',
@@ -319,7 +325,28 @@ BEGIN
             p_row ->> 'event_source',
             (p_row ->> 'undone_by_snapshot_id')::integer,
             (p_row ->> 'undo_of_issue_read_operation')::bigint,
-            (p_row ->> 'session_id')::integer
+            (p_row ->> 'session_id')::integer,
+            (p_row ->> 'shuffled_count')::integer,
+            (p_row ->> 'snoozed_thread_id')::integer,
+            CASE WHEN jsonb_typeof(p_row -> 'face_landings') = 'array'
+                 THEN ARRAY(SELECT (value #>> '{}')::integer FROM jsonb_array_elements(p_row -> 'face_landings') AS value)
+                 ELSE NULL END,
+            (p_row ->> 'resolving_face')::integer,
+            (p_row ->> 'direct_face')::integer,
+            p_row ->> 'reading_bandwidth',
+            p_row ->> 'reading_intent',
+            (p_row ->> 'reading_suggested')::boolean,
+            p_row ->> 'dice_command_kind',
+            (p_row ->> 'dice_command_die')::integer,
+            (p_row ->> 'dice_command_thread_id')::integer,
+            (p_row ->> 'dice_command_issue_id')::integer,
+            (p_row ->> 'dice_command_rating')::double precision,
+            (p_row ->> 'undo_snapshot_id')::integer,
+            (p_row ->> 'automatic_die_after')::integer,
+            p_row ->> 'repair_action',
+            (p_row ->> 'repair_prerequisite_id')::integer,
+            (p_row ->> 'repair_list_id')::integer,
+            (p_row ->> 'repair_issue_id')::integer
         ) ON CONFLICT (history_record_id) DO NOTHING;
 
         INSERT INTO public.reader_history_event_rolling_recommendation_contexts (
@@ -530,11 +557,30 @@ BEGIN
         'event_source', e.event_source,
         'undone_by_snapshot_id', e.undone_by_snapshot_id,
         'undo_of_issue_read_operation', e.undo_of_issue_read_operation,
-        'session_id', e.session_id
+        'session_id', e.session_id,
+        'shuffled_count', e.shuffled_count,
+        'snoozed_thread_id', e.snoozed_thread_id,
+        'face_landings', to_jsonb(e.face_landings),
+        'resolving_face', e.resolving_face,
+        'direct_face', e.direct_face,
+        'reading_bandwidth', e.reading_bandwidth,
+        'reading_intent', e.reading_intent,
+        'reading_suggested', e.reading_suggested,
+        'dice_command_kind', e.dice_command_kind,
+        'dice_command_die', e.dice_command_die,
+        'dice_command_thread_id', e.dice_command_thread_id,
+        'dice_command_issue_id', e.dice_command_issue_id,
+        'dice_command_rating', e.dice_command_rating,
+        'undo_snapshot_id', e.undo_snapshot_id,
+        'automatic_die_after', e.automatic_die_after,
+        'repair_action', e.repair_action,
+        'repair_prerequisite_id', e.repair_prerequisite_id,
+        'repair_list_id', e.repair_list_id,
+        'repair_issue_id', e.repair_issue_id
     )
     INTO result
     FROM public.reader_history_events_archive AS e
-    WHERE e.history_record_id = p_history_id;
+    WHERE e.history_record_id = $1;
     RETURN result;
 END;
 $$;
