@@ -545,6 +545,21 @@ export default function RollPage() {
           <div className={`flex flex-col ${workspaceShown ? 'shrink-0' : 'min-h-0 flex-1'}`}>
             {manualReadOpen && state.selectedThread ? (
               <div ref={ratingViewTopRef} tabIndex={-1} className="roll-rate-stage" data-testid="manual-rating-workspace">
+                {/* Same phone Back placement as a rolled result (#6671): the
+                    absolute control over the cover below `md`, the header
+                    action at `md` and above. Exactly one is exposed at any
+                    width, and the stage clears its footprint. */}
+                <button
+                  type="button"
+                  onClick={handleBackToQueue}
+                  data-testid="roll-rate-back-to-queue"
+                  className={`absolute left-3 top-3 z-20 flex ${ROLL_BACK_ACTION_CLASSES} md:hidden`}
+                >
+                  <span aria-hidden="true" className="text-xs">
+                    &larr;
+                  </span>
+                  Go to My Comics
+                </button>
                 <DirectReadIssuePanel
                   showPrediction
                   key={state.selectedThread.id}
@@ -560,7 +575,8 @@ export default function RollPage() {
                       threadTitle={state.selectedThread?.title ?? ''}
                       currentDie={selectedDie}
                       onClose={() => state.setIsDirectReadOpen(false)}
-                      onBusy={setBusy} embedded
+                      onBusy={setBusy}
+                      onOpenOverride={modals.openOverrideModal}
                       onSaved={(savedIssueId) => {
                         // A direct read clears the pending selection only for
                         // the exact pending issue (#6493); unrelated saves keep it.
