@@ -83,14 +83,24 @@ function cardFor(status: 'read' | 'unread', rating: number | null): IssueCard {
 
 const compactCover = 'https://comicvine.gamespot.com/a/uploads/scale_small/daredevil-162.jpg'
 
-// SAFETY: the stubs supply only the fields this presentation row reads; the
-// server contract remains the authority for the full shapes.
+// SAFETY: the stub supplies only the fields this presentation row reads;
+// the server contract remains the authority for the full Issue shape.
+const unreadIssue = {
+  id: 162, thread_id: 55, issue_number: '162', status: 'unread',
+  read_at: null, created_at: '2026-01-01T00:00:00Z',
+} as RowIssue
+// SAFETY: the stub supplies only the fields this presentation row reads;
+// the server contract remains the authority for the full Issue shape.
+const readIssue = {
+  id: 162, thread_id: 55, issue_number: '162', status: 'read',
+  read_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z',
+} as RowIssue
+
 function baseProps(overrides: Partial<RowProps> = {}): RowProps {
+  // SAFETY: the stubs supply only the fields this presentation row reads;
+  // the server contract remains the authority for the full shapes.
   return {
-    issue: {
-      id: 162, thread_id: 55, issue_number: '162', status: 'unread',
-      read_at: null, created_at: '2026-01-01T00:00:00Z',
-    } as RowIssue,
+    issue: unreadIssue,
     // The row reads the single `issue`, never the panel-wide list.
     issues: [],
     rowTags,
@@ -185,11 +195,9 @@ describe('series issue card hierarchy (#8278)', () => {
   it('keeps read+rated state concise and discloses full credits, tag provenance, and secondary actions on demand', async () => {
     const user = userEvent.setup()
     renderRow({
-      cardsByIssue: new Map([[162, cardFor('read', 4.5)]]),
-      issue: {
-        id: 162, thread_id: 55, issue_number: '162', status: 'read',
-        read_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z',
-      } as RowIssue,
+      cardsByIssue: new Map([[162, cardFor('read', 4.5)]],
+      ),
+      issue: readIssue,
     })
     const row = rowElement()
     const trigger = within(row).getByRole('button', {
