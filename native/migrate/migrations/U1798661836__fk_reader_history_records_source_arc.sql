@@ -37,6 +37,16 @@
 -- contract (the SECURITY DEFINER archive trigger always writes the matching
 -- link, and the backfill below links every mappable existing row).
 --
+-- Two layered CHECK constraints encode the arc.
+-- ck_reader_history_records_source_arc_exclusive is the DATABASE_DEFAULTS_ADR
+-- R2 num_nonnulls exclusivity, adapted to <= 1 as explained above.
+-- ck_reader_history_records_source_arc_agrees pins each link to the table its
+-- source_table names, so a row can never claim a parent whose source_table it
+-- does not name ("the actual source semantics"). Each arc column maps to
+-- exactly one source_table value, so the agrees check also enforces the
+-- at-most-one cardinality; the exclusive check keeps that ADR rule explicit
+-- and independent of the agrees check.
+--
 -- The legacy: #7598 marker on reader_history_records.source_id is intentionally
 -- RETAINED, not removed. source_id remains an unconstrained archive-identity
 -- column (a polymorphic reference cannot carry a single foreign key), so the
