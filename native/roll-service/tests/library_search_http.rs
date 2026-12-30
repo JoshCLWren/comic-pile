@@ -483,7 +483,7 @@ async fn issue_search_matches_titles_punctuation_insensitively() {
     let batman = thread(&conn, owner, "Batman", 3).await;
     let batman_issue = issue(&conn, batman, "3", "unread", 1).await;
     let foreign = thread(&conn, stranger, "Star-Lord of Another", 1).await;
-    let foreign_issue = issue(&conn, foreign, "9", "unread", 1).await
+    let foreign_issue = issue(&conn, foreign, "9", "unread", 1).await;
 
     for query in ["starlord", "Star-Lord", "star lord", "STAR LORD"] {
         let (status, body) = get(
