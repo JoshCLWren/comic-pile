@@ -241,6 +241,7 @@ pub(crate) struct QueueCursor {
     search: String,
     browse: QueueBrowseFilter,
     values: Vec<String>,
+    tags: Vec<i32>,
 }
 
 fn bad_request(detail: &str) -> ApiError {
