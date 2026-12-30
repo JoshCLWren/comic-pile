@@ -197,6 +197,26 @@ class LegacyJsonColumnGuardTests(unittest.TestCase):
         self.assertIn("snapshots.session_state", hits[0])
         self.assertIn("snapshots.thread_states", hits[1])
 
+    def test_skips_only_the_pre_fk_historical_snapshot_test_8309(self) -> None:
+        """The pre-U1797958347 fixture seeds snapshot_json; its sibling cannot."""
+        historical = (
+            guard.ROOT
+            / "native"
+            / "roll-service"
+            / "tests"
+            / "historical"
+            / "migration_before_snapshot_owner_fk.rs"
+        )
+        current = (
+            guard.ROOT
+            / "native"
+            / "roll-service"
+            / "tests"
+            / "global_cbl_migration_snapshots_user_fk.rs"
+        )
+        self.assertTrue(guard.should_skip(historical))
+        self.assertFalse(guard.should_skip(current))
+
     def test_allows_snapshot_rebuild_functions_7656(self) -> None:
         """The typed rebuild functions are the replacement, not a legacy read."""
         source = (

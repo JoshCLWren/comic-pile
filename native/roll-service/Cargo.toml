@@ -86,6 +86,12 @@ path = "tests/suites/suite_6.rs"
 name = "suite_7"
 path = "tests/suites/suite_7.rs"
 
+# Historical-schema replay: pins the process to the schema before one
+# migration, so it must not share a suite process with current-schema tests.
+[[test]]
+name = "migration_before_snapshot_owner_fk"
+path = "tests/historical/migration_before_snapshot_owner_fk.rs"
+
 [dev-dependencies]
 log = "0.4"
 tokio = { version = "1", features = ["test-util"] }

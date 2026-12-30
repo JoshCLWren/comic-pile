@@ -5,8 +5,9 @@
 //!
 //! The guard runs *before* the user FK exists, so the canonical test schema
 //! (which already has the constraint) can never reproduce the case it
-//! protects: a snapshot whose `user_id` has no `users` row. This file is
-//! therefore its own test binary, pinned to the schema immediately before
+//! protects: a snapshot whose `user_id` has no `users` row. This file lives under
+//! `tests/historical/` as its own test binary (the suite gatherer only
+//! collects top-level `tests/*.rs`), pinned to the schema immediately before
 //! `U1797958347` (`test_support::canonical_schema::pin_before_migration`), and
 //! it runs the migration's own guard text against that schema. A regression
 //! that removes or weakens the guard fails here even though the FK keeps
@@ -20,7 +21,8 @@ use std::sync::Arc;
 
 /// The migration under test, compiled in so the guard is read from the landed
 /// SQL rather than copied by hand.
-const MIGRATION: &str = include_str!("../../migrate/migrations/U1797958347__fk_global_cbl_snapshot_owner.sql");
+const MIGRATION: &str =
+    include_str!("../../../migrate/migrations/U1797958347__fk_global_cbl_snapshot_owner.sql");
 
 fn state(url: &str) -> Arc<AppState> {
     Arc::new(test_support::test_app_state(
@@ -68,9 +70,10 @@ async fn owners(conn: &deadpool_postgres::Object) -> Vec<(i32, i32, i32)> {
 async fn rolled_back(conn: &deadpool_postgres::Object, sql: &str) -> Result<(), String> {
     conn.batch_execute("BEGIN").await.expect("open transaction");
     let outcome = conn.batch_execute(sql).await.map_err(|error| {
-        error
-            .as_db_error()
-            .map_or_else(|| error.to_string(), |db_error| db_error.message().to_owned())
+        error.as_db_error().map_or_else(
+            || error.to_string(),
+            |db_error| db_error.message().to_owned(),
+        )
     });
     conn.batch_execute("ROLLBACK").await.expect("roll back");
     outcome

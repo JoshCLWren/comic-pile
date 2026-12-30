@@ -18,7 +18,7 @@
 //!
 //! The migration's own orphan-refusal guard runs before the constraint exists,
 //! so it cannot be exercised against the canonical schema. That path lives in
-//! `migration_before_snapshot_owner_fk.rs`, a single-test binary pinned to the
+//! `historical/migration_before_snapshot_owner_fk.rs`, a single-test binary pinned to the
 //! pre-`U1797958347` schema (see `test_support::canonical_schema`).
 
 use comicpile_roll_service::{config::Config, db, test_support, AppState};
