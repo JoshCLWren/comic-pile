@@ -106,15 +106,17 @@ async fn owners(conn: &deadpool_postgres::Object) -> Vec<(i32, i32, i32)> {
     .collect()
 }
 
-/// The `DECLARE`…`END $$;` block of the landed migration, verbatim.
-fn landed_guard() -> &'static str {
+/// The landed migration split into its orphan-refusal guard and the DDL that
+/// follows it, taken from one byte range so the two halves cannot overlap.
+fn landed_migration() -> (&'static str, &'static str) {
     let start = MIGRATION
         .find("DO $$")
         .expect("the migration must still guard orphan owners with a DO block");
     let end = MIGRATION
         .find("END;\n$$;")
-        .expect("the guard block must still be terminated");
-    &MIGRATION[start..end + "END;\n$$;".len()]
+        .expect("the guard block must still be terminated")
+        + "END;\n$$;".len();
+    (&MIGRATION[start..end], &MIGRATION[end..])
 }
 
 /// Run one statement batch in its own transaction and roll it back, so the
@@ -169,7 +171,8 @@ async fn migration_refuses_an_unprovable_orphan_owner_and_changes_no_rows() {
     // The landing guard, unchanged. 830913 is recoverable (its typed user_id
     // matches its live list owner and that reader exists), so it is repaired to
     // 830903; 830912 is not, so the migration must refuse and change nothing.
-    let failure = rolled_back(&conn, landed_guard())
+    let (guard, tail) = landed_migration();
+    let failure = rolled_back(&conn, guard)
         .await
         .expect_err("the guard must refuse an unprovable orphan owner");
     assert_eq!(
@@ -200,12 +203,11 @@ async fn migration_refuses_an_unprovable_orphan_owner_and_changes_no_rows() {
     )
     .await
     .expect("make the second orphan provable from its typed field and live list");
-    let migration_tail = &MIGRATION[landed_guard().len()..];
-    conn.batch_execute(landed_guard())
+    conn.batch_execute(guard)
         .await
         .expect("the guard must accept recoverable owners");
     // The rest of the migration, without its provenance header comments.
-    let ddl = migration_tail
+    let ddl = tail
         .lines()
         .filter(|line| !line.trim_start().starts_with("--"))
         .collect::<Vec<_>>()
