@@ -325,6 +325,14 @@ BEGIN
         OR NOT (n.ctx ? 'selection_method')
         OR NOT (n.ctx ? 'bounded_candidate_ids')
         OR jsonb_typeof(n.ctx -> 'bounded_candidate_ids') NOT IN ('array', 'null')
+        OR (jsonb_typeof(n.ctx -> 'schema_version') NOT IN ('number'))
+        OR (jsonb_typeof(n.ctx -> 'algorithm_version') NOT IN ('string'))
+        OR ((n.ctx ? 'control_mode')
+            AND jsonb_typeof(n.ctx -> 'control_mode') NOT IN ('string', 'null'))
+        OR (jsonb_typeof(n.ctx -> 'die_size') NOT IN ('number'))
+        OR (jsonb_typeof(n.ctx -> 'selected_queue_position') NOT IN ('number'))
+        OR (jsonb_typeof(n.ctx -> 'selected_index') NOT IN ('number'))
+        OR (jsonb_typeof(n.ctx -> 'selection_method') NOT IN ('string'))
       );
     IF bad_archive_count > 0 THEN
         RAISE EXCEPTION
