@@ -1444,6 +1444,17 @@ async fn queue_search_matches_titles_punctuation_insensitively() {
         assert!(!ids.contains(&(batman as i64)), "query {query} must not match Batman");
     }
 
+    // A query with a space must normalize like the hyphenated form.
+    let (status, body) = call(&ctx, "GET", "/api/v2/threads?search=star%20lord", None).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let ids: Vec<i64> = body["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|thread| thread["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![star as i64], "a spaced query must find the Star-Lord series");
+
     for query in ["nope", "!!!", "-"] {
         let (status, body) = call(&ctx, "GET", &format!("/api/v2/threads?search={query}"), None).await;
         assert_eq!(status, StatusCode::OK, "{query}: {body:?}");

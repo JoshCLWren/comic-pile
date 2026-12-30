@@ -523,6 +523,24 @@ async fn issue_search_matches_titles_punctuation_insensitively() {
         );
     }
 
+    // A query with a space must normalize like the hyphenated form.
+    let (status, body) = get(
+        &state,
+        &token,
+        "/api/v2/library/issueMatches?scope=library&q=star%20lord",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(
+        items
+            .iter()
+            .map(|item| item["issue_id"].as_i64().unwrap())
+            .collect::<Vec<_>>(),
+        vec![star_issue as i64],
+        "a spaced query must find the Star-Lord series"
+    );
+
     for query in ["nope", "!!!", "-"] {
         let (status, body) = get(
             &state,
