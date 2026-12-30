@@ -93,6 +93,7 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_issue_mappings(
            INSERT INTO catalog_series (canonical_external_identity_id, created_at, updated_at)
            SELECT series_identity_id, NOW(), NOW()
              FROM series_map
+           ORDER BY series_identity_id
            ON CONFLICT (canonical_external_identity_id) DO UPDATE SET updated_at = NOW()
            RETURNING id, canonical_external_identity_id
          ),
@@ -128,6 +129,7 @@ pub(crate) async fn ensure_catalog_rows_for_confirmed_issue_mappings(
            INSERT INTO catalog_issues (canonical_external_identity_id, catalog_series_id, created_at, updated_at)
            SELECT issue_identity_id, catalog_series_id, NOW(), NOW()
              FROM issue_series
+           ORDER BY issue_identity_id
            ON CONFLICT (canonical_external_identity_id) DO UPDATE
              SET catalog_series_id = COALESCE(catalog_issues.catalog_series_id, EXCLUDED.catalog_series_id),
                  updated_at = NOW()
