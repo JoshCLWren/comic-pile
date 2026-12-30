@@ -682,7 +682,7 @@ pub async fn create_queue_order(
     if let Some(key) = request.idempotency_key.as_deref() {
         let replayed = transaction
             .query_opt(
-                "SELECT id, COALESCE((context->>'shuffled')::int, 0) FROM events \
+                "SELECT id, COALESCE(shuffled_count, (context->>'shuffled')::int, 0) FROM events \
                  WHERE user_id = $1 AND type = 'shuffle' AND idempotency_key = $2 \
                  ORDER BY id DESC LIMIT 1",
                 &[&user_id, &key],
@@ -748,9 +748,9 @@ pub async fn create_queue_order(
     .to_string();
     let event_id: i32 = transaction
         .query_one(
-            "INSERT INTO events (type, timestamp, user_id, context, idempotency_key) \
-             VALUES ('shuffle', now(), $1, $2::text::json, $3) RETURNING id",
-            &[&user_id, &context, &request.idempotency_key],
+            "INSERT INTO events (type, timestamp, user_id, context, idempotency_key, shuffled_count) \
+             VALUES ('shuffle', now(), $1, $2::text::json, $3, $4) RETURNING id",
+            &[&user_id, &context, &request.idempotency_key, &shuffled],
         )
         .await
         .map_err(db::query_error)?

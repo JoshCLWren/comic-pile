@@ -51,6 +51,34 @@ fn invalid(detail: &str) -> ApiError {
     ApiError::Unprocessable(detail.to_string())
 }
 
+fn typed_dice_command_value(
+    kind: Option<String>,
+    die: Option<i32>,
+    thread_id: Option<i32>,
+    issue_id: Option<i32>,
+    rating: Option<f64>,
+) -> Option<Value> {
+    let kind = kind?;
+    let mut obj = serde_json::Map::new();
+    obj.insert("kind".to_string(), Value::String(kind.clone()));
+    match kind.as_str() {
+        "manual_select" => {
+            obj.insert("die".to_string(), json!(die?));
+        }
+        "reset" => {}
+        "reroll" => {
+            obj.insert("thread_id".to_string(), json!(thread_id?));
+        }
+        "roll_rating" => {
+            obj.insert("thread_id".to_string(), json!(thread_id?));
+            obj.insert("issue_id".to_string(), json!(issue_id?));
+            obj.insert("rating".to_string(), json!(rating?));
+        }
+        _ => return None,
+    }
+    Some(Value::Object(obj))
+}
+
 pub(crate) fn validate(key: &str, command: &DiceCommand) -> Result<(), ApiError> {
     if !(8..=128).contains(&key.len())
         || !key
@@ -189,7 +217,9 @@ pub async fn persist_in_transaction(
     // The typed dice_command_key column is the authoritative key (#7929).
     let previous = tx
         .query_opt(
-            "SELECT id, die, die_after, context::text
+            "SELECT id, die, die_after, context::text,
+                    dice_command_kind, dice_command_die, dice_command_thread_id,
+                    dice_command_issue_id, dice_command_rating
              FROM events
              WHERE user_id = $1 AND dice_command_key = $2
              LIMIT 1",
@@ -213,7 +243,15 @@ pub async fn persist_in_transaction(
             );
             ApiError::Internal("Invalid dice command".to_string())
         })?;
-        if original.get("dice_command") != Some(&expected) {
+        let stored_command = typed_dice_command_value(
+            row.try_get(4).map_err(db::query_error)?,
+            row.try_get(5).map_err(db::query_error)?,
+            row.try_get(6).map_err(db::query_error)?,
+            row.try_get(7).map_err(db::query_error)?,
+            row.try_get(8).map_err(db::query_error)?,
+        )
+        .or_else(|| original.get("dice_command").cloned());
+        if stored_command.as_ref() != Some(&expected) {
             return Err(ApiError::Conflict(
                 "Idempotency key already used for a different dice command".to_string(),
             ));
@@ -279,11 +317,24 @@ pub async fn persist_in_transaction(
         "dice_command": command,
     })
     .to_string();
+    let (dice_command_kind, dice_command_die, dice_command_thread_id, dice_command_issue_id, dice_command_rating) = match command {
+        DiceCommand::ManualSelect { die } => (Some("manual_select"), Some(*die), None, None, None),
+        DiceCommand::Reset => (Some("reset"), None, None, None, None),
+        DiceCommand::Reroll { thread_id } => (Some("reroll"), None, Some(*thread_id), None, None),
+        DiceCommand::RollRating { thread_id, issue_id, rating } => (
+            Some("roll_rating"),
+            None,
+            Some(*thread_id),
+            Some(*issue_id),
+            Some(*rating),
+        ),
+    };
     let row = tx
         .query_one(
             "INSERT INTO events
-               (user_id, type, timestamp, die, die_after, thread_id, issue_id, rating, context, dice_command_key)
-             VALUES ($1, $2, clock_timestamp(), $3, $4, $5, $6, $7, $8::text::json, $9)
+               (user_id, type, timestamp, die, die_after, thread_id, issue_id, rating, context, dice_command_key,
+                dice_command_kind, dice_command_die, dice_command_thread_id, dice_command_issue_id, dice_command_rating)
+             VALUES ($1, $2, clock_timestamp(), $3, $4, $5, $6, $7, $8::text::json, $9, $10, $11, $12, $13, $14)
              RETURNING id",
             &[
                 &user.id(),
@@ -295,6 +346,11 @@ pub async fn persist_in_transaction(
                 &command.rating(),
                 &context,
                 &idempotency_key,
+                &dice_command_kind,
+                &dice_command_die,
+                &dice_command_thread_id,
+                &dice_command_issue_id,
+                &dice_command_rating,
             ],
         )
         .await
