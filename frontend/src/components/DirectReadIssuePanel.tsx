@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { ComicIssueCard, ComicIssueCover, ComicIssueIdentity } from './ComicIssueCard'
-import { ReaderPickerLink } from './DirectReaderHeading'
+import { ReaderPickerLink } from './ReaderPickerLink'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
