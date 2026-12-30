@@ -108,14 +108,30 @@ $$;
         .batch_execute(guard)
         .await
         .expect_err("the guard must refuse the unprovable orphan owner");
-    let message = match &error {
-        tokio_postgres::Error::Db(db_error) => db_error.message().to_owned(),
-        other => panic!("guard refusal must be a database error: {other:?}"),
-    };
+    let message = error
+        .as_db_error()
+        .map(|db_error| db_error.message().to_owned())
+        .unwrap_or_else(|| panic!("guard refusal must be a database error: {error:?}"));
     println!("guard message: {message}");
     assert!(message.contains("1 global CBL snapshot owner(s) cannot be recovered"));
     assert!(
         message.contains("refusing to discard or reassign history"),
         "{message}"
     );
+
+    let rows = conn
+        .query(
+            "SELECT s.custom_cbl_list_id, s.user_id, \
+                    (SELECT f.user_id FROM global_cbl_migration_snapshot_fields f \
+                     WHERE f.snapshot_id = s.id) \
+             FROM global_cbl_migration_snapshots s ORDER BY s.custom_cbl_list_id",
+            &[],
+        )
+        .await
+        .expect("read snapshots after refusal");
+    let after: Vec<(i32, i32, i32)> = rows
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    println!("snapshots after refusal: {after:?}");
 }
