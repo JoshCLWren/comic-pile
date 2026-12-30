@@ -77,7 +77,7 @@ owned AS (
       JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
       WHERE i.id > $8::bigint
         AND ($2::text IS NULL
-               OR {title_search}
+               OR {{title_search}}
                OR i.issue_number ILIKE $2 ESCAPE '\')
         AND ($4::text <> 'queue' OR (t.status = 'active' AND i.status = 'unread'
                                     AND t.queue_position >= 1))
