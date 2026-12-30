@@ -85,4 +85,30 @@ describe('useQueueBrowseState', () => {
     const { result } = renderHook(() => useQueueBrowseState())
     expect(result.current.browseFilter).toBe('all')
   })
+
+  it('restores selected tags, canonicalized, and clears only the tags', () => {
+    const first = renderHook(() => useQueueBrowseState())
+    act(() => {
+      first.result.current.setSearchQuery('Daredevil')
+      first.result.current.setTagIds([12, 11, 11, -1])
+    })
+    expect(first.result.current.tagIds).toEqual([11, 12])
+    expect(first.result.current.isTagFiltering).toBe(true)
+    expect(first.result.current.isFiltering).toBe(true)
+    first.unmount()
+
+    const second = renderHook(() => useQueueBrowseState())
+    expect(second.result.current.tagIds).toEqual([11, 12])
+    act(() => second.result.current.setTagIds([]))
+    expect(second.result.current.tagIds).toEqual([])
+    expect(second.result.current.isTagFiltering).toBe(false)
+    // Clearing tags leaves the rest of the browse state alone.
+    expect(second.result.current.searchQuery).toBe('Daredevil')
+  })
+
+  it('ignores junk stored tag ids', () => {
+    sessionStorage.setItem('comic-pile:queue-browse-tags', 'abc,0,-2,5,5')
+    const { result } = renderHook(() => useQueueBrowseState())
+    expect(result.current.tagIds).toEqual([5])
+  })
 })

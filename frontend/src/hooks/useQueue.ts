@@ -92,13 +92,17 @@ export function queueThreadsQueryOptions(
   sort: QueueSortBy = 'position',
   threadsList: Pick<typeof threadsApi, 'list'> = threadsApi,
   browse: QueueBrowseFilter = 'all',
+  tagIds: readonly number[] = [],
 ) {
   const normalizedSearch = searchTerm?.trim() || undefined
   const apiSort = toApiSort(sort)
+  const canonicalTagIds = [...new Set(tagIds.filter((id) => Number.isInteger(id) && id > 0))].sort(
+    (a, b) => a - b,
+  )
 
   return {
     // SAFETY: queueThreadsQueryOptions only receives canonical QueueSort values from the UI selector.
-    queryKey: queryKeys.queue.list({ search: normalizedSearch, sort: sort as QueueSort, browse, pageSize: QUEUE_PAGE_SIZE }),
+    queryKey: queryKeys.queue.list({ search: normalizedSearch, sort: sort as QueueSort, browse, tags: canonicalTagIds, pageSize: QUEUE_PAGE_SIZE }),
     queryFn: ({ pageParam }: { pageParam: string | null }) => {
       const params: ThreadQueryParams = { sort: apiSort }
       if (normalizedSearch) {
@@ -106,6 +110,10 @@ export function queueThreadsQueryOptions(
       }
       if (browse !== 'all') {
         params.browse = browse
+      }
+      if (canonicalTagIds.length > 0) {
+        // Any-match tag filter, applied by the server before pagination.
+        params.tags = canonicalTagIds.join(',')
       }
       if (!pageParam) {
         params.page_size = QUEUE_PAGE_SIZE
@@ -153,10 +161,11 @@ export function useQueueThreads(
   sort: QueueSortBy = 'position',
   threadsList: Pick<typeof threadsApi, 'list'> = threadsApi,
   browse: QueueBrowseFilter = 'all',
+  tagIds: readonly number[] = [],
 ) {
   const location = useLocation()
   const query = useInfiniteCollection<ThreadListItem, ThreadListResponse>({
-    ...queueThreadsQueryOptions(searchTerm, sort, threadsList, browse),
+    ...queueThreadsQueryOptions(searchTerm, sort, threadsList, browse, tagIds),
     retry: false,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: 'always',

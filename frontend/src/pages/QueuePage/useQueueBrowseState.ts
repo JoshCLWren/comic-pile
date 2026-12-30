@@ -5,6 +5,7 @@ import type { QueueSortBy } from './useQueueFilters'
 const SORT_KEY = 'comic-pile:queue-browse-sort'
 const SEARCH_KEY = 'comic-pile:queue-browse-search'
 const FILTER_KEY = 'comic-pile:queue-browse-filter'
+const TAGS_KEY = 'comic-pile:queue-browse-tags'
 const SORT_VALUES: readonly QueueSortBy[] = ['position', 'alphabetical', 'created']
 const FILTER_VALUES: readonly QueueBrowseFilter[] = [
   'all',
@@ -19,12 +20,25 @@ interface QueueBrowseState {
   sortBy: QueueSortBy
   searchQuery: string
   browseFilter: QueueBrowseFilter
+  /** Selected tag ids for the My Comics tag filter (#8277); any-match. */
+  tagIds: number[]
 }
 
 const DEFAULT_STATE: QueueBrowseState = {
   sortBy: 'position',
   searchQuery: '',
   browseFilter: 'all',
+  tagIds: [],
+}
+
+/** Parse stored tag ids at the storage boundary; junk never reaches the query. */
+function readTagIds(raw: string | null): number[] {
+  if (!raw) return []
+  const ids = raw
+    .split(',')
+    .map((part) => Number(part.trim()))
+    .filter((id) => Number.isInteger(id) && id > 0)
+  return [...new Set(ids)].sort((a, b) => a - b).slice(0, 20)
 }
 
 function readState(): QueueBrowseState {
@@ -38,6 +52,7 @@ function readState(): QueueBrowseState {
       searchQuery: sessionStorage.getItem(SEARCH_KEY) ?? DEFAULT_STATE.searchQuery,
       browseFilter:
         FILTER_VALUES.find((filter) => filter === storedFilter) ?? DEFAULT_STATE.browseFilter,
+      tagIds: readTagIds(sessionStorage.getItem(TAGS_KEY)),
     }
   } catch {
     return DEFAULT_STATE
@@ -49,6 +64,7 @@ function writeState(state: QueueBrowseState): void {
     sessionStorage.setItem(SORT_KEY, state.sortBy)
     sessionStorage.setItem(SEARCH_KEY, state.searchQuery)
     sessionStorage.setItem(FILTER_KEY, state.browseFilter)
+    sessionStorage.setItem(TAGS_KEY, state.tagIds.join(','))
   } catch {
     // Storage may be unavailable (private mode); restoration is best-effort.
   }
@@ -81,14 +97,26 @@ export function useQueueBrowseState() {
     setState((prev) => ({ ...prev, browseFilter }))
   }, [])
 
+  // Queue tag selection is browse state only: it never writes Roll's saved
+  // tag filters, and clearing it leaves search, sort and browse untouched.
+  const setTagIds = useCallback((tagIds: number[]) => {
+    const canonical = [...new Set(tagIds.filter((id) => Number.isInteger(id) && id > 0))]
+      .sort((a, b) => a - b)
+      .slice(0, 20)
+    setState((prev) => ({ ...prev, tagIds: canonical }))
+  }, [])
+
   return {
     sortBy: state.sortBy,
     searchQuery: state.searchQuery,
     browseFilter: state.browseFilter,
+    tagIds: state.tagIds,
     isSearching: state.searchQuery.trim() !== '',
-    isFiltering: state.browseFilter !== 'all',
+    isTagFiltering: state.tagIds.length > 0,
+    isFiltering: state.browseFilter !== 'all' || state.tagIds.length > 0,
     setSortBy,
     setSearchQuery,
     setBrowseFilter,
+    setTagIds,
   }
 }

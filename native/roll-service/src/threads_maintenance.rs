@@ -11,7 +11,7 @@ mod filter;
 mod rows;
 mod sql;
 
-pub use filter::QueueBrowseFilter;
-pub use rows::{ThreadMaintenanceIssue, ThreadMaintenanceSummary, MAINTENANCE_ISSUE_LIMIT};
 pub use cover::{cover_url_expression, TYPED_COVER_JOIN};
+pub use filter::{parse_tag_filter_ids, tag_filter_clause, QueueBrowseFilter};
+pub use rows::{ThreadMaintenanceIssue, ThreadMaintenanceSummary, MAINTENANCE_ISSUE_LIMIT};
 pub use sql::build_threads_sql;

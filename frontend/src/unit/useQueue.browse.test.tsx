@@ -92,4 +92,42 @@ describe('useQueueThreads browse filter', () => {
       undefined,
     )
   })
+
+  it('sends selected tags with search, browse and sort, and resets pages when they change', async () => {
+    const wrapper = createWrapper()
+    const { rerender } = renderHook(
+      ({ tagIds }: { tagIds: number[] }) =>
+        useQueueThreads('hero', 'alphabetical', threadsApi, 'unmapped', tagIds),
+      { wrapper, initialProps: { tagIds: [12, 11, 11] } },
+    )
+
+    await waitFor(() =>
+      expect(listThreads).toHaveBeenCalledWith(
+        expect.objectContaining({
+          search: 'hero',
+          sort: 'title',
+          browse: 'unmapped',
+          tags: '11,12',
+          page_size: 50,
+        }),
+        undefined,
+      ),
+    )
+
+    rerender({ tagIds: [11] })
+    await waitFor(() =>
+      expect(listThreads).toHaveBeenCalledWith(
+        expect.objectContaining({ tags: '11' }),
+        undefined,
+      ),
+    )
+
+    rerender({ tagIds: [] })
+    await waitFor(() =>
+      expect(listThreads).toHaveBeenCalledWith(
+        expect.not.objectContaining({ tags: expect.anything() }),
+        undefined,
+      ),
+    )
+  })
 })

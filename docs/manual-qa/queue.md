@@ -118,3 +118,11 @@
 ## MQA-QUEUE-015: Manage a matching series without losing the search
 
 Search for two series with overlapping titles (for example, “black pa”). At 1793×832, 1440×900 and 390×844, check that each matching title, next issue, count and series actions are visible together and the covers keep their proportions. Open the second row's series actions using the keyboard. Choose **Remove from My Comics**, verify the dialog names that exact series, then cancel. Focus, search and scroll position should return unchanged. Clearing the search restores the cover gallery.
+
+## MQA-QUEUE-016: Filter My Comics by tags
+
+**Setup:** Active series where a private tag (for example physical) is assigned to one series, directly to an unread issue of another, and only to a read issue of a third.
+
+**Test:** On phone and desktop, open My Comics, choose **Tags**, select the private tag, then a second tag. Combine with title search, a browse filter and each sort. Remove one chip, then clear the tag filter. Check Roll's saved tag filters afterwards.
+
+**Expected:** The tag control is visible in the My Comics controls without opening the library discovery panel. Selected tags show as removable chips and match any selected tag. Series-level and unread-issue tags match; the read-only tag does not surface its series. Counts describe every matching series, not just the loaded page, and the whole-queue count stays distinct. Clearing tags restores the unfiltered queue and leaves Roll's saved filters unchanged. Source: #8277.

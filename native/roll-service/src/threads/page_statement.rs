@@ -13,6 +13,7 @@ pub(super) struct PageOwner<'a> {
     pub candidates: Vec<i32>,
     pub upcoming_thread_ids: Vec<i32>,
     pub blocked_thread_ids: Vec<i32>,
+    pub tag_ids: Vec<i32>,
 }
 
 pub(super) fn prepare(
@@ -35,6 +36,7 @@ pub(super) fn prepare(
     // the empty array as a no-op.
     let upcoming_param = format!("${}", 8 + cursor_bindings.len());
     let blocked_param = format!("${}", 9 + cursor_bindings.len());
+    let tag_param = format!("${}", 10 + cursor_bindings.len());
     let sql = build_threads_sql(
         status,
         &order,
@@ -43,6 +45,7 @@ pub(super) fn prepare(
         browse,
         &upcoming_param,
         &blocked_param,
+        &tag_param,
     );
 
     let mut params = vec![
@@ -57,5 +60,6 @@ pub(super) fn prepare(
     params.extend(cursor_bindings);
     params.push(Param::IntArray(owner.upcoming_thread_ids));
     params.push(Param::IntArray(owner.blocked_thread_ids));
+    params.push(Param::IntArray(owner.tag_ids));
     (sql, params)
 }

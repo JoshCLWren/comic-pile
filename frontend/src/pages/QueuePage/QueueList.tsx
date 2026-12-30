@@ -22,6 +22,8 @@ interface QueueListProps {
   isSearching: boolean
   /** Active issue-level maintenance filter, if any (#6204). */
   browseFilter?: QueueBrowseFilter
+  /** True while the My Comics tag filter (#8277) narrows the list. */
+  tagFilterActive?: boolean
   onClearBrowseFilter?: () => void
   sentinelRef: React.Ref<HTMLDivElement>
   hasNextPage: boolean
@@ -53,6 +55,7 @@ export function QueueList({
   renderItem,
   isSearching,
   browseFilter = 'all',
+  tagFilterActive = false,
   onClearBrowseFilter,
   sentinelRef,
   hasNextPage,
@@ -85,8 +88,9 @@ export function QueueList({
 
   if (isSearching && filteredThreads.length === 0) {
     const hasOtherMatches = completedMatches.length > 0 || excludedMatches.length > 0
-    const filterCopy =
-      browseFilter === 'unmapped'
+    const filterCopy = tagFilterActive
+      ? 'No active series match the selected tags.'
+      : browseFilter === 'unmapped'
         ? 'No active series have comics not matched to ComicVine.'
         : browseFilter === 'missing_cover'
           ? 'No active series have comics missing a cover.'
@@ -100,7 +104,7 @@ export function QueueList({
     return (
       <div className="cover-wall-backing text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
         <p>{filterCopy}</p>
-        {browseFilter !== 'all' && onClearBrowseFilter && (
+        {(browseFilter !== 'all' || tagFilterActive) && onClearBrowseFilter && (
           <button
             type="button"
             onClick={onClearBrowseFilter}

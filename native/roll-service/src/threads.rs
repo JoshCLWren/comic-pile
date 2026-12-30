@@ -22,7 +22,9 @@ use axum::http::StatusCode;
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs,
-    threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
+    threads_maintenance::{
+        build_threads_sql, parse_tag_filter_ids, QueueBrowseFilter, ThreadMaintenanceSummary,
+    },
     threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
@@ -46,6 +48,8 @@ use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_sta
 use self::thread_upcoming::ThreadUpcomingSummary;
 
 mod page_statement;
+mod series_metadata;
+use self::series_metadata::series_metadata;
 pub(crate) mod revalidation;
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
@@ -238,6 +242,7 @@ pub(crate) struct QueueCursor {
     sort: String,
     search: String,
     browse: QueueBrowseFilter,
+    tags: Vec<i32>,
     values: Vec<String>,
 }
 
@@ -314,6 +319,10 @@ pub(crate) fn encode_cursor(cursor: &QueueCursor) -> String {
     payload.insert("search", Value::String(cursor.search.clone()));
     payload.insert("browse", Value::String(cursor.browse.as_str().to_string()));
     payload.insert(
+        "tags",
+        Value::Array(cursor.tags.iter().map(|id| Value::from(*id)).collect()),
+    );
+    payload.insert(
         "values",
         Value::Array(
             cursor
@@ -332,6 +341,7 @@ fn decode_cursor(
     sort: &str,
     search: &str,
     browse: QueueBrowseFilter,
+    tags: &[i32],
 ) -> Result<QueueCursor, ApiError> {
     let invalid = || bad_request("Invalid Queue page token");
     let padded = token.trim_end_matches('=');
@@ -362,6 +372,17 @@ fn decode_cursor(
         .ok_or_else(invalid)?;
     let cursor_browse = QueueBrowseFilter::parse(object.get("browse").and_then(Value::as_str))
         .map_err(|_| invalid())?;
+    // Cursors issued before the tag filter (#8277) carry no tag set; they
+    // only match an unfiltered read.
+    let cursor_tags: Vec<i32> = match object.get("tags") {
+        None => Vec::new(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_i64().and_then(|id| i32::try_from(id).ok()))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(invalid)?,
+        Some(_) => return Err(invalid()),
+    };
     let raw_values = object
         .get("values")
         .and_then(Value::as_array)
@@ -383,15 +404,20 @@ fn decode_cursor(
     {
         return Err(bad_request("Invalid Queue page token values"));
     }
-    if cursor_sort != sort || cursor_search != search || cursor_browse != browse {
+    if cursor_sort != sort
+        || cursor_search != search
+        || cursor_browse != browse
+        || cursor_tags != tags
+    {
         return Err(bad_request(
-            "Queue page token does not match current search, sort or browse filter",
+            "Queue page token does not match current search, sort, browse or tag filter",
         ));
     }
     Ok(QueueCursor {
         sort: cursor_sort.to_string(),
         search: cursor_search.to_string(),
         browse: cursor_browse,
+        tags: cursor_tags,
         values,
     })
 }
@@ -423,6 +449,7 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
         ("collection" = Option<ThreadCollectionParam>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
         ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter"),
+        ("tags" = Option<String>, Query, description = "Comma-separated visible tag ids; active Queue series matching any selected tag (direct or inherited)"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
@@ -474,6 +501,15 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
+    // Tag filtering is an active-Queue browse filter (#8277); the completed,
+    // excluded and stale shelves keep their own semantics, so a tag set
+    // there is rejected instead of silently ignored.
+    let tag_ids = parse_tag_filter_ids(query.tags.as_deref())?;
+    if collection != "active" && !tag_ids.is_empty() {
+        return Err(unprocessable(
+            "tags filter is only supported for the active Queue",
+        ));
+    }
 
     match collection {
         "completed" => {
@@ -481,7 +517,7 @@ pub async fn list_threads(
                 .page_token
                 .as_deref()
                 .filter(|token| !token.is_empty())
-                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
+                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All, &[]))
                 .transpose()?;
             list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref()).await
         }
@@ -527,7 +563,7 @@ pub async fn list_threads(
                 .page_token
                 .as_deref()
                 .filter(|token| !token.is_empty())
-                .map(|token| decode_cursor(token, sort, &search, browse))
+                .map(|token| decode_cursor(token, sort, &search, browse, &tag_ids))
                 .transpose()?;
 
             // Grouping, availability and frontier require the evaluated graph before
@@ -548,6 +584,7 @@ pub async fn list_threads(
                 cursor.as_ref(),
                 "active",
                 browse,
+                &tag_ids,
             )
             .await?;
             let mut rows = rows;
@@ -559,6 +596,7 @@ pub async fn list_threads(
                     sort: sort.to_string(),
                     search,
                     browse,
+                    tags: tag_ids,
                     values: match sort {
                         "position" => vec![
                             if !projection.candidates.contains(&last.id) {
@@ -760,7 +798,7 @@ pub(crate) async fn list_excluded_page(
     let search = normalize_search(raw_search);
     let cursor = page_token
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
+        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All, &[]))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _excluded_count, _list_names, rows) = query_page(
         state,
@@ -773,6 +811,7 @@ pub(crate) async fn list_excluded_page(
         cursor.as_ref(),
         "excluded",
         QueueBrowseFilter::All,
+        &[],
     )
     .await?;
     validate_auth(claims, &auth)?;
@@ -784,6 +823,7 @@ pub(crate) async fn list_excluded_page(
                 sort: sort.to_string(),
                 search,
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: match sort {
                     "title" => vec![last.title.clone(), last.id.to_string()],
                     _ => vec![
@@ -1012,113 +1052,6 @@ fn mapping_status(health: &MappingHealthRow, total_issues: Option<i32>) -> &'sta
     }
 }
 
-fn cleaned_text(value: Option<&Value>) -> Option<String> {
-    let text = value?.as_str()?;
-    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!collapsed.is_empty()).then_some(collapsed)
-}
-
-fn publication_year(metadata: &serde_json::Map<String, Value>) -> Option<i32> {
-    if let Some(value) = metadata.get("start_year") {
-        let year = match value {
-            Value::Number(number) => number.as_i64().and_then(|v| i32::try_from(v).ok()),
-            Value::String(text)
-                if text.trim().len() == 4 && text.trim().chars().all(|c| c.is_ascii_digit()) =>
-            {
-                text.trim().parse().ok()
-            }
-            _ => None,
-        };
-        if year.is_some_and(|year| (1000..=9999).contains(&year)) {
-            return year;
-        }
-    }
-    for field in ["cover_date", "store_date"] {
-        let Some(text) = metadata.get(field).and_then(Value::as_str) else {
-            continue;
-        };
-        if let Some(matched) = find_year(text) {
-            return Some(matched);
-        }
-    }
-    None
-}
-
-fn find_year(text: &str) -> Option<i32> {
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    while index + 4 <= bytes.len() {
-        if let Some(window) = text.get(index..index + 4) {
-            if window.bytes().all(|byte| byte.is_ascii_digit()) {
-                if let Ok(year) = window.parse::<i32>() {
-                    if (1900..=2099).contains(&year) {
-                        return Some(year);
-                    }
-                }
-            }
-        }
-        index += 1;
-    }
-    None
-}
-
-/// Pick the volume label carried by confirmed series metadata.
-///
-/// A label that merely repeats the thread title used to be suppressed so the
-/// Queue would not render "Superman · Superman". That suppression was
-/// indistinguishable from *missing* metadata to the client: after an exact
-/// issue unmap/remap the row showed "Volume unknown" even though the series
-/// document still named the volume (#5487). Keep preferring a more specific
-/// label when one exists, but fall back to the title-matching value rather
-/// than reporting an unknown volume for confirmed metadata.
-fn run_label(metadata: &serde_json::Map<String, Value>, title: &str) -> Option<String> {
-    let normalized_title = title
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .case_fold()
-        .collect::<String>();
-    let mut candidates = Vec::new();
-    if let Some(volume) = metadata.get("volume") {
-        candidates.push(volume.get("name"));
-    }
-    candidates.push(metadata.get("volume_name"));
-    candidates.push(metadata.get("name"));
-    let mut title_match = None;
-    for candidate in candidates.into_iter().flatten() {
-        if let Some(label) = cleaned_text(Some(candidate)) {
-            if label.case_fold().collect::<String>() != normalized_title {
-                return Some(label);
-            }
-            if title_match.is_none() {
-                title_match = Some(label);
-            }
-        }
-    }
-    title_match
-}
-
-fn publisher(metadata: &serde_json::Map<String, Value>) -> Option<String> {
-    match metadata.get("publisher") {
-        Some(Value::Object(value)) => cleaned_text(value.get("name")),
-        value => cleaned_text(value),
-    }
-}
-
-fn series_metadata(
-    documents: &[Value],
-    title: &str,
-    publication: Option<&crate::series_publication::PublicationRow>,
-) -> Option<QueueSeriesMetadata> {
-    let metadata = documents.first()?.as_object()?;
-    Some(QueueSeriesMetadata {
-        year: publication_year(metadata),
-        volume: run_label(metadata, title),
-        publisher: publisher(metadata),
-        publication: publication.and_then(crate::series_publication::publication_display),
-    })
-}
-
 #[derive(Debug, Deserialize)]
 struct PagePayload {
     auth: Option<AuthRow>,
@@ -1141,6 +1074,7 @@ pub(crate) async fn query_page(
     cursor: Option<&QueueCursor>,
     status: &str,
     browse: QueueBrowseFilter,
+    tag_ids: &[i32],
 ) -> Result<(Option<AuthRow>, i32, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
@@ -1172,6 +1106,7 @@ pub(crate) async fn query_page(
         candidates,
         upcoming_thread_ids,
         blocked_thread_ids,
+        tag_ids: tag_ids.to_vec(),
     };
     let (sql, params) =
         page_statement::prepare(owner, search, sort, page_size, cursor, status, browse);
@@ -1324,6 +1259,7 @@ impl utoipa::Modify for ThreadsSecurityAddon {
 
 #[cfg(test)]
 mod tests {
+    use super::series_metadata::run_label;
     use super::*;
     use serde_json::json;
 
@@ -1395,25 +1331,38 @@ mod tests {
             sort: "position".to_string(),
             search: "saga".to_string(),
             browse: QueueBrowseFilter::Unmapped,
+            tags: vec![3, 9],
             values: vec!["0".into(), "4".into(), "7".into()],
         };
         let token = encode_cursor(&cursor);
         assert_eq!(
-            decode_cursor(&token, "position", "saga", QueueBrowseFilter::Unmapped)
-                .expect("valid cursor"),
+            decode_cursor(
+                &token,
+                "position",
+                "saga",
+                QueueBrowseFilter::Unmapped,
+                &[3, 9]
+            )
+            .expect("valid cursor"),
             cursor
         );
         assert_eq!(
-            decode_cursor(&token, "title", "saga", QueueBrowseFilter::Unmapped)
-                .unwrap_err()
-                .detail(),
-            "Queue page token does not match current search, sort or browse filter"
+            decode_cursor(
+                &token,
+                "title",
+                "saga",
+                QueueBrowseFilter::Unmapped,
+                &[3, 9]
+            )
+            .unwrap_err()
+            .detail(),
+            "Queue page token does not match current search, sort, browse or tag filter"
         );
         assert_eq!(
-            decode_cursor(&token, "position", "saga", QueueBrowseFilter::All)
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::All, &[3, 9])
                 .unwrap_err()
                 .detail(),
-            "Queue page token does not match current search, sort or browse filter"
+            "Queue page token does not match current search, sort, browse or tag filter"
         );
     }
 
@@ -1422,13 +1371,13 @@ mod tests {
         let token =
             URL_SAFE_NO_PAD.encode(br#"{"search":"","sort":"position","values":["2","1","2"]}"#);
         assert_eq!(
-            decode_cursor(&token, "position", "", QueueBrowseFilter::All)
+            decode_cursor(&token, "position", "", QueueBrowseFilter::All, &[])
                 .unwrap_err()
                 .detail(),
             "Invalid Queue page token values"
         );
         assert_eq!(
-            decode_cursor("not-base64", "position", "", QueueBrowseFilter::All)
+            decode_cursor("not-base64", "position", "", QueueBrowseFilter::All, &[])
                 .unwrap_err()
                 .detail(),
             "Invalid Queue page token"
@@ -1612,6 +1561,7 @@ mod tests {
             QueueBrowseFilter::All,
             "$8",
             "$9",
+            "$10",
         );
 
         let ranked = cte_body(&sql, "ranked");
@@ -1637,6 +1587,7 @@ mod tests {
             "{created_timestamp}",
             "{tag_created_timestamp}",
             "{tag_updated_timestamp}",
+            "{tag_filter}",
         ] {
             assert!(
                 !sql.contains(placeholder),
@@ -1658,6 +1609,7 @@ mod tests {
                 QueueBrowseFilter::All,
                 "$8",
                 "$9",
+                "$10",
             );
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
@@ -1705,6 +1657,7 @@ mod tests {
                 sort: "position".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["0".into(), "4".into(), "7".into()],
             }),
         );
@@ -1723,6 +1676,7 @@ mod tests {
                 sort: "title".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["Saga".into(), "7".into()],
             }),
         );
@@ -1734,6 +1688,7 @@ mod tests {
                 sort: "created".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["2026-01-01T00:00:00+00:00".into(), "7".into()],
             }),
         );

@@ -9,8 +9,17 @@ export interface QueuePageKeyOptions {
   search?: string
   sort: QueueSort
   browse?: QueueBrowseKey
+  /** Selected tag ids (#8277); canonicalized before they enter the key. */
+  tags?: readonly number[]
   pageToken?: string | null
   pageSize: number
+}
+
+/** One canonical tag set per selection, whatever order chips were tapped. */
+function canonicalTags(tags: readonly number[] | undefined): number[] {
+  return [...new Set((tags ?? []).filter((id) => Number.isInteger(id) && id > 0))].sort(
+    (a, b) => a - b,
+  )
 }
 
 /**
@@ -30,19 +39,21 @@ export const queueKeys = {
     search,
     sort,
     browse = 'all',
+    tags,
     pageSize,
   }: {
     search?: string
     sort: QueueSort
     browse?: QueueBrowseKey
+    tags?: readonly number[]
     pageSize: number
   }) =>
     [
       'queue',
       'pages',
-      { search: normalizedSearch(search), sort, browse, pageSize },
+      { search: normalizedSearch(search), sort, browse, tags: canonicalTags(tags), pageSize },
     ] as const,
-  page: ({ search, sort, browse = 'all', pageToken, pageSize }: QueuePageKeyOptions) =>
+  page: ({ search, sort, browse = 'all', tags, pageToken, pageSize }: QueuePageKeyOptions) =>
     [
       'queue',
       'pages',
@@ -50,6 +61,7 @@ export const queueKeys = {
         search: normalizedSearch(search),
         sort,
         browse,
+        tags: canonicalTags(tags),
         pageToken: pageToken ?? null,
         pageSize,
       },

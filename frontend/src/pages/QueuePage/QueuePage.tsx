@@ -47,9 +47,9 @@ import DataSourceCredit, { comicVineSource } from '../../components/DataSourceCr
  */
 export default function QueuePage() {
   const browse = useQueueBrowseState()
-  const { sortBy, searchQuery, browseFilter, isSearching, isFiltering } = browse
+  const { sortBy, searchQuery, browseFilter, tagIds, isSearching, isFiltering, isTagFiltering } = browse
 
-  const queueLoader = useQueueThreads(searchQuery, sortBy, undefined, browseFilter)
+  const queueLoader = useQueueThreads(searchQuery, sortBy, undefined, browseFilter, tagIds)
   const {
     data: threads,
     isPending,
@@ -186,6 +186,8 @@ export default function QueuePage() {
           onBrowseFilterChange={browse.setBrowseFilter}
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
+          tagIds={tagIds}
+          onTagIdsChange={browse.setTagIds}
           removedCount={excludedCount ?? 0}
           onOpenRemoved={openRemoved}
         />
@@ -215,7 +217,11 @@ export default function QueuePage() {
           renderItem={renderThreadCard}
           isSearching={isSearching || isFiltering}
           browseFilter={browseFilter}
-          onClearBrowseFilter={() => browse.setBrowseFilter('all')}
+          tagFilterActive={isTagFiltering}
+          onClearBrowseFilter={() => {
+            browse.setBrowseFilter('all')
+            browse.setTagIds([])
+          }}
           sentinelRef={sentinelRef}
           hasNextPage={!!nextPageToken}
           isLoading={queueListLoading}

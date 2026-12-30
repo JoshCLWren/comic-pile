@@ -114,6 +114,66 @@ impl QueueBrowseFilter {
     }
 }
 
+/// Most tag ids one Queue tag filter may name, matching the library search
+/// facet bound so a request can never carry an unbounded id list.
+const MAX_TAG_FILTER_IDS: usize = 20;
+
+/// Parse the `tags` query value: comma-separated visible tag ids, any-match
+/// (the library search OR rule). Ids are de-duplicated and sorted so the
+/// cursor and query key see one canonical set regardless of input order.
+pub fn parse_tag_filter_ids(raw: Option<&str>) -> Result<Vec<i32>, ApiError> {
+    let mut ids: Vec<i32> = Vec::new();
+    for part in raw.unwrap_or_default().split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let id: i32 = part
+            .parse()
+            .ok()
+            .filter(|id| *id > 0)
+            .ok_or_else(|| ApiError::BadRequest(format!("Invalid tag id '{part}'")))?;
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    if ids.len() > MAX_TAG_FILTER_IDS {
+        return Err(ApiError::BadRequest(format!(
+            "At most {MAX_TAG_FILTER_IDS} tag filters are allowed"
+        )));
+    }
+    ids.sort_unstable();
+    Ok(ids)
+}
+
+/// Row and filtered-count predicate for the Queue tag filter (#8277).
+///
+/// Effective matching mirrors library search: a series-level assignment
+/// matches the queued series, and an issue or Reading List assignment
+/// matches only through an unread, unmerged issue of the series, so a tag
+/// left on a previously read issue never surfaces the series. Only tags
+/// visible to the reader count: global tags, or the reader's own private
+/// tags. Several ids are OR-ed; the empty set is a no-op so every statement
+/// still binds the parameter and cursor placeholders never move.
+pub fn tag_filter_clause(param: &str) -> String {
+    format!(
+        "AND (cardinality({param}::int[]) = 0 OR EXISTS ( \
+         SELECT 1 FROM tag_assignments_arc ta \
+         JOIN tags tg ON tg.id = ta.tag_id \
+           AND (tg.scope = 'global' OR tg.owner_user_id = (SELECT user_id FROM me)) \
+         WHERE ta.tag_id = ANY({param}::int[]) \
+           AND (ta.thread_id = t.id OR EXISTS ( \
+             SELECT 1 FROM issues ti \
+             WHERE ti.thread_id = t.id AND ti.status = 'unread' \
+               AND ti.merged_into_issue_id IS NULL \
+               AND (ta.issue_id = ti.id OR EXISTS ( \
+                 SELECT 1 FROM custom_cbl_entries e \
+                 JOIN custom_cbl_lists l ON l.id = e.list_id \
+                   AND l.user_id = (SELECT user_id FROM me) \
+                 WHERE e.issue_id = ti.id AND ta.custom_cbl_list_id = l.id))))))"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::sql::build_threads_sql;
@@ -153,6 +213,7 @@ mod tests {
             QueueBrowseFilter::Blocked,
             "$8",
             "$9",
+            "$10",
         );
         let ready = build_threads_sql(
             "active",
@@ -162,6 +223,7 @@ mod tests {
             QueueBrowseFilter::Ready,
             "$8",
             "$9",
+            "$10",
         );
         // Rows and the authoritative filtered count share one predicate.
         assert_eq!(blocked.matches("AND t.id = ANY($9::int[])").count(), 2);
@@ -191,6 +253,7 @@ mod tests {
             QueueBrowseFilter::All,
             "$8",
             "$9",
+            "$10",
         );
         assert!(!all.contains("t.id = ANY($7::int[])"));
         // The blocked set is still consumed as a no-op in every other query.
@@ -199,5 +262,39 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn tag_filter_ids_parse_as_a_canonical_any_match_set() {
+        assert_eq!(parse_tag_filter_ids(None).unwrap(), Vec::<i32>::new());
+        assert_eq!(parse_tag_filter_ids(Some("")).unwrap(), Vec::<i32>::new());
+        // Order and duplicates collapse so cursor and query key agree.
+        assert_eq!(parse_tag_filter_ids(Some(" 9,3,9 ")).unwrap(), vec![3, 9]);
+        for raw in ["abc", "0", "-2", "1.5"] {
+            assert!(parse_tag_filter_ids(Some(raw)).is_err(), "{raw}");
+        }
+        let too_many = (1..=21)
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(parse_tag_filter_ids(Some(&too_many)).is_err());
+    }
+
+    #[test]
+    fn tag_filter_clause_is_effective_visible_and_unread_scoped() {
+        let clause = tag_filter_clause("$10");
+        // Empty set stays a bound no-op; several ids OR through ANY.
+        assert!(clause.contains("cardinality($10::int[]) = 0"));
+        assert!(clause.contains("ta.tag_id = ANY($10::int[])"));
+        // Private tags only count for their owner; global tags for everyone.
+        assert!(
+            clause.contains("tg.scope = 'global' OR tg.owner_user_id = (SELECT user_id FROM me)")
+        );
+        // Series assignment matches directly; issue/list assignments need an
+        // unread issue, so a read-only tag cannot surface the series.
+        assert!(clause.contains("ta.thread_id = t.id"));
+        assert!(clause.contains("ti.status = 'unread'"));
+        assert!(clause.contains("ta.issue_id = ti.id"));
+        assert!(clause.contains("ta.custom_cbl_list_id = l.id"));
     }
 }

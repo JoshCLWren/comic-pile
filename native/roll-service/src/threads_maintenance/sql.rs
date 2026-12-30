@@ -7,7 +7,7 @@
 //! issue never hides a read issue that still needs repair.
 
 use super::cover::{confirmed_identity_exists, cover_url_expression, TYPED_COVER_JOIN};
-use super::{QueueBrowseFilter, MAINTENANCE_ISSUE_LIMIT};
+use super::{tag_filter_clause, QueueBrowseFilter, MAINTENANCE_ISSUE_LIMIT};
 
 const THREADS_SQL_PREFIX: &str = r#"
 WITH auth AS (
@@ -48,6 +48,7 @@ page AS (
       {title_search}
       {browse_filter}
       {upcoming_filter}
+      {tag_filter}
       {cursor}
       {queue_membership}
     ORDER BY page_ord
@@ -192,7 +193,8 @@ SELECT json_build_object(
                        WHERE t.status = 'active' AND t.queue_position >= 1
                          {title_search}
                          {browse_filter}
-                         {upcoming_filter}),
+                         {upcoming_filter}
+                         {tag_filter}),
     'excluded_count', (SELECT count(*)::int FROM threads t
                        JOIN me ON t.user_id = me.user_id
                        WHERE t.status = 'excluded'),
@@ -329,6 +331,7 @@ pub fn build_threads_sql(
     browse: QueueBrowseFilter,
     upcoming_param: &str,
     blocked_param: &str,
+    tag_param: &str,
 ) -> String {
     THREADS_SQL_PREFIX
         .replace("t.status = 'active'", &format!("t.status = '{status}'"))
@@ -349,6 +352,7 @@ pub fn build_threads_sql(
             "{upcoming_filter}",
             &upcoming_filter(browse, upcoming_param),
         )
+        .replace("{tag_filter}", &tag_filter_clause(tag_param))
         .replace("{maintenance_predicate}", &browse.predicate("mi"))
         .replace("{affected_rank_predicate}", &browse.source_predicate())
         .replace(
@@ -382,7 +386,16 @@ mod tests {
     use super::*;
 
     fn active_sql(browse: QueueBrowseFilter) -> String {
-        build_threads_sql("active", "t.title, t.id", "", "false", browse, "$8", "$9")
+        build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            browse,
+            "$8",
+            "$9",
+            "$10",
+        )
     }
 
     #[test]
@@ -452,5 +465,23 @@ mod tests {
             assert!(!sql.contains("{affected_rank_predicate}"));
             assert!(!sql.contains("{maintenance_limit}"));
         }
+    }
+
+    #[test]
+    fn tag_filter_applies_to_page_rows_and_filtered_count_before_pagination() {
+        let sql = active_sql(QueueBrowseFilter::All);
+        // Page rows and the authoritative filtered count share the predicate,
+        // so a match beyond the first unfiltered page is still counted and
+        // returned; the global active_count stays unfiltered.
+        assert_eq!(sql.matches("ta.tag_id = ANY($10::int[])").count(), 2);
+        assert!(!sql.contains("{tag_filter}"));
+        let active_count = sql
+            .split("'active_count'")
+            .nth(1)
+            .expect("active_count")
+            .split("'filtered_count'")
+            .next()
+            .expect("filtered_count");
+        assert!(!active_count.contains("tag_assignments_arc"));
     }
 }

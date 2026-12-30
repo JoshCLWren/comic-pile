@@ -27821,6 +27821,15 @@
             }
           },
           {
+            "description": "Comma-separated visible tag ids; active Queue series matching any selected tag (direct or inherited)",
+            "in": "query",
+            "name": "tags",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "1-200 rows per page (default 50)",
             "in": "query",
             "name": "page_size",

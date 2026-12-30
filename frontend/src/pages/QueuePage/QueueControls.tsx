@@ -3,6 +3,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline'
 import OverflowMenu, { type OverflowMenuItem } from '../../components/OverflowMenu'
 import type { QueueBrowseFilter } from '../../types'
 import type { QueueSortBy } from './useQueueFilters'
+import { QueueTagFilter } from './QueueTagFilter'
 
 const SEARCH_DEBOUNCE_MS = 400
 
@@ -36,6 +37,9 @@ interface QueueControlsProps {
   onBrowseFilterChange: (next: QueueBrowseFilter) => void
   searchQuery: string
   onSearchChange: (next: string) => void
+  /** Selected tag ids for the My Comics tag filter (#8277). */
+  tagIds?: readonly number[]
+  onTagIdsChange?: (next: number[]) => void
   /** Removed series count from the active Queue response; the jump hides at 0 (#7726). */
   removedCount?: number
   /** Opens the removed shelf and loads its rows on the first tap (#7726). */
@@ -72,6 +76,8 @@ function QueueControlsInner({
   onBrowseFilterChange,
   searchQuery,
   onSearchChange,
+  tagIds = [],
+  onTagIdsChange,
   removedCount = 0,
   onOpenRemoved,
 }: QueueControlsProps) {
@@ -216,6 +222,9 @@ function QueueControlsInner({
             </button>
           ))}
         </div>
+        {onTagIdsChange && (
+          <QueueTagFilter selectedTagIds={tagIds} onSelectedTagIdsChange={onTagIdsChange} />
+        )}
         <div className="relative w-full md:w-auto">
           <input
             ref={searchInputRef}
