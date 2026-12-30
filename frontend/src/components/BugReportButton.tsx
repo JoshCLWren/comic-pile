@@ -56,7 +56,7 @@ export default function BugReportButton({
       ? collapsed
         ? 'flex h-8 w-8 items-center justify-center rounded-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
         : 'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
-      : 'action-quiet flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
+      : 'nav-item flex flex-col items-center justify-center flex-1 h-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-focus-ring)] hover:bg-[var(--theme-bg-hover)]'
 
   return (
     <>
@@ -71,7 +71,7 @@ export default function BugReportButton({
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 20 20"
           fill="currentColor"
-          className={isFloating ? 'w-4 h-4' : isSidebar ? 'h-5 w-5' : 'h-6 w-6'}
+          className={isFloating ? 'w-4 h-4' : isSidebar ? 'h-5 w-5' : 'text-2xl mb-1'}
           aria-hidden="true"
         >
           <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
@@ -83,7 +83,7 @@ export default function BugReportButton({
                 ? collapsed
                   ? 'hidden'
                   : 'text-sm font-medium'
-                : 'font-medium nav-label'
+                : 'text-[10px] uppercase tracking-widest font-bold nav-label'
             }
           >
             Feedback
