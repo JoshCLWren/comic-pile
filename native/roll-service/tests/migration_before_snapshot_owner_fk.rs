@@ -159,8 +159,12 @@ async fn migration_refuses_an_unprovable_orphan_owner_and_changes_no_rows() {
     let before = owners(&conn).await;
     assert_eq!(
         before,
-        vec![(830911, 830901, 830901), (830912, 830999, 830999)],
-        "only the unprovable snapshot may remain orphaned before the guard"
+        vec![
+            (830911, 830901, 830901),
+            (830912, 830999, 830999),
+            (830913, 830999, 830903)
+        ],
+        "two snapshots whose typed owner has no reader, one of them recoverable"
     );
     // The landing guard, unchanged. 830913 is recoverable (its typed user_id
     // matches its live list owner and that reader exists), so it is repaired to
