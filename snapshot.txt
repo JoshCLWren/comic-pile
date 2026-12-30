@@ -1,39 +1,39 @@
-utc: 2026-12-30T15:09:11Z
-uptime: 96.66s load: 1.91 0.70 0.25
-processes: 174
+utc: 2026-12-30T15:09:28Z
+uptime: 113.35s load: 1.64 0.70 0.26
+processes: 176
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1676       10345          50        4354       14305
+Mem:           15982        1693       10311          50        4371       14288
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  42% /
 /dev/root       145G   61G   84G  42% /
 --- top rss (KiB, name only)
-422032 hosted-compute-
-215400 Runner.Worker
-115500 provjobd1796530
-105256 Runner.Listener
+422164 hosted-compute-
+246416 opencode.exe
+215564 Runner.Worker
+140792 provjobd1796530
+105252 Runner.Listener
+90740 opencode
 80552 dockerd
 55808 php-fpm8.5
 51844 containerd
-47060 gh
 43696 ExtHandler
 37000 Daemon
 30188 networkd-dispat
 21448 php-fpm8.5
 21448 php-fpm8.5
 18256 systemd-journal
-16932 systemd
 --- top cpu (name only)
- 6.6 Runner.Worker
- 5.7 provjobd1796530
- 4.7 hosted-compute-
- 2.7 systemd
- 1.2 Runner.Listener
- 0.9 pr/ttyS0
- 0.8 gh
- 0.6 ExtHandler
+ 128 opencode.exe
+13.4 opencode
+12.1 provjobd1796530
+ 5.5 Runner.Worker
+ 3.9 hosted-compute-
+ 2.3 systemd
+ 0.9 Runner.Listener
+ 0.8 pr/ttyS0
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-30T15:07:45+00:00 runnervmee2he python3[1321]: 2026-12-30T15:07:45.798668Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=e8931977-d5ed-4329-9ca2-a56cb39e1597, current=ed27319b-d448-4207-8553-98a2c2a63b5c). Resetting timestamp watermark due to reboot.
