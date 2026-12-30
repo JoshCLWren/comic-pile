@@ -27,6 +27,7 @@ import { pickRollMoreAction } from './rollMoreActionsTestUtils'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { IssueCard } from '../services/issueCardsApi'
+import { fireEvent } from '@testing-library/react'
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 interface PoolThread { id: number; title: string; issueId: number; issueNumber?: string }
@@ -102,14 +103,12 @@ function seedPending(seed: PendingSeed) {
 function rateCalls() { return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/issues/')) }
 function offers() { return transport.calls('POST /api/v2/roll/offer') }
 
-function setRating(value: string) {
+function chooseSliderValue(value: string) {
   const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
   if (slider.dataset.empty === 'true' && slider.value === value) {
-    const fallback = value === '0.5' ? '1' : '0.5'
-    slider.value = fallback
+    fireEvent.change(slider, { target: { value: value === '0.5' ? '1' : '0.5' } })
   }
-  const { fireEvent } = require('@testing-library/react')
-  void fireEvent
+  fireEvent.change(slider, { target: { value } })
 }
 
 beforeEach(() => {
