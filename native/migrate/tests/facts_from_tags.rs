@@ -131,7 +131,7 @@ async fn insert_tag(client: &Client, name: &str, scope: &str, owner_user_id: Opt
         .query_one(
             "INSERT INTO public.tags
                 (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-             VALUES ($1, lower($1), $2, $3, '#DC2626', now(), now())
+             VALUES ($1::varchar, lower($1::varchar), $2, $3, '#DC2626', now(), now())
              RETURNING id",
             &[&name, &scope, &owner_user_id],
         )
