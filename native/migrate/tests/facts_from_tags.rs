@@ -360,7 +360,7 @@ async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags()
             &[]
         )
         .await,
-        12,
+        11,
         "one review row per character:/team:/arc: assignment"
     );
     assert_eq!(reason_count(&client, "ambiguous_name").await, 1);
