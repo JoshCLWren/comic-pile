@@ -94,6 +94,9 @@ function rateCalls() { return transport.ledger.requests().filter((r) => r.method
 function offers() { return transport.calls('POST /api/v2/roll/offer') }
 
 function chooseSliderValue(value: string) {
+  // SAFETY: the label query resolves the single rating slider rendered by
+  // ComicIssueRatingSlider as an <input>; the assertion exposes the input's
+  // value/dataset, which the HTMLElement returned by the query does not have.
   const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
   if (slider.dataset.empty === 'true' && slider.value === value) {
     fireEvent.change(slider, { target: { value: value === '0.5' ? '1' : '0.5' } })
