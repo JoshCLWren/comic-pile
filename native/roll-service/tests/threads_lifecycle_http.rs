@@ -1427,6 +1427,7 @@ async fn queue_search_matches_titles_punctuation_insensitively() {
             .map(|thread| thread["id"].as_i64().unwrap())
             .collect();
         assert_eq!(ids, vec![star as i64], "query {query} must find only the Star-Lord series");
+        assert!(!ids.contains(&(batman as i64)), "query {query} must not match Batman");
         assert_eq!(body["filtered_count"], 1, "query {query} count");
     }
 
@@ -1440,6 +1441,7 @@ async fn queue_search_matches_titles_punctuation_insensitively() {
             .map(|thread| thread["id"].as_i64().unwrap())
             .collect();
         assert_eq!(ids, vec![spider as i64], "query {query} must find only the Spider-Man series");
+        assert!(!ids.contains(&(batman as i64)), "query {query} must not match Batman");
     }
 
     for query in ["nope", "!!!", "-"] {
