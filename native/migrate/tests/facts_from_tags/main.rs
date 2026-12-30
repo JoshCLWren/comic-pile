@@ -16,8 +16,8 @@ use fixture::*;
 
 #[tokio::test]
 async fn reviewed_tag_facts_copy_only_unambiguous_matches_and_never_touch_tags() {
-    let f = Fixture::new().await;
-    let client = &f.client;
+    let mut f = Fixture::new().await;
+    let client = &mut f.client;
     let tags_before = tag_snapshot(client).await;
     let facts_before = count(client, "SELECT COUNT(*) FROM public.facts", &[]).await;
 
