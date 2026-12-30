@@ -14,6 +14,17 @@
 -- reader_history_events_archive.rolling_recommendation_context. The archive
 -- writer keeps dual-writing the typed copy from the payload it receives; the
 -- archive row-json reader serves the typed copy only. Nothing else.
+--
+-- Repair (#8305): this migration never applied in production. Its re-copy
+-- read control_mode straight from the JSON, but pre-2026-09-18 rows have no
+-- control_mode key (see U1798563259): release 1 derived 'legacy' for them,
+-- yet re-inserting those rows here tripped the NOT NULL constraint before
+-- ON CONFLICT could skip them, failing the production deploy. Derive
+-- control_mode exactly as release 1 does, in both re-copies and in the
+-- archive writer this migration installs. The re-copies also normalize the
+-- double-encoded shape release 1 accepted (#8299) and skip live candidate
+-- ids whose thread no longer exists (#8306 prune rule), so rows written or
+-- orphaned after release 1 applied cannot fail this migration the same way.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -23,7 +34,12 @@ DECLARE
     missing_archive bigint := 0;
 BEGIN
     -- Re-run the release-1 copy: events written after release 1 have no typed
-    -- row yet, and ON CONFLICT keeps previously copied rows intact.
+    -- row yet, and ON CONFLICT keeps previously copied rows intact. Accept
+    -- every shape release 1 accepted (double-encoded objects, missing
+    -- control_mode), and skip live candidate ids whose thread was deleted
+    -- after release 1 copied them, as the #8306 prune did before release 1:
+    -- re-inserting a dangling id would trip the candidate FK before
+    -- ON CONFLICT could skip it.
     INSERT INTO public.event_rolling_recommendation_contexts (
         event_id, schema_version, algorithm_version, control_mode, die_size,
         selected_queue_position, selected_index, selection_method,
@@ -32,42 +48,54 @@ BEGIN
     )
     SELECT
         e.id,
-        ((e.rolling_recommendation_context::jsonb) ->> 'schema_version')::integer,
-        (e.rolling_recommendation_context::jsonb) ->> 'algorithm_version',
-        (e.rolling_recommendation_context::jsonb) ->> 'control_mode',
-        ((e.rolling_recommendation_context::jsonb) ->> 'die_size')::integer,
-        ((e.rolling_recommendation_context::jsonb) ->> 'selected_queue_position')::integer,
-        ((e.rolling_recommendation_context::jsonb) ->> 'selected_index')::integer,
-        (e.rolling_recommendation_context::jsonb) ->> 'selection_method',
-        NULLIF((e.rolling_recommendation_context::jsonb) ->> 'session_timezone', ''),
+        (n.ctx ->> 'schema_version')::integer,
+        n.ctx ->> 'algorithm_version',
+        COALESCE(
+            NULLIF(n.ctx ->> 'control_mode', ''),
+            CASE WHEN n.ctx ->> 'algorithm_version' = 'legacy'
+                 THEN 'legacy' ELSE 'contextual' END
+        ),
+        (n.ctx ->> 'die_size')::integer,
+        (n.ctx ->> 'selected_queue_position')::integer,
+        (n.ctx ->> 'selected_index')::integer,
+        n.ctx ->> 'selection_method',
+        NULLIF(n.ctx ->> 'session_timezone', ''),
         CASE
-            WHEN (e.rolling_recommendation_context::jsonb) ? 'local_hour'
-                 AND jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'local_hour') = 'number'
-                THEN ((e.rolling_recommendation_context::jsonb) ->> 'local_hour')::integer
+            WHEN n.ctx ? 'local_hour'
+                 AND jsonb_typeof(n.ctx -> 'local_hour') = 'number'
+                THEN (n.ctx ->> 'local_hour')::integer
             ELSE NULL
         END,
         CASE
-            WHEN (e.rolling_recommendation_context::jsonb) ? 'selected_thread_last_rating'
-                 AND jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'selected_thread_last_rating') = 'number'
-                THEN ((e.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_rating')::double precision
+            WHEN n.ctx ? 'selected_thread_last_rating'
+                 AND jsonb_typeof(n.ctx -> 'selected_thread_last_rating') = 'number'
+                THEN (n.ctx ->> 'selected_thread_last_rating')::double precision
             ELSE NULL
         END,
         CASE
-            WHEN (e.rolling_recommendation_context::jsonb) ? 'selected_thread_last_activity_at'
-                 AND jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'selected_thread_last_activity_at') = 'string'
-                 AND ((e.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_activity_at') <> ''
-                THEN ((e.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_activity_at')::timestamptz
+            WHEN n.ctx ? 'selected_thread_last_activity_at'
+                 AND jsonb_typeof(n.ctx -> 'selected_thread_last_activity_at') = 'string'
+                 AND (n.ctx ->> 'selected_thread_last_activity_at') <> ''
+                THEN (n.ctx ->> 'selected_thread_last_activity_at')::timestamptz
             ELSE NULL
         END,
         CASE
-            WHEN (e.rolling_recommendation_context::jsonb) ? 'effort_estimate'
-                 AND jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'effort_estimate') = 'string'
-                THEN (e.rolling_recommendation_context::jsonb) ->> 'effort_estimate'
+            WHEN n.ctx ? 'effort_estimate'
+                 AND jsonb_typeof(n.ctx -> 'effort_estimate') = 'string'
+                THEN n.ctx ->> 'effort_estimate'
             ELSE NULL
         END
     FROM public.events e
+    CROSS JOIN LATERAL (
+        SELECT CASE
+            WHEN jsonb_typeof(e.rolling_recommendation_context::jsonb) = 'string'
+                 AND left(ltrim((e.rolling_recommendation_context::jsonb) #>> '{}'), 1) = '{'
+                THEN ((e.rolling_recommendation_context::jsonb) #>> '{}')::jsonb
+            ELSE e.rolling_recommendation_context::jsonb
+        END AS ctx
+    ) AS n
     WHERE e.rolling_recommendation_context IS NOT NULL
-      AND jsonb_typeof(e.rolling_recommendation_context::jsonb) = 'object'
+      AND jsonb_typeof(n.ctx) = 'object'
     ON CONFLICT (event_id) DO NOTHING;
 
     INSERT INTO public.event_rolling_recommendation_context_candidates (
@@ -78,15 +106,28 @@ BEGIN
         (cand.ordinality - 1)::integer,
         (cand.value #>> '{}')::integer
     FROM public.events e
+    CROSS JOIN LATERAL (
+        SELECT CASE
+            WHEN jsonb_typeof(e.rolling_recommendation_context::jsonb) = 'string'
+                 AND left(ltrim((e.rolling_recommendation_context::jsonb) #>> '{}'), 1) = '{'
+                THEN ((e.rolling_recommendation_context::jsonb) #>> '{}')::jsonb
+            ELSE e.rolling_recommendation_context::jsonb
+        END AS ctx
+    ) AS n
     CROSS JOIN LATERAL jsonb_array_elements(
         CASE
-            WHEN jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'bounded_candidate_ids') = 'array'
-                THEN (e.rolling_recommendation_context::jsonb) -> 'bounded_candidate_ids'
+            WHEN jsonb_typeof(n.ctx -> 'bounded_candidate_ids') = 'array'
+                THEN n.ctx -> 'bounded_candidate_ids'
             ELSE '[]'::jsonb
         END
     ) WITH ORDINALITY AS cand(value, ordinality)
     WHERE e.rolling_recommendation_context IS NOT NULL
-      AND jsonb_typeof(e.rolling_recommendation_context::jsonb) = 'object'
+      AND jsonb_typeof(n.ctx) = 'object'
+      AND jsonb_typeof(cand.value) = 'number'
+      AND EXISTS (
+          SELECT 1 FROM public.threads t
+          WHERE t.id = (cand.value #>> '{}')::integer
+      )
     ON CONFLICT (event_id, position) DO NOTHING;
 
     INSERT INTO public.reader_history_event_rolling_recommendation_contexts (
@@ -97,42 +138,54 @@ BEGIN
     )
     SELECT
         a.history_record_id,
-        ((a.rolling_recommendation_context::jsonb) ->> 'schema_version')::integer,
-        (a.rolling_recommendation_context::jsonb) ->> 'algorithm_version',
-        (a.rolling_recommendation_context::jsonb) ->> 'control_mode',
-        ((a.rolling_recommendation_context::jsonb) ->> 'die_size')::integer,
-        ((a.rolling_recommendation_context::jsonb) ->> 'selected_queue_position')::integer,
-        ((a.rolling_recommendation_context::jsonb) ->> 'selected_index')::integer,
-        (a.rolling_recommendation_context::jsonb) ->> 'selection_method',
-        NULLIF((a.rolling_recommendation_context::jsonb) ->> 'session_timezone', ''),
+        (n.ctx ->> 'schema_version')::integer,
+        n.ctx ->> 'algorithm_version',
+        COALESCE(
+            NULLIF(n.ctx ->> 'control_mode', ''),
+            CASE WHEN n.ctx ->> 'algorithm_version' = 'legacy'
+                 THEN 'legacy' ELSE 'contextual' END
+        ),
+        (n.ctx ->> 'die_size')::integer,
+        (n.ctx ->> 'selected_queue_position')::integer,
+        (n.ctx ->> 'selected_index')::integer,
+        n.ctx ->> 'selection_method',
+        NULLIF(n.ctx ->> 'session_timezone', ''),
         CASE
-            WHEN (a.rolling_recommendation_context::jsonb) ? 'local_hour'
-                 AND jsonb_typeof((a.rolling_recommendation_context::jsonb) -> 'local_hour') = 'number'
-                THEN ((a.rolling_recommendation_context::jsonb) ->> 'local_hour')::integer
+            WHEN n.ctx ? 'local_hour'
+                 AND jsonb_typeof(n.ctx -> 'local_hour') = 'number'
+                THEN (n.ctx ->> 'local_hour')::integer
             ELSE NULL
         END,
         CASE
-            WHEN (a.rolling_recommendation_context::jsonb) ? 'selected_thread_last_rating'
-                 AND jsonb_typeof((a.rolling_recommendation_context::jsonb) -> 'selected_thread_last_rating') = 'number'
-                THEN ((a.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_rating')::double precision
+            WHEN n.ctx ? 'selected_thread_last_rating'
+                 AND jsonb_typeof(n.ctx -> 'selected_thread_last_rating') = 'number'
+                THEN (n.ctx ->> 'selected_thread_last_rating')::double precision
             ELSE NULL
         END,
         CASE
-            WHEN (a.rolling_recommendation_context::jsonb) ? 'selected_thread_last_activity_at'
-                 AND jsonb_typeof((a.rolling_recommendation_context::jsonb) -> 'selected_thread_last_activity_at') = 'string'
-                 AND ((a.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_activity_at') <> ''
-                THEN ((a.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_activity_at')::timestamptz
+            WHEN n.ctx ? 'selected_thread_last_activity_at'
+                 AND jsonb_typeof(n.ctx -> 'selected_thread_last_activity_at') = 'string'
+                 AND (n.ctx ->> 'selected_thread_last_activity_at') <> ''
+                THEN (n.ctx ->> 'selected_thread_last_activity_at')::timestamptz
             ELSE NULL
         END,
         CASE
-            WHEN (a.rolling_recommendation_context::jsonb) ? 'effort_estimate'
-                 AND jsonb_typeof((a.rolling_recommendation_context::jsonb) -> 'effort_estimate') = 'string'
-                THEN (a.rolling_recommendation_context::jsonb) ->> 'effort_estimate'
+            WHEN n.ctx ? 'effort_estimate'
+                 AND jsonb_typeof(n.ctx -> 'effort_estimate') = 'string'
+                THEN n.ctx ->> 'effort_estimate'
             ELSE NULL
         END
     FROM public.reader_history_events_archive a
+    CROSS JOIN LATERAL (
+        SELECT CASE
+            WHEN jsonb_typeof(a.rolling_recommendation_context::jsonb) = 'string'
+                 AND left(ltrim((a.rolling_recommendation_context::jsonb) #>> '{}'), 1) = '{'
+                THEN ((a.rolling_recommendation_context::jsonb) #>> '{}')::jsonb
+            ELSE a.rolling_recommendation_context::jsonb
+        END AS ctx
+    ) AS n
     WHERE a.rolling_recommendation_context IS NOT NULL
-      AND jsonb_typeof(a.rolling_recommendation_context::jsonb) = 'object'
+      AND jsonb_typeof(n.ctx) = 'object'
     ON CONFLICT (history_record_id) DO NOTHING;
 
     INSERT INTO public.reader_history_event_rolling_recommendation_context_candidates (
@@ -143,15 +196,24 @@ BEGIN
         (cand.ordinality - 1)::integer,
         (cand.value #>> '{}')::integer
     FROM public.reader_history_events_archive a
+    CROSS JOIN LATERAL (
+        SELECT CASE
+            WHEN jsonb_typeof(a.rolling_recommendation_context::jsonb) = 'string'
+                 AND left(ltrim((a.rolling_recommendation_context::jsonb) #>> '{}'), 1) = '{'
+                THEN ((a.rolling_recommendation_context::jsonb) #>> '{}')::jsonb
+            ELSE a.rolling_recommendation_context::jsonb
+        END AS ctx
+    ) AS n
     CROSS JOIN LATERAL jsonb_array_elements(
         CASE
-            WHEN jsonb_typeof((a.rolling_recommendation_context::jsonb) -> 'bounded_candidate_ids') = 'array'
-                THEN (a.rolling_recommendation_context::jsonb) -> 'bounded_candidate_ids'
+            WHEN jsonb_typeof(n.ctx -> 'bounded_candidate_ids') = 'array'
+                THEN n.ctx -> 'bounded_candidate_ids'
             ELSE '[]'::jsonb
         END
     ) WITH ORDINALITY AS cand(value, ordinality)
     WHERE a.rolling_recommendation_context IS NOT NULL
-      AND jsonb_typeof(a.rolling_recommendation_context::jsonb) = 'object'
+      AND jsonb_typeof(n.ctx) = 'object'
+      AND jsonb_typeof(cand.value) = 'number'
     ON CONFLICT (history_record_id, position) DO NOTHING;
 
     -- Refuse to drop a non-null JSON value the typed tables do not hold: no
@@ -359,7 +421,11 @@ BEGIN
             p_history_id,
             ((p_row -> 'rolling_recommendation_context') ->> 'schema_version')::integer,
             (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version',
-            (p_row -> 'rolling_recommendation_context') ->> 'control_mode',
+            COALESCE(
+                NULLIF((p_row -> 'rolling_recommendation_context') ->> 'control_mode', ''),
+                CASE WHEN (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version' = 'legacy'
+                     THEN 'legacy' ELSE 'contextual' END
+            ),
             ((p_row -> 'rolling_recommendation_context') ->> 'die_size')::integer,
             ((p_row -> 'rolling_recommendation_context') ->> 'selected_queue_position')::integer,
             ((p_row -> 'rolling_recommendation_context') ->> 'selected_index')::integer,
@@ -390,7 +456,9 @@ BEGIN
           AND jsonb_typeof(p_row -> 'rolling_recommendation_context') = 'object'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'schema_version') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'algorithm_version') = 'string'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'control_mode') = 'string'
+          AND (NOT ((p_row -> 'rolling_recommendation_context') ? 'control_mode')
+               OR jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'control_mode')
+                  IN ('string', 'null'))
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'die_size') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_queue_position') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_index') = 'number'
