@@ -177,13 +177,16 @@ beforeEach(() => {
     'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'refresh failed' } }),
   }
   for (const id of [1, 2, 101, 201]) {
+    // Threads 1/2 own issues 101/201; the issue-id loop below registers the
+    // issue routes, so the next-unread lookup must agree.
+    const threadIssueId = id === 1 ? 101 : id === 2 ? 201 : id
     handlers[`PATCH /api/v2/queue-entries/${id}`] = () => ({ data: {} })
     handlers[`POST /api/v2/threads/${id}/issues`] = () => ({
-      data: { issues: [{ id: 101, issue_number: '1' }], total_count: 1, page_size: 100, next_page_token: null },
+      data: { issues: [{ id: threadIssueId, issue_number: '1' }], total_count: 1, page_size: 100, next_page_token: null },
     })
     handlers[`GET /api/v2/threads/${id}/issues`] = () => ({
       data: {
-        issues: [{ id, thread_id: id, issue_number: '1', status: 'unread', position: 1, created_at: '2026-01-01T00:00:00Z', read_at: null }],
+        issues: [{ id: threadIssueId, thread_id: id, issue_number: '1', status: 'unread', position: 1, created_at: '2026-01-01T00:00:00Z', read_at: null }],
         total_count: 1, page_size: 100, next_page_token: null,
       },
     })
