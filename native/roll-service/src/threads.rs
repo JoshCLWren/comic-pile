@@ -231,8 +231,6 @@ pub struct ThreadListQuery {
     pub days: Option<i64>,
     /// Retired v1 filter: reject it instead of silently changing its meaning.
     pub collection_id: Option<String>,
-    /// Tag filter: comma-separated list of visible tag IDs (any-match).
-    pub tags: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,7 +239,6 @@ pub(crate) struct QueueCursor {
     search: String,
     browse: QueueBrowseFilter,
     values: Vec<String>,
-    tags: Vec<i32>,
 }
 
 fn bad_request(detail: &str) -> ApiError {
