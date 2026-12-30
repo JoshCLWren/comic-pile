@@ -163,7 +163,7 @@ function renderPage() {
 
 async function selectTwoIssues(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Select' }))
   await user.click(screen.getByRole('checkbox', { name: 'Select issue #1' }))
   await user.click(screen.getByRole('checkbox', { name: 'Select issue #2' }))
@@ -259,7 +259,7 @@ it('resets bulk selection on cross-thread navigation and starts clean on re-entr
   await user.click(screen.getByRole('button', { name: 'go to thread 1' }))
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Select' }))
   expect(screen.getByRole('checkbox', { name: 'Select issue #1' })).not.toBeChecked()
   expect(screen.getByRole('checkbox', { name: 'Select issue #2' })).not.toBeChecked()

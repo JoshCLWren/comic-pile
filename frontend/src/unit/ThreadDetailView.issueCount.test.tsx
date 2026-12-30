@@ -89,7 +89,7 @@ it('keeps the collapsed Issues count aligned with the expanded list when the sto
 
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#21')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #21 in X-men unlimited' })).toBeInTheDocument())
   expect(screen.getByText('Issues (2)')).toBeInTheDocument()
   expect(transport.calls('GET /api/v2/threads/1/issues')).toHaveLength(1)
 
