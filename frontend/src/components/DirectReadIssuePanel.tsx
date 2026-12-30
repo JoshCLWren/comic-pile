@@ -43,9 +43,13 @@ interface DirectReadIssuePanelProps {
  * consumes a pending random Roll offer. The reused provider and tag detail
  * components retain their own explicit edit actions; none run on open.
  *
- * The selected issue opens the same provider details a completed roll shows
- * (cover, summary, creators with roles, story arcs) plus that exact issue's
- * tags, so mappings and credits can be inspected without rolling first (#5751).
+ * Reader mode (`renderEditor` + `onCancel`, Roll's manual selection) presents
+ * the same workspace as a rolled result — one comic identity, one cover, the
+ * same rating and reading-context regions in the same two-region tracks — with
+ * the owned-issue picker kept as the genuine manual difference. Other callers
+ * keep the cover-forward layout, which opens the same provider details as a
+ * completed roll (cover, summary, creators with roles, story arcs) plus that
+ * exact issue's tags (#5751).
  */
 export function DirectReadIssuePanel({
   threadId,
