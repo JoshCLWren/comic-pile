@@ -1,0 +1,5 @@
+FACTORY_REVIEW_FINDINGS_V1='{"head":"e8e4d66a04e0e5e90f904928d9f473acbfea5c08","findings":[],"blockers":[]}'
+
+FACTORY_ACCEPTANCE_V1='{"issue":8272,"head":"e8e4d66a04e0e5e90f904928d9f473acbfea5c08","issue_digest":"d1b759a52c70ead68cb48e86d9de5dcb0b52211ad78a8493e7eecd0b726d6fd4","items":[{"id":"A1","status":"unverified","file":"","evidence":"","test":""},{"id":"A2","status":"unverified","file":"","evidence":"","test":""},{"id":"A3","status":"unverified","file":"","evidence":"","test":""},{"id":"A4","status":"unverified","file":"","evidence":"","test":""},{"id":"A5","status":"unverified","file":"","evidence":"","test":""},{"id":"A6","status":"unverified","file":"","evidence":"","test":""}]}'
+
+FACTORY_GATE_READY
