@@ -123,8 +123,8 @@ async fn deleting_an_issue_nulls_its_source_arc_link_and_keeps_the_journal_row()
         .query_one(
             "SELECT source_table, source_id, operation, reason, source_issue_id, issue_id \
              FROM reader_history_records \
-             WHERE source_table = 'issues' AND source_id = $1::bigint",
-            &[&issue_id],
+             WHERE source_table = 'issues' AND source_id = $1",
+            &[&i64::from(issue_id)],
         )
         .await
         .unwrap();
