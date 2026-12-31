@@ -138,8 +138,8 @@ async fn mapping_archives_survive_referenced_deletions() {
     let issue_mapping_id: i32 = one(
         &conn,
         "INSERT INTO issue_external_identity_mappings \
-         (issue_id, external_identity_id, status, created_at, updated_at, evidence_json) \
-         VALUES ($1, $2, 'confirmed', now(), now(), '{}'::json) RETURNING id",
+         (issue_id, external_identity_id, status, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', now(), now()) RETURNING id",
         &[&issue_id, &ext_issue_id],
     )
     .await;

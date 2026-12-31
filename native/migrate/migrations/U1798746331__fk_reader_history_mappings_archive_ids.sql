@@ -91,7 +91,6 @@ BEGIN
        AND NEW.created_at IS NOT DISTINCT FROM OLD.created_at
        AND NEW.updated_at IS NOT DISTINCT FROM OLD.updated_at
        AND NEW.rejection_reason IS NOT DISTINCT FROM OLD.rejection_reason
-       AND NEW.evidence_json IS NOT DISTINCT FROM OLD.evidence_json
        AND (NEW.id IS NOT DISTINCT FROM OLD.id OR (OLD.id IS NOT NULL AND NEW.id IS NULL))
        AND (NEW.issue_id IS NOT DISTINCT FROM OLD.issue_id OR (OLD.issue_id IS NOT NULL AND NEW.issue_id IS NULL))
        AND (NEW.external_identity_id IS NOT DISTINCT FROM OLD.external_identity_id OR (OLD.external_identity_id IS NOT NULL AND NEW.external_identity_id IS NULL))
@@ -481,7 +480,7 @@ BEGIN
         INSERT INTO public.reader_history_issue_mappings (
             history_record_id, reason, archived_at, id, issue_id,
             external_identity_id, status, evidence_source, confidence,
-            created_at, updated_at, rejection_reason, evidence_json
+            created_at, updated_at, rejection_reason
         ) VALUES (
             p_history_id, p_reason, p_archived_at,
             (SELECT m.id FROM public.issue_external_identity_mappings m WHERE m.id = (p_row ->> 'id')::integer),
@@ -492,8 +491,7 @@ BEGIN
             (p_row ->> 'confidence')::double precision,
             (p_row ->> 'created_at')::timestamptz,
             (p_row ->> 'updated_at')::timestamptz,
-            p_row ->> 'rejection_reason',
-            (p_row -> 'evidence_json')::json
+            p_row ->> 'rejection_reason'
         ) ON CONFLICT (history_record_id) DO NOTHING;
     ELSIF p_source_table = 'thread_external_series_mappings' THEN
         INSERT INTO public.reader_history_series_mappings (
