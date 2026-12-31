@@ -224,11 +224,7 @@ function QueueControlsInner({
               {filter.label}
             </button>
           ))}
-          <QueueTagFilterControl
-            tagIds={tagIds}
-            onToggleTag={onToggleTag}
-            onClearTags={onClearTags}
-          />
+
         </div>
         <div className="relative w-full md:w-auto">
           <input
