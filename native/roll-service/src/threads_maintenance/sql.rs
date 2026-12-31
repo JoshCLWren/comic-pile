@@ -319,6 +319,7 @@ fn upcoming_filter(browse: QueueBrowseFilter, param: &str) -> String {
 /// The three bound integer-array selections of one page statement. Every
 /// statement binds all three; filters that do not use a set apply the empty
 /// array as a no-op, which keeps the cursor placeholder positions stable.
+#[derive(Debug, Clone, Copy)]
 pub struct SetBinds<'a> {
     pub upcoming: &'a str,
     pub blocked: &'a str,
@@ -398,7 +399,18 @@ mod tests {
     use super::*;
 
     fn active_sql(browse: QueueBrowseFilter) -> String {
-        build_threads_sql("active", "t.title, t.id", "", "false", browse, "$8", "$9", "$10")
+        build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            browse,
+            SetBinds {
+                upcoming: "$8",
+                blocked: "$9",
+                tags: "$10",
+            },
+        )
     }
 
     #[test]

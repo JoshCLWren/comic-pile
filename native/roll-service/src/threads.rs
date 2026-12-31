@@ -1728,9 +1728,11 @@ mod tests {
             "",
             &blocked,
             QueueBrowseFilter::All,
-            "$8",
-            "$9",
-            "$10",
+            crate::threads_maintenance::SetBinds {
+                upcoming: "$8",
+                blocked: "$9",
+                tags: "$10",
+            },
         );
 
         let ranked = cte_body(&sql, "ranked");
@@ -1776,9 +1778,11 @@ mod tests {
                 "",
                 &blocked,
                 QueueBrowseFilter::All,
-                "$8",
-                "$9",
-                "$10",
+                crate::threads_maintenance::SetBinds {
+                    upcoming: "$8",
+                    blocked: "$9",
+                    tags: "$10",
+                },
             );
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
