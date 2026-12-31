@@ -139,6 +139,14 @@ async fn archive_links_use_set_null_and_survive_subject_deletion() {
     )
     .await
     .unwrap();
+    // The blocked-id children anchor on reader_history_threads, not the journal.
+    conn.execute(
+        "INSERT INTO reader_history_threads (history_record_id, reason, archived_at) \
+         VALUES ($1, 'test', NOW())",
+        &[&history_record_id],
+    )
+    .await
+    .unwrap();
 
     // Archive rows referencing live subjects.
     conn.execute(
