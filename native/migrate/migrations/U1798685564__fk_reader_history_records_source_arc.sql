@@ -362,6 +362,42 @@ BEGIN
 END;
 $$;
 
+-- Archive triggers that fire when a source subject is deleted must run BEFORE
+-- the delete: the new source-arc foreign keys reject a link to a row that no
+-- longer exists, and an AFTER DELETE trigger would insert a link to the very
+-- row it is removing.  Updating a subject removes nothing, so UPDATE triggers
+-- stay AFTER.
+DROP TRIGGER IF EXISTS tr_events_reader_history_delete ON public.events;
+CREATE TRIGGER tr_events_reader_history_delete
+    BEFORE DELETE ON public.events
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+DROP TRIGGER IF EXISTS tr_issue_identity_mappings_reader_history ON public.issue_external_identity_mappings;
+CREATE TRIGGER tr_issue_identity_mappings_reader_history_update
+    AFTER UPDATE OF issue_id ON public.issue_external_identity_mappings
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+CREATE TRIGGER tr_issue_identity_mappings_reader_history_delete
+    BEFORE DELETE ON public.issue_external_identity_mappings
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+DROP TRIGGER IF EXISTS tr_thread_series_mappings_reader_history ON public.thread_external_series_mappings;
+CREATE TRIGGER tr_thread_series_mappings_reader_history_update
+    AFTER UPDATE OF thread_id ON public.thread_external_series_mappings
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+CREATE TRIGGER tr_thread_series_mappings_reader_history_delete
+    BEFORE DELETE ON public.thread_external_series_mappings
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+DROP TRIGGER IF EXISTS tr_issue_metadata_corrections_reader_history ON public.issue_metadata_corrections;
+CREATE TRIGGER tr_issue_metadata_corrections_reader_history_delete
+    BEFORE DELETE ON public.issue_metadata_corrections
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+DROP TRIGGER IF EXISTS tr_issue_read_operation_items_reader_history ON public.issue_read_operation_items;
+CREATE TRIGGER tr_issue_read_operation_items_reader_history_delete
+    BEFORE DELETE ON public.issue_read_operation_items
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
 -- The events projection keys off the events arc column instead of the old
 -- polymorphic source_table/source_id pair.
 DROP VIEW IF EXISTS public.reader_history_events;
