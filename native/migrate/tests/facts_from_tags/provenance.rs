@@ -67,10 +67,19 @@ async fn admin_provenance_survives_transient_match_loss_and_ref_swaps_are_refuse
     let client = &mut f.client;
     let tags_before = tag_snapshot(client).await;
 
-    // A dedicated global tag with exactly one same-kind entity match.
+    // A dedicated global tag with exactly one same-kind entity match, assigned
+    // to a catalog-mapped issue so the review resolves a catalog subject.
     let hero = insert_entity(client, "character", "Temp Hero").await;
     let tag = insert_tag(client, "character:Temp Hero", "global", None).await;
-    assign_tag(client, tag, Some(f.catalog_issue_a), None).await;
+    let issue_a: i32 = client
+        .query_one(
+            "SELECT id FROM public.issues WHERE catalog_issue_id = $1 ORDER BY id LIMIT 1",
+            &[&f.catalog_issue_a],
+        )
+        .await
+        .expect("issue for the catalog issue")
+        .get(0);
+    assign_tag(client, tag, Some(issue_a), None).await;
 
     client
         .execute("SELECT public.facts_from_tags_review()", &[])
