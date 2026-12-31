@@ -322,14 +322,11 @@ pub(super) mod transaction_budget {
     // fix adds one more: a new order can block or free comics, so the commit
     // stores the reader's blocked flags with one set-based UPDATE. The
     // #8267 catalog-link adds one more: confirmed mappings are linked to
-    // shared catalog rows with one bounded CTE statement. The #8273 fix adds
-    // two more: the source-list adoption lock serializes concurrent commits
-    // before shared catalog writes, and the definition-key lock serializes
-    // equivalent definition creation. The recorded value is therefore 45, and
-    // a 46-command regression in either the fresh or the warm commit must fail
-    // here.
-    pub(super) const FRESH_MAX_COMMANDS: usize = 45;
-    pub(super) const WARM_MAX_COMMANDS: usize = 45;
+    // shared catalog rows with one bounded CTE statement. The recorded value
+    // is therefore 43, and a 44-command regression in either the fresh or the
+    // warm commit must fail here.
+    pub(super) const FRESH_MAX_COMMANDS: usize = 43;
+    pub(super) const WARM_MAX_COMMANDS: usize = 43;
 
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
     struct Recorder;

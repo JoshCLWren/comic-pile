@@ -67,17 +67,8 @@ pub async fn cover_pool(
     // Fetch one extra row so continuation is proven, not guessed. The reader
     // never sees the extra row.
     let fetch_limit = normalized.limit + 1;
-    let mut connection = db::checkout(&state).await?;
-    // The planner prices this multi-CTE cover pool above its real cost, so a
-    // production-shaped library can trigger JIT compilation and blow the 10s
-    // request deadline (#8294). `SET LOCAL` keeps the setting inside this read
-    // transaction, so it never reaches the pooled connection.
-    let transaction = connection.transaction().await.map_err(db::query_error)?;
-    transaction
-        .batch_execute("SET LOCAL jit = off")
-        .await
-        .map_err(db::query_error)?;
-    let rows = transaction
+    let connection = db::checkout(&state).await?;
+    let rows = connection
         .query(
             &*sql::COVER_POOL_SQL,
             &[
@@ -89,7 +80,6 @@ pub async fn cover_pool(
         )
         .await
         .map_err(db::query_error)?;
-    transaction.commit().await.map_err(db::query_error)?;
 
     let has_more = rows.len() > normalized.limit as usize;
     let items: Vec<CoverRef> = rows
