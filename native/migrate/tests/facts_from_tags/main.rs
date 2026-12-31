@@ -11,6 +11,7 @@
 //! cases stay on the report unchanged; replay is idempotent.
 
 mod fixture;
+mod provenance;
 
 use fixture::*;
 

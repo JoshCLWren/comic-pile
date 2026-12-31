@@ -247,11 +247,14 @@ BEGIN
     SELECT
         tag_id, tag_assignment_id, catalog_issue_id, catalog_series_id,
         entity_kind, tag_name, normalized_entity_name, reason, unique_entity_id,
-        CASE WHEN reason IN ('ready', 'copied') THEN gcd_source_ref END,
-        CASE WHEN reason IN ('ready', 'copied') THEN reviewed_by_user_id END,
-        CASE WHEN reason IN ('ready', 'copied') THEN reviewed_at END,
-        CASE WHEN reason = 'copied' THEN copied_fact_id END,
-        CASE WHEN reason = 'copied' THEN copied_at END
+        -- keep_admin_fields already carries the stored admin fields while the
+        -- tag name, kind and subject are unchanged, whatever the fresh reason
+        -- is; a changed identity proposes NULL and clears them (#8325 F1).
+        CASE WHEN keep_admin_fields THEN gcd_source_ref END,
+        CASE WHEN keep_admin_fields THEN reviewed_by_user_id END,
+        CASE WHEN keep_admin_fields THEN reviewed_at END,
+        CASE WHEN keep_admin_fields THEN copied_fact_id END,
+        CASE WHEN keep_admin_fields THEN copied_at END
     FROM reasoned
     ON CONFLICT (tag_id, tag_assignment_id) DO UPDATE SET
         subject_catalog_issue_id = EXCLUDED.subject_catalog_issue_id,
@@ -261,9 +264,9 @@ BEGIN
         normalized_entity_name = EXCLUDED.normalized_entity_name,
         reason = EXCLUDED.reason,
         unique_entity_id = EXCLUDED.unique_entity_id,
-        gcd_source_ref = COALESCE(EXCLUDED.gcd_source_ref, DELETED.gcd_source_ref),
-        reviewed_by_user_id = COALESCE(EXCLUDED.reviewed_by_user_id, DELETED.reviewed_by_user_id),
-        reviewed_at = COALESCE(EXCLUDED.reviewed_at, DELETED.reviewed_at),
+        gcd_source_ref = EXCLUDED.gcd_source_ref,
+        reviewed_by_user_id = EXCLUDED.reviewed_by_user_id,
+        reviewed_at = EXCLUDED.reviewed_at,
         copied_fact_id = EXCLUDED.copied_fact_id,
         copied_at = EXCLUDED.copied_at,
         updated_at = now();
@@ -292,8 +295,9 @@ $$;
 
 -- Copy one admin-reviewed, unambiguous same-kind tag fact with an established
 -- GCD source record key. Refuses private tags, ambiguous/missing entities,
--- stale reviews and blank provenance. Idempotent on replay; never writes a
--- tag, a tag assignment, or a new entity.
+-- stale reviews, blank provenance and a ref that differs from the one already
+-- recorded on the review row. Idempotent on replay; never writes a tag, a tag
+-- assignment, or a new entity.
 CREATE FUNCTION public.facts_from_tags_copy_reviewed(
     p_review_id bigint,
     p_admin_user_id integer,
@@ -338,6 +342,16 @@ BEGIN
     IF review.reason NOT IN ('ready', 'copied') THEN
         RAISE EXCEPTION 'tag copy review % is not copyable (reason: %)',
             p_review_id, review.reason;
+    END IF;
+
+    -- Never overwrite an already-recorded provenance ref with a different one:
+    -- a changed ref is an unverified assertion, not a correction (#8325 F1).
+    IF review.gcd_source_ref IS NOT NULL
+       AND btrim(review.gcd_source_ref) <> ''
+       AND btrim(review.gcd_source_ref) <> v_ref THEN
+        RAISE EXCEPTION
+            'tag copy review % already records GCD source ref %, refusing %',
+            p_review_id, btrim(review.gcd_source_ref), v_ref;
     END IF;
 
     SELECT t.scope, t.owner_user_id, t.name,

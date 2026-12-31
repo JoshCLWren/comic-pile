@@ -338,7 +338,7 @@ pub fn sqlstate_of(error: &tokio_postgres::Error) -> String {
         .unwrap_or_default()
 }
 
-async fn insert_entity(client: &Client, kind: &str, name: &str) -> i64 {
+pub async fn insert_entity(client: &Client, kind: &str, name: &str) -> i64 {
     client
         .query_one(
             "INSERT INTO public.entities (kind, display_name, normalized_name) \
@@ -350,7 +350,12 @@ async fn insert_entity(client: &Client, kind: &str, name: &str) -> i64 {
         .get(0)
 }
 
-async fn insert_tag(client: &Client, name: &str, scope: &str, owner_user_id: Option<i32>) -> i32 {
+pub async fn insert_tag(
+    client: &Client,
+    name: &str,
+    scope: &str,
+    owner_user_id: Option<i32>,
+) -> i32 {
     client
         .query_one(
             "INSERT INTO public.tags \
@@ -364,7 +369,12 @@ async fn insert_tag(client: &Client, name: &str, scope: &str, owner_user_id: Opt
         .get(0)
 }
 
-async fn assign_tag(client: &Client, tag_id: i32, issue_id: Option<i32>, thread_id: Option<i32>) {
+pub async fn assign_tag(
+    client: &Client,
+    tag_id: i32,
+    issue_id: Option<i32>,
+    thread_id: Option<i32>,
+) {
     client
         .execute(
             "INSERT INTO public.tag_assignments_arc \
