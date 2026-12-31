@@ -1,22 +1,23 @@
--- -- #7598 (issue #8313): reader_history_issues id/thread_id/catalog_issue_id/
--- -- merged_into_issue_id/global_issue_mapping_id are real foreign keys.
--- -- The typed archive rows are insert-only snapshots that must survive
--- -- deletion of the referenced live rows, so these links use
--- -- ON DELETE SET NULL: the archive row is kept and only the link is
--- -- dropped.
--- -- Column semantics (mirror of the live issues row):
--- --   id                  -> issues(id)
--- --   thread_id           -> threads(id)
--- --   catalog_issue_id    -> catalog_issues(id)
--- --   merged_into_issue_id -> issues(id)
--- --   global_issue_mapping_id -> global_comicvine_issue_mappings(id)
--- -- The legacy: #7598 comments on these columns are removed.
+-- #7598 (issue #8313): reader_history_issues id/thread_id/catalog_issue_id/
+-- merged_into_issue_id/global_issue_mapping_id are real foreign keys.
+-- The typed archive rows are insert-only snapshots that must survive
+-- deletion of the referenced live rows, so these links use
+-- ON DELETE SET NULL: the archive row is kept and only the link is
+-- dropped.
+-- Column semantics (mirror of the live issues row):
+--   id                  -> issues(id)
+--   thread_id           -> threads(id)
+--   catalog_issue_id    -> catalog_issues(id)
+--   merged_into_issue_id -> issues(id)
+--   global_issue_mapping_id -> global_comicvine_issue_mappings(id)
+-- The legacy: #7598 comments on these columns are removed.
 
 LOCK TABLE public.reader_history_issues IN SHARE ROW EXCLUSIVE MODE;
 
 -- Null dangling links (existing archive rows whose target rows are gone)
 -- so the new foreign keys can be added without violating them. The
 -- archive rows are kept; only the link is dropped.
+
 DO $$
 DECLARE
     v_id bigint;
@@ -29,34 +30,33 @@ BEGIN
     UPDATE public.reader_history_issues r
        SET id = NULL
      WHERE r.id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.issues t WHERE t.id = r.id)
+       AND NOT EXISTS (SELECT 1 FROM public.issues t WHERE t.id = r.id);
     GET DIAGNOSTICS v_id = ROW_COUNT;
     UPDATE public.reader_history_issues r
        SET thread_id = NULL
      WHERE r.thread_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = r.thread_id)
+       AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = r.thread_id);
     GET DIAGNOSTICS v_thread_id = ROW_COUNT;
     UPDATE public.reader_history_issues r
        SET catalog_issue_id = NULL
      WHERE r.catalog_issue_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.catalog_issues t WHERE t.id = r.catalog_issue_id)
+       AND NOT EXISTS (SELECT 1 FROM public.catalog_issues t WHERE t.id = r.catalog_issue_id);
     GET DIAGNOSTICS v_catalog_issue_id = ROW_COUNT;
     UPDATE public.reader_history_issues r
        SET merged_into_issue_id = NULL
      WHERE r.merged_into_issue_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.issues t WHERE t.id = r.merged_into_issue_id)
+       AND NOT EXISTS (SELECT 1 FROM public.issues t WHERE t.id = r.merged_into_issue_id);
     GET DIAGNOSTICS v_merged_into_issue_id = ROW_COUNT;
     UPDATE public.reader_history_issues r
        SET global_issue_mapping_id = NULL
      WHERE r.global_issue_mapping_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.global_comicvine_issue_mappings t WHERE t.id = r.global_issue_mapping_id)
+       AND NOT EXISTS (SELECT 1 FROM public.global_comicvine_issue_mappings t WHERE t.id = r.global_issue_mapping_id);
     GET DIAGNOSTICS v_global_issue_mapping_id = ROW_COUNT;
     PERFORM set_config('comic_pile.reader_history_maintenance', '', true);
-    RAISE NOTICE 'reader_history_issues unlinked: % id, thread_id, catalog_issue_id, merged_into_issue_id, global_issue_mapping_id',
+    RAISE NOTICE 'reader_history_issues unlinked: % id, % thread_id, % catalog_issue_id, % merged_into_issue_id, % global_issue_mapping_id',
         v_id, v_thread_id, v_catalog_issue_id, v_merged_into_issue_id, v_global_issue_mapping_id;
 END
 $$;
-
 
 CREATE OR REPLACE FUNCTION public.reader_history_issues_immutable()
 RETURNS trigger
@@ -106,7 +106,6 @@ DROP TRIGGER tr_reader_history_issues_immutable ON public.reader_history_issues;
 CREATE TRIGGER tr_reader_history_issues_immutable
     BEFORE UPDATE OR DELETE ON public.reader_history_issues
     FOR EACH ROW EXECUTE FUNCTION public.reader_history_issues_immutable();
-;
 
 ALTER TABLE public.reader_history_issues
     ADD CONSTRAINT reader_history_issues_id_fkey
@@ -130,7 +129,6 @@ CREATE INDEX ix_reader_history_issues_merged_into_issue_id_fk
     ON public.reader_history_issues(merged_into_issue_id);
 CREATE INDEX ix_reader_history_issues_global_issue_mapping_id_fk
     ON public.reader_history_issues(global_issue_mapping_id);
-
 
 COMMENT ON COLUMN public.reader_history_issues.id IS NULL;
 COMMENT ON COLUMN public.reader_history_issues.thread_id IS NULL;
@@ -475,5 +473,4 @@ BEGIN
 EXCEPTION WHEN others THEN
     RAISE WARNING 'reader history typed archive skipped % row %: %', p_source_table, p_history_id, SQLERRM;
 END;
-$function$
-;
+$function$;

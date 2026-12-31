@@ -1,24 +1,25 @@
--- -- #7598 (issue #8313): reader_history_threads id/user_id/catalog_series_id/
--- -- global_series_mapping_id/queue_exclusion_group_id/next_unread_issue_id
--- -- are real foreign keys.
--- -- The typed archive rows are insert-only snapshots that must survive
--- -- deletion of the referenced live rows, so these links use
--- -- ON DELETE SET NULL: the archive row is kept and only the link is
--- -- dropped.
--- -- Column semantics (mirror of the live threads row):
--- --   id                     -> threads(id)
--- --   user_id                -> users(id)
--- --   catalog_series_id      -> catalog_series(id)
--- --   global_series_mapping_id -> global_comicvine_series_mappings(id)
--- --   queue_exclusion_group_id -> queue_exclusion_groups(id)
--- --   next_unread_issue_id   -> issues(id)
--- -- The legacy: #7598 comments on these columns are removed.
+-- #7598 (issue #8313): reader_history_threads id/user_id/catalog_series_id/
+-- global_series_mapping_id/queue_exclusion_group_id/next_unread_issue_id
+-- are real foreign keys.
+-- The typed archive rows are insert-only snapshots that must survive
+-- deletion of the referenced live rows, so these links use
+-- ON DELETE SET NULL: the archive row is kept and only the link is
+-- dropped.
+-- Column semantics (mirror of the live threads row):
+--   id                     -> threads(id)
+--   user_id                -> users(id)
+--   catalog_series_id      -> catalog_series(id)
+--   global_series_mapping_id -> global_comicvine_series_mappings(id)
+--   queue_exclusion_group_id -> queue_exclusion_groups(id)
+--   next_unread_issue_id   -> issues(id)
+-- The legacy: #7598 comments on these columns are removed.
 
 LOCK TABLE public.reader_history_threads IN SHARE ROW EXCLUSIVE MODE;
 
 -- Null dangling links (existing archive rows whose target rows are gone)
 -- so the new foreign keys can be added without violating them. The
 -- archive rows are kept; only the link is dropped.
+
 DO $$
 DECLARE
     v_id bigint;
@@ -32,39 +33,38 @@ BEGIN
     UPDATE public.reader_history_threads r
        SET id = NULL
      WHERE r.id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = r.id)
+       AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = r.id);
     GET DIAGNOSTICS v_id = ROW_COUNT;
     UPDATE public.reader_history_threads r
        SET user_id = NULL
      WHERE r.user_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.users t WHERE t.id = r.user_id)
+       AND NOT EXISTS (SELECT 1 FROM public.users t WHERE t.id = r.user_id);
     GET DIAGNOSTICS v_user_id = ROW_COUNT;
     UPDATE public.reader_history_threads r
        SET catalog_series_id = NULL
      WHERE r.catalog_series_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.catalog_series t WHERE t.id = r.catalog_series_id)
+       AND NOT EXISTS (SELECT 1 FROM public.catalog_series t WHERE t.id = r.catalog_series_id);
     GET DIAGNOSTICS v_catalog_series_id = ROW_COUNT;
     UPDATE public.reader_history_threads r
        SET global_series_mapping_id = NULL
      WHERE r.global_series_mapping_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.global_comicvine_series_mappings t WHERE t.id = r.global_series_mapping_id)
+       AND NOT EXISTS (SELECT 1 FROM public.global_comicvine_series_mappings t WHERE t.id = r.global_series_mapping_id);
     GET DIAGNOSTICS v_global_series_mapping_id = ROW_COUNT;
     UPDATE public.reader_history_threads r
        SET queue_exclusion_group_id = NULL
      WHERE r.queue_exclusion_group_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.queue_exclusion_groups t WHERE t.id = r.queue_exclusion_group_id)
+       AND NOT EXISTS (SELECT 1 FROM public.queue_exclusion_groups t WHERE t.id = r.queue_exclusion_group_id);
     GET DIAGNOSTICS v_queue_exclusion_group_id = ROW_COUNT;
     UPDATE public.reader_history_threads r
        SET next_unread_issue_id = NULL
      WHERE r.next_unread_issue_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.issues t WHERE t.id = r.next_unread_issue_id)
+       AND NOT EXISTS (SELECT 1 FROM public.issues t WHERE t.id = r.next_unread_issue_id);
     GET DIAGNOSTICS v_next_unread_issue_id = ROW_COUNT;
     PERFORM set_config('comic_pile.reader_history_maintenance', '', true);
-    RAISE NOTICE 'reader_history_threads unlinked: % id, user_id, catalog_series_id, global_series_mapping_id, queue_exclusion_group_id, next_unread_issue_id',
+    RAISE NOTICE 'reader_history_threads unlinked: % id, % user_id, % catalog_series_id, % global_series_mapping_id, % queue_exclusion_group_id, % next_unread_issue_id',
         v_id, v_user_id, v_catalog_series_id, v_global_series_mapping_id, v_queue_exclusion_group_id, v_next_unread_issue_id;
 END
 $$;
-
 
 CREATE OR REPLACE FUNCTION public.reader_history_threads_immutable()
 RETURNS trigger
@@ -123,7 +123,6 @@ DROP TRIGGER tr_reader_history_threads_immutable ON public.reader_history_thread
 CREATE TRIGGER tr_reader_history_threads_immutable
     BEFORE UPDATE OR DELETE ON public.reader_history_threads
     FOR EACH ROW EXECUTE FUNCTION public.reader_history_threads_immutable();
-;
 
 ALTER TABLE public.reader_history_threads
     ADD CONSTRAINT reader_history_threads_id_fkey
@@ -151,7 +150,6 @@ CREATE INDEX ix_reader_history_threads_queue_exclusion_group_id_fk
     ON public.reader_history_threads(queue_exclusion_group_id);
 CREATE INDEX ix_reader_history_threads_next_unread_issue_id_fk
     ON public.reader_history_threads(next_unread_issue_id);
-
 
 COMMENT ON COLUMN public.reader_history_threads.id IS NULL;
 COMMENT ON COLUMN public.reader_history_threads.user_id IS NULL;
@@ -498,5 +496,4 @@ BEGIN
 EXCEPTION WHEN others THEN
     RAISE WARNING 'reader history typed archive skipped % row %: %', p_source_table, p_history_id, SQLERRM;
 END;
-$function$
-;
+$function$;
