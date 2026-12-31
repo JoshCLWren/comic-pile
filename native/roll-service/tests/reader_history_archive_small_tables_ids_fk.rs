@@ -192,7 +192,7 @@ async fn archive_links_use_set_null_and_survive_subject_deletion() {
     // Before deletion, every link points at a live subject.
     for &(table, column, _, _) in LINKS {
         assert!(
-            !column_is_null(conn, table, column, history_record_id).await,
+            !column_is_null(&conn, table, column, history_record_id).await,
             "{table}.{column} should reference its live subject before deletion"
         );
     }
@@ -207,7 +207,7 @@ async fn archive_links_use_set_null_and_survive_subject_deletion() {
     // Every archive row is still present.
     for table in TABLES {
         assert!(
-            archive_row_exists(conn, table, history_record_id).await,
+            archive_row_exists(&conn, table, history_record_id).await,
             "archive row in {table} must survive subject deletion"
         );
     }
@@ -215,7 +215,7 @@ async fn archive_links_use_set_null_and_survive_subject_deletion() {
     // Every id link has been nulled (SET NULL); the archive row itself is kept.
     for &(table, column, _, _) in LINKS {
         assert!(
-            column_is_null(conn, table, column, history_record_id).await,
+            column_is_null(&conn, table, column, history_record_id).await,
             "{table}.{column} should be nulled after its subject is deleted"
         );
     }
