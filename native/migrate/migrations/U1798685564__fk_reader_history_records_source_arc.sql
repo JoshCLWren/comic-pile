@@ -428,8 +428,10 @@ CREATE TRIGGER tr_issue_read_operation_items_reader_history_delete
     BEFORE DELETE ON public.issue_read_operation_items
     FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
 
--- The events projection keys off the events arc column instead of the old
--- polymorphic source_table/source_id pair; its columns are unchanged.
+-- The events projection keys off the typed events archive, which holds one row
+-- per archived event history record.  The inner join already isolates events,
+-- so no source-link filter is needed: source links are nulled when their
+-- subject is deleted, and the archive rows (and the projection) must survive.
 DROP VIEW IF EXISTS public.reader_history_events;
 CREATE VIEW public.reader_history_events AS
 SELECT r.id AS history_id,
@@ -446,8 +448,7 @@ SELECT r.id AS history_id,
        e.archived_at AS recorded_at
 FROM public.reader_history_records AS r
 JOIN public.reader_history_events_archive AS e
-  ON e.history_record_id = r.id
-WHERE r.source_events_id IS NOT NULL;
+  ON e.history_record_id = r.id;
 
 -- The polymorphic link columns are replaced by the constrained arc columns
 -- above. Dropping source_id also removes its legacy: #7598 comment; row_data

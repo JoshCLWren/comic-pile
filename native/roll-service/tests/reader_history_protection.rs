@@ -143,7 +143,7 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
         .query_one(
             "SELECT t.title FROM reader_history_threads t \
                  JOIN reader_history_records r ON r.id = t.history_record_id \
-                 WHERE r.source_threads_id = $1::int",
+                 WHERE t.id = $1::int",
             &[&seeded.thread_id],
         )
         .await
@@ -196,8 +196,9 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
         .unwrap();
     let retained: i64 = conn
         .query_one(
-            "SELECT count(*) FROM reader_history_records \
-             WHERE source_events_id = $1::int",
+            "SELECT count(*) FROM reader_history_records r \
+             JOIN reader_history_events_archive e ON e.history_record_id = r.id \
+             WHERE e.id = $1::int",
             &[&event_id],
         )
         .await
