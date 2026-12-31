@@ -113,7 +113,7 @@ async fn concurrent_reviews_and_copies_of_the_same_fact_serialize_without_deadlo
     assert_eq!(refusals.len(), 1, "the sibling for the same fact refuses");
     assert_eq!(sqlstate_of(&refusals[0]), "P0001", "{:?}", refusals[0]);
     assert!(
-        refusals[0].to_string().contains("already_in_facts"),
+        format!("{:?}", refusals[0]).contains("already_in_facts"),
         "{:?}",
         refusals[0]
     );
