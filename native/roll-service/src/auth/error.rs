@@ -2,6 +2,7 @@
 
 use axum::{http::StatusCode, response::IntoResponse};
 use serde::Serialize;
+use std::time::Instant;
 
 /// Authentication failures. Messages are stable and contain no secrets.
 #[derive(Debug, thiserror::Error)]
