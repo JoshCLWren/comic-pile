@@ -142,7 +142,23 @@ async fn concurrent_reviews_and_copies_of_the_same_fact_serialize_without_deadlo
         "sibling copies share one fact row"
     );
     assert_eq!(reason_count(client, "copied").await, 1);
-    assert_eq!(reason_count(client, "already_in_facts").await, 2);
+    let ben_reasons: Vec<(i64, String)> = client
+        .query(
+            "SELECT r.id, r.reason FROM public.fact_tag_copy_reviews r \
+             JOIN public.tags t ON t.id = r.tag_id \
+             WHERE t.name = 'character:Ben Urich' ORDER BY r.id",
+            &[],
+        )
+        .await
+        .expect("ben reasons")
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        reason_count(client, "already_in_facts").await,
+        2,
+        "ben review reasons: {ben_reasons:?}"
+    );
     assert_eq!(tag_snapshot(client).await, tags_before);
 
     f.cleanup().await;
