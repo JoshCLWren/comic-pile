@@ -38,14 +38,14 @@ afterEach(() => {
 function renderControl(tagIds: number[] = []) {
   const onToggleTag = vi.fn()
   const onClearTags = vi.fn()
-  render(
+  const utils = render(
     <QueueTagFilterControl
       tagIds={tagIds}
       onToggleTag={onToggleTag}
       onClearTags={onClearTags}
     />,
   )
-  return { onToggleTag, onClearTags }
+  return { ...utils, onToggleTag, onClearTags }
 }
 
 async function openPanel() {
@@ -105,12 +105,15 @@ describe('QueueTagFilterControl (#8277)', () => {
       'Matching any selected tag.',
     )
 
-    const chips = within(panel).getAllByTestId('queue-tag-filter-selected')
+    const chips = await within(panel).findAllByTestId('queue-tag-filter-selected')
     expect(chips).toHaveLength(2)
-    expect(chips[0]).toHaveTextContent('Physical')
-    expect(chips[1]).toHaveTextContent('Horror')
+    // The selected chips resolve their names from the catalog, not raw ids.
+    await waitFor(() => expect(chips[0]).toHaveTextContent('Physical'))
+    await waitFor(() => expect(chips[1]).toHaveTextContent('Horror'))
 
-    fireEvent.click(within(chips[0]).getByRole('button', { name: 'Remove Physical tag filter' }))
+    fireEvent.click(
+      within(chips[0]).getByRole('button', { name: 'Remove Physical tag filter' }),
+    )
     expect(onToggleTag).toHaveBeenCalledWith(1)
   })
 
@@ -121,45 +124,52 @@ describe('QueueTagFilterControl (#8277)', () => {
     expect(onClearTags).toHaveBeenCalledTimes(1)
   })
 
-  it('distinguishes loading, failure and an empty catalog', async () => {
-    let rejectList = false
-    listTags.mockImplementation(async () => {
-      if (rejectList) throw new Error('offline')
-      return { tags: [] }
-    })
-    const { unmount } = renderControl()
-    const panel = await openPanel()
-    // The catalog resolves empty: an honest empty state, not a silent list.
-    await screen.findByTestId('queue-tag-filter-empty')
-    unmount()
+  it('distinguishes loading, an empty catalog and a failed load', async () => {
+    // A pending catalog read keeps the loading state visible.
+    listTags.mockImplementation(() => new Promise(() => undefined))
+    const loading = renderControl()
+    await openPanel()
+    expect(screen.getByTestId('queue-tag-filter-loading')).toBeInTheDocument()
+    loading.unmount()
 
-    rejectList = true
+    // An empty catalog resolves to an honest empty state, not a silent list.
+    listTags.mockResolvedValue({ tags: [] })
+    const empty = renderControl()
+    await openPanel()
+    await screen.findByTestId('queue-tag-filter-empty')
+    empty.unmount()
+
+    // A failed catalog read offers a retry instead of pretending emptiness.
+    listTags.mockRejectedValue(new Error('offline'))
     renderControl()
     await openPanel()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Tag list failed to load.')
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(listTags).toHaveBeenCalled())
+    await waitFor(() => expect(listTags).toHaveBeenCalledTimes(3))
   })
 
   it('narrows the tag list through the debounced search', async () => {
     const user = userEvent.setup()
     listTags.mockImplementation(async (search?: string) => ({
-      tags: search ? TAGS.filter((tag) => tag.name.toLowerCase().includes(search.toLowerCase())) : TAGS,
+      tags: search
+        ? TAGS.filter((tag) => tag.name.toLowerCase().includes(search.toLowerCase()))
+        : TAGS,
     }))
     renderControl()
     const panel = await openPanel()
     await within(panel).findAllByTestId('queue-tag-filter-option')
 
     await user.type(screen.getByTestId('queue-tag-filter-search'), 'hor')
-    const narrowed = await within(panel).findAllByTestId('queue-tag-filter-option')
-    await waitFor(() => expect(narrowed).toHaveLength(1))
-    expect(narrowed[0]).toHaveTextContent('Horror')
+    await waitFor(() =>
+      expect(within(panel).queryAllByTestId('queue-tag-filter-option')).toHaveLength(1),
+    )
+    expect(within(panel).getByTestId('queue-tag-filter-option')).toHaveTextContent('Horror')
     expect(listTags).toHaveBeenCalledWith('hor')
   })
 
   it('never reads or writes Roll\u2019s saved tag filters', async () => {
-    const { onToggleTag } = renderControl()
+    const { onToggleTag } = renderControl([1])
     const panel = await openPanel()
     const options = await within(panel).findAllByTestId('queue-tag-filter-option')
     fireEvent.click(options[0])
