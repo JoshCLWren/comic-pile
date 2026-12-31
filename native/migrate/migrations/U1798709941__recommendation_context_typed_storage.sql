@@ -1163,7 +1163,7 @@ BEGIN
             || CASE WHEN c.has_selected_weight THEN jsonb_build_object('selected_weight', to_jsonb(c.selected_weight)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_bandwidth THEN jsonb_build_object('bandwidth', to_jsonb(c.bandwidth)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_bandwidth_source THEN jsonb_build_object('bandwidth_source', to_jsonb(c.bandwidth_source)) ELSE '{}'::jsonb END
-            || CASE WHEN c.has_bandwidth_confidence THEN jsonb_build_object('bandwidth_confidence', to_jsonb(c.bandwidth_confidence)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_bandwidth_confidence THEN jsonb_build_object('bandwidth_confidence', to_jsonb(c.bandwidth_confidence::numeric)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_random_bypass THEN jsonb_build_object('random_bypass', to_jsonb(c.random_bypass)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_balanced_neutrality THEN jsonb_build_object('balanced_neutrality', to_jsonb(c.balanced_neutrality)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_algorithm_version THEN jsonb_build_object('algorithm_version', to_jsonb(c.algorithm_version)) ELSE '{}'::jsonb END
