@@ -818,9 +818,11 @@ pub(crate) async fn list_excluded_page(
         requested_sort
     };
     let search = normalize_search(raw_search);
+    // The excluded shelf has no tag filter surface (#8277 scopes the filter to
+    // the active queue), so it always continues under an empty selection.
     let cursor = page_token
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
+        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All, &[]))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _excluded_count, _list_names, rows) = query_page(
         state,
@@ -833,6 +835,7 @@ pub(crate) async fn list_excluded_page(
         cursor.as_ref(),
         "excluded",
         QueueBrowseFilter::All,
+        &[],
     )
     .await?;
     validate_auth(claims, &auth)?;
@@ -844,6 +847,7 @@ pub(crate) async fn list_excluded_page(
                 sort: sort.to_string(),
                 search,
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: match sort {
                     "title" => vec![last.title.clone(), last.id.to_string()],
                     _ => vec![
