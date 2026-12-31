@@ -12,20 +12,40 @@ import type { DieStateResponse } from '../../../services/rollResourcesApi'
 
 /**
  * Presentation shared by both renderings of the one Go to My Comics action
- * (#6671, renamed by #7543). The header keeps it on desktop and in manual
- * Rate; the winning Rate stage renders the same control over the cover on
- * phones, where #6663 can put a scrim behind it. Each call site owns only its
+ * (#6671, renamed by #7543). The header keeps it on desktop; the Rate stage
+ * (rolled result or manual selection) renders the same control over the cover
+ * on phones, where #6663 can put a scrim behind it. Each call site owns only its
  * responsive display/position, so the two renderings cannot drift apart while
  * exactly one of them is exposed at any width.
  */
 export const ROLL_BACK_ACTION_CLASSES =
   'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-primary)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-comic-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
 
+/**
+ * The single phone Back control over the Rate stage's cover (#6671), shared
+ * by the rolled result and the manual reading workspace (#8285). Both use the
+ * exact same markup and breakpoint so neither copy can drift apart.
+ */
+export function RollStageBackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid="roll-rate-back-to-queue"
+      className={`absolute left-3 top-3 z-20 flex ${ROLL_BACK_ACTION_CLASSES} md:hidden`}
+    >
+      <span aria-hidden="true" className="text-xs">
+        &larr;
+      </span>
+      Go to My Comics
+    </button>
+  )
+}
+
 interface RollHeaderProps {
   currentDie: number
   pool: RollPoolThread[]
   isRatingView: boolean
-  manualRead?: boolean
   setDiePending: boolean
   onSetDie: (die: number) => Promise<boolean> | boolean
   onOpenOverride: () => void
@@ -85,7 +105,6 @@ export function RollHeader({
   currentDie,
   pool,
   isRatingView,
-  manualRead = false,
   setDiePending,
   onSetDie,
   onOpenOverride,
@@ -100,8 +119,9 @@ export function RollHeader({
   // #6671: while the winning cover owns Rate, the phone copy of the queue
   // action lives on the Rate stage instead of here, so the header action is
   // display-only below `md` (the same CSS breakpoint the stage copy uses).
-  // Desktop and manual Rate keep the header action exactly where it is.
-  const backActionOnCover = isRatingView && !manualRead
+  // Desktop keeps the header action exactly where it is. The manual reading
+  // workspace carries the same stage copy, so it behaves the same at every width.
+  const backActionOnCover = isRatingView
   // Scoped ladder is authoritative when present; the static ladder remains
   // the fallback while the die-state query settles or fails.
   const effectiveLadder =
