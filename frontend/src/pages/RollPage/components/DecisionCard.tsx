@@ -90,6 +90,8 @@ export function DecisionCard({
     ? `${threadTitle} #${String(ratedNumber).replace(/^#/, '')}` : threadTitle ?? 'this comic'
   const dieChange = predictedDie === currentDie ? 'Your next die stays the same size.'
     : predictedDie < currentDie ? 'Your next die gets smaller.' : 'Your next die gets bigger.'
+  // #8338: a manual save is a real rating, so the manual workspace reports the
+  // same die outcome as a rolled result instead of promising no move.
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
   const stopReading = useStopReadingDialog()
 
@@ -190,7 +192,7 @@ export function DecisionCard({
             {rating === null ? '–' : rating.toFixed(1)}
           </p>
           {!embeddedReader && <p className="text-[13px] font-bold text-[var(--theme-text-muted)]">
-            {manual ? `d${currentDie} stays unchanged` : <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>}
+            <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>
           </p>}
         </div>
       </div>
@@ -221,7 +223,11 @@ export function DecisionCard({
       <p id="queue-effect" className="text-[13px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
         {rating === null
           ? 'Pick a rating first.'
-          : embeddedReader ? 'Ready to save.' : manual ? 'Keeps your position in My Comics and any pending roll unchanged.' : <>
+          : embeddedReader ? 'Ready to save.' : manual ? <>
+            Steps your die like any rating.{' '}
+            <span>Keeps your position in My Comics and any pending roll unchanged.</span>{' '}
+            {dieChange}
+          </> : <>
             Rate {ratedComic} to finish.{' '}
             <span>{isLastIssue ? 'Finishes this series and removes it from My Comics.' : queueConsequence(rating, likedThreshold)}</span>{' '}
             {dieChange}

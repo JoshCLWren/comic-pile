@@ -239,8 +239,8 @@ export function ComicIssueAvailability({ advisory }: { advisory: string | null |
 
 /**
  * Shared 0.5–5.0 rating slider. DecisionCard (Roll) and the manual editor both
- * render this control; the die/queue consequence copy stays in DecisionCard
- * so manual mode never promises Roll-only effects.
+ * render this control; each surface states its own committed effects — a Roll
+ * completion also repositions the queue, a direct save never does (#8338).
  */
 export interface ComicIssueCardProps {
   /** Canonical owned issue id — every surface of this card refers to it. */
@@ -299,8 +299,10 @@ export interface ComicIssueCardProps {
  * issue through the shared `useComicIssueActions` write path. The actions are
  * never disabled by availability, blocked, hold, inactive, excluded, later or
  * queue membership. Opening the editor writes nothing; Save commits one direct
- * write with no die/queue effects. The mapping control (#4450) is composed
- * when `showMapping` so an unmapped issue stays readable. It remains available
+ * write: a committed rating steps the die and refreshes reading state wherever
+ * the read started (#8338), while the queue placement and any pending Roll
+ * offer stay unchanged. The mapping control (#4450) is composed when
+ * `showMapping` so an unmapped issue stays readable. It remains available
  * while the rating editor is open; mapping refreshes never replace the draft.
  */
 export function ComicIssueCard({
@@ -548,7 +550,9 @@ export function ComicIssueCard({
               Cancel
             </button>
           </div>
-          <p className="text-xs text-[var(--theme-text-dim)]">Direct read only — does not change the die or My Comics.</p>
+          <p className="text-xs text-[var(--theme-text-dim)]" data-testid="comic-issue-rating-effect">
+            Saving a rating updates your die, reading order and My Comics.
+          </p>
           {editor.draftRating === null && (
             <p id={ratingReasonId} className="text-xs font-bold text-[var(--theme-text-muted)]">Pick a rating first.</p>
           )}
