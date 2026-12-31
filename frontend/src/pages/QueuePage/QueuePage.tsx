@@ -1,4 +1,5 @@
-import { useCallback } from 'react'
+import { useCallback, useContext } from 'react'
+import { AuthContext } from '../../contexts/AuthContext'
 import { useRollNudge } from './useRollNudge'
 import { useQueueCompletedSearch } from './useQueueCompletedSearch'
 import LoadingSpinner from '../../components/LoadingSpinner'
@@ -46,10 +47,14 @@ import DataSourceCredit, { comicVineSource } from '../../components/DataSourceCr
  * never introduced.
  */
 export default function QueuePage() {
-  const browse = useQueueBrowseState()
-  const { sortBy, searchQuery, browseFilter, isSearching, isFiltering } = browse
+  // The tag selection is stored under the signed-in reader's own key (#8277);
+  // a degraded pre-auth mount keeps the sessionless bucket until auth settles.
+  const auth = useContext(AuthContext)
+  const browse = useQueueBrowseState(auth?.user?.id ?? null)
+  const { sortBy, searchQuery, browseFilter, tagIds, isSearching, isFiltering, isTagFiltering } =
+    browse
 
-  const queueLoader = useQueueThreads(searchQuery, sortBy, undefined, browseFilter)
+  const queueLoader = useQueueThreads(searchQuery, sortBy, undefined, browseFilter, tagIds)
   const {
     data: threads,
     isPending,
