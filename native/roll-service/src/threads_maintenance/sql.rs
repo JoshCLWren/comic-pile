@@ -323,6 +323,11 @@ fn upcoming_filter(browse: QueueBrowseFilter, param: &str) -> String {
 /// rendered rows, the display ranks and both totals to derive from the same
 /// queue predicate; `#6204` requires the row predicate, filtered count and
 /// maintenance summary to derive from the same issue-level filter.
+///
+/// Eight inputs is one over clippy's default; they are distinct SQL template
+/// fragments/placeholders that don't naturally group into fewer arguments, so
+/// the rule is allowed here rather than inventing a carrier struct.
+#[allow(clippy::too_many_arguments)]
 pub fn build_threads_sql(
     status: &str,
     order: &str,
