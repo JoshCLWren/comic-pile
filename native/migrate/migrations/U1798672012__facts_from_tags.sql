@@ -9,12 +9,20 @@
 -- Owner clarification on #8271 (2026-12-29): this data move is Claude/admin
 -- work, not an automatic production migration. Run
 -- `public.facts_from_tags_review()` to list every character:/team:/arc: tag
--- assignment with its skip reason and candidate entities. Only after an admin
--- confirms a single unambiguous same-kind entity and an established GCD record
--- key, call
+-- assignment with its skip reason and candidate entities. A row reaches
+-- 'ready' only after an admin first annotates it with an established GCD
+-- record key and re-runs the review:
+--   UPDATE public.fact_tag_copy_reviews
+--      SET gcd_source_ref = '<established GCD record key>'
+--    WHERE id = <review_id>;
+--   SELECT public.facts_from_tags_review();
+-- Without that annotation step the row stays 'missing_gcd_provenance' and the
+-- copy function refuses. Only after an admin confirms a single unambiguous
+-- same-kind entity and the row is 'ready', call
 -- `public.facts_from_tags_copy_reviewed(review_id, admin_user_id, gcd_source_ref)`
--- in a guarded transaction. Private tags, ambiguous names, missing entities,
--- unproven provenance and unmapped subjects stay on the report and unchanged.
+-- with the same ref recorded on the row, in a guarded transaction. Private
+-- tags, ambiguous names, missing entities, unproven provenance and unmapped
+-- subjects stay on the report and unchanged.
 
 CREATE TABLE public.fact_tag_copy_reviews (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -51,23 +59,35 @@ CREATE TABLE public.fact_tag_copy_reviews (
         )),
     -- The unique-entity completeness of a review is re-derived live by
     -- facts_from_tags_review() and enforced by facts_from_tags_copy_reviewed();
-    -- the static shape only pairs the reviewer fields and requires a non-blank
-    -- GCD ref, so an admin annotation survives a temporary loss of the entity
-    -- match instead of being deleted (#8325 review F1).
+    -- the static shape only pairs the review timestamp with a non-blank GCD
+    -- ref, so an admin annotation survives a temporary loss of the entity
+    -- match instead of being deleted (#8325 review F1). The reviewer id is
+    -- deliberately not required alongside reviewed_at: reviewed_by_user_id is
+    -- ON DELETE SET NULL, so deleting the reviewer must null the id and keep
+    -- the timestamp and GCD ref as the audit record, not fail the delete.
+    -- facts_from_tags_copy_reviewed() still sets reviewer, timestamp and ref
+    -- together; a NULL reviewer with a timestamp is only the post-deletion
+    -- state.
     CONSTRAINT fact_tag_copy_reviews_review_shape
         CHECK (
             (reviewed_by_user_id IS NULL AND reviewed_at IS NULL)
-            OR (reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL
+            OR (reviewed_at IS NOT NULL
                 AND gcd_source_ref IS NOT NULL AND btrim(gcd_source_ref) <> '')
         ),
-    -- A completed copy record is paired and always names its reviewer; whether
-    -- the row is currently copyable is the derived reason's job, so the record
-    -- also survives a temporary loss of the entity match (#8325 review F1).
+    -- A completed copy record pairs its timestamp with a non-blank GCD ref;
+    -- whether the row is currently copyable is the derived reason's job, so
+    -- the record also survives a temporary loss of the entity match (#8325
+    -- review F1). Neither the copied fact nor the reviewer is required
+    -- alongside copied_at: both are ON DELETE SET NULL, so deleting the
+    -- copied fact or the reviewer after a copy must null that id and keep
+    -- copied_at (and the GCD ref) as the audit record, not fail the delete.
+    -- facts_from_tags_copy_reviewed() still sets fact, timestamp, reviewer
+    -- and ref together.
     CONSTRAINT fact_tag_copy_reviews_copy_shape
         CHECK (
             (copied_fact_id IS NULL AND copied_at IS NULL)
-            OR (copied_fact_id IS NOT NULL AND copied_at IS NOT NULL
-                AND reviewed_by_user_id IS NOT NULL)
+            OR (copied_at IS NOT NULL
+                AND gcd_source_ref IS NOT NULL AND btrim(gcd_source_ref) <> '')
         )
 );
 
