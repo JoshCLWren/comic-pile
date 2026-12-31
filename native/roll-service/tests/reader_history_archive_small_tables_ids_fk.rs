@@ -8,7 +8,6 @@
 mod reader_history;
 
 use reader_history::setup;
-use std::collections::HashSet;
 
 /// The six archive table families in scope for #8314.
 const TABLES: &[&str] = &[
@@ -83,7 +82,7 @@ async fn no_legacy_7598_marker(conn: &deadpool_postgres::Object) {
                 .unwrap()
                 .map(|row| row.get::<_, Option<String>>(0))
                 .flatten();
-            let present = comment.map_or(false, |c| c.contains("7598"));
+            let present = comment.as_ref().map_or(false, |c| c.contains("7598"));
             assert!(
                 !present,
                 "{table}.{column} still carries a legacy: #7598 marker: {comment:?}"
