@@ -68,6 +68,8 @@ pub(crate) async fn list_completed_page(
         cursor,
         "completed",
         QueueBrowseFilter::All,
+        // The tag filter is rejected off the active queue (#8277).
+        &[],
     )
     .await?;
     validate_auth(claims, &auth)?;
@@ -79,6 +81,7 @@ pub(crate) async fn list_completed_page(
                 sort: sort.to_string(),
                 search: search.to_string(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: match sort {
                     "title" => vec![last.title.clone(), last.id.to_string()],
                     _ => vec![

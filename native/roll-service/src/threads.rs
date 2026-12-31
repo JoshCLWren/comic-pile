@@ -1730,6 +1730,7 @@ mod tests {
             QueueBrowseFilter::All,
             "$8",
             "$9",
+            "$10",
         );
 
         let ranked = cte_body(&sql, "ranked");
@@ -1751,6 +1752,7 @@ mod tests {
             "{order}",
             "{cursor}",
             "{blocked}",
+            "{tag_filter}",
             "{activity_timestamp}",
             "{created_timestamp}",
             "{tag_created_timestamp}",
@@ -1776,6 +1778,7 @@ mod tests {
                 QueueBrowseFilter::All,
                 "$8",
                 "$9",
+                "$10",
             );
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
@@ -1823,6 +1826,7 @@ mod tests {
                 sort: "position".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["0".into(), "4".into(), "7".into()],
             }),
         );
@@ -1841,6 +1845,7 @@ mod tests {
                 sort: "title".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["Saga".into(), "7".into()],
             }),
         );
@@ -1852,6 +1857,7 @@ mod tests {
                 sort: "created".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["2026-01-01T00:00:00+00:00".into(), "7".into()],
             }),
         );
