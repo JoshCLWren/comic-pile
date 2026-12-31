@@ -198,14 +198,20 @@ mod tests {
                     NOW(), NOW());
             -- Issue identity for missing-volume sibling (103): trigger creates
             -- comicvine_issues row with volume_comicvine_id=9999, but NO
-            -- comicvine_volumes row exists for that id. The archive has a
-            -- different volume name than the typed embedded hint, proving the
-            -- archive is not read.
+            -- comicvine_volumes row exists for that id. The archive has
+            -- volume.name="Archive Volume Name". After the trigger runs, we
+            -- manually update ci.volume_name to a different value to prove
+            -- the query reads from the typed table, not the archive.
             INSERT INTO external_identities
                 (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
             VALUES (1003, 'comicvine', 'issue', '4000-3',
                     '{"name":"Missing Volume Issue","issue_number":"3","volume_id":9999,"volume":{"name":"Archive Volume Name"}}'::json,
                     NOW(), NOW());
+            -- Diverge the typed volume_name from the archive to prove the
+            -- query reads the typed table, not the archive.
+            UPDATE comicvine_issues
+            SET volume_name = 'Typed Hint Volume'
+            WHERE external_identity_id = 1003;
             -- Mapping for the mapped sibling (issue 101)
             INSERT INTO issue_external_identity_mappings
                 (id, issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
