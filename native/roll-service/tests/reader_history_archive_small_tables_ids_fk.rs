@@ -9,6 +9,24 @@
 use comicpile_roll_service::db;
 use comicpile_roll_service::test_support;
 
+const SMALL_ARCHIVE_ID_COLUMNS: &[(&str, &str)] = &[
+    ("reader_history_issue_mappings", "id"),
+    ("reader_history_issue_mappings", "issue_id"),
+    ("reader_history_issue_mappings", "external_identity_id"),
+    ("reader_history_series_mappings", "id"),
+    ("reader_history_series_mappings", "thread_id"),
+    ("reader_history_series_mappings", "external_identity_id"),
+    ("reader_history_metadata_corrections", "id"),
+    ("reader_history_metadata_corrections", "issue_id"),
+    ("reader_history_metadata_corrections", "created_by"),
+    ("reader_history_read_operation_items", "id"),
+    ("reader_history_read_operation_items", "operation_id"),
+    ("reader_history_read_operation_items", "issue_id"),
+    ("reader_history_read_operation_items", "thread_id"),
+    ("reader_history_blocked_thread_ids", "blocked_thread_id"),
+    ("reader_history_blocked_issue_ids", "blocked_issue_id"),
+];
+
 async fn setup() -> (
     std::sync::Arc<comicpile_roll_service::AppState>,
     tokio::sync::MutexGuard<'static, ()>,
@@ -71,13 +89,40 @@ async fn archive_row_count(
     table: &str,
     history_record_id: i64,
 ) -> i64 {
-    let sql = format!(
-        "SELECT count(*) FROM public.{table} WHERE history_record_id = $1"
-    );
+    let sql = format!("SELECT count(*) FROM public.{table} WHERE history_record_id = $1");
     conn.query_one(&sql, &[&history_record_id])
         .await
         .unwrap()
         .get(0)
+}
+
+/// Assert the archive row survives and every given link column was nulled.
+async fn assert_preserved_with_null_links(
+    conn: &tokio_postgres::Client,
+    table: &str,
+    history_record_id: i64,
+    columns: &[&str],
+) {
+    assert_eq!(
+        archive_row_count(conn, table, history_record_id).await,
+        1,
+        "{table} archive row must survive referenced deletions"
+    );
+    let selected = columns
+        .iter()
+        .map(|column| format!("{column}::bigint"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!("SELECT ARRAY[{selected}] FROM public.{table} WHERE history_record_id = $1");
+    let links: Vec<Option<i64>> = conn
+        .query_one(&sql, &[&history_record_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        links.iter().all(Option::is_none),
+        "{table} kept a live link: {links:?}"
+    );
 }
 
 #[tokio::test]
@@ -146,7 +191,6 @@ async fn mapping_archives_survive_referenced_deletions() {
     .await
     .unwrap();
 
-    // Delete every referenced live row; both archive rows must survive.
     conn.execute(
         "DELETE FROM issue_external_identity_mappings WHERE id = $1",
         &[&issue_mapping_id],
@@ -159,9 +203,12 @@ async fn mapping_archives_survive_referenced_deletions() {
     )
     .await
     .unwrap();
-    conn.execute("DELETE FROM external_identities WHERE id = ANY($1)", &[&vec![ext_issue_id, ext_series_id]])
-        .await
-        .unwrap();
+    conn.execute(
+        "DELETE FROM external_identities WHERE id = ANY($1)",
+        &[&vec![ext_issue_id, ext_series_id]],
+    )
+    .await
+    .unwrap();
     conn.execute("DELETE FROM issues WHERE id = $1", &[&issue_id])
         .await
         .unwrap();
@@ -169,34 +216,20 @@ async fn mapping_archives_survive_referenced_deletions() {
         .await
         .unwrap();
 
-    assert_eq!(
-        archive_row_count(&conn, "reader_history_issue_mappings", issue_record).await,
-        1,
-        "issue mapping archive row must survive referenced deletions"
-    );
-    assert_eq!(
-        archive_row_count(&conn, "reader_history_series_mappings", series_record).await,
-        1,
-        "series mapping archive row must survive referenced deletions"
-    );
-    let (mapped_id, mapped_issue, mapped_ext): (Option<i32>, Option<i32>, Option<i32>) =
-        conn.query_one(
-            "SELECT id, issue_id, external_identity_id FROM reader_history_issue_mappings \
-             WHERE history_record_id = $1",
-            &[&issue_record],
-        )
-        .await
-        .unwrap();
-    assert_eq!((mapped_id, mapped_issue, mapped_ext), (None, None, None));
-    let (mapped_id, mapped_thread, mapped_ext): (Option<i32>, Option<i32>, Option<i32>) =
-        conn.query_one(
-            "SELECT id, thread_id, external_identity_id FROM reader_history_series_mappings \
-             WHERE history_record_id = $1",
-            &[&series_record],
-        )
-        .await
-        .unwrap();
-    assert_eq!((mapped_id, mapped_thread, mapped_ext), (None, None, None));
+    assert_preserved_with_null_links(
+        &conn,
+        "reader_history_issue_mappings",
+        issue_record,
+        &["id", "issue_id", "external_identity_id"],
+    )
+    .await;
+    assert_preserved_with_null_links(
+        &conn,
+        "reader_history_series_mappings",
+        series_record,
+        &["id", "thread_id", "external_identity_id"],
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -290,34 +323,20 @@ async fn corrections_and_read_item_archives_survive_referenced_deletions() {
         .await
         .unwrap();
 
-    assert_eq!(
-        archive_row_count(&conn, "reader_history_metadata_corrections", correction_record).await,
-        1,
-        "correction archive row must survive referenced deletions"
-    );
-    assert_eq!(
-        archive_row_count(&conn, "reader_history_read_operation_items", read_item_record).await,
-        1,
-        "read-operation item archive row must survive referenced deletions"
-    );
-    let (corr_id, corr_issue, corr_user): (Option<i32>, Option<i32>, Option<i32>) =
-        conn.query_one(
-            "SELECT id, issue_id, created_by FROM reader_history_metadata_corrections \
-             WHERE history_record_id = $1",
-            &[&correction_record],
-        )
-        .await
-        .unwrap();
-    assert_eq!((corr_id, corr_issue, corr_user), (None, None, None));
-    let (item_id, op_id, item_issue, item_thread): (Option<i64>, Option<i64>, Option<i32>, Option<i32>) =
-        conn.query_one(
-            "SELECT id, operation_id, issue_id, thread_id FROM reader_history_read_operation_items \
-             WHERE history_record_id = $1",
-            &[&read_item_record],
-        )
-        .await
-        .unwrap();
-    assert_eq!((item_id, op_id, item_issue, item_thread), (None, None, None, None));
+    assert_preserved_with_null_links(
+        &conn,
+        "reader_history_metadata_corrections",
+        correction_record,
+        &["id", "issue_id", "created_by"],
+    )
+    .await;
+    assert_preserved_with_null_links(
+        &conn,
+        "reader_history_read_operation_items",
+        read_item_record,
+        &["id", "operation_id", "issue_id", "thread_id"],
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -370,82 +389,27 @@ async fn blocked_id_archives_survive_referenced_deletions() {
         .await
         .unwrap();
 
-    assert_eq!(
-        archive_row_count(&conn, "reader_history_blocked_thread_ids", record_id).await,
-        1,
-        "blocked thread id archive row must survive referenced deletions"
-    );
-    assert_eq!(
-        archive_row_count(&conn, "reader_history_blocked_issue_ids", record_id).await,
-        1,
-        "blocked issue id archive row must survive referenced deletions"
-    );
-    let blocked_thread: Option<i32> = conn
-        .query_one(
-            "SELECT blocked_thread_id FROM reader_history_blocked_thread_ids \
-             WHERE history_record_id = $1",
-            &[&record_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let blocked_issue: Option<i32> = conn
-        .query_one(
-            "SELECT blocked_issue_id FROM reader_history_blocked_issue_ids \
-             WHERE history_record_id = $1",
-            &[&record_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!((blocked_thread, blocked_issue), (None, None));
+    assert_preserved_with_null_links(
+        &conn,
+        "reader_history_blocked_thread_ids",
+        record_id,
+        &["blocked_thread_id"],
+    )
+    .await;
+    assert_preserved_with_null_links(
+        &conn,
+        "reader_history_blocked_issue_ids",
+        record_id,
+        &["blocked_issue_id"],
+    )
+    .await;
 }
 
 #[tokio::test]
-async fn small_archive_id_columns_have_no_legacy_7598_marker() {
+async fn small_archive_fks_are_set_null_indexed_and_unmarked() {
     let (state, _guard) = setup().await;
     let conn = db::checkout(&state).await.expect("connection");
-    let columns = [
-        ("reader_history_issue_mappings", "id"),
-        ("reader_history_issue_mappings", "issue_id"),
-        ("reader_history_issue_mappings", "external_identity_id"),
-        ("reader_history_series_mappings", "id"),
-        ("reader_history_series_mappings", "thread_id"),
-        ("reader_history_series_mappings", "external_identity_id"),
-        ("reader_history_metadata_corrections", "id"),
-        ("reader_history_metadata_corrections", "issue_id"),
-        ("reader_history_metadata_corrections", "created_by"),
-        ("reader_history_read_operation_items", "id"),
-        ("reader_history_read_operation_items", "operation_id"),
-        ("reader_history_read_operation_items", "issue_id"),
-        ("reader_history_read_operation_items", "thread_id"),
-        ("reader_history_blocked_thread_ids", "blocked_thread_id"),
-        ("reader_history_blocked_issue_ids", "blocked_issue_id"),
-    ];
-    for (table, column) in columns {
-        let comment: String = conn
-            .query_one(
-                "SELECT COALESCE(col_description(c.oid, a.attnum), '') \
-                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-                 JOIN pg_attribute a ON a.attrelid = c.oid \
-                 WHERE n.nspname = 'public' AND c.relname = $1 AND a.attname = $2",
-                &[&table, &column],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        assert!(
-            !comment.contains("legacy: #7598"),
-            "{table}.{column} still carries legacy: #7598"
-        );
-    }
-}
-
-#[tokio::test]
-async fn small_archive_fks_are_set_null_and_leading_indexed() {
-    let (state, _guard) = setup().await;
-    let conn = db::checkout(&state).await.expect("connection");
-    let rows = conn
+    let fks = conn
         .query(
             "SELECT c.relname, a.attname, k.conname, k.confdeltype, \
                     EXISTS ( \
@@ -464,38 +428,36 @@ async fn small_archive_fks_are_set_null_and_leading_indexed() {
         )
         .await
         .unwrap();
-    let checked = [
-        ("reader_history_issue_mappings", "id"),
-        ("reader_history_issue_mappings", "issue_id"),
-        ("reader_history_issue_mappings", "external_identity_id"),
-        ("reader_history_series_mappings", "id"),
-        ("reader_history_series_mappings", "thread_id"),
-        ("reader_history_series_mappings", "external_identity_id"),
-        ("reader_history_metadata_corrections", "id"),
-        ("reader_history_metadata_corrections", "issue_id"),
-        ("reader_history_metadata_corrections", "created_by"),
-        ("reader_history_read_operation_items", "id"),
-        ("reader_history_read_operation_items", "operation_id"),
-        ("reader_history_read_operation_items", "issue_id"),
-        ("reader_history_read_operation_items", "thread_id"),
-        ("reader_history_blocked_thread_ids", "blocked_thread_id"),
-        ("reader_history_blocked_issue_ids", "blocked_issue_id"),
-    ];
-    for (table, column) in checked {
-        let row = rows
+    for (table, column) in SMALL_ARCHIVE_ID_COLUMNS {
+        let comment: String = conn
+            .query_one(
+                "SELECT COALESCE(col_description(c.oid, a.attnum), '') \
+                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 JOIN pg_attribute a ON a.attrelid = c.oid \
+                 WHERE n.nspname = 'public' AND c.relname = $1 AND a.attname = $2",
+                &[&table, &column],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert!(
+            !comment.contains("legacy: #7598"),
+            "{table}.{column} still carries legacy: #7598"
+        );
+        let fk = fks
             .iter()
-            .find(|r| r.get::<_, String>(0) == table && r.get::<_, String>(1) == column)
+            .find(|r| r.get::<_, String>(0) == *table && r.get::<_, String>(1) == *column)
             .unwrap_or_else(|| panic!("missing FK on {table}.{column}"));
         assert_eq!(
-            row.get::<_, char>(3),
+            fk.get::<_, char>(3),
             'n',
             "FK {} must use ON DELETE SET NULL",
-            row.get::<_, String>(2)
+            fk.get::<_, String>(2)
         );
         assert!(
-            row.get(4),
+            fk.get(4),
             "FK {} must have a leading index",
-            row.get::<_, String>(2)
+            fk.get::<_, String>(2)
         );
     }
 }
@@ -527,39 +489,36 @@ async fn archive_writer_nulls_dangling_links_for_small_tables() {
     let cases = [
         (
             "issue_external_identity_mappings",
-            serde_json::json!({
-                "id": 999_001, "issue_id": 999_002, "external_identity_id": 999_003
-            }),
-            "SELECT id, issue_id, external_identity_id FROM reader_history_issue_mappings \
-             WHERE history_record_id = $1",
+            "reader_history_issue_mappings",
+            serde_json::json!({"id": 999_001, "issue_id": 999_002, "external_identity_id": 999_003}),
+            ["id", "issue_id", "external_identity_id"].as_slice(),
         ),
         (
             "thread_external_series_mappings",
-            serde_json::json!({
-                "id": 999_004, "thread_id": 999_005, "external_identity_id": 999_006
-            }),
-            "SELECT id, thread_id, external_identity_id FROM reader_history_series_mappings \
-             WHERE history_record_id = $1",
+            "reader_history_series_mappings",
+            serde_json::json!({"id": 999_004, "thread_id": 999_005, "external_identity_id": 999_006}),
+            ["id", "thread_id", "external_identity_id"].as_slice(),
         ),
         (
             "issue_metadata_corrections",
-            serde_json::json!({
-                "id": 999_007, "issue_id": 999_008, "created_by": 999_009
-            }),
-            "SELECT id, issue_id, created_by FROM reader_history_metadata_corrections \
-             WHERE history_record_id = $1",
+            "reader_history_metadata_corrections",
+            serde_json::json!({"id": 999_007, "issue_id": 999_008, "created_by": 999_009}),
+            ["id", "issue_id", "created_by"].as_slice(),
         ),
         (
             "issue_read_operation_items",
-            serde_json::json!({
-                "id": 999_010, "operation_id": 999_011,
-                "issue_id": 999_012, "thread_id": 999_013
-            }),
-            "SELECT id, operation_id, issue_id, thread_id FROM reader_history_read_operation_items \
-             WHERE history_record_id = $1",
+            "reader_history_read_operation_items",
+            serde_json::json!({"id": 999_010, "operation_id": 999_011, "issue_id": 999_012, "thread_id": 999_013}),
+            ["id", "operation_id", "issue_id", "thread_id"].as_slice(),
+        ),
+        (
+            "threads",
+            "reader_history_blocked_thread_ids",
+            serde_json::json!({"id": 999_014, "blocked_by_thread_ids": [999_015], "blocked_by_issue_ids": [999_016]}),
+            ["blocked_thread_id"].as_slice(),
         ),
     ];
-    for (source, row, check_sql) in cases {
+    for (source, table, row, columns) in cases {
         let record_id: i64 = client
             .query_one(
                 "INSERT INTO reader_history_records (operation, reason) \
@@ -576,49 +535,16 @@ async fn archive_writer_nulls_dangling_links_for_small_tables() {
             )
             .await
             .unwrap();
-        let archive_row = client
-            .query_one(check_sql, &[&record_id])
-            .await
-            .unwrap_or_else(|_| panic!("writer skipped {source} row with dangling links"));
-        for i in 0..archive_row.len() {
-            assert!(
-                archive_row.get::<_, Option<i64>>(i).is_none(),
-                "{source} column {i} kept a dangling id"
-            );
-        }
+        assert_preserved_with_null_links(&client, table, record_id, columns).await;
     }
-
-    // Blocked ids come from a threads payload array.
-    let record_id: i64 = client
+    let blocked_issue: Option<i32> = client
         .query_one(
-            "INSERT INTO reader_history_records (operation, reason) \
-             VALUES ('delete', 'writer-guard') RETURNING id",
+            "SELECT blocked_issue_id FROM reader_history_blocked_issue_ids \
+             ORDER BY history_record_id DESC LIMIT 1",
             &[],
         )
         .await
-        .unwrap()
+        .expect("writer archived dangling blocked issue ids")
         .get(0);
-    let thread_row = serde_json::json!({
-        "id": 999_014,
-        "blocked_by_thread_ids": [999_015],
-        "blocked_by_issue_ids": [999_016]
-    });
-    client
-        .execute(
-            "SELECT public.reader_history_archive_typed($1, 'threads', 'test', now(), $2)",
-            &[&record_id, &thread_row],
-        )
-        .await
-        .unwrap();
-    let (blocked_thread, blocked_issue): (Option<i32>, Option<i32>) = client
-        .query_one(
-            "SELECT blocked_thread_id, blocked_issue_id \
-             FROM reader_history_blocked_thread_ids t \
-             JOIN reader_history_blocked_issue_ids i USING (history_record_id, \"position\") \
-             WHERE t.history_record_id = $1",
-            &[&record_id],
-        )
-        .await
-        .expect("writer archived dangling blocked ids");
-    assert_eq!((blocked_thread, blocked_issue), (None, None));
+    assert_eq!(blocked_issue, None);
 }
