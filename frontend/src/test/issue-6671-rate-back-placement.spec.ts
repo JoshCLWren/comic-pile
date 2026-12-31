@@ -152,7 +152,7 @@ test.describe('Rate Back control placement (#6671)', () => {
     await expect(page.locator('.roll-rate-stage')).toHaveCount(0)
   })
 
-  test('manual Rate keeps the header Back control at phone width', async ({ page }) => {
+  test('manual Rate mirrors the winning Rate placement at phone width', async ({ page }) => {
     await installFixtures(page, {
       die: 6,
       winner: 1,
@@ -173,10 +173,12 @@ test.describe('Rate Back control placement (#6671)', () => {
     await sheet.getByRole('button', { name: 'Read now' }).click()
     await expect(page.getByTestId('manual-rating-workspace')).toBeVisible()
 
-    // Manual (non-winning) Rate is untouched: no cover copy of the action and
-    // exactly one exposed control, still the header's.
-    await expect(page.getByTestId('roll-rate-back-to-queue')).toHaveCount(0)
+    // The manual selection now presents the same workspace as a rolled result
+    // (#8285), cover art included, so the phone Back control sits on the
+    // stage's cover and the header copy is display-only below `md` — exactly
+    // one exposed control at any width, same as the winning Rate.
+    await expect(page.getByTestId('roll-rate-back-to-queue')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Go to My Comics' })).toHaveCount(1)
-    await expect(page.getByTestId('roll-back-to-queue')).toBeVisible()
+    await expect(page.getByTestId('roll-back-to-queue')).toBeHidden()
   })
 })
