@@ -355,6 +355,21 @@ BEGIN
         WHERE i.id = v_issue_id;
     END IF;
 
+    -- The denormalized FK links (user_id/thread_id/issue_id) are ON DELETE SET
+    -- NULL and their targets may be mid-cascade or already gone when this
+    -- trigger fires (e.g. a cascaded event delete during an issue deletion).
+    -- Keep a link only when its target still exists; the typed arc columns
+    -- preserve the source identity regardless.
+    IF v_user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = v_user_id) THEN
+        v_user_id := NULL;
+    END IF;
+    IF v_thread_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = v_thread_id) THEN
+        v_thread_id := NULL;
+    END IF;
+    IF v_issue_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.issues i WHERE i.id = v_issue_id) THEN
+        v_issue_id := NULL;
+    END IF;
+
     INSERT INTO public.reader_history_records (
         source_events_id, source_issues_id, source_threads_id,
         source_issue_external_identity_mappings_id,
