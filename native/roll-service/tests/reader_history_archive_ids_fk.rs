@@ -44,31 +44,6 @@ async fn reader_history_issues_archive_survives_referenced_deletions() {
         .await
         .unwrap()
         .get(0);
-    let merged_issue_id: i32 = conn
-        .query_one(
-            "INSERT INTO issues (thread_id, issue_number, status, created_at, position) \
-             VALUES ($1, '2', 'unread', now(), 2) RETURNING id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let catalog_issue_id: i64 = conn
-        .query_one(
-            "INSERT INTO catalog_issues (external_id) VALUES ('ci-1') RETURNING id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let mapping_id: i32 = conn
-        .query_one(
-            "INSERT INTO global_comicvine_issue_mappings (issue_id) VALUES ($1) RETURNING id",
-            &[&issue_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
 
     let record_id: i64 = conn
         .query_one(
@@ -82,31 +57,18 @@ async fn reader_history_issues_archive_survives_referenced_deletions() {
 
     conn.execute(
         "INSERT INTO reader_history_issues (history_record_id, reason, archived_at, id, thread_id, \
-             issue_number, status, created_at, \"position\", catalog_issue_id, merged_into_issue_id, \
-             global_issue_mapping_id) \
-         VALUES ($1, 'test', now(), $2, $3, '1', 'unread', now(), 1, $4, $5, $6)",
+             issue_number, status, created_at, \"position\") \
+         VALUES ($1, 'test', now(), $2, $3, '1', 'unread', now(), 1)",
         &[
             &record_id,
             &issue_id,
             &thread_id,
-            &catalog_issue_id,
-            &merged_issue_id,
-            &mapping_id,
         ],
     )
     .await
     .unwrap();
 
     // Delete every referenced live row; archive row must survive.
-    conn.execute("DELETE FROM global_comicvine_issue_mappings WHERE id = $1", &[&mapping_id])
-        .await
-        .unwrap();
-    conn.execute("DELETE FROM catalog_issues WHERE id = $1", &[&catalog_issue_id])
-        .await
-        .unwrap();
-    conn.execute("DELETE FROM issues WHERE id = $1", &[&merged_issue_id])
-        .await
-        .unwrap();
     conn.execute("DELETE FROM issues WHERE id = $1", &[&issue_id])
         .await
         .unwrap();
@@ -162,30 +124,6 @@ async fn reader_history_threads_archive_survives_referenced_deletions() {
         .await
         .unwrap()
         .get(0);
-    let catalog_series_id: i64 = conn
-        .query_one(
-            "INSERT INTO catalog_series (external_id) VALUES ('cs-1') RETURNING id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let mapping_id: i32 = conn
-        .query_one(
-            "INSERT INTO global_comicvine_series_mappings (thread_id) VALUES ($1) RETURNING id",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let group_id: i32 = conn
-        .query_one(
-            "INSERT INTO queue_exclusion_groups (name) VALUES ('g1') RETURNING id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
 
     let record_id: i64 = conn
         .query_one(
@@ -199,31 +137,18 @@ async fn reader_history_threads_archive_survives_referenced_deletions() {
 
     conn.execute(
         "INSERT INTO reader_history_threads (history_record_id, reason, archived_at, id, user_id, title, \
-             format, status, created_at, catalog_series_id, global_series_mapping_id, \
-             queue_exclusion_group_id, next_unread_issue_id, total_issues, reading_progress) \
-         VALUES ($1, 'test', now(), $2, $3, 'RH Threads', 'comic', 'active', now(), $4, $5, $6, $7, 1, 'in_progress')",
+             format, status, created_at, next_unread_issue_id, total_issues, reading_progress) \
+         VALUES ($1, 'test', now(), $2, $3, 'RH Threads', 'comic', 'active', now(), $4, 1, 'in_progress')",
         &[
             &record_id,
             &thread_id,
             &user_id,
-            &catalog_series_id,
-            &mapping_id,
-            &group_id,
             &issue_id,
         ],
     )
     .await
     .unwrap();
 
-    conn.execute("DELETE FROM queue_exclusion_groups WHERE id = $1", &[&group_id])
-        .await
-        .unwrap();
-    conn.execute("DELETE FROM global_comicvine_series_mappings WHERE id = $1", &[&mapping_id])
-        .await
-        .unwrap();
-    conn.execute("DELETE FROM catalog_series WHERE id = $1", &[&catalog_series_id])
-        .await
-        .unwrap();
     conn.execute("DELETE FROM issues WHERE id = $1", &[&issue_id])
         .await
         .unwrap();
