@@ -23,7 +23,7 @@ use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs,
     threads_maintenance::{
-        build_threads_sql, parse_tag_filter, QueueBrowseFilter, ThreadMaintenanceSummary,
+        build_threads_sql, parse_tag_filter, QueueBrowseFilter, SetBinds, ThreadMaintenanceSummary,
     },
     threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
