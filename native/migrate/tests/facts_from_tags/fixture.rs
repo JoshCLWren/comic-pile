@@ -10,6 +10,7 @@ use tokio_postgres::Client;
 pub struct Fixture {
     pub client: Client,
     admin_url: String,
+    temp_url: String,
     temp_db: String,
     pub admin_user: i32,
     pub reader_user: i32,
@@ -239,6 +240,7 @@ impl Fixture {
         Self {
             client,
             admin_url,
+            temp_url,
             temp_db,
             admin_user,
             reader_user,
@@ -251,6 +253,14 @@ impl Fixture {
             ace_two,
             entities_before,
         }
+    }
+
+    /// A second independent connection to the same disposable database, for
+    /// concurrent sibling-writer tests.
+    pub async fn connect_another(&self) -> Client {
+        connect(&self.temp_url)
+            .await
+            .expect("connect second client to temp db")
     }
 
     pub async fn cleanup(self) {
