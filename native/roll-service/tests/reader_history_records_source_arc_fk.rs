@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 //! Exclusive-arc source links on reader_history_records (#8310).
 //!
 //! Proves reader_history_records.source_id/source_table is replaced by typed,
