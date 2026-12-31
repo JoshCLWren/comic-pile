@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { QueueTagFilterControl } from '../pages/QueuePage/QueueTagFilterControl'
 import Modal from '../components/Modal'
 import { useTags } from '../hooks/useTags'
+import { queryClient } from '../query/queryClient'
 
 function Probe() {
   useTags(undefined, false)
@@ -43,7 +44,9 @@ describe('timer debug', () => {
     const mounted = vi.getTimerCount()
     unmount()
     const after = vi.getTimerCount()
+    queryClient.clear()
+    const afterClear = vi.getTimerCount()
     vi.useRealTimers()
-    expect({ mounted, after }).toEqual({ mounted: 0, after: 0 })
+    expect({ mounted, after, afterClear }).toEqual({ mounted: 0, after: 1, afterClear: 0 })
   })
 })
