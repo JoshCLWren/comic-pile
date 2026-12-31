@@ -53,9 +53,15 @@ describe('QueueTagFilter (#8277)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Filter by tag' }))
     expect(screen.getByText('Show series matching any selected tag')).toBeTruthy()
-    // The reader's private physical tag is offered ahead of global tags.
+    // Private tags are offered ahead of global tags: physical (private) before
+    // event (global); favorites is also private, so its position within the
+    // private group follows catalog order.
     const chips = screen.getAllByRole('button', { name: /^Filter by tag / })
-    expect(chips[0].getAttribute('aria-label')).toBe('Filter by tag physical')
+    const physical = chips.find((c) => c.getAttribute('aria-label') === 'Filter by tag physical')
+    const event = chips.find((c) => c.getAttribute('aria-label') === 'Filter by tag event')
+    expect(physical).toBeTruthy()
+    expect(event).toBeTruthy()
+    expect(chips.indexOf(physical)).toBeLessThan(chips.indexOf(event))
 
     await user.click(screen.getByRole('button', { name: 'Filter by tag physical' }))
     expect(onChange).toHaveBeenLastCalledWith([11])
