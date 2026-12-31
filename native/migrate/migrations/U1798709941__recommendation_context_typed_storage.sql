@@ -62,11 +62,16 @@ CREATE TABLE IF NOT EXISTS public.event_recommendation_context_candidate_weights
     CONSTRAINT event_rec_ctx_candidate_weights_pkey PRIMARY KEY (event_id, position),
     CONSTRAINT event_rec_ctx_candidate_weights_event_fkey
         FOREIGN KEY (event_id) REFERENCES public.event_recommendation_contexts(event_id)
+        ON DELETE CASCADE,
+    CONSTRAINT event_rec_ctx_candidate_weights_candidate_fkey
+        FOREIGN KEY (candidate_id) REFERENCES public.threads(id)
         ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS ix_event_rec_ctx_candidate_weights_event
     ON public.event_recommendation_context_candidate_weights USING btree (event_id);
+CREATE INDEX IF NOT EXISTS ix_event_rec_ctx_candidate_weights_candidate
+    ON public.event_recommendation_context_candidate_weights USING btree (candidate_id);
 
 CREATE TABLE IF NOT EXISTS public.reader_history_event_recommendation_contexts (
     history_record_id bigint PRIMARY KEY REFERENCES public.reader_history_records(id) ON DELETE CASCADE,
@@ -117,6 +122,8 @@ CREATE TABLE IF NOT EXISTS public.reader_history_event_recommendation_context_ca
         FOREIGN KEY (history_record_id) REFERENCES public.reader_history_event_recommendation_contexts(history_record_id)
         ON DELETE CASCADE
 );
+
+COMMENT ON COLUMN public.reader_history_event_recommendation_context_candidate_weights.candidate_id IS 'legacy: #7598';
 
 DO $$
 DECLARE
@@ -298,6 +305,30 @@ BEGIN
     SELECT count(*) INTO bad_archive FROM bad;
     IF bad_archive > 0 THEN
         RAISE EXCEPTION 'recommendation_context backfill refused: % archive rows hold a non-null value that does not match the pinned shape; nothing was copied', bad_archive;
+    END IF;
+
+    -- Refuse if any live candidate id would be lost because the referenced thread no longer exists.
+    IF EXISTS (
+        SELECT 1
+        FROM (
+            SELECT e.id,
+                CASE
+                    WHEN jsonb_typeof(e.recommendation_context::jsonb) = 'string'
+                         AND left(ltrim((e.recommendation_context::jsonb) #>> '{}'), 1) = '{'
+                        THEN ((e.recommendation_context::jsonb) #>> '{}')::jsonb
+                    ELSE e.recommendation_context::jsonb
+                END AS ctx
+            FROM public.events e
+            WHERE e.recommendation_context IS NOT NULL
+        ) n
+        CROSS JOIN LATERAL jsonb_array_elements(
+            CASE WHEN jsonb_typeof(n.ctx -> 'candidate_weights') = 'array' THEN n.ctx -> 'candidate_weights' ELSE '[]'::jsonb END
+        ) AS cw(value)
+        WHERE jsonb_typeof(n.ctx) = 'object'
+          AND jsonb_typeof(cw.value -> 'candidate_id') = 'number'
+          AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = ((cw.value ->> 'candidate_id')::double precision)::integer)
+    ) THEN
+        RAISE EXCEPTION 'recommendation_context backfill refused: a live candidate weight references a missing thread; nothing was copied';
     END IF;
 
     -- Copy live events
