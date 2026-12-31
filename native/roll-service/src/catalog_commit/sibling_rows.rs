@@ -5,12 +5,14 @@
 //! "no matches" honest: without a provider roster the caller must surface
 //! `provider_roster_unavailable` instead of silently emitting zero matches.
 //!
-//! Title and volume/issue metadata prefer the typed `comicvine_issues` and
-//! `comicvine_volumes` tables (#7919). `row_classify` reads `volume.name` (or
+//! Title and volume/issue metadata come exclusively from the typed
+//! `comicvine_issues` and `comicvine_volumes` tables (#7919). The archive
+//! `metadata_json` is never read here. `row_classify` reads `volume.name` (or
 //! `volume_name`) and `issue_number` from `_identity_metadata`; the rebuilt
-//! shape preserves both. When typed rows are missing or partial (for example a
-//! losing duplicate alias with no typed row, or a typed row missing a name),
-//! archived `metadata_json` fills the gaps so preview behavior stays identical.
+//! shape preserves both. The volume name prefers the canonical series name
+//! from `comicvine_volumes` when the join succeeds, else the issue's own
+//! typed embedded hint from `comicvine_issues.volume_name` (normalized at
+//! write time by `comicvine_normalize` from `volume.name` / `volume_name`).
 
 use super::issue_label::normalized_issue_label;
 use super::{matching_roster, roster_labels};
@@ -29,8 +31,7 @@ pub(super) async fn load_thread_sibling_rows(
                     m.status, e.provider, e.external_id, m.confidence,
                     ci.name AS issue_name,
                     ci.issue_number AS cv_issue_number,
-                    cv.name AS volume_name,
-                    e.metadata_json::text AS metadata_json
+                    COALESCE(NULLIF(btrim(cv.name), ''), ci.volume_name) AS volume_name
              FROM issues i
              JOIN threads t ON t.id = i.thread_id AND t.user_id = $2
              LEFT JOIN issue_external_identity_mappings m ON m.issue_id = i.id
@@ -49,74 +50,29 @@ pub(super) async fn load_thread_sibling_rows(
             let issue_name: Option<&str> = row.get(8);
             let cv_issue_number: Option<&str> = row.get(9);
             let volume_name: Option<&str> = row.get(10);
-            let metadata_text: Option<String> = row.get(11);
-            let fallback_meta: Value = metadata_text
-                .as_deref()
-                .and_then(|raw| serde_json::from_str(raw).ok())
-                .unwrap_or(Value::Null);
 
-            // Prefer typed values; fall back to archived metadata_json for
-            // missing/partial typed rows so preview behavior stays identical.
-            let title = issue_name
-                .map(str::to_owned)
-                .or_else(|| {
-                    fallback_meta
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .map(serde_json::Value::String);
+            // Title and _identity_metadata come from typed values only.
+            let title = issue_name.map(|name| serde_json::Value::String(name.to_owned()));
 
-            let has_typed = issue_name.is_some()
+            let identity_metadata = if issue_name.is_some()
                 || cv_issue_number.is_some()
-                || volume_name.is_some();
-            let identity_metadata = if has_typed {
+                || volume_name.is_some()
+            {
                 let mut meta = serde_json::Map::new();
-                let name = issue_name
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        fallback_meta
-                            .get("name")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
-                    });
-                if let Some(name) = name {
+                if let Some(name) = issue_name {
                     meta.insert("name".to_owned(), serde_json::json!(name));
                 }
-                let issue_number = cv_issue_number
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        fallback_meta
-                            .get("issue_number")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
-                    });
-                if let Some(num) = issue_number {
+                if let Some(num) = cv_issue_number {
                     meta.insert("issue_number".to_owned(), serde_json::json!(num));
                 }
-                let vol_name = volume_name
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        fallback_meta
-                            .get("volume")
-                            .and_then(|v| v.get("name"))
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
-                    });
-                if let Some(vol_name) = vol_name {
+                if let Some(vol_name) = volume_name {
                     let mut vol = serde_json::Map::new();
                     vol.insert("name".to_owned(), serde_json::json!(vol_name));
                     meta.insert("volume".to_owned(), serde_json::Value::Object(vol));
                 }
-                if meta.is_empty() {
-                    fallback_meta.clone()
-                } else {
-                    serde_json::Value::Object(meta)
-                }
+                serde_json::Value::Object(meta)
             } else {
-                // No typed row (e.g. losing duplicate alias): preserve the
-                // archived metadata shape exactly as before.
-                fallback_meta.clone()
+                Value::Null
             };
 
             serde_json::json!({
@@ -203,9 +159,14 @@ mod tests {
     use crate::{db, test_support};
     use std::sync::Arc;
 
-    /// Fixture: one thread with an origin issue (confirmed) and two siblings:
+    /// Fixture: one thread with an origin issue (confirmed) and three siblings:
     /// - A mapped sibling with a comicvine_issues typed row (name, issue_number)
-    ///   and a comicvine_volumes typed row (volume name).
+    ///   and a comicvine_volumes typed row (volume name). The join succeeds and
+    ///   the volume name comes from the canonical series row.
+    /// - A sibling with a comicvine_issues typed row but NO comicvine_volumes row
+    ///   (the volume_comicvine_id points to a series that was never stored). The
+    ///   volume name falls back to comicvine_issues.volume_name, the issue's own
+    ///   typed embedded hint. This proves the archive is not read.
     /// - An unmapped sibling (no external identity, no typed rows).
     async fn fixture() -> (Arc<crate::AppState>, tokio::sync::MutexGuard<'static, ()>) {
         let state = test_support::test_state(2)
@@ -221,22 +182,44 @@ mod tests {
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (100, 10, '0', 'unread', NOW(), 1),
                    (101, 10, '1', 'unread', NOW(), 2),
-                   (102, 10, '2', 'unread', NOW(), 3);
+                   (102, 10, '2', 'unread', NOW(), 3),
+                   (103, 10, '3', 'unread', NOW(), 4);
             -- Series identity: trigger creates comicvine_volumes row
             INSERT INTO external_identities
                 (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
             VALUES (1000, 'comicvine', 'series', '4050-1000',
                     '{"name":"Test Series"}'::json, NOW(), NOW());
-            -- Issue identity for mapped sibling: trigger creates comicvine_issues row
+            -- Issue identity for mapped sibling (101): trigger creates comicvine_issues row
+            -- with volume_comicvine_id=1000, which joins to the series above.
             INSERT INTO external_identities
                 (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
             VALUES (1001, 'comicvine', 'issue', '4000-1',
                     '{"name":"Mapped Issue","issue_number":"1","volume_id":1000}'::json,
                     NOW(), NOW());
+            -- Issue identity for missing-volume sibling (103): trigger creates
+            -- comicvine_issues row with volume_comicvine_id=9999, but NO
+            -- comicvine_volumes row exists for that id. The archive has
+            -- volume.name="Archive Volume Name". After the trigger runs, we
+            -- manually update ci.volume_name to a different value to prove
+            -- the query reads from the typed table, not the archive.
+            INSERT INTO external_identities
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+            VALUES (1003, 'comicvine', 'issue', '4000-3',
+                    '{"name":"Missing Volume Issue","issue_number":"3","volume_id":9999,"volume":{"name":"Archive Volume Name"}}'::json,
+                    NOW(), NOW());
+            -- Diverge the typed volume_name from the archive to prove the
+            -- query reads the typed table, not the archive.
+            UPDATE comicvine_issues
+            SET volume_name = 'Typed Hint Volume'
+            WHERE external_identity_id = 1003;
             -- Mapping for the mapped sibling (issue 101)
             INSERT INTO issue_external_identity_mappings
                 (id, issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
             VALUES (1001, 101, 1001, 'confirmed', 'test', NOW(), NOW());
+            -- Mapping for the missing-volume sibling (issue 103)
+            INSERT INTO issue_external_identity_mappings
+                (id, issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
+            VALUES (1003, 103, 1003, 'candidate', 'test', NOW(), NOW());
             -- Origin issue (100) has a confirmed mapping to the series
             INSERT INTO issue_external_identity_mappings
                 (id, issue_id, external_identity_id, status, evidence_source, created_at, updated_at)
@@ -259,10 +242,11 @@ mod tests {
             .await
             .expect("load siblings");
 
-        // Two siblings: mapped (101) and unmapped (102)
-        assert_eq!(siblings.len(), 2, "expected 2 siblings, got {}", siblings.len());
+        // Three siblings: mapped (101), unmapped (102), missing-volume (103)
+        assert_eq!(siblings.len(), 3, "expected 3 siblings, got {}", siblings.len());
 
-        // Mapped sibling (issue 101): title from comicvine_issues.name
+        // Mapped sibling (issue 101): title from comicvine_issues.name,
+        // volume name from the joined comicvine_volumes row.
         let mapped = siblings.iter().find(|r| r.get("issue_id").and_then(Value::as_i64) == Some(101))
             .expect("mapped sibling not found");
         assert_eq!(
@@ -288,6 +272,27 @@ mod tests {
             meta.get("volume").and_then(|v| v.get("name")).and_then(Value::as_str),
             Some("Test Series"),
             "volume.name should come from comicvine_volumes.name"
+        );
+
+        // Missing-volume sibling (issue 103): the typed row has volume_id=9999
+        // but no comicvine_volumes row exists, so cv.name is NULL. The volume
+        // name falls back to comicvine_issues.volume_name. The fixture manually
+        // set ci.volume_name='Typed Hint Volume' (diverging from the archive's
+        // "Archive Volume Name"), proving the query reads the typed table and
+        // never touches the archive.
+        let missing_vol = siblings.iter().find(|r| r.get("issue_id").and_then(Value::as_i64) == Some(103))
+            .expect("missing-volume sibling not found");
+        assert_eq!(
+            missing_vol.get("title").and_then(Value::as_str),
+            Some("Missing Volume Issue"),
+            "title should come from comicvine_issues.name"
+        );
+        let meta = missing_vol.get("_identity_metadata").expect("_identity_metadata");
+        assert!(!meta.is_null(), "_identity_metadata should not be null for missing-volume sibling");
+        assert_eq!(
+            meta.get("volume").and_then(|v| v.get("name")).and_then(Value::as_str),
+            Some("Typed Hint Volume"),
+            "volume.name should come from comicvine_issues.volume_name when comicvine_volumes join is NULL (not from the archive)"
         );
 
         // Unmapped sibling (issue 102): null title, null _identity_metadata
@@ -339,5 +344,42 @@ mod tests {
             "mapped sibling with typed volume.name and issue_number should be complete"
         );
         assert_eq!(volume_name, Some("Test Series"));
+    }
+
+    #[tokio::test]
+    async fn missing_typed_volume_still_completes_row_classify() {
+        // A sibling whose comicvine_volumes join is NULL but whose
+        // comicvine_issues.volume_name is populated still satisfies the
+        // completeness check: volume.name present + issue_number present.
+        let (state, _guard) = fixture().await;
+        let conn = db::checkout(&state).await.expect("test connection");
+
+        let siblings = load_thread_sibling_rows(&conn, 1, 10, 100)
+            .await
+            .expect("load siblings");
+
+        let missing_vol = siblings.iter().find(|r| r.get("issue_id").and_then(Value::as_i64) == Some(103))
+            .expect("missing-volume sibling");
+
+        let meta = missing_vol.get("_identity_metadata").expect("_identity_metadata");
+
+        let volume_name = meta
+            .get("volume")
+            .and_then(|v| v.get("name"))
+            .or_else(|| meta.get("volume_name"))
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty());
+
+        let has_issue_number = meta
+            .get("issue_number")
+            .is_some_and(|v| !v.is_null() && !v.as_str().is_some_and(str::is_empty));
+
+        let incomplete = !has_issue_number || volume_name.is_none();
+
+        assert!(
+            !incomplete,
+            "missing-volume sibling with typed volume_name and issue_number should be complete"
+        );
+        assert_eq!(volume_name, Some("Typed Hint Volume"));
     }
 }
