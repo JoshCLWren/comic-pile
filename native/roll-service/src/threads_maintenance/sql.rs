@@ -322,7 +322,9 @@ fn upcoming_filter(browse: QueueBrowseFilter, param: &str) -> String {
 /// regression-tested without a database connection. `#3604` requires the
 /// rendered rows, the display ranks and both totals to derive from the same
 /// queue predicate; `#6204` requires the row predicate, filtered count and
-/// maintenance summary to derive from the same issue-level filter.
+/// maintenance summary to derive from the same issue-level filter; `#8277`
+/// requires the effective-tag row predicate and the filtered count to derive
+/// from the same bounded tag selection.
 pub fn build_threads_sql(
     status: &str,
     order: &str,
@@ -331,6 +333,7 @@ pub fn build_threads_sql(
     browse: QueueBrowseFilter,
     upcoming_param: &str,
     blocked_param: &str,
+    tags_param: &str,
 ) -> String {
     THREADS_SQL_PREFIX
         .replace("t.status = 'active'", &format!("t.status = '{status}'"))
@@ -347,6 +350,10 @@ pub fn build_threads_sql(
         .replace("{blocked}", blocked)
         .replace("{queue_membership}", queue_membership_clause(status))
         .replace("{browse_filter}", &browse.page_filter("$7", blocked_param))
+        .replace(
+            "{tag_filter}",
+            &tag_filter_predicate(tags_param, "(SELECT user_id FROM me)"),
+        )
         .replace(
             "{upcoming_filter}",
             &upcoming_filter(browse, upcoming_param),
@@ -384,7 +391,7 @@ mod tests {
     use super::*;
 
     fn active_sql(browse: QueueBrowseFilter) -> String {
-        build_threads_sql("active", "t.title, t.id", "", "false", browse, "$8", "$9")
+        build_threads_sql("active", "t.title, t.id", "", "false", browse, "$8", "$9", "$10")
     }
 
     #[test]
@@ -432,6 +439,19 @@ mod tests {
         // placeholders after it never move.
         let all = active_sql(QueueBrowseFilter::All);
         assert_eq!(all.matches("cardinality($8::int[]) = 0").count(), 2);
+    }
+
+    #[test]
+    fn tag_filter_predicate_shares_one_bound_between_rows_and_filtered_count() {
+        let sql = active_sql(QueueBrowseFilter::All);
+        // The page rows and the authoritative filtered count share the exact
+        // effective-tag predicate (#8277), so counts describe every matching
+        // queue entry, not the loaded page.
+        assert_eq!(sql.matches("cardinality($10::int[]) = 0").count(), 2);
+        assert_eq!(sql.matches("ta.tag_id = ANY($10::int[])").count(), 2);
+        assert!(!sql.contains("{tag_filter}"));
+        // The tag selection never changes the whole-queue active_count.
+        assert!(sql.contains("'active_count', (SELECT count(*)::int FROM threads t"));
     }
 
     #[test]

@@ -153,6 +153,7 @@ mod tests {
             QueueBrowseFilter::Blocked,
             "$8",
             "$9",
+            "$10",
         );
         let ready = build_threads_sql(
             "active",
@@ -162,6 +163,7 @@ mod tests {
             QueueBrowseFilter::Ready,
             "$8",
             "$9",
+            "$10",
         );
         // Rows and the authoritative filtered count share one predicate.
         assert_eq!(blocked.matches("AND t.id = ANY($9::int[])").count(), 2);
@@ -191,6 +193,7 @@ mod tests {
             QueueBrowseFilter::All,
             "$8",
             "$9",
+            "$10",
         );
         assert!(!all.contains("t.id = ANY($7::int[])"));
         // The blocked set is still consumed as a no-op in every other query.
