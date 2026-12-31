@@ -169,6 +169,15 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public
 AS $$
 BEGIN
+    -- Serialize sibling review refreshes and copy_reviewed() transactions.
+    -- A transactional advisory lock is held until the calling transaction
+    -- commits, so a copy that calls review() cannot have its freshly written
+    -- review/copy fields overwritten by a concurrent refresh running on an
+    -- older snapshot (#8325 review F2). Always take this lock before any
+    -- table or row locks so sibling writers cannot deadlock.
+    PERFORM pg_advisory_xact_lock(
+        hashtext('facts-from-tags-review'));
+
     LOCK TABLE public.tags, public.tag_assignments_arc IN SHARE MODE;
 
     DELETE FROM public.fact_tag_copy_reviews r
