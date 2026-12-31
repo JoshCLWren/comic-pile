@@ -164,9 +164,11 @@ describe('useQueueBrowseState tag selection (#8277)', () => {
   })
 
   it('switches buckets when the signed-in reader changes without a remount', () => {
+    type ReaderProps = { userId: number | null }
+    const initialProps: ReaderProps = { userId: 7 }
     const { result, rerender } = renderHook(
-      ({ userId }: { userId: number | null }) => useQueueBrowseState(userId),
-      { initialProps: { userId: 7 as number | null } },
+      ({ userId }: ReaderProps) => useQueueBrowseState(userId),
+      { initialProps },
     )
     act(() => result.current.toggleTag(3))
     expect(result.current.tagIds).toEqual([3])
