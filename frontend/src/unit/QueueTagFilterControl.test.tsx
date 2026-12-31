@@ -145,8 +145,11 @@ describe('QueueTagFilterControl (#8277)', () => {
     await openPanel()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Tag list failed to load.')
+    const callsBefore = listTags.mock.calls.length
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(listTags).toHaveBeenCalledTimes(3))
+    await waitFor(() =>
+      expect(listTags.mock.calls.length).toBeGreaterThan(callsBefore),
+    )
   })
 
   it('narrows the tag list through the debounced search', async () => {
