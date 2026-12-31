@@ -87,6 +87,7 @@ BEGIN
         n.id,
         (cw.ordinality - 1)::integer,
         ((cw.value ->> 'candidate_id')::double precision)::integer,
+        ((cw.value ->> 'weight')::double precision),
         ARRAY(SELECT jsonb_array_elements_text(cw.value -> 'reasons')),
         ARRAY(SELECT jsonb_array_elements_text(cw.value -> 'factors'))
     FROM (
@@ -179,6 +180,7 @@ BEGIN
         n.history_record_id,
         (cw.ordinality - 1)::integer,
         ((cw.value ->> 'candidate_id')::double precision)::integer,
+        ((cw.value ->> 'weight')::double precision),
         ARRAY(SELECT jsonb_array_elements_text(cw.value -> 'reasons')),
         ARRAY(SELECT jsonb_array_elements_text(cw.value -> 'factors'))
     FROM (
@@ -457,6 +459,7 @@ BEGIN
             p_history_id,
             (cw.ordinality - 1)::integer,
             ((cw.value ->> 'candidate_id')::double precision)::integer,
+            ((cw.value ->> 'weight')::double precision),
             ARRAY(SELECT jsonb_array_elements_text(cw.value -> 'reasons')),
             ARRAY(SELECT jsonb_array_elements_text(cw.value -> 'factors'))
         FROM jsonb_array_elements(
