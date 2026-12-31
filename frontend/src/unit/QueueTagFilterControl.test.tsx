@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQu
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueTagFilterControl } from '../pages/QueuePage/QueueTagFilterControl'
+import { queryClient } from '../query/queryClient'
 import { rollTagFiltersApi } from '../services/api-roll'
 import { tagsApi, type Tag } from '../services/api-tags'
 
@@ -131,6 +132,9 @@ describe('QueueTagFilterControl (#8277)', () => {
     await openPanel()
     expect(screen.getByTestId('queue-tag-filter-loading')).toBeInTheDocument()
     loading.unmount()
+    // The shared app cache would otherwise keep that pending query for the
+    // same canonical tag-list key, so each phase starts from a cleared cache.
+    queryClient.clear()
 
     // An empty catalog resolves to an honest empty state, not a silent list.
     listTags.mockResolvedValue({ tags: [] })
@@ -138,6 +142,7 @@ describe('QueueTagFilterControl (#8277)', () => {
     await openPanel()
     await screen.findByTestId('queue-tag-filter-empty')
     empty.unmount()
+    queryClient.clear()
 
     // A failed catalog read offers a retry instead of pretending emptiness.
     listTags.mockRejectedValue(new Error('offline'))

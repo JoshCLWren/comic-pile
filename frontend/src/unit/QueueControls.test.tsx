@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueControls } from '../pages/QueuePage/QueueControls'
 import type { QueueSortBy } from '../pages/QueuePage/useQueueFilters'
+import { queryClient } from '../query/queryClient'
 
 const baseProps = {
   activeCount: 3,
@@ -173,6 +174,10 @@ describe('QueueControls', () => {
     fireEvent.change(input, { target: { value: 'gone' } })
     expect(vi.getTimerCount()).toBe(1)
     unmount()
+    // The control row now mounts the tag filter (#8277), whose catalog query
+    // leaves the shared cache's garbage-collection timer behind on unmount.
+    // Clear that cache entry so the count isolates the component's own timers.
+    queryClient.clear()
     expect(vi.getTimerCount()).toBe(0)
 
     act(() => {
