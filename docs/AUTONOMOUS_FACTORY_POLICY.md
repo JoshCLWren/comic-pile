@@ -214,8 +214,15 @@ Factory ownership is a connection-pool lock around the next action, not a perman
 - Cross-worker takeover and merge are allowed after the prior claim is cleared.
 - A factory that creates or advances a PR clears active ownership when its implementation attempt ends, including while CI or review is pending.
 - Provider failure, timeout, no useful persisted change, or another stable handoff state clears the claim so another worker can try later. Review independence is based on factory identity and provenance for the current commit.
-- Contributor to the current commit provenance comes from the controller-authored `comic-pile-factory-head-contributor-v1` record written at every push or repair, unioned with the declared branch/body producer and every other record on the same pull request, because repairs stack onto earlier heads instead of rewriting them. Reviewer eligibility and queue selection use the shared current-head model resolver below; contributor history alone does not exclude an earlier-head author once a later head exists.
-- **2026-11-24 owner decision (model rule):** only the model that authored the **current head** may not review it. A model that authored an earlier head may review once a later commit by someone else is the head. The head author is every controller author-model marker for that current commit (all of them when they disagree), else the head commit's `Model:` trailer. A sync (a merge of `main` with no change of its own) carries the author of the commit it merged into, even over a `human` record on the merge. A conflict-resolving merge does not. A head that a factory worker pushed without a model record, a merge that cannot be proven to be a clean sync, or more than five syncs in a row excludes every recorded author. A `human` record, or no record at all, excludes no model. An approval counts only for the current commit it reviewed. A reviewer worker whose executed model is not the head author is independent even if the same worker contributed earlier with another model. Rotisserie's shared review-exclusion resolver implements the rule (JoshCLWren/rotisserie#279).
+- Reviewer independence is a best-effort check against the **model/provider pair that authored the PR head or last repair**, not against every historical contributor. Do not union all prior repairers into an exclusion list; a PR with several repair rounds remains reviewable. If the maker or last-repair model/provider cannot be identified, the reviewer is allowed (unknown provenance is not a blocker). A reviewer whose model/provider pair matches the current maker/last repair is not independent; another account/model pair is acceptable.
+- **Owner decisions (2026-12-31) on review and approval:**
+  - Approval is **PR-level and durable**: once approved, it stands across later pushes, rebases, main syncs, conflict repairs, and CI repairs until an explicit later rejection reopens review. Preserve existing approval and review evidence; a later push does not automatically erase it.
+  - **Any approval form counts**: a formal GitHub `APPROVED` review or an approval comment/receipt ending in `Verdict: approve` from the repository owner or configured formal reviewer. `RotisserieOven` and `JoshCLWren` may approve each other's PRs. When the author account is the reviewer account, the factory seamlessly uses the alternate reviewer account to post the formal approval; it does not block or make an incident of the collision.
+  - **Green CI before review; automerge as soon as approved or satisfied.** Never review red CI. On approval, arm/perform automerge immediately; do not add ceremony. Minor repairs, rebases, and metadata/body corrections must not hold a PR for another review when the existing review would approve or is satisfied; if a reviewer's stated condition has been met, merge it.
+  - **Actionable findings remain blocking until resolved and independently accepted.** Earlier findings are preserved and remain blocking after later pushes; a new push does not clear them. Once resolved, the approving reviewer accepts the resolution. Do not loop `changes-requested`/review-findings forever on timestamp or metadata edits, and do not trigger a fresh independent review of an unchanged head. If CI is green, the PR is approved/satisfied, and there are no unresolved findings, automerge.
+  - **Review/repair attempt accounting:** every review or repair assignment/attempt is counted per PR for measurement. No new PR-closure or re-age threshold is set yet; measure first-attempt and second-attempt outcomes before deciding closure/re-age policy. Provider capacity failures are not PR attempts (see below).
+  - **Local and manual independent reviews are treated the same as remote reviews**, with an owner on/off switch. They use the same independence, approval, CI, and automerge standards; manual review is not a permanent substitute for autonomous delivery.
+  - **Provider availability failures** (HTTP 429, 402, quota/throttle, model unavailable) are provider/model health events only, never engineering attempts, repair cycles, PR penalties, or issue-eligibility failures. Release the claim and use existing provider health/backoff/retry machinery; do not suppress or penalize the PR for them.
 - A controller claim is not durable until the worker reaches an executable session. Smoke, executor-selection, credential, and other pre-session failures clear the owner immediately (set `factory:unowned`), preserve the truthful stage, and post `comic-pile-factory-claim-released-v3`. Do not wait for the 900s stale-claim TTL.
   The reusable runner records when the worker session starts. If it never starts,
   a separate trusted-main cleanup job clears the claim before the per-worker
@@ -332,7 +339,7 @@ Josh directed on 2026-10-18 that Greptile (`greptile-apps[bot]`) findings be hel
 
 A worker diff is pushed only after the trusted pre-push fast checks pass for the files it touches: `node --check` for `.mjs`/`.cjs`, CI-parity ruff and ty plus targeted pytest for `.py`, frontend typecheck plus eslint for `frontend/**/*.ts|tsx|mjs`, and the pinned Rust format/Clippy/native compile checks for Rust or Cargo changes. Native routing/handler changes also run the retained ingress, write-test, and Vercel deployment contract tests. OpenAPI generator or generated-artifact changes invoke `pnpm run check:api-contract`. A stale generated schema blocks the factory commit/push before CI. Changes to root or frontend package manifests, pnpm lockfiles, or the pnpm workspace manifest trigger the existing frozen pnpm install and frontend typecheck even if no `.ts` or `.tsx` file changed. On failure the wrapper does not push. It resets the tree and leaves a `comic-pile-factory-fast-checks-failed-v1` comment for the next worker (see `docs/FACTORY_GITHUB_VISIBILITY.md`). Agents should run the same checks themselves before ending a run.
 
-Every push invalidates prior review, readiness, and merge eligibility. Re-fetch the current commit SHA, current review threads, mergeability, and CI after every push.
+Every push revalidates current-head CI, mergeability, and unresolved review findings. Approval remains PR-level and durable until an explicit later rejection; a new push does not erase existing approval or review evidence. Re-fetch the current commit SHA, review threads, mergeability, and CI after every push.
 
 Implementation delivery is a separate mechanical prerequisite to semantic approval and merge.
 Implementation issues must change behavioral source, build, or workflow content; docs, tests,
@@ -520,10 +527,10 @@ Rules:
 - `factory:building`, `factory:review`, `factory:changes-requested`, `factory:ci`, `factory:ready`, and `factory:blocked` are mutually exclusive workflow states.
 - `factory:unowned`, `factory:local`, and every `factory:<number>` owner label are mutually exclusive next-action owners.
 - Never leave a factory-produced or factory-managed open PR without `factory`, one truthful workflow-state label, and one truthful owner label.
-- A push invalidates `factory:ci` and `factory:ready`; transition the new current commit back to `factory:review` unless review findings already require `factory:changes-requested`.
+- A push revalidates `factory:ci` and `factory:ready` against the new current commit; approval remains PR-level durable until an explicit later rejection. Actionable findings from earlier heads remain blocking until independently resolved. Do not clear approval evidence merely because the head moved, and do not trigger a fresh independent review of an unchanged head.
 - Cross-worker takeover and merge are allowed. The new worker replaces the owner label and may merge work it did not author after every check needed before merge passes for the current commit.
 - If `gh pr edit` fails because of deprecated Projects Classic GraphQL fields, use the issue-compatible REST label-replacement endpoint with the complete target label set. A POST that only adds labels, or sequential DELETE/POST calls, is not atomic reconciliation.
-- Derived observability labels (currently `factory:merge-conflict`, from GitHub mergeability) are projections, never stages. They never satisfy the workflow-state or owner requirement and never enter `STAGE_LABELS`, stage precedence, `BLOCKED_LABELS`, or queue selection. `factory:approved` is a separate review-disposition label: it reflects a trusted current-head PASS but is not a stage, owner, merge authorization, or substitute for CI/review evidence.
+- Derived observability labels (currently `factory:merge-conflict`, from GitHub mergeability) are projections, never stages. They never satisfy the workflow-state or owner requirement and never enter `STAGE_LABELS`, stage precedence, `BLOCKED_LABELS`, or queue selection. `factory:approved` is a separate review-disposition label: it reflects a trusted approval and is not a stage, owner, merge authorization, or substitute for CI/review evidence.
 - Before ending any turn, compare the issue, PR, review, CI, claim, and merge state and repair any metadata contradiction discovered.
 
 ## Repository safety
@@ -653,11 +660,7 @@ an observability step, never a destructive cleanup operation.
 
 ## Penalty-point policy for bad reviews
 
-A factory implementation attempt gets three substantive semantic repair cycles. A cycle is counted once per distinct PR head that receives a trusted controller-authored `verdict-repair` semantic review marker. Mirrored comments, duplicate markers for the same head, stale-head results, CI failures, merge conflicts, provider failures, and no-diff handoffs do not consume this budget of penalty points for a bad review.
-
-On a fourth distinct semantic repair verdict, cancel that implementation attempt instead of repairing it again: persist the fourth review findings, close the PR, return the linked issue to unclaimed executable implementation, and record a `comic-pile-factory-strike-reset-v1` marker on the issue. When producer provenance is known, that producer is ineligible to receive the first clean implementation retry. The exclusion is one-shot and is spent only after a different factory posts a real implementation claim for the retried issue.
-
-This is an attempt-level circuit breaker, not an issue-level failure. The issue remains valid work unless a separate terminal blocker applies.
+Every review or repair assignment/attempt is counted per PR for measurement and accounting (owner decision, 2026-12-31). Provider capacity failures (429/402/quota/throttle) are health events and are not counted as PR attempts. The owner is measuring how fast approvals and automerge work before deciding whether a PR that gets no approval on the first or second attempt should be closed, re-aged, or handled another way. Do not add a new closure/re-age threshold from attempt counts until that policy is decided. Existing owner-authorized no-progress/strike mechanics remain documented below unless explicitly revised; they must not be broadened on the basis of this measurement policy.
 
 ## No-progress PR retirement (owner-authorized)
 
@@ -694,9 +697,12 @@ falsely mark the original issue done.
 ## Automatic pauses for review-infrastructure retries
 
 For an unchanged PR head and stage, three trusted claim-clearing records for transient
-model interruption, review-agent failure, head-read failure, pre-session assignment-read
-failure, missing/conflicting verdicts, or authoritative-diff read failure
-suppress further assignments for a rolling 30 minutes. The existing generation
+review-infrastructure failure (not provider capacity) — review-agent failure,
+head-read failure, pre-session assignment-read failure, missing/conflicting verdicts,
+or authoritative-diff read failure — suppress further assignments for a rolling 30
+minutes. Provider availability failures (HTTP 429, 402, quota/throttle,
+model_unavailable) are excluded from this PR-scoped suppression and belong only to
+model/provider health tracking. The existing generation
 retry check enforces the cap without labeling infrastructure failures as human
 blockers or penalty points for a bad review. A real new head, changed stage, or newly developed
 merge conflict gets a fresh budget. Expired failures drop out automatically.
