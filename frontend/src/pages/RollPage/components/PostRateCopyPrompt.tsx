@@ -130,7 +130,7 @@ export function PostRateCopyPrompt({
           <button
             type="button"
             onClick={() => onReadNext(readNext)}
-            className={`${rollPrimaryActionClass} break-words text-left`}
+            className={`${rollPrimaryActionClass} break-words text-left min-h-11`}
             aria-label={`Read next: ${destinationLabel(readNext)}`}
             data-testid="post-rate-read-next"
           >
