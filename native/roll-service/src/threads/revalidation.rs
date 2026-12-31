@@ -56,8 +56,11 @@ pub(crate) fn validate(uri: &axum::http::Uri) -> Result<Option<i32>, ApiError> {
     } else {
         QueueBrowseFilter::All
     };
+    // Tag filtering is active-Queue only; parse the tag set so a cursor
+    // carrying tags validates against the same filter that list_threads applies.
+    let tag_ids = parse_tag_filter_ids(query.tags.as_deref())?;
     if let Some(cursor) = cursor {
-        decode_cursor(cursor, sort, &search, browse)?;
+        decode_cursor(cursor, sort, &search, browse, &tag_ids)?;
     }
     Ok(None)
 }
