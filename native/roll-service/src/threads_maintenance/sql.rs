@@ -45,7 +45,7 @@ page AS (
     JOIN me ON t.user_id = me.user_id
     JOIN ranked r ON r.id = t.id
     WHERE t.status = 'active'
-      AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
+      {title_search}
       {browse_filter}
       {upcoming_filter}
       {cursor}
@@ -190,7 +190,7 @@ SELECT json_build_object(
     'filtered_count', (SELECT count(*)::int FROM threads t
                        JOIN me ON t.user_id = me.user_id
                        WHERE t.status = 'active' AND t.queue_position >= 1
-                         AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
+                         {title_search}
                          {browse_filter}
                          {upcoming_filter}),
     'excluded_count', (SELECT count(*)::int FROM threads t
@@ -362,6 +362,10 @@ pub fn build_threads_sql(
         .replace("{created_timestamp}", &iso_timestamp("p.created_at"))
         .replace("{tag_created_timestamp}", &iso_timestamp("tg.created_at"))
         .replace("{tag_updated_timestamp}", &iso_timestamp("tg.updated_at"))
+        .replace(
+            "{title_search}",
+            &crate::search_normalize::title_search_predicate("$4", "t.title"),
+        )
 }
 
 fn iso_timestamp(column: &str) -> String {
