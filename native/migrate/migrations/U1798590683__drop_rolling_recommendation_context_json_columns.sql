@@ -14,6 +14,15 @@
 -- reader_history_events_archive.rolling_recommendation_context. The archive
 -- writer keeps dual-writing the typed copy from the payload it receives; the
 -- archive row-json reader serves the typed copy only. Nothing else.
+--
+-- #8305 deploy-fix: the re-copy must derive typed values exactly the way
+-- release 1 does. Deploy run 52884074784 failed here with SQLSTATE 23502
+-- because rows written before 2026-09-18 carry no control_mode key: release 1
+-- derives 'legacy' from algorithm_version 'legacy', while this re-copy
+-- projected NULL, which NOT NULL rejects before ON CONFLICT can skip the row.
+-- The re-copy now shares release 1's derivation for control_mode,
+-- session_timezone, local_hour, selected_thread_last_rating,
+-- selected_thread_last_activity_at and effort_estimate.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -34,7 +43,12 @@ BEGIN
         e.id,
         ((e.rolling_recommendation_context::jsonb) ->> 'schema_version')::integer,
         (e.rolling_recommendation_context::jsonb) ->> 'algorithm_version',
-        (e.rolling_recommendation_context::jsonb) ->> 'control_mode',
+        -- Release 1 derivation; never NULL for a shape release 1 accepted.
+        COALESCE(
+            NULLIF((e.rolling_recommendation_context::jsonb) ->> 'control_mode', ''),
+            CASE WHEN (e.rolling_recommendation_context::jsonb) ->> 'algorithm_version' = 'legacy'
+                 THEN 'legacy' ELSE 'contextual' END
+        ),
         ((e.rolling_recommendation_context::jsonb) ->> 'die_size')::integer,
         ((e.rolling_recommendation_context::jsonb) ->> 'selected_queue_position')::integer,
         ((e.rolling_recommendation_context::jsonb) ->> 'selected_index')::integer,
@@ -99,7 +113,11 @@ BEGIN
         a.history_record_id,
         ((a.rolling_recommendation_context::jsonb) ->> 'schema_version')::integer,
         (a.rolling_recommendation_context::jsonb) ->> 'algorithm_version',
-        (a.rolling_recommendation_context::jsonb) ->> 'control_mode',
+        COALESCE(
+            NULLIF((a.rolling_recommendation_context::jsonb) ->> 'control_mode', ''),
+            CASE WHEN (a.rolling_recommendation_context::jsonb) ->> 'algorithm_version' = 'legacy'
+                 THEN 'legacy' ELSE 'contextual' END
+        ),
         ((a.rolling_recommendation_context::jsonb) ->> 'die_size')::integer,
         ((a.rolling_recommendation_context::jsonb) ->> 'selected_queue_position')::integer,
         ((a.rolling_recommendation_context::jsonb) ->> 'selected_index')::integer,
@@ -359,7 +377,11 @@ BEGIN
             p_history_id,
             ((p_row -> 'rolling_recommendation_context') ->> 'schema_version')::integer,
             (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version',
-            (p_row -> 'rolling_recommendation_context') ->> 'control_mode',
+            COALESCE(
+                NULLIF((p_row -> 'rolling_recommendation_context') ->> 'control_mode', ''),
+                CASE WHEN (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version' = 'legacy'
+                     THEN 'legacy' ELSE 'contextual' END
+            ),
             ((p_row -> 'rolling_recommendation_context') ->> 'die_size')::integer,
             ((p_row -> 'rolling_recommendation_context') ->> 'selected_queue_position')::integer,
             ((p_row -> 'rolling_recommendation_context') ->> 'selected_index')::integer,
@@ -390,7 +412,9 @@ BEGIN
           AND jsonb_typeof(p_row -> 'rolling_recommendation_context') = 'object'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'schema_version') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'algorithm_version') = 'string'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'control_mode') = 'string'
+          AND (NOT ((p_row -> 'rolling_recommendation_context') ? 'control_mode')
+               OR jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'control_mode')
+                  IN ('string', 'null'))
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'die_size') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_queue_position') = 'number'
           AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_index') = 'number'
