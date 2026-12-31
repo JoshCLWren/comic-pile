@@ -1205,6 +1205,7 @@ pub(crate) async fn query_page(
     cursor: Option<&QueueCursor>,
     status: &str,
     browse: QueueBrowseFilter,
+    tags: &[i32],
 ) -> Result<(Option<AuthRow>, i32, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
@@ -1236,6 +1237,7 @@ pub(crate) async fn query_page(
         candidates,
         upcoming_thread_ids,
         blocked_thread_ids,
+        tag_ids: tags.to_vec(),
     };
     let (sql, params) =
         page_statement::prepare(owner, search, sort, page_size, cursor, status, browse);
@@ -1454,31 +1456,83 @@ mod tests {
     }
 
     #[test]
-    fn cursor_round_trip_binds_search_and_sort() {
+    fn cursor_round_trip_binds_search_sort_and_tag_filter() {
         let cursor = QueueCursor {
             sort: "position".to_string(),
             search: "saga".to_string(),
             browse: QueueBrowseFilter::Unmapped,
+            tags: vec![3, 7],
             values: vec!["0".into(), "4".into(), "7".into()],
         };
         let token = encode_cursor(&cursor);
         assert_eq!(
-            decode_cursor(&token, "position", "saga", QueueBrowseFilter::Unmapped)
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::Unmapped, &[3, 7])
                 .expect("valid cursor"),
             cursor
         );
         assert_eq!(
-            decode_cursor(&token, "title", "saga", QueueBrowseFilter::Unmapped)
+            decode_cursor(&token, "title", "saga", QueueBrowseFilter::Unmapped, &[3, 7])
                 .unwrap_err()
                 .detail(),
-            "Queue page token does not match current search, sort or browse filter"
+            "Queue page token does not match current search, sort, browse or tag filter"
         );
         assert_eq!(
-            decode_cursor(&token, "position", "saga", QueueBrowseFilter::All)
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::All, &[3, 7])
                 .unwrap_err()
                 .detail(),
-            "Queue page token does not match current search, sort or browse filter"
+            "Queue page token does not match current search, sort, browse or tag filter"
         );
+        // A different tag selection cannot continue the same chain (#8277).
+        assert_eq!(
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::Unmapped, &[3])
+                .unwrap_err()
+                .detail(),
+            "Queue page token does not match current search, sort, browse or tag filter"
+        );
+        assert_eq!(
+            decode_cursor(&token, "position", "saga", QueueBrowseFilter::Unmapped, &[])
+                .unwrap_err()
+                .detail(),
+            "Queue page token does not match current search, sort, browse or tag filter"
+        );
+    }
+
+    #[test]
+    fn cursor_tag_context_stays_backward_compatible_for_unfiltered_tokens() {
+        // Tokens issued before the tag filter carry no `tags` key. They remain
+        // valid only while no tag filter is applied.
+        let token = URL_SAFE_NO_PAD
+            .encode(br#"{"search":"","sort":"position","browse":"all","values":["0","4","7"]}"#);
+        assert_eq!(
+            decode_cursor(&token, "position", "", QueueBrowseFilter::All, &[])
+                .expect("legacy token without a tag filter"),
+            QueueCursor {
+                sort: "position".to_string(),
+                search: String::new(),
+                browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
+                values: vec!["0".into(), "4".into(), "7".into()],
+            }
+        );
+        assert_eq!(
+            decode_cursor(&token, "position", "", QueueBrowseFilter::All, &[3])
+                .unwrap_err()
+                .detail(),
+            "Queue page token does not match current search, sort, browse or tag filter"
+        );
+        // A current token always carries its selection, even when empty.
+        let cursor = QueueCursor {
+            sort: "position".to_string(),
+            search: String::new(),
+            browse: QueueBrowseFilter::All,
+            tags: Vec::new(),
+            values: vec!["0".into(), "4".into(), "7".into()],
+        };
+        let encoded = encode_cursor(&cursor);
+        let payload: Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(encoded.trim_end_matches('=')).unwrap())
+                .unwrap();
+        assert_eq!(payload["tags"], json!([]));
     }
 
     #[test]
@@ -1486,13 +1540,13 @@ mod tests {
         let token =
             URL_SAFE_NO_PAD.encode(br#"{"search":"","sort":"position","values":["2","1","2"]}"#);
         assert_eq!(
-            decode_cursor(&token, "position", "", QueueBrowseFilter::All)
+            decode_cursor(&token, "position", "", QueueBrowseFilter::All, &[])
                 .unwrap_err()
                 .detail(),
             "Invalid Queue page token values"
         );
         assert_eq!(
-            decode_cursor("not-base64", "position", "", QueueBrowseFilter::All)
+            decode_cursor("not-base64", "position", "", QueueBrowseFilter::All, &[])
                 .unwrap_err()
                 .detail(),
             "Invalid Queue page token"
