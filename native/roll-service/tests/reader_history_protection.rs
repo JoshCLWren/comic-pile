@@ -284,14 +284,42 @@ async fn archive_rejects_rewrite_until_the_maintenance_boundary() {
         "the journal is append-only"
     );
 
+    // The deleted events' archive rows survive with `source_events_id`
+    // nulled by the ON DELETE SET NULL arc FK, so match them by reason and
+    // assert the update touches every one: a zero-row update would never
+    // fire the immutable trigger and would prove nothing about maintenance.
+    let archived_deleted: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reader_history_records WHERE reason = 'event_deleted'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        archived_deleted,
+        i64::try_from(seeded.rating_event_ids.len()).unwrap(),
+        "every deleted rating event left an archive row"
+    );
+
     conn.batch_execute(
-        "BEGIN; \
-         SET LOCAL comic_pile.reader_history_maintenance = 'on'; \
-         UPDATE reader_history_records SET reason = reason WHERE source_events_id IS NOT NULL; \
-         COMMIT;",
+        "BEGIN; SET LOCAL comic_pile.reader_history_maintenance = 'on';",
     )
     .await
-    .expect("the documented owner maintenance boundary permits retention work");
+    .unwrap();
+    let updated = conn
+        .execute(
+            "UPDATE reader_history_records SET reason = reason \
+             WHERE reason = 'event_deleted'",
+            &[],
+        )
+        .await
+        .expect("the documented owner maintenance boundary permits retention work");
+    conn.batch_execute("COMMIT;").await.unwrap();
+    assert_eq!(
+        updated, u64::try_from(archived_deleted).unwrap(),
+        "the maintenance update rewrites every archived row, not zero rows"
+    );
 }
 
 #[tokio::test]
