@@ -19,6 +19,7 @@
           "search": null,
           "sort": "position",
           "browse": "all",
+          "tags": null,
           "pageSize": 25
         }
       ],
@@ -29,6 +30,7 @@
           "search": "Batman",
           "sort": "alphabetical",
           "browse": "unmapped",
+          "tags": null,
           "pageSize": 50
         }
       ]
@@ -43,6 +45,7 @@
           "search": null,
           "sort": "position",
           "browse": "all",
+          "tags": null,
           "pageToken": null,
           "pageSize": 25
         }
@@ -54,6 +57,7 @@
           "search": "Batman",
           "sort": "alphabetical",
           "browse": "unmapped",
+          "tags": null,
           "pageToken": "page-2",
           "pageSize": 50
         }
