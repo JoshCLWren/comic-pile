@@ -36,6 +36,14 @@ pub(crate) fn validate(uri: &axum::http::Uri) -> Result<Option<i32>, ApiError> {
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(query.search.as_deref());
+    // Mirror the handler's tag-filter validation so a conditional read rejects
+    // the same malformed or out-of-scope selection (#8277).
+    let tags = parse_tag_filter(query.tags.as_deref())?;
+    if collection != "active" && !tags.is_empty() {
+        return Err(unprocessable(
+            "The tags filter applies to the active queue only",
+        ));
+    }
     let cursor = query
         .page_token
         .as_deref()
@@ -57,7 +65,7 @@ pub(crate) fn validate(uri: &axum::http::Uri) -> Result<Option<i32>, ApiError> {
         QueueBrowseFilter::All
     };
     if let Some(cursor) = cursor {
-        decode_cursor(cursor, sort, &search, browse)?;
+        decode_cursor(cursor, sort, &search, browse, &tags)?;
     }
     Ok(None)
 }
@@ -73,6 +81,10 @@ mod tests {
             "sort=title&search=Saga",
             "collection=completed",
             "collection=excluded",
+            // The tag filter validates and stays in scope for the active queue.
+            "tags=3",
+            "tags=3,7&browse=unmapped",
+            "tags=",
         ] {
             let uri = format!("/api/v2/threads?{query}").parse().unwrap();
             assert_eq!(validate(&uri).unwrap(), None, "{query}");
@@ -86,6 +98,10 @@ mod tests {
             "page_size=abc",
             "search=",
             "browse=bad",
+            "tags=abc",
+            "collection=completed&tags=3",
+            "collection=excluded&tags=3",
+            "collection=stale&tags=3",
             "page_token=bad",
             "collection=completed&page_token=bad",
             "collection=excluded&page_token=bad",
