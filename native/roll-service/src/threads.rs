@@ -22,7 +22,9 @@ use axum::http::StatusCode;
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs,
-    threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
+    threads_maintenance::{
+        build_threads_sql, parse_tag_filter, QueueBrowseFilter, ThreadMaintenanceSummary,
+    },
     threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
@@ -225,6 +227,9 @@ pub struct ThreadListQuery {
     pub page_token: Option<String>,
     /// Queue browse filter: `all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, or `ready`.
     pub browse: Option<String>,
+    /// Comma-separated tag ids for the effective-tag Queue filter (#8277).
+    /// Selected tags are OR-ed for inclusion; active collection only.
+    pub tags: Option<String>,
     /// Collection selector: `active` (default), `completed`, `excluded`, or `stale`.
     pub collection: Option<String>,
     /// Stale horizon in days (stale collection only; default 30).
@@ -238,6 +243,9 @@ pub(crate) struct QueueCursor {
     sort: String,
     search: String,
     browse: QueueBrowseFilter,
+    /// The effective-tag selection the cursor was issued under (#8277). A
+    /// cursor cannot continue a page chain under a different tag filter.
+    tags: Vec<i32>,
     values: Vec<String>,
 }
 
