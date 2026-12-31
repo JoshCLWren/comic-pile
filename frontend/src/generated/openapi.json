@@ -27821,6 +27821,15 @@
             }
           },
           {
+            "description": "Comma-separated tag ids; selected tags are OR-ed for inclusion through direct, series and reading-list inheritance on unread queue content (active collection only; at most 20 ids)",
+            "in": "query",
+            "name": "tags",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "1-200 rows per page (default 50)",
             "in": "query",
             "name": "page_size",
@@ -27852,13 +27861,13 @@
             "description": "Owner-scoped active threads page"
           },
           "400": {
-            "description": "Invalid sort or page token"
+            "description": "Invalid sort, tag id or page token"
           },
           "401": {
             "description": "Not authenticated"
           },
           "422": {
-            "description": "Invalid bounds, browse filter or retired collection_id"
+            "description": "Invalid bounds, browse filter, tag filter scope or retired collection_id"
           }
         },
         "security": [
