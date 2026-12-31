@@ -65,7 +65,6 @@ async fn rename_entity(client: &Client, entity: i64, display: &str, normalized: 
 async fn admin_provenance_survives_transient_match_loss_and_ref_swaps_are_refused() {
     let mut f = Fixture::new().await;
     let client = &mut f.client;
-    let tags_before = tag_snapshot(client).await;
 
     // A dedicated global tag with exactly one same-kind entity match, assigned
     // to a catalog-mapped issue so the review resolves a catalog subject.
@@ -80,6 +79,7 @@ async fn admin_provenance_survives_transient_match_loss_and_ref_swaps_are_refuse
         .expect("issue for the catalog issue")
         .get(0);
     assign_tag(client, tag, Some(issue_a), None).await;
+    let tags_before = tag_snapshot(client).await;
 
     client
         .execute("SELECT public.facts_from_tags_review()", &[])
