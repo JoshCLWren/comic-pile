@@ -187,3 +187,51 @@ async fn work_grows_in_step_with_the_tag_under_the_worst_plan() {
         );
     }
 }
+
+/// #8294: every statement the insights read issues must stay on an index
+/// path with sequential scans off, on a tag covering hundreds of comics.
+#[tokio::test]
+async fn insights_statements_have_index_paths() {
+    let state = test_support::test_state(1).await.expect("test database");
+    let _guard = test_support::reset_for_test(&state).await;
+    let (user_id, tag_id) = seed_tagged_library(&state, 400).await;
+    let mut conn = db::checkout(&state).await.expect("connection");
+    let guarded = &["tag_assignments_arc", "issues", "threads", "events"];
+    for (name, sql) in [("summary", summary_sql())] {
+        test_support::index_path::assert_index_path(
+            &mut conn,
+            &sql,
+            &[&user_id, &tag_id],
+            guarded,
+        )
+        .await
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    }
+    test_support::index_path::assert_index_path(
+        &mut conn,
+        ASSIGNMENTS_SQL,
+        &[&user_id, &tag_id],
+        &["tag_assignments_arc", "issues", "threads", "custom_cbl_lists"],
+    )
+    .await
+    .unwrap_or_else(|error| panic!("assignments: {error}"));
+    let fetch = DEFAULT_LIMIT + 1;
+    let after_title: Option<&str> = None;
+    let after_position: Option<i32> = None;
+    let after_id: Option<i32> = None;
+    test_support::index_path::assert_index_path(
+        &mut conn,
+        &page_sql(),
+        &[
+            &user_id,
+            &tag_id,
+            &fetch,
+            &after_title,
+            &after_position,
+            &after_id,
+        ],
+        guarded,
+    )
+    .await
+    .unwrap_or_else(|error| panic!("page: {error}"));
+}
