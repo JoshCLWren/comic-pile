@@ -1,4 +1,4 @@
-import { normalizedSearch } from './keyNormalization'
+import { normalizedSearch, normalizedTags } from './keyNormalization'
 import type { QueueBrowseFilter } from '../types/threadQueue'
 
 export type QueueSort = 'position' | 'alphabetical' | 'created'
@@ -9,6 +9,8 @@ export interface QueuePageKeyOptions {
   search?: string
   sort: QueueSort
   browse?: QueueBrowseKey
+  /** Selected effective-tag ids for the Queue tag filter (#8277). */
+  tags?: readonly number[] | null
   pageToken?: string | null
   pageSize: number
 }
@@ -30,19 +32,21 @@ export const queueKeys = {
     search,
     sort,
     browse = 'all',
+    tags,
     pageSize,
   }: {
     search?: string
     sort: QueueSort
     browse?: QueueBrowseKey
+    tags?: readonly number[] | null
     pageSize: number
   }) =>
     [
       'queue',
       'pages',
-      { search: normalizedSearch(search), sort, browse, pageSize },
+      { search: normalizedSearch(search), sort, browse, tags: normalizedTags(tags), pageSize },
     ] as const,
-  page: ({ search, sort, browse = 'all', pageToken, pageSize }: QueuePageKeyOptions) =>
+  page: ({ search, sort, browse = 'all', tags, pageToken, pageSize }: QueuePageKeyOptions) =>
     [
       'queue',
       'pages',
@@ -50,6 +54,7 @@ export const queueKeys = {
         search: normalizedSearch(search),
         sort,
         browse,
+        tags: normalizedTags(tags),
         pageToken: pageToken ?? null,
         pageSize,
       },
