@@ -240,7 +240,7 @@ async fn typed_read_parity_for_key_variant_fixture() {
             "story_arc_credits": [{"id": 77, "name": "Arc One", "site_detail_url": "https://comicvine.example/arc/77/"}],
             "date_last_updated": "2026-01-01 00:00:00"
         },
-        "deep_metadata_refreshed_at": "2026-12-01T00:00:00+00:00"
+        "deep_metadata_refreshed_at": chrono::Utc::now().to_rfc3339()
     });
 
     let identity_id: i32 = conn
