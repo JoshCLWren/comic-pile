@@ -914,3 +914,139 @@ BEGIN
             p_history_id, p_reason, p_archived_at,
             (p_row ->> 'id')::integer, (p_row ->> 'thread_id')::integer,
             (p_row ->> 'external_identity_id')::integer, p_row ->> 'status',
+
+CREATE OR REPLACE FUNCTION public.reader_history_events_row_json(p_history_id bigint)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+    result jsonb;
+    rolling_ctx jsonb;
+    rec_ctx jsonb;
+BEGIN
+    SELECT CASE
+        WHEN c.history_record_id IS NULL THEN NULL
+        ELSE jsonb_build_object(
+            'schema_version', c.schema_version,
+            'algorithm_version', c.algorithm_version,
+            'control_mode', c.control_mode,
+            'die_size', c.die_size,
+            'selected_queue_position', c.selected_queue_position,
+            'bounded_candidate_ids', COALESCE((
+                SELECT jsonb_agg(cc.candidate_thread_id ORDER BY cc.position)
+                FROM public.reader_history_event_rolling_recommendation_context_candidates cc
+                WHERE cc.history_record_id = c.history_record_id
+            ), '[]'::jsonb),
+            'selected_index', c.selected_index,
+            'selection_method', c.selection_method,
+            'session_timezone', c.session_timezone,
+            'local_hour', c.local_hour,
+            'selected_thread_last_rating', c.selected_thread_last_rating,
+            'selected_thread_last_activity_at', to_jsonb(c.selected_thread_last_activity_at),
+            'effort_estimate', c.effort_estimate
+        )
+    END
+    INTO rolling_ctx
+    FROM public.reader_history_event_rolling_recommendation_contexts c
+    WHERE c.history_record_id = p_history_id;
+
+    SELECT CASE
+        WHEN c.history_record_id IS NULL THEN NULL
+        ELSE (
+            jsonb_build_object(
+                'context_version', c.context_version,
+                'selected_candidate', jsonb_build_object(
+                    'thread_id', c.sc_thread_id,
+                    'issue_id', c.sc_issue_id,
+                    'issue_number', to_jsonb(c.sc_issue_number),
+                    'effort_minutes', to_jsonb(c.sc_effort_minutes),
+                    'effort_band', to_jsonb(c.sc_effort_band),
+                    'effort_source', to_jsonb(c.sc_effort_source),
+                    'effort_confidence', to_jsonb(c.sc_effort_confidence),
+                    'effort_sample_count', to_jsonb(c.sc_effort_sample_count)
+                )
+            )
+            || CASE WHEN c.has_candidate_weights THEN
+                jsonb_build_object('candidate_weights', CASE WHEN c.candidate_weights_is_null THEN 'null'::jsonb ELSE COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object(
+                        'candidate_id', cw.candidate_id,
+                        'weight', cw.weight,
+                        'reasons', to_jsonb(cw.reasons),
+                        'factors', to_jsonb(cw.factors)
+                    ) ORDER BY cw.position)
+                    FROM public.reader_history_event_recommendation_context_candidate_weights cw
+                    WHERE cw.history_record_id = c.history_record_id
+                ), '[]'::jsonb) END)
+               ELSE '{}'::jsonb END
+            || CASE WHEN c.has_selected_weight THEN jsonb_build_object('selected_weight', to_jsonb(c.selected_weight)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_bandwidth THEN jsonb_build_object('bandwidth', to_jsonb(c.bandwidth)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_bandwidth_source THEN jsonb_build_object('bandwidth_source', to_jsonb(c.bandwidth_source)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_bandwidth_confidence THEN jsonb_build_object('bandwidth_confidence', to_jsonb(c.bandwidth_confidence)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_random_bypass THEN jsonb_build_object('random_bypass', to_jsonb(c.random_bypass)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_balanced_neutrality THEN jsonb_build_object('balanced_neutrality', to_jsonb(c.balanced_neutrality)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_algorithm_version THEN jsonb_build_object('algorithm_version', to_jsonb(c.algorithm_version)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_control_mode THEN jsonb_build_object('control_mode', to_jsonb(c.control_mode)) ELSE '{}'::jsonb END
+        )
+    END
+    INTO rec_ctx
+    FROM public.reader_history_event_recommendation_contexts c
+    WHERE c.history_record_id = p_history_id;
+
+    SELECT jsonb_build_object(
+        'id', e.id,
+        'type', e.type,
+        'timestamp', e."timestamp",
+        'die', e.die,
+        'result', e.result,
+        'selected_thread_id', e.selected_thread_id,
+        'selection_method', e.selection_method,
+        'rating', e.rating,
+        'issues_read', e.issues_read,
+        'queue_move', e.queue_move,
+        'die_after', e.die_after,
+        'thread_id', e.thread_id,
+        'issue_id', e.issue_id,
+        'issue_number', e.issue_number,
+        'recommendation_reason_codes', to_jsonb(e.recommendation_reason_codes),
+        'source_roll_event_id', e.source_roll_event_id,
+        'recommendation_context', COALESCE(rec_ctx, e.recommendation_context),
+        'context', e.context,
+        'rolling_recommendation_context', rolling_ctx,
+        'user_id', e.user_id,
+        'linked_roll_event_id', e.linked_roll_event_id,
+        'rating_dice_event_id', e.rating_dice_event_id,
+        'dice_command_key', e.dice_command_key,
+        'issue_command_key', e.issue_command_key,
+        'roll_offer_key', e.roll_offer_key,
+        'idempotency_key', e.idempotency_key,
+        'event_source', e.event_source,
+        'undone_by_snapshot_id', e.undone_by_snapshot_id,
+        'undo_of_issue_read_operation', e.undo_of_issue_read_operation,
+        'session_id', e.session_id,
+        'shuffled_count', e.shuffled_count,
+        'snoozed_thread_id', e.snoozed_thread_id,
+        'face_landings', to_jsonb(e.face_landings),
+        'resolving_face', e.resolving_face,
+        'direct_face', e.direct_face,
+        'reading_bandwidth', e.reading_bandwidth,
+        'reading_intent', e.reading_intent,
+        'reading_suggested', e.reading_suggested,
+        'dice_command_kind', e.dice_command_kind,
+        'dice_command_die', e.dice_command_die,
+        'dice_command_thread_id', e.dice_command_thread_id,
+        'dice_command_issue_id', e.dice_command_issue_id,
+        'dice_command_rating', e.dice_command_rating,
+        'undo_snapshot_id', e.undo_snapshot_id,
+        'automatic_die_after', e.automatic_die_after,
+        'repair_action', e.repair_action,
+        'repair_prerequisite_id', e.repair_prerequisite_id,
+        'repair_list_id', e.repair_list_id,
+        'repair_issue_id', e.repair_issue_id
+    )
+    INTO result
+    FROM public.reader_history_events_archive AS e
+    WHERE e.history_record_id = $1;
+    RETURN result;
+END;
+$$;
