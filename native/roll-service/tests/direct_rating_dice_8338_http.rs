@@ -67,7 +67,7 @@ struct Fixture {
 
 impl Fixture {
     async fn new(prefix: &str, issues_per_thread: usize) -> Self {
-        Self::with_queues(prefix, &[issues_per_thread; 2])
+        Self::with_queues(prefix, &[issues_per_thread; 2]).await
     }
 
     async fn with_queues(prefix: &str, counts: &[usize]) -> Self {
@@ -94,6 +94,7 @@ impl Fixture {
         let mut threads = Vec::new();
         let mut issues = Vec::new();
         for (index, count) in counts.iter().enumerate() {
+            let count = *count as i32;
             let thread_id: i32 = conn
                 .query_one(
                     "INSERT INTO threads (title, issues_remaining, queue_position, status,
@@ -101,7 +102,7 @@ impl Fixture {
                      VALUES ($1, $2, $3, 'active', $4, $2, '0%') RETURNING id",
                     &[
                         &format!("8338 Saga {}", index + 1),
-                        &(count as i32),
+                        &count,
                         &(index as i32 + 1),
                         &user_id,
                     ],
@@ -110,7 +111,7 @@ impl Fixture {
                 .unwrap()
                 .get(0);
             let mut thread_issues = Vec::new();
-            for position in 1..=*count as i32 {
+            for position in 1..=count {
                 let issue_id: i32 = conn
                     .query_one(
                         "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
