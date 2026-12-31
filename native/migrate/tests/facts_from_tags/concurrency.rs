@@ -93,15 +93,42 @@ async fn concurrent_reviews_and_copies_of_the_same_fact_serialize_without_deadlo
                     &[&review, &admin, &gcd],
                 )
                 .await
-                .expect("concurrent copy")
-                .get::<_, i64>(0)
+                .map(|row| row.get::<_, i64>(0))
         }));
     }
-    let mut fact_ids = Vec::new();
+    let mut copied_facts = Vec::new();
+    let mut refusals = Vec::new();
     for task in tasks {
-        fact_ids.push(task.await.expect("sibling writer task"));
+        match task.await.expect("sibling writer task") {
+            Ok(fact_id) => copied_facts.push(fact_id),
+            Err(err) => refusals.push(err),
+        }
     }
-    assert_eq!(fact_ids[0], fact_ids[1], "both reviews map to one fact");
+    // Sibling copy transactions serialize on the review advisory lock. The
+    // first creates the shared fact and records 'copied'; the second sees the
+    // existing fact on its refreshed review and cleanly refuses with the
+    // domain 'already_in_facts' reason rather than deadlocking, violating a
+    // constraint, or overwriting the first copy's audit record.
+    assert_eq!(copied_facts.len(), 1, "one sibling copy wins");
+    assert_eq!(refusals.len(), 1, "the sibling for the same fact refuses");
+    assert_eq!(sqlstate_of(&refusals[0]), "P0001", "{:?}", refusals[0]);
+    assert!(
+        refusals[0].to_string().contains("already_in_facts"),
+        "{:?}",
+        refusals[0]
+    );
+    let ben_fact: i64 = scalar_i64(
+        client,
+        "SELECT f.id FROM public.facts f \
+         JOIN public.entities e ON e.id = f.entity_id \
+         WHERE e.normalized_name = 'ben urich'",
+        &[],
+    )
+    .await;
+    assert_eq!(
+        copied_facts[0], ben_fact,
+        "copy produced the one shared fact"
+    );
     assert_eq!(
         count(
             client,
@@ -114,22 +141,8 @@ async fn concurrent_reviews_and_copies_of_the_same_fact_serialize_without_deadlo
         1,
         "sibling copies share one fact row"
     );
-    let reasons: Vec<(i64, String, Option<i64>)> = client
-        .query(
-            "SELECT id, reason, copied_fact_id FROM public.fact_tag_copy_reviews \
-             ORDER BY id",
-            &[],
-        )
-        .await
-        .expect("reasons")
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2)))
-        .collect();
-    assert_eq!(
-        reason_count(client, "copied").await,
-        2,
-        "review reasons: {reasons:?}"
-    );
+    assert_eq!(reason_count(client, "copied").await, 1);
+    assert_eq!(reason_count(client, "already_in_facts").await, 2);
     assert_eq!(tag_snapshot(client).await, tags_before);
 
     f.cleanup().await;
