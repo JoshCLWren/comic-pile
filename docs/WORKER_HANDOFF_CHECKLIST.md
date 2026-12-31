@@ -47,9 +47,11 @@ details.
   or `factory:blocked`.
 - Keep exactly one next-action owner: `factory:local`, a `factory:<worker>`
   label, or `factory:unowned`.
-- The `via:*` provenance label must name the lane and model that produced the
-  current head (for example `via:local/subq-savant-1.4-free`).
-- The head commit's `Model:` trailer must name the same model.
+- Keep exactly one `via:*` label, naming the lane and model most recently
+  assigned to the PR (for example `via:local/subq-savant-1.4-free`). Replace
+  earlier `via:*` labels; do not stack them. History stays in commits, comments,
+  and the factory store.
+- The head commit's `Model:` trailer must name the same model at publication.
 
 If the label, the trailer, and the actual work disagree, do not publish the PR as
 verified. Correct the metadata, or hand off and say exactly what is wrong.
