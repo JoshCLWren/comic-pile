@@ -169,8 +169,26 @@ export default function OverflowMenu({
       }
     }
 
+    // Dismiss on pointer down so a tap outside collapses the menu on the
+    // first touch. A `click` listener is kept as a fallback so the menu still
+    // closes on devices where the `mousedown` of a tap is not observed, and
+    // calling `closeMenu` twice is idempotent (`setIsOpen(false)`).
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (
+        !menuRef.current?.contains(target) &&
+        !triggerContainerRef.current?.contains(target)
+      ) {
+        closeMenu(false)
+      }
+    }
+
     document.addEventListener('mousedown', handlePointerDownOutside)
-    return () => document.removeEventListener('mousedown', handlePointerDownOutside)
+    document.addEventListener('click', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDownOutside)
+      document.removeEventListener('click', handleClickOutside)
+    }
   }, [isOpen, closeMenu])
 
   // The surface mounts through `OverlayPortal`, which only attaches its root
