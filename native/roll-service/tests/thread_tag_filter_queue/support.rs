@@ -169,11 +169,11 @@ pub(super) async fn reading_list(conn: &Client, owner: i32, name: &str) -> i32 {
     .get(0)
 }
 
-pub(super) async fn entry(conn: &Client, list_id: i32, issue_id: i32) {
+pub(super) async fn entry(conn: &Client, list_id: i32, issue_id: i32, position: i32) {
     conn.execute(
         "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at)
-         VALUES ($1, $2, 1, now())",
-        &[&list_id, &issue_id],
+         VALUES ($1, $2, $3, now())",
+        &[&list_id, &issue_id, &position],
     )
     .await
     .unwrap();

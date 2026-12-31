@@ -189,14 +189,14 @@ async fn reading_list_tags_inherit_only_through_unread_entries() {
     let inheriting = thread(&conn, ctx.user_id, "Inheriting", 1).await;
     let inheriting_issue = issue(&conn, inheriting, "1", "unread", 1).await;
     let list_a = reading_list(&conn, ctx.user_id, "List A").await;
-    entry(&conn, list_a, inheriting_issue).await;
+    entry(&conn, list_a, inheriting_issue, 1).await;
     assign_list(&conn, listy, list_a).await;
 
     // The same list tag whose only entry is read: not unread queue content.
     let read_entry = thread(&conn, ctx.user_id, "Read Entry", 2).await;
     let read_entry_issue = issue(&conn, read_entry, "1", "read", 1).await;
     let list_b = reading_list(&conn, ctx.user_id, "List B").await;
-    entry(&conn, list_b, read_entry_issue).await;
+    entry(&conn, list_b, read_entry_issue, 1).await;
     assign_list(&conn, listy, list_b).await;
 
     // A list with one read entry and one unread entry matches through the
@@ -205,8 +205,8 @@ async fn reading_list_tags_inherit_only_through_unread_entries() {
     let read_member = issue(&conn, mixed_list, "1", "read", 1).await;
     let unread_member = issue(&conn, mixed_list, "2", "unread", 2).await;
     let list_c = reading_list(&conn, ctx.user_id, "List C").await;
-    entry(&conn, list_c, read_member).await;
-    entry(&conn, list_c, unread_member).await;
+    entry(&conn, list_c, read_member, 1).await;
+    entry(&conn, list_c, unread_member, 2).await;
     assign_list(&conn, listy, list_c).await;
 
     let (status, body) = call(&ctx, &format!("/api/v2/threads?tags={listy}")).await;

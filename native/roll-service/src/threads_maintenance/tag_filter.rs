@@ -30,6 +30,12 @@ pub fn parse_tag_filter(raw: Option<&str>) -> Result<Vec<i32>, ApiError> {
         let id: i32 = value
             .parse()
             .map_err(|_| ApiError::BadRequest(format!("Invalid tag id '{value}'")))?;
+        // Tag ids come from a positive sequence; a non-positive id can never
+        // name a visible tag, so reject it at the boundary instead of quietly
+        // matching nothing.
+        if id < 1 {
+            return Err(ApiError::BadRequest(format!("Invalid tag id '{value}'")));
+        }
         if !ids.contains(&id) {
             ids.push(id);
         }
@@ -104,6 +110,13 @@ mod tests {
             parse_tag_filter(Some("1;2")),
             Err(ApiError::BadRequest(_))
         ));
+        // A non-positive id can never name a visible tag.
+        for raw in ["0", "-1", "3,-2"] {
+            assert!(
+                matches!(parse_tag_filter(Some(raw)), Err(ApiError::BadRequest(_))),
+                "{raw} must be rejected"
+            );
+        }
         let too_many = (1..=(MAX_TAG_FILTER_VALUES as i32 + 1))
             .map(|id| id.to_string())
             .collect::<Vec<_>>()
