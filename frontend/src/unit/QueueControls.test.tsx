@@ -17,6 +17,9 @@ const baseProps = {
   onSortChange: vi.fn(),
   browseFilter: 'all' as const,
   onBrowseFilterChange: vi.fn(),
+  tagIds: [] as number[],
+  onToggleTag: vi.fn(),
+  onClearTags: vi.fn(),
   searchQuery: '',
   onSearchChange: vi.fn(),
 }
