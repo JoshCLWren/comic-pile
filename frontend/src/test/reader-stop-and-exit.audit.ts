@@ -27,20 +27,24 @@ for (const viewport of [{ width: 390, height: 700 }, { width: 1440, height: 900 
       expect(ids).toEqual(expect.arrayContaining([target.id, kept.id]))
     }
     const reader = await openRollManualRead(page, title)
-    await expect(reader.getByRole('heading', { name: 'Exiles #1', exact: true }).first()).toBeVisible()
-    expect((await reader.innerText()).trim().split('\n')[0]).toBe('Exiles #1')
-    await expect(reader.getByText('Rate it when you finish. Nothing is saved until you save.')).toBeVisible()
+    // The Roll manual selection presents the same workspace as a rolled
+    // result (#8285): one comic identity in the shared rating pillars.
+    await expect(reader.getByTestId('rating-pillars-grid')).toBeVisible()
+    await expect(reader.getByTestId('rating-region-comic')).toHaveText(/Exiles #1/)
     const picker = reader.getByRole('link', { name: 'Choose another owned issue' })
-    const stop = reader.getByRole('button', { name: 'Stop reading Exiles' })
-    await expect(picker).toBeInViewport({ ratio: 1 })
-    await expect(stop).toBeInViewport({ ratio: 1 })
+    await expect(picker).toBeVisible()
+    const manage = reader.getByRole('button', { name: 'Manage' })
+    await expect(manage).toBeInViewport({ ratio: 1 })
     const save = reader.getByRole('button', { name: 'Mark read and save', exact: true })
     await expect(save).toBeDisabled()
     await expect(save).toHaveCSS('text-transform', 'none')
     await expect(save).toHaveAccessibleDescription('Pick a rating first.')
     await reader.getByRole('slider').press('ArrowRight')
     await expect(save).toBeEnabled()
-    await expect(page.getByRole('button', { name: /^(Cancel reading|Go to My Comics)$/ })).toHaveCount(0)
+    // Exactly one Go to My Comics control is accessible at any width: the
+    // stage's phone copy below `md`, the header's at `md` and above.
+    await expect(page.getByRole('button', { name: 'Go to My Comics' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Cancel reading' })).toHaveCount(0)
     const back = reader.getByRole('button', { name: 'Back', exact: true })
     await expect(back).toHaveCount(1)
     await back.click()
@@ -53,8 +57,12 @@ for (const viewport of [{ width: 390, height: 700 }, { width: 1440, height: 900 
     page.on('request', req => {
       if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/queue-exclusions:stopReadingSeries')) writes++
     })
+    // Stop reading is the same shared Manage action a rolled result offers.
+    await reader.getByRole('button', { name: 'Manage' }).click()
+    const stop = page.getByRole('menuitem', { name: 'Stop reading this series' })
+    await expect(stop).toBeVisible()
     await stop.click()
-    const confirmation = page.getByRole('dialog')
+    const confirmation = page.getByRole('dialog', { name: 'Stop reading this series' })
     await expect(confirmation).toHaveCount(1)
     expect(writes).toBe(0)
     await confirmation.getByRole('button', { name: 'Stop reading “Exiles”', exact: true }).click()
