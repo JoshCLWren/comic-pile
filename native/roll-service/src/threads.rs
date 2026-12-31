@@ -322,6 +322,16 @@ pub(crate) fn encode_cursor(cursor: &QueueCursor) -> String {
     payload.insert("search", Value::String(cursor.search.clone()));
     payload.insert("browse", Value::String(cursor.browse.as_str().to_string()));
     payload.insert(
+        "tags",
+        Value::Array(
+            cursor
+                .tags
+                .iter()
+                .map(|tag_id| Value::from(i64::from(*tag_id)))
+                .collect(),
+        ),
+    );
+    payload.insert(
         "values",
         Value::Array(
             cursor
@@ -340,6 +350,7 @@ fn decode_cursor(
     sort: &str,
     search: &str,
     browse: QueueBrowseFilter,
+    tags: &[i32],
 ) -> Result<QueueCursor, ApiError> {
     let invalid = || bad_request("Invalid Queue page token");
     let padded = token.trim_end_matches('=');
@@ -370,6 +381,29 @@ fn decode_cursor(
         .ok_or_else(invalid)?;
     let cursor_browse = QueueBrowseFilter::parse(object.get("browse").and_then(Value::as_str))
         .map_err(|_| invalid())?;
+    // Tokens issued before the tag filter carry no `tags` key. They stay valid
+    // only while no tag filter is applied, so a chain can never silently
+    // continue under a selection it was not issued with (#8277).
+    let cursor_tags: Vec<i32> = match object.get("tags") {
+        None => {
+            if !tags.is_empty() {
+                return Err(bad_request(
+                    "Queue page token does not match current search, sort, browse or tag filter",
+                ));
+            }
+            Vec::new()
+        }
+        Some(Value::Array(values)) => values
+            .iter()
+            .map(|value| {
+                value
+                    .as_i64()
+                    .and_then(|id| i32::try_from(id).ok())
+                    .ok_or_else(invalid)
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err(invalid()),
+    };
     let raw_values = object
         .get("values")
         .and_then(Value::as_array)
@@ -391,15 +425,20 @@ fn decode_cursor(
     {
         return Err(bad_request("Invalid Queue page token values"));
     }
-    if cursor_sort != sort || cursor_search != search || cursor_browse != browse {
+    if cursor_sort != sort
+        || cursor_search != search
+        || cursor_browse != browse
+        || cursor_tags != tags
+    {
         return Err(bad_request(
-            "Queue page token does not match current search, sort or browse filter",
+            "Queue page token does not match current search, sort, browse or tag filter",
         ));
     }
     Ok(QueueCursor {
         sort: cursor_sort.to_string(),
         search: cursor_search.to_string(),
         browse: cursor_browse,
+        tags: cursor_tags,
         values,
     })
 }
