@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { ComicIssueCard, ComicIssueCover, ComicIssueIdentity } from './ComicIssueCard'
-import { DirectReaderHeading, ReaderPickerLink } from './DirectReaderHeading'
+import { ReaderPickerLink } from './ReaderPickerLink'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { TagSection } from './Tags/TagSection'
@@ -36,16 +36,16 @@ interface DirectReadIssuePanelProps {
 /**
  * Exact-owned-issue manual reading, shared by Queue and Roll.
  *
- * Opening this panel and choosing an issue perform only authenticated reads.
- * Neither the next-unread lookup nor the optional all-issues picker checks
- * automatic Roll eligibility. ComicIssueCard Save writes through the
- * owner-scoped, idempotent Rust v2 direct command, which never creates or
- * consumes a pending random Roll offer. The reused provider and tag detail
- * components retain their own explicit edit actions; none run on open.
+ * Opening this panel and choosing an issue perform only authenticated reads;
+ * neither lookup checks automatic Roll eligibility, and Save uses the
+ * owner-scoped idempotent Rust v2 direct command without touching a pending
+ * Roll offer. Reused provider/tag detail edit actions never run on open.
  *
- * The selected issue opens the same provider details a completed roll shows
- * (cover, summary, creators with roles, story arcs) plus that exact issue's
- * tags, so mappings and credits can be inspected without rolling first (#5751).
+ * Reader mode (`renderEditor` + `onCancel`, Roll's manual selection) presents
+ * the same workspace as a rolled result — one comic identity, one cover, the
+ * same rating and reading-context regions — with the owned-issue picker kept
+ * as the genuine manual difference. Other callers keep the cover-forward
+ * layout with the same provider details and exact-issue tags (#5751).
  */
 export function DirectReadIssuePanel({
   threadId,
@@ -151,12 +151,18 @@ export function DirectReadIssuePanel({
   // ComicIdentity's own request, so provider art costs no extra fetch.
   const intelligence = useComicVineIssueIntelligence(issue?.id)
   const wrongThread = issue != null && issue.thread_id !== threadId
+  const lookup = preferredIssueId == null ? nextUnread : preferredIssue
+  const savedRatingGate = (
+    <p role="status" className="text-sm text-[var(--theme-text-muted)]">
+      {cards.isFetching ? 'Loading the saved rating before editing…'
+        : 'Saved rating details are unavailable. Retry details before editing.'}
+    </p>
+  )
   // A previously read issue's rating is only available in the authoritative
   // card projection. Opening Edit rating before that fetch resolves would
   // default to 3.5 and silently overwrite a saved rating. Unread issue cards
   // remain usable when optional metadata/cover lookups fail.
   const canShowEditor = issue?.status !== 'read' || card != null
-  const lookup = preferredIssueId == null ? nextUnread : preferredIssue
   const choices = useMemo(
     () => browse.data?.pages.flatMap((page) => page.issues) ?? [],
     [browse.data],
@@ -249,35 +255,69 @@ export function DirectReadIssuePanel({
       </fieldset>
   )
 
-  return (
-    <section className="relative space-y-3" data-testid="direct-read-issue-panel">
-      {reader && onCancel ? (
-        <DirectReaderHeading threadId={threadId} seriesTitle={threadTitle} issueTitle={resolvedTitle}
-          issueNumber={wrongThread ? '' : resolvedNumber} busy={editorBusy} onBack={onCancel}>
-          {picker}
-        </DirectReaderHeading>
-      ) : (
-        <p className="text-xs text-[var(--theme-text-muted)]">
-          Choose an owned issue to read or rate. Automatic Roll advice about what to read first is advisory only.
-          Nothing is saved until you select Save; your pending Roll and die are preserved.
-        </p>
-      )}
+  const lookupStates = (
+    <>
       {lookup.isPending && !selectedIssue && (
         <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading exact issue…</p>
       )}
       {lookup.isError && !selectedIssue && (
         <div role="alert" className="space-y-2 text-sm text-[var(--theme-danger)]">
           <p>Could not load the owned issue: {getApiErrorDetail(lookup.error)}</p>
-          <button type="button" onClick={() => void lookup.refetch()} className="min-h-11 font-bold underline">
-            Retry issue lookup
-          </button>
+          <button type="button" onClick={() => void lookup.refetch()} className="min-h-11 font-bold underline">Retry issue lookup</button>
         </div>
       )}
-      {wrongThread && (
-        <p role="alert" className="text-sm text-[var(--theme-danger)]">
-          This issue does not belong to the selected series.
-        </p>
+    </>
+  )
+  const wrongThreadAlert = wrongThread ? (
+    <p role="alert" className="text-sm text-[var(--theme-danger)]">This issue does not belong to the selected series.</p>
+  ) : null
+  const emptyState = (
+    <>
+      {!lookup.isPending && !lookup.isError && !issue && (
+        onMigrate && (issuesRemaining == null || issuesRemaining > 0) ? (
+          <div role="status" className="space-y-2 text-sm text-[var(--theme-text-muted)]">
+            <p>
+              {issuesRemaining != null
+                ? `This series has ${issuesRemaining} unread ${issuesRemaining === 1 ? 'comic' : 'comics'} but no individually tracked unread issue.`
+                : 'No unread issue is individually tracked for this series.'}
+              {' '}Set up issue tracking to read it directly.
+            </p>
+            <button type="button" onClick={() => onMigrate()} className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline">
+              Set up issue tracking
+            </button>
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-[var(--theme-text-muted)]">No unread tracked issue remains. You can browse previously read issues below.</p>
+        )
       )}
+    </>
+  )
+
+  // Reader mode (Roll's manual selection) presents the same workspace as a
+  // rolled result; the owned-issue picker stays the genuine manual difference.
+  // The Queue path keeps the cover-forward layout below.
+  if (reader) {
+    return (
+      <section className="relative space-y-3" data-testid="direct-read-issue-panel">
+        {lookupStates}
+        {wrongThreadAlert}
+        {issue && !wrongThread && (
+          canShowEditor && renderEditor ? renderEditor(issue, card, setEditorBusy) : savedRatingGate
+        )}
+        {emptyState}
+        <div className="border-t border-[var(--theme-border)] pt-3">{picker}</div>
+      </section>
+    )
+  }
+
+  return (
+    <section className="relative space-y-3" data-testid="direct-read-issue-panel">
+      <p className="text-xs text-[var(--theme-text-muted)]">
+        Choose an owned issue to read or rate. Automatic Roll advice about what to read first is advisory only.
+        Nothing is saved until you select Save; your pending Roll and die are preserved.
+      </p>
+      {lookupStates}
+      {wrongThreadAlert}
       {issue && !wrongThread && (
         <>
           {seriesNavigation && (
@@ -296,13 +336,7 @@ export function DirectReadIssuePanel({
               </button>
             </p>
           )}
-          {!canShowEditor && (
-            <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-              {cards.isFetching
-                ? 'Loading the saved rating before editing…'
-                : 'Saved rating details are unavailable. Retry details before editing.'}
-            </p>
-          )}
+          {!canShowEditor && savedRatingGate}
           <div className="@container space-y-4" data-testid="direct-read-comic-details">
             {/* Cover-forward exact-issue detail: title first on mobile, fixed-ratio
                 cover left when the panel itself is wide, actions/details right.
@@ -391,23 +425,16 @@ export function DirectReadIssuePanel({
                 <section className="space-y-2" aria-label="History and ratings" data-testid="direct-read-issue-history">
                   <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">History and ratings</h3>
                   {cards.isError ? (
-                    <p className="text-sm text-[var(--theme-text-muted)]">
-                      History unavailable: {getApiErrorDetail(cards.error)}
-                    </p>
+                    <p className="text-sm text-[var(--theme-text-muted)]">History unavailable: {getApiErrorDetail(cards.error)}</p>
                   ) : cards.isPending || cards.isPlaceholderData ? (
-                    // The card batch is the authoritative read/rating
-                    // projection. An unread issue can still carry a saved
-                    // rating (a rating-only update preserves read state), so
-                    // pending history is unknown for every status. The hook
-                    // keeps a memoized placeholder while a batch loads, which
-                    // TanStack reports as success, hence the explicit flag.
+                    // The card batch is authoritative; pending history is unknown
+                    // even for unread issues (rating-only updates preserve read
+                    // state), and a memoized placeholder reports as success.
                     <p className="text-sm text-[var(--theme-text-muted)]">Loading personal history…</p>
                   ) : card == null ? (
-                    // A successful response that omits this issue is not proof
-                    // of no activity; it is missing authoritative data.
-                    <p className="text-sm text-[var(--theme-text-muted)]">
-                      Saved history details are unavailable. Retry details.
-                    </p>
+                    // A response omitting this issue is missing data, not proof
+                    // of no activity.
+                    <p className="text-sm text-[var(--theme-text-muted)]">Saved history details are unavailable. Retry details.</p>
                   ) : hasPersonalActivity ? (
                     <dl className="space-y-1 text-sm">
                       <div className="flex gap-2">
@@ -451,44 +478,18 @@ export function DirectReadIssuePanel({
                 </section>
 
                 <div className="min-w-0" data-testid="direct-read-issue-tags">
-                  <TagSection
-                    targetType="Issue"
-                    targetId={issue.id}
-                    targetLabel={`${threadTitle} #${issue.issue_number}`}
-                  />
+                  <TagSection targetType="Issue" targetId={issue.id} targetLabel={`${threadTitle} #${issue.issue_number}`} />
                 </div>
               </div>
             </div>
           </div>
         </>
       )}
-      {!lookup.isPending && !lookup.isError && !issue && (
-        onMigrate && (issuesRemaining == null || issuesRemaining > 0) ? (
-          <div role="status" className="space-y-2 text-sm text-[var(--theme-text-muted)]">
-            <p>
-              {issuesRemaining != null
-                ? `This series has ${issuesRemaining} unread ${issuesRemaining === 1 ? 'comic' : 'comics'} but no individually tracked unread issue.`
-                : 'No unread issue is individually tracked for this series.'}
-              {' '}Set up issue tracking to read it directly.
-            </p>
-            <button
-              type="button"
-              onClick={() => onMigrate()}
-              className="min-h-11 rounded-lg px-3 font-bold text-[var(--theme-primary-action)] hover:underline"
-            >
-              Set up issue tracking
-            </button>
-          </div>
-        ) : (
-          <p role="status" className="text-sm text-[var(--theme-text-muted)]">
-            No unread tracked issue remains. You can browse previously read issues below.
-          </p>
-        )
-      )}
-      {!reader && onCancel && (!issue || wrongThread || !canShowEditor) && (
+      {emptyState}
+      {onCancel && (!issue || wrongThread || !canShowEditor) && (
         <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 font-bold">Cancel reading</button>
       )}
-      {!reader && picker}
+      {picker}
 
     </section>
   )
