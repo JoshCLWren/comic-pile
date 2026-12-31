@@ -83,7 +83,7 @@ Path-filtered ruff or ty is not a valid CI substitute. `ruff check` alone is not
 
 ## Review feedback
 
-Every push invalidates prior review and readiness.
+Every push revalidates current-head CI and unresolved findings. Approval and review evidence remain durable until an explicit later rejection.
 
 Greptile is optional. The owner can turn it off when OSS credits are not available.
 Its absence, quota notices, confidence score, or acknowledgement must not block
