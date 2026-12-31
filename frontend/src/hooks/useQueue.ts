@@ -157,16 +157,18 @@ export function queueThreadsQueryOptions(
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
  * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, `ready`).
+ * @param tags - Selected effective-tag ids for the Queue tag filter (#8277).
  */
 export function useQueueThreads(
   searchTerm?: string,
   sort: QueueSortBy = 'position',
   threadsList: Pick<typeof threadsApi, 'list'> = threadsApi,
   browse: QueueBrowseFilter = 'all',
+  tags: readonly number[] = [],
 ) {
   const location = useLocation()
   const query = useInfiniteCollection<ThreadListItem, ThreadListResponse>({
-    ...queueThreadsQueryOptions(searchTerm, sort, threadsList, browse),
+    ...queueThreadsQueryOptions(searchTerm, sort, threadsList, browse, tags),
     retry: false,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: 'always',
