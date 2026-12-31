@@ -90,16 +90,12 @@ describe('QueueTagFilterControl (#8277)', () => {
     expect(onToggleTag).toHaveBeenCalledTimes(1)
   })
 
-  it('states the OR matching rule while the selection is empty and active', async () => {
+  it('states the OR matching rule before any tag is selected', async () => {
     renderControl()
     const panel = await openPanel()
     expect(within(panel).getByTestId('queue-tag-filter-rule')).toHaveTextContent(
       'Select tags to show matching series. Matching any selected tag.',
     )
-
-    fireEvent.click(screen.getByTestId('queue-tag-filter-trigger').closest('span')!)
-    // A second control instance is not mounted; re-render with a selection
-    // instead of double-opening the first dialog.
   })
 
   it('shows the active rule and removable chips for the selection', async () => {
