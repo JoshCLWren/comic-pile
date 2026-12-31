@@ -41,14 +41,28 @@ pub(super) async fn load_library(
     scope: LibraryScope,
     audit_missing_ratings: bool,
 ) -> Result<CreatorLibrary, ApiError> {
-    let connection = checkout(state).await?;
+    let mut connection = checkout(state).await?;
+    // Summaries (and every other creator read through here) runs a sequence
+    // of set-based statements as unnamed extended-protocol statements, so
+    // PostgreSQL can re-JIT-compile each one on every request; summed over
+    // the sequence that can consume the 10s deadline (#8294), as it did for
+    // ambientCovers and the affinity loader. These bounded reads are too
+    // short-lived for JIT to pay off, so disable it for this read
+    // transaction only: `SET LOCAL` dies with the transaction and never
+    // leaks onto the pooled connection.
+    let transaction = connection.transaction().await.map_err(query_error)?;
+    transaction
+        .batch_execute("SET LOCAL jit = off")
+        .await
+        .map_err(query_error)?;
+    let connection = &*transaction;
     let (thread_filter, coverage_override): (Option<Vec<i64>>, Option<CreatorSummaryCoverage>) =
         match &scope {
             LibraryScope::Full => (None, None),
             LibraryScope::Creators(ids) => {
-                let coverage = creators_v2_identity::load_coverage(&connection, user_id).await?;
+                let coverage = creators_v2_identity::load_coverage(connection, user_id).await?;
                 (
-                    Some(candidate_threads(&connection, user_id, ids).await?),
+                    Some(candidate_threads(connection, user_id, ids).await?),
                     Some(coverage),
                 )
             }
@@ -94,7 +108,7 @@ pub(super) async fn load_library(
         .map(|_| issues.iter().map(|issue| issue.id).collect());
 
     let thread_manual =
-        load_manual_credit_rows(&**connection, user_id, thread_filter.as_deref()).await?;
+        load_manual_credit_rows(connection, user_id, thread_filter.as_deref()).await?;
 
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut metadata_issues: HashSet<i64> = HashSet::new();
@@ -156,7 +170,7 @@ pub(super) async fn load_library(
     // Fold those copies onto one canonical issue before auditing or projecting
     // credits and ratings, so a single comic never counts twice for a creator.
     let dedupe =
-        creators_v2_identity::load_dedupe(&**connection, user_id, issue_filter.as_deref()).await?;
+        creators_v2_identity::load_dedupe(connection, user_id, issue_filter.as_deref()).await?;
     creators_v2_identity::apply(
         &dedupe,
         &mut issues,
@@ -360,6 +374,7 @@ pub(super) async fn load_library(
         }
     }
 
+    transaction.commit().await.map_err(query_error)?;
     Ok(CreatorLibrary {
         issues,
         issue_index,

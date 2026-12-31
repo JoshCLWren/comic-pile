@@ -387,25 +387,10 @@ async fn affinity_population_queries_use_index_paths() {
     let _guard = test_support::reset_for_test(&state).await;
     let mut conn = crate::db::checkout(&state).await.expect("guard connection");
 
-    conn.batch_execute(
-        "INSERT INTO users (id, username, created_at) VALUES (1, 'affinity-reader', NOW());
-         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
-         VALUES (1, 1, 'T', 0, 0, 'active', NOW());
-         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at)
-         VALUES (10, 1, '1', 1, 'read', NOW()), (11, 1, '2', 2, 'unread', NOW());
-         INSERT INTO events (user_id, issue_id, thread_id, type, rating, timestamp, undone_by_snapshot_id)
-         VALUES (1, 10, 1, 'rate', 4.0, NOW(), NULL);
-         INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-         VALUES (100, 'comicvine', 'issue', 'cv-10', '{}'::json, NOW(), NOW());
-         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, created_at, updated_at)
-         VALUES (10, 100, 'confirmed', 0.9, NOW(), NOW());
-         INSERT INTO comicvine_entities (kind, comicvine_id, name)
-         VALUES ('person', 7, 'Writer');
-         INSERT INTO comicvine_issue_entities (issue_external_identity_id, kind, comicvine_id, role, ordinal)
-         VALUES (100, 'person', 7, 'writer', 0);",
-    )
-    .await
-    .unwrap();
+    // Seed the 1,000-series shape: on a two-issue fixture the planner
+    // seq-scans the mappings table even with enable_seqscan=off, so the
+    // guard proved nothing about the production-shaped plan (#8294).
+    seed_affinity_index_fixture(&conn).await;
 
     let user_id = 1i32;
     let target_issue_id = 11i64;

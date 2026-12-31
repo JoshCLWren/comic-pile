@@ -51,13 +51,13 @@ It is observability, not workflow state:
   it out of its stage list.
 
 `factory:approved` is a **review-disposition label**, not a lifecycle stage: it
-means a trusted reviewer posted a PASS marker for the current PR head. It may
-coexist with `factory:review` while controller acceptance is outstanding, or with
-`factory:ci` / `factory:ready` as work advances. Current controller
-`semantic-review-v1` markers and legacy `review-v2` PASS comments are recognized
-only for the matching PR and live head. The controller writes the label directly
-because its `GITHUB_TOKEN` comments cannot trigger new workflows. A new head or
-trusted actionable changes-required feedback removes it.
+reflects a trusted approval for the PR. Approval is PR-level and durable across
+later pushes, rebases, main syncs, conflict repairs, and CI repairs until an
+explicit later rejection reopens review. `RotisserieOven` and `JoshCLWren` may
+approve each other; when the author account is the reviewer account the factory
+seamlessly uses the alternate reviewer account. It is never merge authority by
+itself, and actionable findings remain blocking until resolved and independently
+accepted.
 
 **`factory:changes-requested`** is the blocking repair stage, **`factory:ci`**
 means review passed and required checks are being verified, and **`factory:ready`**
@@ -202,7 +202,7 @@ The review controller writes `comic-pile-factory-semantic-review-v1` and `comic-
 
 A native-style GitHub `APPROVE` review **does not** satisfy `head_has_authorized_approval` / `approval_can_promote` without controller marker provenance. The controller records the current commit, reviewer/producer identity, and verdict; an approval counts only for the current commit it reviewed.
 
-Reviewer eligibility excludes the model that authored the current commit, using every matching author-model marker when they disagree. A reviewer that executed a different model remains eligible even if the same worker contributed an earlier head. A `human` record or no author record excludes no model. Contributor provenance is still the union of controller head-contributor records and the declared branch/body producer; see the 2026-11-24 owner decision in [AUTONOMOUS_FACTORY_POLICY.md](AUTONOMOUS_FACTORY_POLICY.md).
+Reviewer eligibility is a best-effort check against the model/provider pair that authored the current head or last repair, not every historical contributor. A reviewer with a different model/provider pair is eligible; if the maker or last-repair pair is unknown, allow the review. Do not compound earlier repairers into an exclusion list; see the 2026-12-31 owner decisions in [AUTONOMOUS_FACTORY_POLICY.md](AUTONOMOUS_FACTORY_POLICY.md).
 
 This contract ensures that worker GitHub Apps can push and create PRs, but they cannot forge review authorization or trusted marker provenance.
 

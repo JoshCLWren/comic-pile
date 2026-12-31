@@ -284,10 +284,13 @@ pub(super) fn coverage_sql() -> String {
 /// ComicVine-credit and manual-credit evidence is collected per identity group
 /// before the canonical row is counted, so a duplicated comic contributes one
 /// issue with the union of its copies' evidence. This mirrors `apply` exactly.
-pub(crate) async fn load_coverage(
-    connection: &deadpool_postgres::Object,
+pub(crate) async fn load_coverage<C>(
+    connection: &C,
     user_id: i32,
-) -> Result<CreatorSummaryCoverage, ApiError> {
+) -> Result<CreatorSummaryCoverage, ApiError>
+where
+    C: tokio_postgres::GenericClient + Sync,
+{
     let sql = coverage_sql();
     let row = connection
         .query_one(sql.as_str(), &[&user_id])

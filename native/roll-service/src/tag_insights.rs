@@ -283,7 +283,7 @@ pub async fn get_tag_insights(
 ) -> Result<Json<TagInsightsResponse>, ApiError> {
     let (limit, cursor) = query.bounded()?;
     let user_id = user.id();
-    let conn = db::checkout(&state).await?;
+    let mut conn = db::checkout(&state).await?;
     let tag = match load_tag_conn(&conn, tag_id).await? {
         Some(tag) => tag,
         None => return Err(not_found(&format!("Tag {tag_id} does not exist"))),
@@ -292,8 +292,19 @@ pub async fn get_tag_insights(
         return Err(not_found(&format!("Tag {tag_id} does not exist")));
     }
 
+    // The summary/page statements are multi-CTE reads the planner prices
+    // above their real cost, so a production-shaped tag can trigger JIT
+    // compilation on every unnamed-statement request and blow the 10s
+    // deadline (#8294), as ambientCovers did. `SET LOCAL` keeps jit=off
+    // inside this read transaction, so it never reaches the pooled
+    // connection.
+    let transaction = conn.transaction().await.map_err(db::query_error)?;
+    transaction
+        .batch_execute("SET LOCAL jit = off")
+        .await
+        .map_err(db::query_error)?;
     let mut assignments_by_target_type = BTreeMap::new();
-    for row in conn
+    for row in transaction
         .query(ASSIGNMENTS_SQL, &[&user_id, &tag_id])
         .await
         .map_err(db::query_error)?
@@ -302,7 +313,7 @@ pub async fn get_tag_insights(
     }
     let total_assignments = assignments_by_target_type.values().sum();
 
-    let summary = conn
+    let summary = transaction
         .query_one(&summary_sql(), &[&user_id, &tag_id])
         .await
         .map_err(db::query_error)?;
@@ -322,7 +333,7 @@ pub async fn get_tag_insights(
         None => (None, None, None),
     };
     let fetch = limit + 1;
-    let rows = conn
+    let rows = transaction
         .query(
             &page_sql(),
             &[
@@ -351,6 +362,7 @@ pub async fn get_tag_insights(
         })
         .collect();
     comics.truncate(limit as usize);
+    transaction.commit().await.map_err(db::query_error)?;
     // The cursor is the sort key of the last comic shown, never a count.
     let next_cursor = has_more
         .then(|| rows.get(comics.len().wrapping_sub(1)))
