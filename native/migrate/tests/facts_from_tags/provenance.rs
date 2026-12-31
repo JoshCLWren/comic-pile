@@ -126,7 +126,10 @@ async fn admin_provenance_survives_transient_match_loss_and_ref_swaps_are_refuse
         .expect("review after regained match");
     assert_eq!(reason_of(client, review).await, "ready");
     assert_eq!(
-        review_fields(client, review).await.gcd_source_ref.as_deref(),
+        review_fields(client, review)
+            .await
+            .gcd_source_ref
+            .as_deref(),
         Some(gcd),
         "regained match keeps the recorded provenance"
     );
