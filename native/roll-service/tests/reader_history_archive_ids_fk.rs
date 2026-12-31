@@ -48,7 +48,7 @@ async fn reader_history_issues_archive_survives_referenced_deletions() {
     let record_id: i64 = conn
         .query_one(
             "INSERT INTO reader_history_records (source_table, source_id, operation, reason, row_data) \
-             VALUES ('issues', $1, 'delete', 'test', '{}'::jsonb) RETURNING id",
+             VALUES ('issues', $1, 'delete', 'test') RETURNING id",
             &[&issue_id],
         )
         .await
@@ -128,7 +128,7 @@ async fn reader_history_threads_archive_survives_referenced_deletions() {
     let record_id: i64 = conn
         .query_one(
             "INSERT INTO reader_history_records (source_table, source_id, operation, reason, row_data) \
-             VALUES ('threads', $1, 'delete', 'test', '{}'::jsonb) RETURNING id",
+             VALUES ('threads', $1, 'delete', 'test') RETURNING id",
             &[&thread_id],
         )
         .await
