@@ -470,14 +470,15 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
         ("collection" = Option<ThreadCollectionParam>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
         ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter"),
+        ("tags" = Option<String>, Query, description = "Comma-separated tag ids; selected tags are OR-ed for inclusion through direct, series and reading-list inheritance on unread queue content (active collection only; at most 20 ids)"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
     responses(
         (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
-        (status = 400, description = "Invalid sort or page token"),
+        (status = 400, description = "Invalid sort, tag id or page token"),
         (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid bounds, browse filter or retired collection_id")
+        (status = 422, description = "Invalid bounds, browse filter, tag filter scope or retired collection_id")
     ),
     security(("HTTPBearer" = []))
 )]
@@ -521,14 +522,24 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
+    // The tag filter narrows the authoritative active Queue read. Reject it on
+    // the other collections instead of silently changing their meaning (#8277).
+    let tags = parse_tag_filter(query.tags.as_deref())?;
+    if collection != "active" && !tags.is_empty() {
+        return Err(unprocessable(
+            "The tags filter applies to the active queue only",
+        ));
+    }
 
     match collection {
         "completed" => {
+            // The tag filter is rejected off the active queue above, so this
+            // collection always continues under an empty selection.
             let cursor = query
                 .page_token
                 .as_deref()
                 .filter(|token| !token.is_empty())
-                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
+                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All, &[]))
                 .transpose()?;
             list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref()).await
         }
@@ -574,7 +585,7 @@ pub async fn list_threads(
                 .page_token
                 .as_deref()
                 .filter(|token| !token.is_empty())
-                .map(|token| decode_cursor(token, sort, &search, browse))
+                .map(|token| decode_cursor(token, sort, &search, browse, &tags))
                 .transpose()?;
 
             // Grouping, availability and frontier require the evaluated graph before
@@ -595,6 +606,7 @@ pub async fn list_threads(
                 cursor.as_ref(),
                 "active",
                 browse,
+                &tags,
             )
             .await?;
             let mut rows = rows;
@@ -606,6 +618,7 @@ pub async fn list_threads(
                     sort: sort.to_string(),
                     search,
                     browse,
+                    tags: tags.clone(),
                     values: match sort {
                         "position" => vec![
                             if !projection.candidates.contains(&last.id) {
