@@ -5,12 +5,14 @@
 //! "no matches" honest: without a provider roster the caller must surface
 //! `provider_roster_unavailable` instead of silently emitting zero matches.
 //!
-//! Title and volume/issue metadata prefer the typed `comicvine_issues` and
-//! `comicvine_volumes` tables (#7919). `row_classify` reads `volume.name` (or
+//! Title and volume/issue metadata come exclusively from the typed
+//! `comicvine_issues` and `comicvine_volumes` tables (#7919). The archive
+//! `metadata_json` is never read here. `row_classify` reads `volume.name` (or
 //! `volume_name`) and `issue_number` from `_identity_metadata`; the rebuilt
-//! shape preserves both. When typed rows are missing or partial (for example a
-//! losing duplicate alias with no typed row, or a typed row missing a name),
-//! archived `metadata_json` fills the gaps so preview behavior stays identical.
+//! shape preserves both. The volume name prefers the canonical series name
+//! from `comicvine_volumes` when the join succeeds, else the issue's own
+//! typed embedded hint from `comicvine_issues.volume_name` (normalized at
+//! write time by `comicvine_normalize` from `volume.name` / `volume_name`).
 
 use super::issue_label::normalized_issue_label;
 use super::{matching_roster, roster_labels};
@@ -29,8 +31,7 @@ pub(super) async fn load_thread_sibling_rows(
                     m.status, e.provider, e.external_id, m.confidence,
                     ci.name AS issue_name,
                     ci.issue_number AS cv_issue_number,
-                    cv.name AS volume_name,
-                    e.metadata_json::text AS metadata_json
+                    COALESCE(NULLIF(btrim(cv.name), ''), ci.volume_name) AS volume_name
              FROM issues i
              JOIN threads t ON t.id = i.thread_id AND t.user_id = $2
              LEFT JOIN issue_external_identity_mappings m ON m.issue_id = i.id
@@ -49,74 +50,29 @@ pub(super) async fn load_thread_sibling_rows(
             let issue_name: Option<&str> = row.get(8);
             let cv_issue_number: Option<&str> = row.get(9);
             let volume_name: Option<&str> = row.get(10);
-            let metadata_text: Option<String> = row.get(11);
-            let fallback_meta: Value = metadata_text
-                .as_deref()
-                .and_then(|raw| serde_json::from_str(raw).ok())
-                .unwrap_or(Value::Null);
 
-            // Prefer typed values; fall back to archived metadata_json for
-            // missing/partial typed rows so preview behavior stays identical.
-            let title = issue_name
-                .map(str::to_owned)
-                .or_else(|| {
-                    fallback_meta
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .map(serde_json::Value::String);
+            // Title and _identity_metadata come from typed values only.
+            let title = issue_name.map(serde_json::Value::String);
 
-            let has_typed = issue_name.is_some()
+            let identity_metadata = if issue_name.is_some()
                 || cv_issue_number.is_some()
-                || volume_name.is_some();
-            let identity_metadata = if has_typed {
+                || volume_name.is_some()
+            {
                 let mut meta = serde_json::Map::new();
-                let name = issue_name
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        fallback_meta
-                            .get("name")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
-                    });
-                if let Some(name) = name {
+                if let Some(name) = issue_name {
                     meta.insert("name".to_owned(), serde_json::json!(name));
                 }
-                let issue_number = cv_issue_number
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        fallback_meta
-                            .get("issue_number")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
-                    });
-                if let Some(num) = issue_number {
+                if let Some(num) = cv_issue_number {
                     meta.insert("issue_number".to_owned(), serde_json::json!(num));
                 }
-                let vol_name = volume_name
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        fallback_meta
-                            .get("volume")
-                            .and_then(|v| v.get("name"))
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
-                    });
-                if let Some(vol_name) = vol_name {
+                if let Some(vol_name) = volume_name {
                     let mut vol = serde_json::Map::new();
                     vol.insert("name".to_owned(), serde_json::json!(vol_name));
                     meta.insert("volume".to_owned(), serde_json::Value::Object(vol));
                 }
-                if meta.is_empty() {
-                    fallback_meta.clone()
-                } else {
-                    serde_json::Value::Object(meta)
-                }
+                serde_json::Value::Object(meta)
             } else {
-                // No typed row (e.g. losing duplicate alias): preserve the
-                // archived metadata shape exactly as before.
-                fallback_meta.clone()
+                Value::Null
             };
 
             serde_json::json!({
