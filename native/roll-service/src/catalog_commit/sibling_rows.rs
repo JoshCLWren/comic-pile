@@ -52,7 +52,7 @@ pub(super) async fn load_thread_sibling_rows(
             let volume_name: Option<&str> = row.get(10);
 
             // Title and _identity_metadata come from typed values only.
-            let title = issue_name.map(serde_json::Value::String);
+            let title = issue_name.map(|name| serde_json::Value::String(name.to_owned()));
 
             let identity_metadata = if issue_name.is_some()
                 || cv_issue_number.is_some()
