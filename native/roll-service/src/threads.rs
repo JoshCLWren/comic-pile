@@ -32,10 +32,8 @@ use axum::{
     extract::{Query, State},
     Json,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
@@ -47,6 +45,11 @@ pub(crate) use self::queue_projection::ReadingProjection;
 use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
 use self::thread_upcoming::ThreadUpcomingSummary;
 
+// The cursor encode/decode moved to `threads::cursor`; re-exported so the
+// existing `super::encode_cursor` import in `thread_list_pages` keeps working.
+pub(crate) use self::cursor::{decode_cursor, encode_cursor};
+
+mod cursor;
 mod page_statement;
 pub(crate) mod revalidation;
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
