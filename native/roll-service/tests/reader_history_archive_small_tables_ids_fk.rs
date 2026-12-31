@@ -40,27 +40,29 @@ async fn column_is_null(
     column: &str,
     history_record_id: i64,
 ) -> bool {
-    let value: Option<i32> = conn
+    let is_null: bool = conn
         .query_opt(
-            &format!("SELECT {column} FROM public.{table} WHERE history_record_id = $1"),
+            &format!("SELECT {column} IS NULL FROM public.{table} WHERE history_record_id = $1"),
             &[&history_record_id],
         )
         .await
         .unwrap()
-        .map(|row| row.get(0));
-    value.is_none()
+        .map(|row| row.get(0))
+        .unwrap_or(false);
+    is_null
 }
 
 async fn archive_row_exists(conn: &deadpool_postgres::Object, table: &str, history_record_id: i64) -> bool {
-    let value: Option<i64> = conn
-        .query_opt(
-            &format!("SELECT 1 FROM public.{table} WHERE history_record_id = $1 LIMIT 1"),
-            &[&history_record_id],
-        )
-        .await
-        .unwrap()
-        .map(|row| row.get(0));
-    value.is_some()
+    conn.query_opt(
+        &format!(
+            "SELECT EXISTS (SELECT 1 FROM public.{table} WHERE history_record_id = $1)"
+        ),
+        &[&history_record_id],
+    )
+    .await
+    .unwrap()
+    .map(|row| row.get::<_, bool>(0))
+    .unwrap_or(false)
 }
 
 async fn no_legacy_7598_marker(conn: &deadpool_postgres::Object) {
