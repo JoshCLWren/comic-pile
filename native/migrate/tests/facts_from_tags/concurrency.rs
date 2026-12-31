@@ -141,6 +141,12 @@ async fn concurrent_reviews_and_copies_of_the_same_fact_serialize_without_deadlo
         1,
         "sibling copies share one fact row"
     );
+    // A subsequent refresh derives 'already_in_facts' for the second row
+    // now that the shared fact exists.
+    client
+        .execute("SELECT public.facts_from_tags_review()", &[])
+        .await
+        .expect("final review");
     assert_eq!(reason_count(client, "copied").await, 1);
     let ben_reasons: Vec<(i64, String)> = client
         .query(
