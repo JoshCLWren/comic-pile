@@ -1,7 +1,6 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { XMarkIcon } from '@heroicons/react/24/outline'
 import Modal from '../../components/Modal'
-import { useDebounce } from '../../hooks/useDebounce'
 import { useTags } from '../../hooks/useTags'
 import type { Tag } from '../../services/api-tags'
 
@@ -35,13 +34,32 @@ export function QueueTagFilterControl({
 }: QueueTagFilterControlProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelId = useId()
-  const query = useDebounce(search.trim(), TAG_SEARCH_DEBOUNCE_MS)
+  // The tag search debounces through a ref timer, the same pattern the queue
+  // search input uses: a closed panel never holds a pending timer.
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // The catalog read waits for the reader to open the panel (#4501 pattern);
-  // typing narrows the list through the same canonical tag list key.
-  const catalog = useTags(undefined, open)
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+    }
+  }, [])
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value)
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+    searchDebounceRef.current = setTimeout(() => {
+      searchDebounceRef.current = null
+      setQuery(value.trim())
+    }, TAG_SEARCH_DEBOUNCE_MS)
+  }
+
+  // The catalog read waits for the reader to open the panel (#4501 pattern),
+  // or for an active selection that needs names for its chips; typing narrows
+  // the list through the same canonical tag list key.
+  const catalog = useTags(undefined, open || tagIds.length > 0)
   const results = useTags(query, open && query !== '')
 
   const activeCount = tagIds.length
@@ -59,6 +77,11 @@ export function QueueTagFilterControl({
   const close = () => {
     setOpen(false)
     setSearch('')
+    setQuery('')
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current)
+      searchDebounceRef.current = null
+    }
     triggerRef.current?.focus()
   }
 
@@ -154,7 +177,7 @@ export function QueueTagFilterControl({
             <input
               type="search"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => handleSearchChange(event.target.value)}
               placeholder="Find a tag, like physical"
               className="mt-1 block min-h-11 w-full rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-base text-[var(--theme-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--theme-focus-ring)] md:text-sm"
               data-testid="queue-tag-filter-search"
