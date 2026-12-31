@@ -65,23 +65,23 @@ async fn setup(prefix: &str) -> Ctx {
     }
 }
 
-async fn call(ctx: &Ctx, path: &str) -> (StatusCode, Value) {
+async fn call_as(state: &Arc<AppState>, token: &str, csrf: &str, path: &str) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("GET")
         .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {}", ctx.token))
-        .header("x-csrf-token", &ctx.csrf)
-        .header(header::COOKIE, format!("csrf_token={}", ctx.csrf))
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"))
         .body(Body::empty())
         .unwrap();
-    let response = router(ctx.state.clone()).oneshot(request).await.unwrap();
+    let response = router(state.clone()).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
     (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
 }
 
-async fn conn(ctx: &Ctx) -> tokio_postgres::GenericClient {
-    ctx.state.pool.get().await.unwrap()
+async fn call(ctx: &Ctx, path: &str) -> (StatusCode, Value) {
+    call_as(&ctx.state, &ctx.token, &ctx.csrf, path).await
 }
 
 async fn thread(conn: &Client, owner: i32, title: &str, queue_position: i32) -> i32 {
@@ -106,13 +106,15 @@ async fn issue(conn: &Client, thread_id: i32, number: &str, status: &str, positi
         .await
         .unwrap()
         .get(0);
-    conn.execute(
-        "UPDATE threads SET next_unread_issue_id = $2, reading_progress = 'in_progress'
-         WHERE id = $1 AND $3 = 'unread'",
-        &[&thread_id, &id, &status],
-    )
-    .await
-    .unwrap();
+    if status == "unread" {
+        conn.execute(
+            "UPDATE threads SET next_unread_issue_id = $2, reading_progress = 'in_progress'
+             WHERE id = $1",
+            &[&thread_id, &id],
+        )
+        .await
+        .unwrap();
+    }
     id
 }
 
@@ -140,6 +142,16 @@ async fn assign_issue(conn: &Client, tag_id: i32, issue_id: i32) {
     conn.execute(
         "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id) VALUES ($1, now(), $2)",
         &[&tag_id, &issue_id],
+    )
+    .await
+    .unwrap();
+}
+
+async fn assign_list(conn: &Client, tag_id: i32, list_id: i32) {
+    conn.execute(
+        "INSERT INTO tag_assignments_arc (tag_id, created_at, custom_cbl_list_id)
+         VALUES ($1, now(), $2)",
+        &[&tag_id, &list_id],
     )
     .await
     .unwrap();
@@ -180,7 +192,7 @@ fn titles(body: &Value) -> Vec<String> {
 #[tokio::test]
 async fn series_tags_match_with_or_semantics_and_keep_queue_order() {
     let ctx = setup("tag-series").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let alpha = tag(&conn, "Physical", "private", Some(ctx.user_id)).await;
     let beta = tag(&conn, "Digital", "private", Some(ctx.user_id)).await;
     let (a, b, c, d) = (
@@ -202,8 +214,7 @@ async fn series_tags_match_with_or_semantics_and_keep_queue_order() {
     assert_eq!(body["active_count"].as_i64(), Some(4), "{body:?}");
 
     // Multiple selected tags are OR-ed for inclusion, in any order.
-    let (status, body) =
-        call(&ctx, &format!("/api/v2/threads?tags={beta},{alpha}")).await;
+    let (status, body) = call(&ctx, &format!("/api/v2/threads?tags={beta},{alpha}")).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(titles(&body), vec!["Alpha", "Charlie"]);
     assert_eq!(body["filtered_count"].as_i64(), Some(2), "{body:?}");
@@ -228,7 +239,7 @@ async fn series_tags_match_with_or_semantics_and_keep_queue_order() {
 #[tokio::test]
 async fn issue_tags_match_unread_content_only() {
     let ctx = setup("tag-issue").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let physical = tag(&conn, "Physical", "private", Some(ctx.user_id)).await;
 
     // Direct issue-only tag on an unread issue: the series is discoverable.
@@ -266,7 +277,7 @@ async fn issue_tags_match_unread_content_only() {
 #[tokio::test]
 async fn merged_issue_tag_does_not_match() {
     let ctx = setup("tag-merged").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let physical = tag(&conn, "Physical", "private", Some(ctx.user_id)).await;
     let series = thread(&conn, ctx.user_id, "Merged Carrier", 1).await;
     let keeper = issue(&conn, series, "1", "unread", 1).await;
@@ -290,7 +301,7 @@ async fn merged_issue_tag_does_not_match() {
 #[tokio::test]
 async fn private_tag_visibility_is_owner_scoped() {
     let ctx = setup("tag-scope").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let secret = tag(&conn, "Secret", "private", Some(ctx.user_id)).await;
     let global = tag(&conn, "Universal", "global", None).await;
     let mine = thread(&conn, ctx.user_id, "Mine", 1).await;
@@ -301,30 +312,12 @@ async fn private_tag_visibility_is_owner_scoped() {
     let (other_token, other_csrf, other_id) =
         test_support::seeded_user::seed_user(&ctx.state, &format!("other-{}", unique_suffix()))
             .await;
-    let other_call = |path: &str| {
-        let state = ctx.state.clone();
-        let token = other_token.clone();
-        let csrf = other_csrf.clone();
-        async move {
-            let request = Request::builder()
-                .method("GET")
-                .uri(path)
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .header("x-csrf-token", &csrf)
-                .header(header::COOKIE, format!("csrf_token={csrf}"))
-                .body(Body::empty())
-                .unwrap();
-            let response = router(state).oneshot(request).await.unwrap();
-            let status = response.status();
-            let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-            (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
-        }
-    };
 
     let other_series = thread(&conn, other_id, "Theirs", 1).await;
     issue(&conn, other_series, "1", "unread", 1).await;
     let (status, body) =
-        other_call(&format!("/api/v2/threads?tags={secret}")).await;
+        call_as(&ctx.state, &other_token, &other_csrf, &format!("/api/v2/threads?tags={secret}"))
+            .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert!(titles(&body).is_empty(), "private tag leaked: {body:?}");
     assert_eq!(body["filtered_count"].as_i64(), Some(0), "{body:?}");
@@ -338,8 +331,13 @@ async fn private_tag_visibility_is_owner_scoped() {
     assert_eq!(titles(&body), vec!["Mine"]);
     let other_own = tag(&conn, "Theirs Own", "private", Some(other_id)).await;
     assign_thread(&conn, other_own, other_series).await;
-    let (status, body) =
-        other_call(&format!("/api/v2/threads?tags={global},{other_own}")).await;
+    let (status, body) = call_as(
+        &ctx.state,
+        &other_token,
+        &other_csrf,
+        &format!("/api/v2/threads?tags={global},{other_own}"),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(titles(&body), vec!["Theirs"]);
 }
@@ -349,33 +347,21 @@ async fn private_tag_visibility_is_owner_scoped() {
 #[tokio::test]
 async fn reading_list_tags_inherit_only_through_unread_entries() {
     let ctx = setup("tag-list").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let listy = tag(&conn, "Listy", "private", Some(ctx.user_id)).await;
 
     let inheriting = thread(&conn, ctx.user_id, "Inheriting", 1).await;
     let inheriting_issue = issue(&conn, inheriting, "1", "unread", 1).await;
     let list_a = reading_list(&conn, ctx.user_id, "List A").await;
     entry(&conn, list_a, inheriting_issue).await;
-    conn.execute(
-        "INSERT INTO tag_assignments_arc (tag_id, created_at, custom_cbl_list_id)
-         VALUES ($1, now(), $2)",
-        &[&listy, &list_a],
-    )
-    .await
-    .unwrap();
+    assign_list(&conn, listy, list_a).await;
 
     // The same list tag whose only entry is read: not unread queue content.
     let read_entry = thread(&conn, ctx.user_id, "Read Entry", 2).await;
     let read_entry_issue = issue(&conn, read_entry, "1", "read", 1).await;
     let list_b = reading_list(&conn, ctx.user_id, "List B").await;
     entry(&conn, list_b, read_entry_issue).await;
-    conn.execute(
-        "INSERT INTO tag_assignments_arc (tag_id, created_at, custom_cbl_list_id)
-         VALUES ($1, now(), $2)",
-        &[&listy, &list_b],
-    )
-    .await
-    .unwrap();
+    assign_list(&conn, listy, list_b).await;
 
     // A list with one read entry and one unread entry matches through the
     // unread entry only.
@@ -385,13 +371,7 @@ async fn reading_list_tags_inherit_only_through_unread_entries() {
     let list_c = reading_list(&conn, ctx.user_id, "List C").await;
     entry(&conn, list_c, read_member).await;
     entry(&conn, list_c, unread_member).await;
-    conn.execute(
-        "INSERT INTO tag_assignments_arc (tag_id, created_at, custom_cbl_list_id)
-         VALUES ($1, now(), $2)",
-        &[&listy, &list_c],
-    )
-    .await
-    .unwrap();
+    assign_list(&conn, listy, list_c).await;
 
     let (status, body) = call(&ctx, &format!("/api/v2/threads?tags={listy}")).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -406,7 +386,7 @@ async fn reading_list_tags_inherit_only_through_unread_entries() {
 #[tokio::test]
 async fn filter_composes_with_search_sort_and_later_pages() {
     let ctx = setup("tag-pages").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let alpha = tag(&conn, "Alpha", "private", Some(ctx.user_id)).await;
     // Position order and title order deliberately differ.
     let titles = ["Zeta", "Yankee", "Xray", "Whiskey", "Victor"];
@@ -464,7 +444,7 @@ async fn filter_composes_with_search_sort_and_later_pages() {
 #[tokio::test]
 async fn page_token_cannot_cross_tag_filter_contexts() {
     let ctx = setup("tag-cursor").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let alpha = tag(&conn, "Alpha", "private", Some(ctx.user_id)).await;
     let beta = tag(&conn, "Beta", "private", Some(ctx.user_id)).await;
     for (index, (title, tag_id)) in
@@ -477,8 +457,7 @@ async fn page_token_cannot_cross_tag_filter_contexts() {
         assign_thread(&conn, *tag_id, id).await;
     }
 
-    let (status, body) =
-        call(&ctx, &format!("/api/v2/threads?tags={alpha}&page_size=1")).await;
+    let (status, body) = call(&ctx, &format!("/api/v2/threads?tags={alpha}&page_size=1")).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(titles(&body), vec!["First"]);
     let token = body["next_page_token"].as_str().expect("later page").to_string();
@@ -511,7 +490,7 @@ async fn page_token_cannot_cross_tag_filter_contexts() {
 #[tokio::test]
 async fn malformed_oversized_and_out_of_scope_tag_filters_are_rejected() {
     let ctx = setup("tag-validation").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let alpha = tag(&conn, "Alpha", "private", Some(ctx.user_id)).await;
     let series = thread(&conn, ctx.user_id, "Validated", 1).await;
     issue(&conn, series, "1", "unread", 1).await;
@@ -540,7 +519,11 @@ async fn malformed_oversized_and_out_of_scope_tag_filters_are_rejected() {
             &format!("/api/v2/threads?collection={collection}&tags={alpha}"),
         )
         .await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{collection} {body:?}");
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{collection} {body:?}"
+        );
         assert_eq!(
             body["detail"].as_str(),
             Some("The tags filter applies to the active queue only")
@@ -548,41 +531,38 @@ async fn malformed_oversized_and_out_of_scope_tag_filters_are_rejected() {
     }
 }
 
-/// Browsing the filtered Queue never writes queue, tag or reading state: the
-/// read is bounded, set-based and strictly read-only (#8277).
+/// Browsing the filtered Queue never writes queue or tag state: the read is
+/// bounded, set-based and strictly read-only (#8277).
 #[tokio::test]
 async fn filtered_reads_never_write_queue_or_tag_state() {
     let ctx = setup("tag-readonly").await;
-    let mut conn = conn(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
     let alpha = tag(&conn, "Alpha", "private", Some(ctx.user_id)).await;
     let series = thread(&conn, ctx.user_id, "ReadOnly", 1).await;
     let unread = issue(&conn, series, "1", "unread", 1).await;
     assign_thread(&conn, alpha, series).await;
     assign_issue(&conn, alpha, unread).await;
 
-    let snapshot = |conn: &Client| {
-        let conn = conn;
-        async move {
-            let assignments: i64 = conn
-                .query_one("SELECT count(*) FROM tag_assignments_arc", &[])
-                .await
-                .unwrap()
-                .get(0);
-            let threads: Vec<(i32, i32, String, i32)> = conn
-                .query(
-                    "SELECT id, queue_position, status, issues_remaining
-                     FROM threads ORDER BY id",
-                    &[],
-                )
-                .await
-                .unwrap()
-                .iter()
-                .map(|row| row.get(0), )
-                .collect();
-            (assignments, threads)
-        }
-    };
-    let before = snapshot(&conn).await;
+    async fn state_snapshot(conn: &Client) -> (i64, Vec<(i32, i32, String, i32)>) {
+        let assignments: i64 = conn
+            .query_one("SELECT count(*) FROM tag_assignments_arc", &[])
+            .await
+            .unwrap()
+            .get(0);
+        let threads = conn
+            .query(
+                "SELECT id, queue_position, status, issues_remaining
+                 FROM threads ORDER BY id",
+                &[],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
+            .collect::<Vec<_>>();
+        (assignments, threads)
+    }
+    let before = state_snapshot(&conn).await;
 
     for path in [
         format!("/api/v2/threads?tags={alpha}"),
@@ -593,6 +573,6 @@ async fn filtered_reads_never_write_queue_or_tag_state() {
         assert_eq!(status, StatusCode::OK, "{path} {body:?}");
     }
 
-    let after = snapshot(&conn).await;
+    let after = state_snapshot(&conn).await;
     assert_eq!(before, after, "a filtered read must not write any state");
 }
