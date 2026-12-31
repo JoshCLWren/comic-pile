@@ -16,12 +16,12 @@ export interface QueuePageKeyOptions {
 }
 
 /**
- * Canonical Queue query keys (#3261, #6204).
+ * Canonical Queue query keys (#3261, #6204, #8277).
  *
  * `pageToken` is intentionally excluded from list keys so a key stays stable
  * across cursor pages; the cursor lives in `pageParam`. Changing `search`,
- * `sort`, `browse` or `pageSize` becomes a distinct query that resets to the
- * first compatible page.
+ * `sort`, `browse`, the `tags` selection or `pageSize` becomes a distinct
+ * query that resets to the first compatible page.
  */
 export const queueKeys = {
   all: ['queue'] as const,
