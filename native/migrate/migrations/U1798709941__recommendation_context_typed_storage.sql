@@ -900,6 +900,96 @@ BEGIN
         -- live typed row (still present because the archive trigger runs BEFORE
         -- DELETE, before the event_rolling_recommendation_contexts ON DELETE
         -- CASCADE fires) so archiving never loses stored context.
+            die_size, selected_queue_position, selected_index, selection_method,
+            session_timezone, local_hour, selected_thread_last_rating,
+            selected_thread_last_activity_at, effort_estimate
+        )
+        SELECT
+            p_history_id,
+            ((p_row -> 'rolling_recommendation_context') ->> 'schema_version')::integer,
+            (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version',
+            COALESCE(
+                NULLIF((p_row -> 'rolling_recommendation_context') ->> 'control_mode', ''),
+                CASE WHEN (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version' = 'legacy'
+                     THEN 'legacy' ELSE 'contextual' END
+            ),
+            ((p_row -> 'rolling_recommendation_context') ->> 'die_size')::integer,
+            ((p_row -> 'rolling_recommendation_context') ->> 'selected_queue_position')::integer,
+            ((p_row -> 'rolling_recommendation_context') ->> 'selected_index')::integer,
+            (p_row -> 'rolling_recommendation_context') ->> 'selection_method',
+            NULLIF((p_row -> 'rolling_recommendation_context') ->> 'session_timezone', ''),
+            CASE
+                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'local_hour') = 'number'
+                    THEN ((p_row -> 'rolling_recommendation_context') ->> 'local_hour')::integer
+                ELSE NULL
+            END,
+            CASE
+                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_thread_last_rating') = 'number'
+                    THEN ((p_row -> 'rolling_recommendation_context') ->> 'selected_thread_last_rating')::double precision
+                ELSE NULL
+            END,
+            CASE
+                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_thread_last_activity_at') = 'string'
+                     AND ((p_row -> 'rolling_recommendation_context') ->> 'selected_thread_last_activity_at') <> ''
+                    THEN ((p_row -> 'rolling_recommendation_context') ->> 'selected_thread_last_activity_at')::timestamptz
+                ELSE NULL
+            END,
+            CASE
+                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'effort_estimate') = 'string'
+                    THEN (p_row -> 'rolling_recommendation_context') ->> 'effort_estimate'
+                ELSE NULL
+            END
+        WHERE p_row ? 'rolling_recommendation_context'
+          AND jsonb_typeof(p_row -> 'rolling_recommendation_context') = 'object'
+          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'schema_version') = 'number'
+          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'algorithm_version') = 'string'
+          AND (NOT ((p_row -> 'rolling_recommendation_context') ? 'control_mode')
+               OR jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'control_mode')
+                  IN ('string', 'null'))
+          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'die_size') = 'number'
+          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_queue_position') = 'number'
+          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_index') = 'number'
+          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selection_method') = 'string'
+          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids') IN ('array', 'null')
+          AND NOT EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(
+                  CASE
+                      WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids') = 'array'
+                          THEN (p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids'
+                      ELSE '[]'::jsonb
+                  END
+              ) AS elem(value)
+              WHERE jsonb_typeof(elem.value) <> 'number'
+          )
+        ON CONFLICT (history_record_id) DO NOTHING;
+
+        INSERT INTO public.reader_history_event_rolling_recommendation_context_candidates (
+            history_record_id, position, candidate_thread_id
+        )
+        SELECT
+            p_history_id,
+            (cand.ordinality - 1)::integer,
+            (cand.value #>> '{}')::integer
+        FROM jsonb_array_elements(
+            CASE
+                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids') = 'array'
+                    THEN (p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids'
+                ELSE '[]'::jsonb
+            END
+        ) WITH ORDINALITY AS cand(value, ordinality)
+        WHERE EXISTS (
+              SELECT 1
+              FROM public.reader_history_event_rolling_recommendation_contexts c
+              WHERE c.history_record_id = p_history_id
+          )
+        ON CONFLICT (history_record_id, position) DO NOTHING;
+
+        -- Fallback: release 2 drops events.rolling_recommendation_context, so the
+        -- delete trigger's to_jsonb(OLD) payload no longer carries it. Copy the
+        -- live typed row (still present because the archive trigger runs BEFORE
+        -- DELETE, before the event_rolling_recommendation_contexts ON DELETE
+        -- CASCADE fires) so archiving never loses stored context.
         INSERT INTO public.reader_history_event_rolling_recommendation_contexts (
             history_record_id, schema_version, algorithm_version, control_mode,
             die_size, selected_queue_position, selected_index, selection_method,
@@ -959,6 +1049,42 @@ BEGIN
             p_history_id, p_reason, p_archived_at,
             (p_row ->> 'id')::integer, (p_row ->> 'thread_id')::integer,
             (p_row ->> 'external_identity_id')::integer, p_row ->> 'status',
+            p_row ->> 'evidence_source',
+            (p_row ->> 'confidence')::double precision,
+            (p_row ->> 'created_at')::timestamptz,
+            (p_row ->> 'updated_at')::timestamptz
+        ) ON CONFLICT (history_record_id) DO NOTHING;
+    ELSIF p_source_table = 'issue_metadata_corrections' THEN
+        INSERT INTO public.reader_history_metadata_corrections (
+            history_record_id, reason, archived_at, id, issue_id, field_name,
+            provider_value, canonical_value, provenance, created_by,
+            reverted_at, created_at, updated_at
+        ) VALUES (
+            p_history_id, p_reason, p_archived_at,
+            (p_row ->> 'id')::integer, (p_row ->> 'issue_id')::integer,
+            p_row ->> 'field_name', p_row ->> 'provider_value',
+            p_row ->> 'canonical_value', p_row ->> 'provenance',
+            (p_row ->> 'created_by')::integer,
+            (p_row ->> 'reverted_at')::timestamptz,
+            (p_row ->> 'created_at')::timestamptz,
+            (p_row ->> 'updated_at')::timestamptz
+        ) ON CONFLICT (history_record_id) DO NOTHING;
+    ELSIF p_source_table = 'issue_read_operation_items' THEN
+        INSERT INTO public.reader_history_read_operation_items (
+            history_record_id, reason, archived_at, id, operation_id,
+            issue_id, thread_id, issue_number, previous_status,
+            previous_read_at
+        ) VALUES (
+            p_history_id, p_reason, p_archived_at,
+            (p_row ->> 'id')::bigint, (p_row ->> 'operation_id')::bigint,
+            (p_row ->> 'issue_id')::integer, (p_row ->> 'thread_id')::integer,
+            p_row ->> 'issue_number', p_row ->> 'previous_status',
+            (p_row ->> 'previous_read_at')::timestamptz
+        ) ON CONFLICT (history_record_id) DO NOTHING;
+    END IF;
+EXCEPTION WHEN others THEN
+    RAISE WARNING 'reader history typed archive skipped % row %: %', p_source_table, p_history_id, SQLERRM;
+END;
 
 CREATE OR REPLACE FUNCTION public.reader_history_events_row_json(p_history_id bigint)
 RETURNS jsonb
