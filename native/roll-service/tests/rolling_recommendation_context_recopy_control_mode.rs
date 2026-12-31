@@ -18,8 +18,67 @@ const RELEASE_TWO_SQL: &str = include_str!(
 );
 
 fn live_recopy_sql() -> String {
-    extract_block(RELEASE_TWO_SQL, "-- Re-run the release-1 copy", "ON CONFLICT (event_id) DO NOTHING;")
+    let candidates = extract_block(
+        RELEASE_TWO_SQL,
+        "INSERT INTO public.event_rolling_recommendation_context_candidates (",
+        "ON CONFLICT (event_id, position) DO NOTHING;",
+    );
+    format!("{LIVE_CONTEXT_SQL}\n{candidates}")
 }
+
+/// The release-2 live re-copy of the context row itself.
+const LIVE_CONTEXT_SQL: &str = "\
+INSERT INTO public.event_rolling_recommendation_contexts (
+        event_id, schema_version, algorithm_version, control_mode, die_size,
+        selected_queue_position, selected_index, selection_method,
+        session_timezone, local_hour, selected_thread_last_rating,
+        selected_thread_last_activity_at, effort_estimate
+)
+    SELECT
+        e.id,
+        ((e.rolling_recommendation_context::jsonb) ->> 'schema_version')::integer,
+        (e.rolling_recommendation_context::jsonb) ->> 'algorithm_version',
+        -- Release 1 derivation; never NULL for a shape release 1 accepted.
+        COALESCE(
+            NULLIF((e.rolling_recommendation_context::jsonb) ->> 'control_mode', ''),
+            CASE WHEN (e.rolling_recommendation_context::jsonb) ->> 'algorithm_version' = 'legacy'
+                 THEN 'legacy' ELSE 'contextual' END
+        ),
+        ((e.rolling_recommendation_context::jsonb) ->> 'die_size')::integer,
+        ((e.rolling_recommendation_context::jsonb) ->> 'selected_queue_position')::integer,
+        ((e.rolling_recommendation_context::jsonb) ->> 'selected_index')::integer,
+        (e.rolling_recommendation_context::jsonb) ->> 'selection_method',
+        NULLIF((e.rolling_recommendation_context::jsonb) ->> 'session_timezone', ''),
+        CASE
+            WHEN (e.rolling_recommendation_context::jsonb) ? 'local_hour'
+                 AND jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'local_hour') = 'number'
+                THEN ((e.rolling_recommendation_context::jsonb) ->> 'local_hour')::integer
+            ELSE NULL
+        END,
+        CASE
+            WHEN (e.rolling_recommendation_context::jsonb) ? 'selected_thread_last_rating'
+                 AND jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'selected_thread_last_rating') = 'number'
+                THEN ((e.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_rating')::double precision
+            ELSE NULL
+        END,
+        CASE
+            WHEN (e.rolling_recommendation_context::jsonb) ? 'selected_thread_last_activity_at'
+                 AND jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'selected_thread_last_activity_at') = 'string'
+                 AND ((e.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_activity_at') <> ''
+                THEN ((e.rolling_recommendation_context::jsonb) ->> 'selected_thread_last_activity_at')::timestamptz
+            ELSE NULL
+        END,
+        CASE
+            WHEN (e.rolling_recommendation_context::jsonb) ? 'effort_estimate'
+                 AND jsonb_typeof((e.rolling_recommendation_context::jsonb) -> 'effort_estimate') = 'string'
+                THEN (e.rolling_recommendation_context::jsonb) ->> 'effort_estimate'
+            ELSE NULL
+        END
+    FROM public.events e
+    WHERE e.rolling_recommendation_context IS NOT NULL
+      AND jsonb_typeof(e.rolling_recommendation_context::jsonb) = 'object'
+    ON CONFLICT (event_id) DO NOTHING;
+";
 
 fn archive_recopy_sql() -> String {
     extract_block(
