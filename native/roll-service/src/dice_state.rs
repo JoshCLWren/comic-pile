@@ -9,8 +9,10 @@ pub const DICE_LADDER: [i32; 7] = [2, 4, 6, 8, 10, 12, 20];
 
 /// Latest stored outcome, not a replay of events or a session-start clock.
 /// Legacy 30/50/100 events remain stored unchanged; only their projection is
-/// capped at d20. Roll offers without outcomes and direct reads do not change
-/// dice state. Both timestamp and ID are needed for deterministic ordering.
+/// capped at d20. Roll offers without outcomes and actions that commit no
+/// rating do not change dice state; a committed rating steps the die from any
+/// source (#8338). Both timestamp and ID are needed for deterministic
+/// ordering.
 const LATEST_DIE_SQL: &str = "
 SELECT die_after
 FROM events
@@ -38,13 +40,13 @@ pub(crate) const LATEST_DIE_CTE: &str = r#"die_state AS (
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DiceAction {
-    /// A Roll-offer rating. A rating at or above the reader's liked threshold
-    /// steps the die down. A lower rating steps it up (#7504).
+    /// A committed rating from any source (#8338). A rating at or above the
+    /// reader's liked threshold steps the die down. A lower rating steps it up
+    /// (#7504).
     RollRating { rating: f64, liked_threshold: f64 },
     Reroll,
     ManualSelect(i32),
     Reset,
-    DirectMarkRead,
 }
 
 /// Historic d30/d50/d100 outcomes become a *current* d20, without rewriting
@@ -71,7 +73,6 @@ pub fn apply_action(current: i32, action: DiceAction) -> Result<i32, &'static st
             .contains(&die)
             .then_some(die)
             .ok_or("invalid manual die"),
-        DiceAction::DirectMarkRead => Ok(current),
         DiceAction::Reroll => Ok(DICE_LADDER[(position + 1).min(DICE_LADDER.len() - 1)]),
         DiceAction::RollRating {
             rating,
@@ -193,12 +194,14 @@ mod tests {
     }
 
     #[test]
-    fn manual_choice_is_not_pinned_direct_read_does_not_move() {
+    fn manual_choice_is_not_pinned_and_a_committed_rating_steps_from_it() {
         let chosen = apply_action(6, DiceAction::ManualSelect(12)).unwrap();
         assert_eq!(chosen, 12);
+        // #8338: a manual choice is not pinned. Any committed rating, from a
+        // direct read or a Roll completion, steps the ladder from wherever the
+        // reader currently sits.
         assert_eq!(apply_action(chosen, rated(4.5)), Ok(10));
         assert_eq!(apply_action(chosen, DiceAction::Reroll), Ok(20));
-        assert_eq!(apply_action(chosen, DiceAction::DirectMarkRead), Ok(12));
         assert_eq!(
             apply_action(6, DiceAction::ManualSelect(30)),
             Err("invalid manual die")
