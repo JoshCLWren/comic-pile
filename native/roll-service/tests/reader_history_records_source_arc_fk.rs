@@ -198,21 +198,16 @@ async fn event_deletion_keeps_the_audit_row_under_set_null() {
         .get(0);
     assert_eq!(history, 1, "the history row survives the source deletion");
 
-    let (reason, link, rating, archived_issue): (String, Option<i32>, f64, i32) = conn
-        .query_one(
-            "SELECT reason, source_events_id, rating, issue_id FROM reader_history_records",
-            &[],
-        )
-        .await
-        .unwrap()
-        .map(|row| {
-            (
-                row.get(0),
-                row.get(1),
-                row.get(2),
-                row.get::<_, i32>(3),
+    let (reason, link, rating, archived_issue): (String, Option<i32>, f64, i32) = {
+        let row = conn
+            .query_one(
+                "SELECT reason, source_events_id, rating, issue_id FROM reader_history_records",
+                &[],
             )
-        });
+            .await
+            .unwrap();
+        (row.get(0), row.get(1), row.get(2), row.get(3))
+    };
     assert_eq!(reason, "event_deleted");
     assert!(link.is_none(), "ON DELETE SET NULL drops only the dangling link");
     assert_eq!(rating, 4.0, "the archived rating outlives the event");
