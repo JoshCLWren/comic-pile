@@ -149,15 +149,20 @@ for (const viewport of VIEWPORTS) {
     expect(tagRequests).toContain(String(PHYSICAL_TAG_ID))
     await expect(trigger).toHaveAttribute('aria-label', 'Tags, 1 active')
 
-    // 3. A selection with no match settles into an honest empty state.
+    // 3. Clearing the active selection restores the full queue.
+    await trigger.click()
+    await panel.getByTestId('queue-tag-filter-clear').click()
+    await expect(page.getByTestId('queue-thread-item')).toHaveCount(4, { timeout: 15_000 })
+    await expect(page.getByTestId('queue-result-count')).toHaveText('4 of 4 series')
+
+    // 4. A selection with no match settles into an honest empty state, and
+    // its clear action restores the queue again.
     await trigger.click()
     await panel.getByTestId('queue-tag-filter-option').filter({ hasText: 'untouched' }).click()
     await expect(page.getByTestId('queue-search-empty')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('No active series match the selected tags.')).toBeVisible()
     const emptyClear = page.getByTestId('queue-clear-tag-filter')
     await expect(emptyClear).toBeVisible()
-
-    // 4. Clearing restores the full queue in server order.
     await emptyClear.click()
     await expect(page.getByTestId('queue-thread-item')).toHaveCount(4, { timeout: 15_000 })
     await expect(page.getByTestId('queue-thread-item').first()).toContainText('Saga')
