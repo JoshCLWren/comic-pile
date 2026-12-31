@@ -1448,7 +1448,10 @@ mod tests {
             .expect("manual reading of a blocked owned issue must succeed");
         assert!(blocked_owned.read_event_created);
         assert_eq!(blocked_owned.issue.status, "read");
-        assert_eq!(blocked_owned.die_after, None);
+        // The rolled-back transaction still proves the direct rating steps the
+        // die: 4.0 is at the default threshold and steps the current d6 down
+        // to d4 (#8338).
+        assert_eq!(blocked_owned.die_after, Some(4));
         tx.rollback().await.unwrap();
 
         // The persisted derived `threads.is_blocked` flag is what native Skip
@@ -1540,8 +1543,12 @@ mod tests {
         assert_eq!(blocked_states["_blocked_changes"]["30"], true);
         let blocked_session: Value =
             serde_json::from_str(&blocked_snapshot.get::<_, String>(1)).unwrap();
+        // The committed direct reads before this snapshot stepped the die
+        // 6 -> 4 (read 110 at 4.5), 4 -> 6 (correction at 3.5), 6 -> 8 (read
+        // 102 at the 3.5 default). This snapshot's pre-action die is therefore
+        // the event-derived d8, never the legacy session manual die (#6026).
         assert_eq!(
-            blocked_session["current_die"], 6,
+            blocked_session["current_die"], 8,
             "the undo event records the event-derived die, never the legacy session manual die (#6026)"
         );
         let tx = first.transaction().await.unwrap();
@@ -1850,7 +1857,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn roll_offer_completion_after_direct_read_still_steps_die_once() {
+    async fn roll_offer_completion_after_direct_read_steps_the_die_for_each_committed_rating() {
         let Some((mut client, _db_guard)) = roll_offer_fixture().await else {
             return;
         };
@@ -1862,8 +1869,11 @@ mod tests {
         let manually_read = persist(&tx, user, 101, &direct).await.unwrap();
         tx.commit().await.unwrap();
         assert!(manually_read.read_event_created);
-        assert_eq!(manually_read.die_after, None);
-        assert_eq!(current_die(&client, 1).await, 8);
+        // #8338: the direct rating is a committed rating from any source, so
+        // it steps the die down (4.5 at the threshold: d8 -> d6) exactly like
+        // a Roll completion would.
+        assert_eq!(manually_read.die_after, Some(6));
+        assert_eq!(current_die(&client, 1).await, 6);
         // A direct Save never retires the event-derived pending offer.
         let tx = client.transaction().await.unwrap();
         let still_pending = crate::reading_session_write::event_pending_offer(&tx, user)
@@ -1874,7 +1884,8 @@ mod tests {
 
         // This is an actual Roll-offer completion with a different command key.
         // No issue status or rating changes remain, but the completion still
-        // owns the die/queue action and retires the preserved offer.
+        // owns its own die step and queue action and retires the preserved
+        // offer: every committed rating action steps the die once (#8338).
         let completion = roll_offer(Some(4.5), "roll-after-direct-001");
         let tx = client.transaction().await.unwrap();
         let rated = persist(&tx, user, 101, &completion).await.unwrap();
@@ -1882,8 +1893,8 @@ mod tests {
         assert!(!rated.read_event_created);
         assert!(!rated.rating_event_created);
         assert_eq!(rated.final_rating, Some(4.5));
-        assert_eq!(rated.die_after, Some(6));
-        assert_eq!(current_die(&client, 1).await, 6);
+        assert_eq!(rated.die_after, Some(4));
+        assert_eq!(current_die(&client, 1).await, 4);
         assert_eq!(
             queue_positions(&client, &[10, 20, 30, 40]).await,
             vec![1, 2, 3, 4]
@@ -1913,8 +1924,8 @@ mod tests {
         let replay = persist(&tx, user, 101, &completion).await.unwrap();
         tx.commit().await.unwrap();
         assert!(replay.replayed);
-        assert_eq!(replay.die_after, Some(6));
-        assert_eq!(current_die(&client, 1).await, 6);
+        assert_eq!(replay.die_after, Some(4));
+        assert_eq!(current_die(&client, 1).await, 4);
 
         let tx = client.transaction().await.unwrap();
         let second_completion = persist(
@@ -1927,7 +1938,7 @@ mod tests {
         .unwrap_err();
         tx.rollback().await.unwrap();
         assert_eq!(second_completion.status(), StatusCode::CONFLICT);
-        assert_eq!(current_die(&client, 1).await, 6);
+        assert_eq!(current_die(&client, 1).await, 4);
     }
 
     #[tokio::test]
