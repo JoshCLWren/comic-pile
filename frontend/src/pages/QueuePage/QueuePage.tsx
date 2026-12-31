@@ -189,6 +189,9 @@ export default function QueuePage() {
           onSortChange={browse.setSortBy}
           browseFilter={browseFilter}
           onBrowseFilterChange={browse.setBrowseFilter}
+          tagIds={tagIds}
+          onToggleTag={browse.toggleTag}
+          onClearTags={browse.clearTags}
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
           removedCount={excludedCount ?? 0}
@@ -213,14 +216,18 @@ export default function QueuePage() {
         <QueueList
           activeThreads={activeThreads}
           filteredThreads={
-            (isSearching || isFiltering) && queueLoader.isPlaceholderData ? [] : filteredThreads
+            (isSearching || isFiltering || isTagFiltering) && queueLoader.isPlaceholderData
+              ? []
+              : filteredThreads
           }
           activeCount={authoritativeActiveCount}
           reorderError={actions.reorderError}
           renderItem={renderThreadCard}
-          isSearching={isSearching || isFiltering}
+          isSearching={isSearching || isFiltering || isTagFiltering}
           browseFilter={browseFilter}
+          isTagFiltering={isTagFiltering}
           onClearBrowseFilter={() => browse.setBrowseFilter('all')}
+          onClearTags={browse.clearTags}
           sentinelRef={sentinelRef}
           hasNextPage={!!nextPageToken}
           isLoading={queueListLoading}

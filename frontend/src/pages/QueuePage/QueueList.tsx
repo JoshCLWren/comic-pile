@@ -23,6 +23,9 @@ interface QueueListProps {
   /** Active issue-level maintenance filter, if any (#6204). */
   browseFilter?: QueueBrowseFilter
   onClearBrowseFilter?: () => void
+  /** Active effective-tag filter, if any (#8277). */
+  isTagFiltering?: boolean
+  onClearTags?: () => void
   sentinelRef: React.Ref<HTMLDivElement>
   hasNextPage: boolean
   isLoading?: boolean
@@ -54,6 +57,8 @@ export function QueueList({
   isSearching,
   browseFilter = 'all',
   onClearBrowseFilter,
+  isTagFiltering = false,
+  onClearTags,
   sentinelRef,
   hasNextPage,
   useVirtualizer,
