@@ -21,6 +21,7 @@ import {
   openRollManualRead,
   press,
   providerMetadata,
+  readEvidence,
   selectOwnedIssue,
   setSharedRun,
   sharedRun,
@@ -103,6 +104,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
 
     const queuePanel = await openQueueManualRead(page, THREAD_TITLE)
     await expect(queuePanel.getByTestId('direct-read-series-publisher')).toHaveText('Saga · Image Comics · #1')
+    const queueEvidence = await readEvidence(queuePanel)
     const queueIssueId = requests.at(-1)
     expect(queueIssueId).toBeDefined()
 
@@ -110,10 +112,8 @@ test.describe.serial('#6641 shared direct-read run', () => {
     await expect(queuePanel).toHaveCount(0)
 
     const rollPanel = await openRollManualRead(page, THREAD_TITLE)
-    // The Roll manual selection presents the same workspace as a rolled
-    // result (#8285); the Queue keeps the cover-forward layout.
-    await expect(rollPanel.getByTestId('rating-pillars-grid')).toBeVisible()
-    await expect(rollPanel.getByTestId('comic-header-title')).toHaveText('Saga #1')
+    await expect(rollPanel.getByTestId('direct-read-series-publisher')).toHaveText('Saga · Image Comics · #1')
+    expect(await readEvidence(rollPanel)).toEqual(queueEvidence)
     // The same exact owned issue is opened from both entrypoints.
     expect(requests.at(-1)).toBe(queueIssueId)
   })
