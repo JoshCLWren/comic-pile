@@ -91,7 +91,12 @@ async fn deleting_reviewer_and_copied_fact_nulls_ids_and_keeps_audit_record() {
     // Deleting the reviewer after the copy nulls reviewed_by_user_id and
     // keeps reviewed_at, the copied fact, copied_at and the GCD ref. This
     // used to violate both shape checks and fail the delete.
-    exec(client, "DELETE FROM public.users WHERE id = $1", &[&reviewer]).await;
+    exec(
+        client,
+        "DELETE FROM public.users WHERE id = $1",
+        &[&reviewer],
+    )
+    .await;
     let reviewer_gone = copy_fields(client, review).await;
     assert_eq!(reviewer_gone.reviewed_by_user_id, None);
     assert!(
