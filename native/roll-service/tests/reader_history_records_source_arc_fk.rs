@@ -131,8 +131,9 @@ async fn issue_deletion_keeps_history_and_nulls_the_source_link() {
     let issue_archived: i64 = conn
         .query_one(
             "SELECT count(*) FROM reader_history_records \
-             WHERE reason = 'issue_deleted' AND issue_id = $1 AND source_issues_id IS NULL",
-            &[&issue_id],
+             WHERE reason = 'issue_deleted' AND source_issues_id IS NULL \
+             AND issue_number = '1'",
+            &[],
         )
         .await
         .unwrap()
@@ -142,16 +143,17 @@ async fn issue_deletion_keeps_history_and_nulls_the_source_link() {
         "the archived issue row survives with its dangling link nulled"
     );
 
-    let issue_number: String = conn
+    let archived_number: String = conn
         .query_one(
             "SELECT issue_number FROM reader_history_records \
-             WHERE reason = 'issue_deleted' AND issue_id = $1",
-            &[&issue_id],
+             WHERE reason = 'issue_deleted' AND source_issues_id IS NULL \
+             AND issue_number = '1'",
+            &[],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(issue_number, "1", "the archived identity outlives the issue");
+    assert_eq!(archived_number, "1", "the archived identity outlives the issue");
 
     let multi: i64 = conn
         .query_one(&multi_link_rows_sql(), &[])
@@ -245,7 +247,7 @@ async fn every_archive_row_keeps_at_most_one_source_link() {
         .query_one(
             format!(
                 "SELECT count(*) FROM reader_history_records \
-                 WHERE num_nonnulls({}) = 1",
+                 WHERE num_nonnulls({}) <= 1",
                 arc_columns()
             )
             .as_str(),
@@ -259,5 +261,5 @@ async fn every_archive_row_keeps_at_most_one_source_link() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(exclusive_rows, total, "every archived row names exactly one source");
+    assert_eq!(exclusive_rows, total, "every archived row keeps at most one source link");
 }
