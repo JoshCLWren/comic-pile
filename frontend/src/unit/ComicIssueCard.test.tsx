@@ -374,7 +374,12 @@ describe('exact issue projection fallback and accessibility boundaries', () => {
     expect(screen.getByText('Unread')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'No rating yet')
-    expect(screen.getByText('Direct read only — does not change the die or My Comics.')).toBeVisible()
+    // #8338: the direct-read editor states the real committed effects instead
+    // of the retired "does not change the die or My Comics" claim.
+    expect(screen.getByTestId('comic-issue-rating-effect')).toHaveTextContent(
+      'Saving a rating updates your die, reading order and My Comics.',
+    )
+    expect(screen.queryByText(/does not change the die/)).not.toBeInTheDocument()
     const save = screen.getByRole('button', { name: 'Mark read & save' })
     expect(save).toBeDisabled()
     expect(save).toHaveAccessibleDescription('Pick a rating first.')
