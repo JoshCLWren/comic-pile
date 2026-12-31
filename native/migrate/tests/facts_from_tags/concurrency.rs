@@ -13,8 +13,8 @@ use tokio::sync::Barrier;
 
 #[tokio::test]
 async fn concurrent_reviews_and_copies_of_the_same_fact_serialize_without_deadlock() {
-    let mut f = Fixture::new().await;
-    let client = &mut f.client;
+    let f = Fixture::new().await;
+    let client = &f.client;
 
     // A second issue in the same catalog issue, assigned the same global
     // character: tag, creates a second distinct review row that resolves to
@@ -77,7 +77,7 @@ async fn concurrent_reviews_and_copies_of_the_same_fact_serialize_without_deadlo
     let barrier = Arc::new(Barrier::new(reviews.len()));
     let mut tasks = Vec::new();
     for review in reviews {
-        let mut sibling = f.connect_another().await;
+        let sibling = f.connect_another().await;
         let barrier = Arc::clone(&barrier);
         let admin = f.admin_user;
         let gcd = gcd.to_owned();

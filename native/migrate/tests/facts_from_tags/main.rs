@@ -10,6 +10,7 @@
 //! tag row and assignment stays byte-identical; private tags and unresolved
 //! cases stay on the report unchanged; replay is idempotent.
 
+mod concurrency;
 mod deletions;
 mod fixture;
 mod provenance;
