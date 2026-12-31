@@ -202,8 +202,8 @@ async fn release_two_recopy_derives_control_mode_for_pre_control_mode_rows() {
 
     let history_record_id: i64 = tx
         .query_one(
-            "INSERT INTO reader_history_records (source_table, source_id, operation, reason) \
-             VALUES ('events', 900001, 'delete', 'rolling-recopy-regression') RETURNING id",
+            "INSERT INTO reader_history_records (operation, reason) \
+             VALUES ('delete', 'rolling-recopy-regression') RETURNING id",
             &[],
         )
         .await

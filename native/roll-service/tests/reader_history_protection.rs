@@ -123,11 +123,10 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let (archived_read, archived_unread): (i64, i64) = {
         let row = conn
             .query_one(
-                "SELECT count(*) FILTER (WHERE i.status = 'read'), \
-                        count(*) FILTER (WHERE i.status = 'unread') \
-                 FROM reader_history_issues i \
-                 WHERE i.thread_id = $1",
-                &[&seeded.thread_id],
+                "SELECT count(*) FILTER (WHERE status = 'read'), \
+                        count(*) FILTER (WHERE status = 'unread') \
+                 FROM reader_history_issues",
+                &[],
             )
             .await
             .unwrap();
@@ -142,9 +141,8 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let archived_title: String = conn
         .query_one(
             "SELECT t.title FROM reader_history_threads t \
-                 JOIN reader_history_records r ON r.id = t.history_record_id \
-                 WHERE r.source_table = 'threads' AND r.source_id = $1::int",
-            &[&seeded.thread_id],
+                 WHERE t.reason = 'thread_deleted' ORDER BY t.history_record_id DESC LIMIT 1",
+            &[],
         )
         .await
         .unwrap()
@@ -180,7 +178,7 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
         let row = conn
             .query_one(
                 "SELECT issue_id, rating, reason FROM reader_history_records \
-                 WHERE source_table = 'events' AND source_id = $1::int ORDER BY id DESC LIMIT 1",
+                 WHERE source_events_id = $1::int ORDER BY id DESC LIMIT 1",
                 &[&event_id],
             )
             .await
@@ -196,8 +194,9 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
         .unwrap();
     let retained: i64 = conn
         .query_one(
-            "SELECT count(*) FROM reader_history_records \
-             WHERE source_table = 'events' AND source_id = $1::int",
+            "SELECT count(*) FROM reader_history_records r \
+             JOIN reader_history_events_archive e ON e.history_record_id = r.id \
+             WHERE e.id = $1::int",
             &[&event_id],
         )
         .await
@@ -283,14 +282,42 @@ async fn archive_rejects_rewrite_until_the_maintenance_boundary() {
         "the journal is append-only"
     );
 
+    // The deleted events' archive rows survive with `source_events_id`
+    // nulled by the ON DELETE SET NULL arc FK, so match them by reason and
+    // assert the update touches every one: a zero-row update would never
+    // fire the immutable trigger and would prove nothing about maintenance.
+    let archived_deleted: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reader_history_records WHERE reason = 'event_deleted'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        archived_deleted,
+        i64::try_from(seeded.rating_event_ids.len()).unwrap(),
+        "every deleted rating event left an archive row"
+    );
+
     conn.batch_execute(
-        "BEGIN; \
-         SET LOCAL comic_pile.reader_history_maintenance = 'on'; \
-         UPDATE reader_history_records SET reason = reason WHERE source_table = 'events'; \
-         COMMIT;",
+        "BEGIN; SET LOCAL comic_pile.reader_history_maintenance = 'on';",
     )
     .await
-    .expect("the documented owner maintenance boundary permits retention work");
+    .unwrap();
+    let updated = conn
+        .execute(
+            "UPDATE reader_history_records SET reason = reason \
+             WHERE reason = 'event_deleted'",
+            &[],
+        )
+        .await
+        .expect("the documented owner maintenance boundary permits retention work");
+    conn.batch_execute("COMMIT;").await.unwrap();
+    assert_eq!(
+        updated, u64::try_from(archived_deleted).unwrap(),
+        "the maintenance update rewrites every archived row, not zero rows"
+    );
 }
 
 #[tokio::test]
@@ -429,7 +456,7 @@ async fn snapshot_cleanup_never_prunes_reader_events() {
     );
     let archived: i64 = conn
         .query_one(
-            "SELECT count(*) FROM reader_history_records WHERE source_id = $1::int",
+            "SELECT count(*) FROM reader_history_records WHERE source_events_id = $1::int",
             &[&event_id],
         )
         .await

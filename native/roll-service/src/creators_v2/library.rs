@@ -192,11 +192,14 @@ pub(super) enum LibraryScope {
 /// Thread ids that may carry credits for `creator_ids`: threads with a
 /// confirmed ComicVine credit for one of them (filtered in SQL) plus threads
 /// whose manual credits resolve to one of them.
-pub(super) async fn candidate_threads(
-    connection: &deadpool_postgres::Object,
+pub(super) async fn candidate_threads<C>(
+    connection: &C,
     user_id: i32,
     creator_ids: &[i64],
-) -> Result<Vec<i64>, ApiError> {
+) -> Result<Vec<i64>, ApiError>
+where
+    C: tokio_postgres::GenericClient + Sync,
+{
     let wanted: Vec<i64> = creator_ids.to_vec();
     let sql = candidate_identity_threads_sql();
     let mut threads: BTreeSet<i64> = connection
