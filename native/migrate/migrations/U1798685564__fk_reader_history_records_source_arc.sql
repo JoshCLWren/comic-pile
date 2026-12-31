@@ -15,6 +15,10 @@
 -- Existing links are mapped set-wise from source_table/source_id. Links whose
 -- target no longer exists (orphaned by purges or cascades) are nulled and
 -- reported below; nothing is erased or reinterpreted.
+--
+-- The archive triggers that fire when a source subject is deleted move from
+-- AFTER DELETE to BEFORE DELETE: with the new foreign keys, an AFTER DELETE
+-- trigger would insert a link to a row that no longer exists.
 
 LOCK TABLE public.reader_history_records IN SHARE ROW EXCLUSIVE MODE;
 
@@ -27,8 +31,9 @@ ALTER TABLE public.reader_history_records
     ADD COLUMN source_issue_metadata_corrections_id integer,
     ADD COLUMN source_issue_read_operation_items_id bigint;
 
--- Map each existing link onto the matching arc column when its target still
--- exists. Links whose subject is already gone stay NULL and are counted.
+-- Map each existing link onto the matching arc column while its target still
+-- exists. Links whose subject is already gone stay NULL and are counted below.
+-- Maintenance mode is required because the journal is append-only outside it.
 DO $$
 DECLARE
     orphans_events bigint;
@@ -40,6 +45,8 @@ DECLARE
     orphans_read_operation_items bigint;
     total_orphans bigint;
 BEGIN
+    PERFORM set_config('comic_pile.reader_history_maintenance', 'on', true);
+
     UPDATE public.reader_history_records r
     SET source_events_id = r.source_id
     WHERE r.source_table = 'events'
@@ -68,6 +75,8 @@ BEGIN
     SET source_issue_read_operation_items_id = r.source_id
     WHERE r.source_table = 'issue_read_operation_items'
       AND EXISTS (SELECT 1 FROM public.issue_read_operation_items i WHERE i.id = r.source_id);
+
+    PERFORM set_config('comic_pile.reader_history_maintenance', '', true);
 
     SELECT count(*) INTO orphans_events
     FROM public.reader_history_records r
@@ -150,10 +159,14 @@ CREATE INDEX ix_reader_history_records_source_issue_metadata_corrections_id_fk
 CREATE INDEX ix_reader_history_records_source_issue_read_operation_items_id_fk
     ON public.reader_history_records(source_issue_read_operation_items_id);
 
--- The immutable trigger no longer guards source_table/source_id: those
--- columns are replaced by the arc columns above. Link columns may only move
--- from a value to NULL (the ON DELETE SET NULL foreign keys perform exactly
--- that update when a subject is deleted); everything else is unchanged.
+-- The journal is append-only outside maintenance mode. Link columns may only
+-- move from a value to NULL (the ON DELETE SET NULL foreign keys perform
+-- exactly that update when a referenced subject is deleted) when every other
+-- column is unchanged. The trigger cannot tell an FK-driven nullification
+-- apart from ordinary DML, so direct link-column nulling is not separately
+-- rejected here; in production it is blocked because INSERT/UPDATE/DELETE on
+-- this journal are revoked from PUBLIC. The maintenance setting still
+-- permits intentional retention migrations.
 CREATE OR REPLACE FUNCTION public.reader_history_records_immutable()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -180,6 +193,12 @@ BEGIN
        AND NEW.rating IS NOT DISTINCT FROM OLD.rating
        AND NEW.occurred_at IS NOT DISTINCT FROM OLD.occurred_at
        AND NEW.recorded_at = OLD.recorded_at
+       AND (NEW.user_id IS NOT DISTINCT FROM OLD.user_id
+            OR (OLD.user_id IS NOT NULL AND NEW.user_id IS NULL))
+       AND (NEW.thread_id IS NOT DISTINCT FROM OLD.thread_id
+            OR (OLD.thread_id IS NOT NULL AND NEW.thread_id IS NULL))
+       AND (NEW.issue_id IS NOT DISTINCT FROM OLD.issue_id
+            OR (OLD.issue_id IS NOT NULL AND NEW.issue_id IS NULL))
        AND (NEW.source_events_id IS NOT DISTINCT FROM OLD.source_events_id
             OR (OLD.source_events_id IS NOT NULL AND NEW.source_events_id IS NULL))
        AND (NEW.source_issues_id IS NOT DISTINCT FROM OLD.source_issues_id
@@ -212,9 +231,11 @@ BEGIN
 END;
 $$;
 
--- Write the archive row's source link into the arc column that matches the
--- source table. ON DELETE SET NULL on the foreign keys then keeps the row
--- and drops only the link when the source subject is removed.
+-- Archive the pre-mutation row of a source subject into the journal, writing
+-- the link into the arc column that matches the source table. ON DELETE SET
+-- NULL on the foreign keys then keeps the row and drops only the link when the
+-- source subject is removed.  The function never reads source_table/source_id:
+-- those columns were replaced by the arc columns.
 CREATE OR REPLACE FUNCTION public.archive_reader_history()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -362,14 +383,23 @@ BEGIN
 END;
 $$;
 
--- Archive triggers that fire when a source subject is deleted must run BEFORE
--- the delete: the new source-arc foreign keys reject a link to a row that no
--- longer exists, and an AFTER DELETE trigger would insert a link to the very
--- row it is removing.  Updating a subject removes nothing, so UPDATE triggers
--- stay AFTER.
+-- Subject-deletion archive triggers run BEFORE DELETE so the archive insert's
+-- link is validated while the subject row still exists; ON DELETE SET NULL
+-- then drops only the link.  Subject updates stay AFTER: the subject survives,
+-- so its link stays valid.
 DROP TRIGGER IF EXISTS tr_events_reader_history_delete ON public.events;
 CREATE TRIGGER tr_events_reader_history_delete
     BEFORE DELETE ON public.events
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+DROP TRIGGER IF EXISTS tr_issues_reader_history ON public.issues;
+CREATE TRIGGER tr_issues_reader_history
+    BEFORE DELETE ON public.issues
+    FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
+
+DROP TRIGGER IF EXISTS tr_threads_reader_history ON public.threads;
+CREATE TRIGGER tr_threads_reader_history
+    BEFORE DELETE ON public.threads
     FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
 
 DROP TRIGGER IF EXISTS tr_issue_identity_mappings_reader_history ON public.issue_external_identity_mappings;
@@ -399,7 +429,7 @@ CREATE TRIGGER tr_issue_read_operation_items_reader_history_delete
     FOR EACH ROW EXECUTE FUNCTION public.archive_reader_history();
 
 -- The events projection keys off the events arc column instead of the old
--- polymorphic source_table/source_id pair.
+-- polymorphic source_table/source_id pair; its columns are unchanged.
 DROP VIEW IF EXISTS public.reader_history_events;
 CREATE VIEW public.reader_history_events AS
 SELECT r.id AS history_id,
@@ -413,7 +443,6 @@ SELECT r.id AS history_id,
        e.type AS event_type,
        e.rating,
        e."timestamp" AS occurred_at,
-       public.reader_history_events_row_json(e.history_record_id) AS row_data,
        e.archived_at AS recorded_at
 FROM public.reader_history_records AS r
 JOIN public.reader_history_events_archive AS e
@@ -421,9 +450,9 @@ JOIN public.reader_history_events_archive AS e
 WHERE r.source_events_id IS NOT NULL;
 
 -- The polymorphic link columns are replaced by the constrained arc columns
--- above. Dropping them also removes the old source index and the
--- legacy: #7598 marker on source_id; row_data was already dropped by
--- U1798310288 and the typed archive tables preserve the archived identity.
+-- above. Dropping source_id also removes its legacy: #7598 comment; row_data
+-- was already dropped by U1798310288 and the typed archive tables preserve
+-- the archived identity.  The old source index is dropped with its columns.
 ALTER TABLE public.reader_history_records
     DROP COLUMN source_table,
     DROP COLUMN source_id;

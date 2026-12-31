@@ -143,7 +143,7 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
         .query_one(
             "SELECT t.title FROM reader_history_threads t \
                  JOIN reader_history_records r ON r.id = t.history_record_id \
-                 WHERE r.source_table = 'threads' AND r.source_id = $1::int",
+                 WHERE r.source_threads_id = $1::int",
             &[&seeded.thread_id],
         )
         .await
@@ -180,7 +180,7 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
         let row = conn
             .query_one(
                 "SELECT issue_id, rating, reason FROM reader_history_records \
-                 WHERE source_table = 'events' AND source_id = $1::int ORDER BY id DESC LIMIT 1",
+                 WHERE source_events_id = $1::int ORDER BY id DESC LIMIT 1",
                 &[&event_id],
             )
             .await
@@ -197,7 +197,7 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
     let retained: i64 = conn
         .query_one(
             "SELECT count(*) FROM reader_history_records \
-             WHERE source_table = 'events' AND source_id = $1::int",
+             WHERE source_events_id = $1::int",
             &[&event_id],
         )
         .await
@@ -286,7 +286,7 @@ async fn archive_rejects_rewrite_until_the_maintenance_boundary() {
     conn.batch_execute(
         "BEGIN; \
          SET LOCAL comic_pile.reader_history_maintenance = 'on'; \
-         UPDATE reader_history_records SET reason = reason WHERE source_table = 'events'; \
+         UPDATE reader_history_records SET reason = reason WHERE source_events_id IS NOT NULL; \
          COMMIT;",
     )
     .await
@@ -429,7 +429,7 @@ async fn snapshot_cleanup_never_prunes_reader_events() {
     );
     let archived: i64 = conn
         .query_one(
-            "SELECT count(*) FROM reader_history_records WHERE source_id = $1::int",
+            "SELECT count(*) FROM reader_history_records WHERE source_events_id = $1::int",
             &[&event_id],
         )
         .await
