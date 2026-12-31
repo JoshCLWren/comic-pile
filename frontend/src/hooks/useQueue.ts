@@ -86,19 +86,26 @@ function isStaleQueuePageToken(error: unknown): boolean {
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
  * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, `ready`).
+ * @param tags - Selected effective-tag ids for the Queue tag filter (#8277); an empty selection sends no parameter.
  */
 export function queueThreadsQueryOptions(
   searchTerm?: string,
   sort: QueueSortBy = 'position',
   threadsList: Pick<typeof threadsApi, 'list'> = threadsApi,
   browse: QueueBrowseFilter = 'all',
+  tags: readonly number[] = [],
 ) {
   const normalizedSearch = searchTerm?.trim() || undefined
   const apiSort = toApiSort(sort)
+  // The canonical key form (unique, ascending) keeps one selection
+  // order-independent; the request carries the same canonical string.
+  const tagIds = [...new Set(tags)]
+    .filter((id) => Number.isInteger(id) && id > 0)
+    .sort((a, b) => a - b)
 
   return {
     // SAFETY: queueThreadsQueryOptions only receives canonical QueueSort values from the UI selector.
-    queryKey: queryKeys.queue.list({ search: normalizedSearch, sort: sort as QueueSort, browse, pageSize: QUEUE_PAGE_SIZE }),
+    queryKey: queryKeys.queue.list({ search: normalizedSearch, sort: sort as QueueSort, browse, tags: tagIds, pageSize: QUEUE_PAGE_SIZE }),
     queryFn: ({ pageParam }: { pageParam: string | null }) => {
       const params: ThreadQueryParams = { sort: apiSort }
       if (normalizedSearch) {
@@ -106,6 +113,9 @@ export function queueThreadsQueryOptions(
       }
       if (browse !== 'all') {
         params.browse = browse
+      }
+      if (tagIds.length) {
+        params.tags = tagIds.join(',')
       }
       if (!pageParam) {
         params.page_size = QUEUE_PAGE_SIZE
@@ -147,16 +157,18 @@ export function queueThreadsQueryOptions(
  * @param sort - Retained sort order; drives the server-side deterministic cursor.
  * @param threadsList - Injectable lazy thread-list loader (defaults to the real service).
  * @param browse - Queue browse filter (`all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, `ready`).
+ * @param tags - Selected effective-tag ids for the Queue tag filter (#8277).
  */
 export function useQueueThreads(
   searchTerm?: string,
   sort: QueueSortBy = 'position',
   threadsList: Pick<typeof threadsApi, 'list'> = threadsApi,
   browse: QueueBrowseFilter = 'all',
+  tags: readonly number[] = [],
 ) {
   const location = useLocation()
   const query = useInfiniteCollection<ThreadListItem, ThreadListResponse>({
-    ...queueThreadsQueryOptions(searchTerm, sort, threadsList, browse),
+    ...queueThreadsQueryOptions(searchTerm, sort, threadsList, browse, tags),
     retry: false,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: 'always',

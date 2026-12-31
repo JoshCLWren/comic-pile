@@ -36,4 +36,25 @@ describe('#4657 Queue completed/removed search recovery', () => {
     expect(restoreCompleted).toHaveBeenCalledWith(10)
     expect(openExcluded).toHaveBeenCalledWith(11)
   })
+
+  it('describes a tag-filtered zero match and offers the tag clear action (#8277)', () => {
+    const onClearTags = vi.fn()
+    render(
+      <QueueList
+        activeThreads={[]}
+        filteredThreads={[]}
+        reorderError={null}
+        renderItem={() => null}
+        isSearching
+        isTagFiltering
+        sentinelRef={{ current: null }}
+        hasNextPage={false}
+        onClearTags={onClearTags}
+      />,
+    )
+
+    expect(screen.getByText('No active series match the selected tags.')).toBeVisible()
+    fireEvent.click(screen.getByTestId('queue-clear-tag-filter'))
+    expect(onClearTags).toHaveBeenCalledTimes(1)
+  })
 })

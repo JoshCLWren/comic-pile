@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueControls } from '../pages/QueuePage/QueueControls'
 import type { QueueSortBy } from '../pages/QueuePage/useQueueFilters'
+import { queryClient } from '../query/queryClient'
 
 const baseProps = {
   activeCount: 3,
@@ -17,6 +18,11 @@ const baseProps = {
   onSortChange: vi.fn(),
   browseFilter: 'all' as const,
   onBrowseFilterChange: vi.fn(),
+  // SAFETY: this fixture applies no tag selection, so the empty list is the
+  // unfiltered selection the control accepts.
+  tagIds: [] as number[],
+  onToggleTag: vi.fn(),
+  onClearTags: vi.fn(),
   searchQuery: '',
   onSearchChange: vi.fn(),
 }
@@ -37,6 +43,8 @@ describe('QueueControls', () => {
     baseProps.onBulkMapSeries.mockClear()
     baseProps.onSortChange.mockClear()
     baseProps.onBrowseFilterChange.mockClear()
+    baseProps.onToggleTag.mockClear()
+    baseProps.onClearTags.mockClear()
     baseProps.onSearchChange.mockClear()
   })
 
@@ -168,6 +176,10 @@ describe('QueueControls', () => {
     fireEvent.change(input, { target: { value: 'gone' } })
     expect(vi.getTimerCount()).toBe(1)
     unmount()
+    // The control row now mounts the tag filter (#8277), whose catalog query
+    // leaves the shared cache's garbage-collection timer behind on unmount.
+    // Clear that cache entry so the count isolates the component's own timers.
+    queryClient.clear()
     expect(vi.getTimerCount()).toBe(0)
 
     act(() => {

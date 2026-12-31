@@ -30,6 +30,11 @@ const controlProps = {
   onSortChange: vi.fn(),
   browseFilter: 'all' as const,
   onBrowseFilterChange: vi.fn(),
+  // SAFETY: this fixture applies no tag selection, so the empty list is the
+  // unfiltered selection the control accepts.
+  tagIds: [] as number[],
+  onToggleTag: vi.fn(),
+  onClearTags: vi.fn(),
 }
 
 const pool: RollPoolThread[] = [

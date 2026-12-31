@@ -23,6 +23,9 @@ interface QueueListProps {
   /** Active issue-level maintenance filter, if any (#6204). */
   browseFilter?: QueueBrowseFilter
   onClearBrowseFilter?: () => void
+  /** Active effective-tag filter, if any (#8277). */
+  isTagFiltering?: boolean
+  onClearTags?: () => void
   sentinelRef: React.Ref<HTMLDivElement>
   hasNextPage: boolean
   isLoading?: boolean
@@ -54,6 +57,8 @@ export function QueueList({
   isSearching,
   browseFilter = 'all',
   onClearBrowseFilter,
+  isTagFiltering = false,
+  onClearTags,
   sentinelRef,
   hasNextPage,
   useVirtualizer,
@@ -85,8 +90,11 @@ export function QueueList({
 
   if (isSearching && filteredThreads.length === 0) {
     const hasOtherMatches = completedMatches.length > 0 || excludedMatches.length > 0
-    const filterCopy =
-      browseFilter === 'unmapped'
+    // The tag selection is the most specific active filter, so its copy leads
+    // when it is part of the no-match (#8277).
+    const filterCopy = isTagFiltering
+      ? 'No active series match the selected tags.'
+      : browseFilter === 'unmapped'
         ? 'No active series have comics not matched to ComicVine.'
         : browseFilter === 'missing_cover'
           ? 'No active series have comics missing a cover.'
@@ -100,6 +108,16 @@ export function QueueList({
     return (
       <div className="cover-wall-backing text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
         <p>{filterCopy}</p>
+        {isTagFiltering && onClearTags && (
+          <button
+            type="button"
+            onClick={onClearTags}
+            className="action-quiet min-h-11 rounded-lg px-4 text-sm font-bold"
+            data-testid="queue-clear-tag-filter"
+          >
+            Clear tag filters
+          </button>
+        )}
         {browseFilter !== 'all' && onClearBrowseFilter && (
           <button
             type="button"
@@ -165,7 +183,9 @@ export function QueueList({
         ) : (
           <p className="text-sm text-[var(--theme-text-muted)]">
             {browseFilter === 'all'
-              ? 'No completed or removed series match this search either.'
+              ? isTagFiltering
+                ? 'No completed or removed series match this filter either.'
+                : 'No completed or removed series match this search either.'
               : 'No completed or removed series match this filter.'}
           </p>
         )}

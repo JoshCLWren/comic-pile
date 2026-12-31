@@ -22,7 +22,9 @@ use axum::http::StatusCode;
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs,
-    threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
+    threads_maintenance::{
+        build_threads_sql, parse_tag_filter, QueueBrowseFilter, SetBinds, ThreadMaintenanceSummary,
+    },
     threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
@@ -30,10 +32,8 @@ use axum::{
     extract::{Query, State},
     Json,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
@@ -45,6 +45,11 @@ pub(crate) use self::queue_projection::ReadingProjection;
 use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
 use self::thread_upcoming::ThreadUpcomingSummary;
 
+// The cursor encode/decode moved to `threads::cursor`; re-exported so the
+// existing `super::encode_cursor` import in `thread_list_pages` keeps working.
+pub(crate) use self::cursor::{decode_cursor, encode_cursor};
+
+mod cursor;
 mod page_statement;
 pub(crate) mod revalidation;
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
@@ -225,6 +230,9 @@ pub struct ThreadListQuery {
     pub page_token: Option<String>,
     /// Queue browse filter: `all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, or `ready`.
     pub browse: Option<String>,
+    /// Comma-separated tag ids for the effective-tag Queue filter (#8277).
+    /// Selected tags are OR-ed for inclusion; active collection only.
+    pub tags: Option<String>,
     /// Collection selector: `active` (default), `completed`, `excluded`, or `stale`.
     pub collection: Option<String>,
     /// Stale horizon in days (stale collection only; default 30).
@@ -238,6 +246,9 @@ pub(crate) struct QueueCursor {
     sort: String,
     search: String,
     browse: QueueBrowseFilter,
+    /// The effective-tag selection the cursor was issued under (#8277). A
+    /// cursor cannot continue a page chain under a different tag filter.
+    tags: Vec<i32>,
     values: Vec<String>,
 }
 
@@ -308,94 +319,6 @@ pub(crate) fn eligible_candidate_ids(
     Ok(ids)
 }
 
-pub(crate) fn encode_cursor(cursor: &QueueCursor) -> String {
-    let mut payload = BTreeMap::new();
-    payload.insert("sort", Value::String(cursor.sort.clone()));
-    payload.insert("search", Value::String(cursor.search.clone()));
-    payload.insert("browse", Value::String(cursor.browse.as_str().to_string()));
-    payload.insert(
-        "values",
-        Value::Array(
-            cursor
-                .values
-                .iter()
-                .map(|value| Value::String(value.clone()))
-                .collect(),
-        ),
-    );
-    #[allow(clippy::expect_used)]
-    URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).expect("serializable cursor"))
-}
-
-fn decode_cursor(
-    token: &str,
-    sort: &str,
-    search: &str,
-    browse: QueueBrowseFilter,
-) -> Result<QueueCursor, ApiError> {
-    let invalid = || bad_request("Invalid Queue page token");
-    let padded = token.trim_end_matches('=');
-    let raw = URL_SAFE_NO_PAD.decode(padded).map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
-        invalid()
-    })?;
-    let payload: Value = serde_json::from_slice(&raw).map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
-        invalid()
-    })?;
-    let Some(object) = payload.as_object() else {
-        return Err(invalid());
-    };
-    let cursor_sort = object
-        .get("sort")
-        .and_then(Value::as_str)
-        .ok_or_else(invalid)?;
-    let cursor_search = object
-        .get("search")
-        .and_then(Value::as_str)
-        .ok_or_else(invalid)?;
-    let cursor_browse = QueueBrowseFilter::parse(object.get("browse").and_then(Value::as_str))
-        .map_err(|_| invalid())?;
-    let raw_values = object
-        .get("values")
-        .and_then(Value::as_array)
-        .ok_or_else(invalid)?;
-    if !matches!(cursor_sort, "position" | "title" | "created") {
-        return Err(bad_request("Invalid Queue page token sort"));
-    }
-    let values: Option<Vec<String>> = raw_values
-        .iter()
-        .map(|value| value.as_str().map(str::to_owned))
-        .collect();
-    let values = values.ok_or_else(|| bad_request("Invalid Queue page token values"))?;
-    let expected = match cursor_sort {
-        "position" => 3,
-        _ => 2,
-    };
-    if values.len() != expected
-        || (cursor_sort == "position" && !matches!(values[0].as_str(), "0" | "1"))
-    {
-        return Err(bad_request("Invalid Queue page token values"));
-    }
-    if cursor_sort != sort || cursor_search != search || cursor_browse != browse {
-        return Err(bad_request(
-            "Queue page token does not match current search, sort or browse filter",
-        ));
-    }
-    Ok(QueueCursor {
-        sort: cursor_sort.to_string(),
-        search: cursor_search.to_string(),
-        browse: cursor_browse,
-        values,
-    })
-}
-
 /// Resolve one Queue page size: the 50-row default, bounded to 1–200 rows
 /// before any SQL runs, so a request can never ask for an unbounded page.
 fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
@@ -423,14 +346,15 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
         ("collection" = Option<ThreadCollectionParam>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
         ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter"),
+        ("tags" = Option<String>, Query, description = "Comma-separated tag ids; selected tags are OR-ed for inclusion through direct, series and reading-list inheritance on unread queue content (active collection only; at most 20 ids)"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
     responses(
         (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
-        (status = 400, description = "Invalid sort or page token"),
+        (status = 400, description = "Invalid sort, tag id or page token"),
         (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid bounds, browse filter or retired collection_id")
+        (status = 422, description = "Invalid bounds, browse filter, tag filter scope or retired collection_id")
     ),
     security(("HTTPBearer" = []))
 )]
@@ -474,14 +398,24 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
+    // The tag filter narrows the authoritative active Queue read. Reject it on
+    // the other collections instead of silently changing their meaning (#8277).
+    let tags = parse_tag_filter(query.tags.as_deref())?;
+    if collection != "active" && !tags.is_empty() {
+        return Err(unprocessable(
+            "The tags filter applies to the active queue only",
+        ));
+    }
 
     match collection {
         "completed" => {
+            // The tag filter is rejected off the active queue above, so this
+            // collection always continues under an empty selection.
             let cursor = query
                 .page_token
                 .as_deref()
                 .filter(|token| !token.is_empty())
-                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
+                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All, &[]))
                 .transpose()?;
             list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref()).await
         }
@@ -527,7 +461,7 @@ pub async fn list_threads(
                 .page_token
                 .as_deref()
                 .filter(|token| !token.is_empty())
-                .map(|token| decode_cursor(token, sort, &search, browse))
+                .map(|token| decode_cursor(token, sort, &search, browse, &tags))
                 .transpose()?;
 
             // Grouping, availability and frontier require the evaluated graph before
@@ -548,6 +482,7 @@ pub async fn list_threads(
                 cursor.as_ref(),
                 "active",
                 browse,
+                &tags,
             )
             .await?;
             let mut rows = rows;
@@ -559,6 +494,7 @@ pub async fn list_threads(
                     sort: sort.to_string(),
                     search,
                     browse,
+                    tags,
                     values: match sort {
                         "position" => vec![
                             if !projection.candidates.contains(&last.id) {
@@ -758,9 +694,11 @@ pub(crate) async fn list_excluded_page(
         requested_sort
     };
     let search = normalize_search(raw_search);
+    // The excluded shelf has no tag filter surface (#8277 scopes the filter to
+    // the active queue), so it always continues under an empty selection.
     let cursor = page_token
         .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
+        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All, &[]))
         .transpose()?;
     let (auth, _active_count, _filtered_count, _excluded_count, _list_names, rows) = query_page(
         state,
@@ -773,6 +711,7 @@ pub(crate) async fn list_excluded_page(
         cursor.as_ref(),
         "excluded",
         QueueBrowseFilter::All,
+        &[],
     )
     .await?;
     validate_auth(claims, &auth)?;
@@ -784,6 +723,7 @@ pub(crate) async fn list_excluded_page(
                 sort: sort.to_string(),
                 search,
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: match sort {
                     "title" => vec![last.title.clone(), last.id.to_string()],
                     _ => vec![
@@ -1141,6 +1081,7 @@ pub(crate) async fn query_page(
     cursor: Option<&QueueCursor>,
     status: &str,
     browse: QueueBrowseFilter,
+    tags: &[i32],
 ) -> Result<(Option<AuthRow>, i32, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
@@ -1172,6 +1113,7 @@ pub(crate) async fn query_page(
         candidates,
         upcoming_thread_ids,
         blocked_thread_ids,
+        tag_ids: tags.to_vec(),
     };
     let (sql, params) =
         page_statement::prepare(owner, search, sort, page_size, cursor, status, browse);
@@ -1390,52 +1332,6 @@ mod tests {
     }
 
     #[test]
-    fn cursor_round_trip_binds_search_and_sort() {
-        let cursor = QueueCursor {
-            sort: "position".to_string(),
-            search: "saga".to_string(),
-            browse: QueueBrowseFilter::Unmapped,
-            values: vec!["0".into(), "4".into(), "7".into()],
-        };
-        let token = encode_cursor(&cursor);
-        assert_eq!(
-            decode_cursor(&token, "position", "saga", QueueBrowseFilter::Unmapped)
-                .expect("valid cursor"),
-            cursor
-        );
-        assert_eq!(
-            decode_cursor(&token, "title", "saga", QueueBrowseFilter::Unmapped)
-                .unwrap_err()
-                .detail(),
-            "Queue page token does not match current search, sort or browse filter"
-        );
-        assert_eq!(
-            decode_cursor(&token, "position", "saga", QueueBrowseFilter::All)
-                .unwrap_err()
-                .detail(),
-            "Queue page token does not match current search, sort or browse filter"
-        );
-    }
-
-    #[test]
-    fn cursor_rejects_malformed_values() {
-        let token =
-            URL_SAFE_NO_PAD.encode(br#"{"search":"","sort":"position","values":["2","1","2"]}"#);
-        assert_eq!(
-            decode_cursor(&token, "position", "", QueueBrowseFilter::All)
-                .unwrap_err()
-                .detail(),
-            "Invalid Queue page token values"
-        );
-        assert_eq!(
-            decode_cursor("not-base64", "position", "", QueueBrowseFilter::All)
-                .unwrap_err()
-                .detail(),
-            "Invalid Queue page token"
-        );
-    }
-
-    #[test]
     fn series_metadata_uses_only_confirmed_values() {
         let documents = vec![json!({
             "start_year": "1995",
@@ -1610,8 +1506,11 @@ mod tests {
             "",
             &blocked,
             QueueBrowseFilter::All,
-            "$8",
-            "$9",
+            crate::threads_maintenance::SetBinds {
+                upcoming: "$8",
+                blocked: "$9",
+                tags: "$10",
+            },
         );
 
         let ranked = cte_body(&sql, "ranked");
@@ -1633,6 +1532,7 @@ mod tests {
             "{order}",
             "{cursor}",
             "{blocked}",
+            "{tag_filter}",
             "{activity_timestamp}",
             "{created_timestamp}",
             "{tag_created_timestamp}",
@@ -1656,8 +1556,11 @@ mod tests {
                 "",
                 &blocked,
                 QueueBrowseFilter::All,
-                "$8",
-                "$9",
+                crate::threads_maintenance::SetBinds {
+                    upcoming: "$8",
+                    blocked: "$9",
+                    tags: "$10",
+                },
             );
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
@@ -1705,6 +1608,7 @@ mod tests {
                 sort: "position".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["0".into(), "4".into(), "7".into()],
             }),
         );
@@ -1723,6 +1627,7 @@ mod tests {
                 sort: "title".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["Saga".into(), "7".into()],
             }),
         );
@@ -1734,6 +1639,7 @@ mod tests {
                 sort: "created".to_string(),
                 search: String::new(),
                 browse: QueueBrowseFilter::All,
+                tags: Vec::new(),
                 values: vec!["2026-01-01T00:00:00+00:00".into(), "7".into()],
             }),
         );
