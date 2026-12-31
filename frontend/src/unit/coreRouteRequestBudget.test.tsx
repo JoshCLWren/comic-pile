@@ -485,6 +485,9 @@ describe('core route request budgets', () => {
         onBulkMapSeries={() => undefined}
         sortBy="position" onSortChange={() => undefined}
         browseFilter="all" onBrowseFilterChange={() => undefined}
+        tagIds={[]}
+        onToggleTag={() => undefined}
+        onClearTags={() => undefined}
         searchQuery=""
         onSearchChange={onSearchChange}
       />,

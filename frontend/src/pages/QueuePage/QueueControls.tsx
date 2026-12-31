@@ -36,9 +36,9 @@ interface QueueControlsProps {
   browseFilter: QueueBrowseFilter
   onBrowseFilterChange: (next: QueueBrowseFilter) => void
   /** Selected effective-tag ids for the queue tag filter (#8277). */
-  tagIds?: readonly number[]
-  onToggleTag?: (tagId: number) => void
-  onClearTags?: () => void
+  tagIds: readonly number[]
+  onToggleTag: (tagId: number) => void
+  onClearTags: () => void
   searchQuery: string
   onSearchChange: (next: string) => void
   /** Removed series count from the active Queue response; the jump hides at 0 (#7726). */
@@ -76,9 +76,9 @@ function QueueControlsInner({
   onSortChange,
   browseFilter,
   onBrowseFilterChange,
-  tagIds = [],
-  onToggleTag = () => undefined,
-  onClearTags = () => undefined,
+  tagIds,
+  onToggleTag,
+  onClearTags,
   searchQuery,
   onSearchChange,
   removedCount = 0,
