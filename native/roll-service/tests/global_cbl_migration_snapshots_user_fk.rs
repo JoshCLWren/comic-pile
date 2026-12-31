@@ -112,8 +112,8 @@ async fn orphan_owner_is_refused_and_owner_delete_cascades_snapshot() {
         .as_db_error()
         .expect("orphan refusal must be a database error");
     assert_eq!(
-        db_error.code().map(|code| code.code()),
-        Some("23503"),
+        db_error.code().code(),
+        "23503",
         "orphan refusal must be a foreign-key violation: {orphan_err:?}"
     );
     assert_eq!(
