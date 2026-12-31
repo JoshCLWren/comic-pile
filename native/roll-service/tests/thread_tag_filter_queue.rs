@@ -235,7 +235,7 @@ async fn filter_composes_with_search_sort_and_later_pages() {
     // Tag positions 1, 3 and 5 (Zeta, Xray, Victor): more matches than one
     // page, so the third match only exists on a later page.
     for id in [&ids[0], &ids[2], &ids[4]] {
-        assign_thread(&conn, alpha, **id).await;
+        assign_thread(&conn, alpha, *id).await;
     }
 
     let (status, body) = call(
