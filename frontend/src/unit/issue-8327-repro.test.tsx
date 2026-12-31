@@ -83,4 +83,20 @@ describe('issue #8327: menu + dialog dismissal', () => {
 
     expect(screen.queryByRole('menu')).toBeNull()
   })
+
+  it('does NOT close the menu on a click outside without mousedown (current gap)', () => {
+    render(<MenuWithDialog />)
+
+    const trigger = screen.getByTestId('roll-manage-menu')
+    fireEvent.click(trigger)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+
+    // A real tap produces mousedown then click, but if mousedown is missed,
+    // the current code (mousedown-only) would not close on click alone.
+    const outside = document.createElement('div')
+    document.body.appendChild(outside)
+    fireEvent.click(outside)
+
+    expect(screen.queryByRole('menu')).toBeInTheDocument()
+  })
 })
