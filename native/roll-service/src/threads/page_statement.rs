@@ -2,7 +2,7 @@
 
 use super::{
     blocked_order_expr, build_threads_sql, cursor_clause, order_expression, Param,
-    QueueBrowseFilter, QueueCursor, VerifiedAccessClaims,
+    QueueBrowseFilter, QueueCursor, SetBinds, VerifiedAccessClaims,
 };
 
 /// Owner and already-evaluated sets passed to the one-statement page reader.
@@ -45,9 +45,11 @@ pub(super) fn prepare(
         &cursor_sql,
         &blocked,
         browse,
-        &upcoming_param,
-        &blocked_param,
-        &tags_param,
+        SetBinds {
+            upcoming: &upcoming_param,
+            blocked: &blocked_param,
+            tags: &tags_param,
+        },
     );
 
     let mut params = vec![

@@ -17,4 +17,4 @@ pub use filter::QueueBrowseFilter;
 pub use tag_filter::{parse_tag_filter, tag_filter_predicate, MAX_TAG_FILTER_VALUES};
 pub use rows::{ThreadMaintenanceIssue, ThreadMaintenanceSummary, MAINTENANCE_ISSUE_LIMIT};
 pub use cover::{cover_url_expression, TYPED_COVER_JOIN};
-pub use sql::build_threads_sql;
+pub use sql::{build_threads_sql, SetBinds};

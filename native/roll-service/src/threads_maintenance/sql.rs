@@ -316,6 +316,15 @@ fn upcoming_filter(browse: QueueBrowseFilter, param: &str) -> String {
     }
 }
 
+/// The three bound integer-array selections of one page statement. Every
+/// statement binds all three; filters that do not use a set apply the empty
+/// array as a no-op, which keeps the cursor placeholder positions stable.
+pub struct SetBinds<'a> {
+    pub upcoming: &'a str,
+    pub blocked: &'a str,
+    pub tags: &'a str,
+}
+
 /// Assemble the page statement from its validated fragments.
 ///
 /// Kept pure so the membership, ordering and maintenance-filter contract can be
@@ -331,9 +340,7 @@ pub fn build_threads_sql(
     cursor_sql: &str,
     blocked: &str,
     browse: QueueBrowseFilter,
-    upcoming_param: &str,
-    blocked_param: &str,
-    tags_param: &str,
+    sets: SetBinds<'_>,
 ) -> String {
     THREADS_SQL_PREFIX
         .replace("t.status = 'active'", &format!("t.status = '{status}'"))
@@ -349,14 +356,14 @@ pub fn build_threads_sql(
         .replace("{cursor}", cursor_sql)
         .replace("{blocked}", blocked)
         .replace("{queue_membership}", queue_membership_clause(status))
-        .replace("{browse_filter}", &browse.page_filter("$7", blocked_param))
+        .replace("{browse_filter}", &browse.page_filter("$7", sets.blocked))
         .replace(
             "{tag_filter}",
-            &tag_filter_predicate(tags_param, "(SELECT user_id FROM me)"),
+            &tag_filter_predicate(sets.tags, "(SELECT user_id FROM me)"),
         )
         .replace(
             "{upcoming_filter}",
-            &upcoming_filter(browse, upcoming_param),
+            &upcoming_filter(browse, sets.upcoming),
         )
         .replace("{maintenance_predicate}", &browse.predicate("mi"))
         .replace("{affected_rank_predicate}", &browse.source_predicate())
