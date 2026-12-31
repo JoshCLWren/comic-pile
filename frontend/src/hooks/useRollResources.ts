@@ -90,6 +90,36 @@ export function useRollIssueCards(
 }
 
 /**
+ * Eligible Read Next continuation for the exact issue just rated (#8337).
+ * The read starts only while the Just Rated popup is open for that issue,
+ * so Roll's mount budget is unchanged and a destination is always resolved
+ * against the newly saved rating and current eligibility. A null
+ * destination (finished series, no eligible prerequisite, or a rating
+ * undone since) omits the action.
+ *
+ * @param ratedIssueId - Exact rated issue, or null when no popup is open.
+ * @param api - Roll resources transport, injectable in tests.
+ */
+export function useRollReadNext(
+  ratedIssueId: number | null,
+  api: RollResourcesApi = rollResourcesApi,
+) {
+  return useQuery({
+    queryKey: queryKeys.roll.readNext(ratedIssueId ?? 0),
+    queryFn: () => {
+      if (ratedIssueId == null) throw new Error('Read Next needs a rated issue')
+      return api.readNext(ratedIssueId)
+    },
+    enabled: ratedIssueId != null,
+    // Eligibility is live state: reopening the popup for the same issue
+    // after a hold, exclusion or undo elsewhere must re-resolve rather
+    // than replay a destination that may no longer be eligible.
+    staleTime: 0,
+    refetchOnMount: 'always',
+  })
+}
+
+/**
  * Composed scoped snapshot (die + eligible ids + visible cards). Additive
  * only: no production surface calls it yet, because RollPage reads the three
  * scoped resources directly and the retired bootstrap route is not a fallback.

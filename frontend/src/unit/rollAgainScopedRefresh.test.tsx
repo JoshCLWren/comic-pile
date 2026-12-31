@@ -45,6 +45,7 @@ function fakeServer() {
     }),
     issueCards: vi.fn(async () => ({ items: [] })),
     switchPrerequisite: vi.fn(),
+    readNext: vi.fn(),
   }
   // Roll Again with series 1 pending: one snooze, d6 -> d8, a new winner.
   const protectedApi = {

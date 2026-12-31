@@ -14,6 +14,9 @@ export type RollFaceKind = components['schemas']['RollFaceKind']
 export type RollFacePlan = components['schemas']['RollFacePlan']
 export type RollPrerequisiteSwitchRequest = components['schemas']['RollPrerequisiteSwitchRequest']
 export type RollPrerequisiteSwitchResponse = components['schemas']['RollPrerequisiteSwitchResponse']
+/** Eligible Read Next continuation for one rated issue (#8337). */
+export type RollReadNextResponse = components['schemas']['RollReadNextResponse']
+export type RollReadNextDestination = components['schemas']['RollReadNextDestination']
 
 /**
  * Build the scoped Roll resource service bound to an HTTP client.
@@ -45,6 +48,10 @@ export function createRollResourcesApi(client: HttpClient) {
       request: RollPrerequisiteSwitchRequest,
     ): Promise<RollPrerequisiteSwitchResponse> =>
       typedOperation(client, 'post', '/api/v2/roll/switch-prerequisite', { body: request }),
+    readNext: (ratedIssueId: number): Promise<RollReadNextResponse> =>
+      typedOperation(client, 'get', '/api/v2/roll/read-next', {
+        query: { rated_issue_id: ratedIssueId },
+      }),
   }
 }
 

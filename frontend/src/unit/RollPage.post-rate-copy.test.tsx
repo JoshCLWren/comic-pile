@@ -132,6 +132,9 @@ beforeEach(() => {
     'GET /api/v2/roll/tagFilters': () => ({
       data: { active: false, include_tags: [], exclude_tags: [], include_mode: 'any' },
     }),
+    // No eligible continuation by default (#8337); the Read Next case
+    // overrides this handler with a destination.
+    'GET /api/v2/roll/read-next': () => ({ data: { destination: null } }),
     'GET /api/v2/reading-graph': () => ({
       data: {
         status: 'ok',
@@ -320,5 +323,70 @@ describe('RollPage post-rate copy prompt', () => {
     await user.click(screen.getByRole('button', { name: 'Copy Saga 5' }))
     expect(screen.getByText('Retry copy')).toBeInTheDocument()
     expect(screen.getByText(/Copy failed/)).toBeInTheDocument()
+  })
+
+  it('offers Read Next after rating and opens the destination without marking it read (#8337)', async () => {
+    const user = userEvent.setup()
+    transport.handlers['GET /api/v2/roll/read-next'] = () => ({
+      data: {
+        destination: {
+          thread_id: 1,
+          issue_id: 11,
+          thread_title: 'Saga',
+          issue_number: '5',
+          kind: 'same_series',
+        },
+      },
+    })
+    transport.handlers['GET /api/v2/issues/11'] = () => ({
+      data: {
+        id: 11, thread_id: 1, issue_number: '5', status: 'unread',
+        rating: null, position: 5,
+      },
+    })
+    transport.handlers['GET /api/v2/issues/11/affinity'] = () => ({
+      data: affinityInsufficientHistory(11),
+    })
+    transport.handlers['GET /api/v2/issues/11/reader-context'] = () => ({ data: null })
+    transport.handlers['GET /api/v2/issues/11/comicvine'] = () => ({ data: null })
+    transport.handlers['GET /api/v2/tags/effective/issues/11'] = () => ({
+      data: { target_type: 'issue', target_id: 11, direct_tags: [], effective_tags: [] },
+    })
+    transport.handlers['GET /api/v2/comicvine/issues/11/identity'] = () => ({
+      data: {
+        issue_id: 11, thread_id: 1, thread_title: 'Saga',
+        has_confirmed_identity: false, comicvine_issue_id: null,
+        confirmed_mappings: [], candidate_mappings: [],
+        has_unresolved: false,
+      },
+    })
+
+    renderRollPage()
+    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    pickRating()
+    await user.click(screen.getByTestId('save-and-continue'))
+    await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
+
+    const readNext = await screen.findByRole('button', { name: 'Read next: Saga #5' })
+    // The destination was resolved for the exact rated issue.
+    const readNextCalls = transport.calls('GET /api/v2/roll/read-next')
+    expect(readNextCalls.length).toBeGreaterThan(0)
+    expect(readNextCalls[0].query).toMatchObject({ rated_issue_id: ['10'] })
+
+    const ratingWrites = () =>
+      transport.ledger.requests().filter(
+        (request) => request.method === 'PATCH' && request.path.startsWith('/api/v2/issues/'),
+      ).length
+    const writesBefore = ratingWrites()
+    await user.click(readNext)
+
+    // Popup dismisses and the normal Read Now workspace opens for the
+    // destination; opening it writes no rating and spends no roll.
+    await waitFor(() =>
+      expect(screen.getByTestId('manual-rating-workspace')).toBeInTheDocument(),
+    )
+    expect(screen.queryByTestId('post-rate-copy-prompt')).not.toBeInTheDocument()
+    expect(ratingWrites()).toBe(writesBefore)
+    expect(transport.calls('POST /api/v2/roll/offer')).toEqual([])
   })
 })
