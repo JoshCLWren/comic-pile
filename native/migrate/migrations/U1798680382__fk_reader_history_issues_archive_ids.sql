@@ -76,52 +76,20 @@ BEGIN
     -- trigger cannot tell an FK-driven nullification apart from ordinary
     -- DML.
     IF TG_OP = 'UPDATE'
-       AND (
-           (TG_TABLE_NAME = 'reader_history_issues'
-               AND NEW.history_record_id IS NOT DISTINCT FROM OLD.history_record_id
-               AND NEW.reason IS NOT DISTINCT FROM OLD.reason
-               AND NEW.archived_at IS NOT DISTINCT FROM OLD.archived_at
-               AND NEW.issue_number IS NOT DISTINCT FROM OLD.issue_number
-               AND NEW.status IS NOT DISTINCT FROM OLD.status
-               AND NEW.read_at IS NOT DISTINCT FROM OLD.read_at
-               AND NEW.created_at IS NOT DISTINCT FROM OLD.created_at
-               AND NEW."position" IS NOT DISTINCT FROM OLD."position"
-               AND NEW.merged_at IS NOT DISTINCT FROM OLD.merged_at
-               AND NEW.issue_number_alias IS NOT DISTINCT FROM OLD.issue_number_alias
-               AND NEW.on_sale_date IS NOT DISTINCT FROM OLD.on_sale_date
-               AND (NEW.id IS NOT DISTINCT FROM OLD.id OR (OLD.id IS NOT NULL AND NEW.id IS NULL))
-               AND (NEW.thread_id IS NOT DISTINCT FROM OLD.thread_id OR (OLD.thread_id IS NOT NULL AND NEW.thread_id IS NULL))
-               AND (NEW.catalog_issue_id IS NOT DISTINCT FROM OLD.catalog_issue_id OR (OLD.catalog_issue_id IS NOT NULL AND NEW.catalog_issue_id IS NULL))
-               AND (NEW.merged_into_issue_id IS NOT DISTINCT FROM OLD.merged_into_issue_id OR (OLD.merged_into_issue_id IS NOT NULL AND NEW.merged_into_issue_id IS NULL))
-               AND (NEW.global_issue_mapping_id IS NOT DISTINCT FROM OLD.global_issue_mapping_id OR (OLD.global_issue_mapping_id IS NOT NULL AND NEW.global_issue_mapping_id IS NULL))
-           )
-        OR (TG_TABLE_NAME = 'reader_history_threads'
-               AND NEW.history_record_id IS NOT DISTINCT FROM OLD.history_record_id
-               AND NEW.reason IS NOT DISTINCT FROM OLD.reason
-               AND NEW.archived_at IS NOT DISTINCT FROM OLD.archived_at
-               AND NEW.title IS NOT DISTINCT FROM OLD.title
-               AND NEW.format IS NOT DISTINCT FROM OLD.format
-               AND NEW.status IS NOT DISTINCT FROM OLD.status
-               AND NEW.queue_position IS NOT DISTINCT FROM OLD.queue_position
-               AND NEW.queue_position_is_manual IS NOT DISTINCT FROM OLD.queue_position_is_manual
-               AND NEW.queue_order_key IS NOT DISTINCT FROM OLD.queue_order_key
-               AND NEW.is_blocked IS NOT DISTINCT FROM OLD.is_blocked
-               AND NEW.issues_remaining IS NOT DISTINCT FROM OLD.issues_remaining
-               AND NEW.publishing_run_complete IS NOT DISTINCT FROM OLD.publishing_run_complete
-               AND NEW.notes IS NOT DISTINCT FROM OLD.notes
-               AND NEW.is_test IS NOT DISTINCT FROM OLD.is_test
-               AND NEW.last_rating IS NOT DISTINCT FROM OLD.last_rating
-               AND NEW.last_activity_at IS NOT DISTINCT FROM OLD.last_activity_at
-               AND NEW.created_at IS NOT DISTINCT FROM OLD.created_at
-               AND NEW.total_issues IS NOT DISTINCT FROM OLD.total_issues
-               AND NEW.reading_progress IS NOT DISTINCT FROM OLD.reading_progress
-               AND (NEW.id IS NOT DISTINCT FROM OLD.id OR (OLD.id IS NOT NULL AND NEW.id IS NULL))
-               AND (NEW.user_id IS NOT DISTINCT FROM OLD.user_id OR (OLD.user_id IS NOT NULL AND NEW.user_id IS NULL))
-               AND (NEW.catalog_series_id IS NOT DISTINCT FROM OLD.catalog_series_id OR (OLD.catalog_series_id IS NOT NULL AND NEW.catalog_series_id IS NULL))
-               AND (NEW.global_series_mapping_id IS NOT DISTINCT FROM OLD.global_series_mapping_id OR (OLD.global_series_mapping_id IS NOT NULL AND NEW.global_series_mapping_id IS NULL))
-               AND (NEW.queue_exclusion_group_id IS NOT DISTINCT FROM OLD.queue_exclusion_group_id OR (OLD.queue_exclusion_group_id IS NOT NULL AND NEW.queue_exclusion_group_id IS NULL))
-               AND (NEW.next_unread_issue_id IS NOT DISTINCT FROM OLD.next_unread_issue_id OR (OLD.next_unread_issue_id IS NOT NULL AND NEW.next_unread_issue_id IS NULL))
-           )
+       AND NOT EXISTS (
+            SELECT 1
+            FROM jsonb_object_keys(to_jsonb(NEW)) AS k
+            WHERE (to_jsonb(NEW) -> k) IS DISTINCT FROM (to_jsonb(OLD) -> k)
+              AND NOT (
+                   k = ANY (ARRAY[
+                       'id', 'thread_id', 'user_id', 'catalog_issue_id',
+                       'merged_into_issue_id', 'global_issue_mapping_id',
+                       'catalog_series_id', 'global_series_mapping_id',
+                       'queue_exclusion_group_id', 'next_unread_issue_id'
+                   ]::name[])
+                   AND (to_jsonb(OLD) -> k) IS NOT NULL
+                   AND (to_jsonb(NEW) -> k) IS NULL
+              )
        )
     THEN
         RETURN NEW;
@@ -131,7 +99,6 @@ BEGIN
         USING ERRCODE = 'restrict_violation';
 END;
 $$;
-
 
 ALTER TABLE public.reader_history_issues
     ADD CONSTRAINT reader_history_issues_id_fkey
