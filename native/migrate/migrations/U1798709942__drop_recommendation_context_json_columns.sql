@@ -521,6 +521,9 @@ BEGIN
         WHERE cw.event_id = (p_row ->> 'id')::integer
           AND EXISTS (SELECT 1 FROM public.reader_history_event_recommendation_contexts c WHERE c.history_record_id = p_history_id)
         ON CONFLICT (history_record_id, position) DO NOTHING;
+
+        INSERT INTO public.reader_history_event_rolling_recommendation_contexts (
+            history_record_id, schema_version, algorithm_version, control_mode,
             die_size, selected_queue_position, selected_index, selection_method,
             session_timezone, local_hour, selected_thread_last_rating,
             selected_thread_last_activity_at, effort_estimate
@@ -611,6 +614,9 @@ BEGIN
         -- live typed row (still present because the archive trigger runs BEFORE
         -- DELETE, before the event_rolling_recommendation_contexts ON DELETE
         -- CASCADE fires) so archiving never loses stored context.
+
+        INSERT INTO public.reader_history_event_rolling_recommendation_contexts (
+            history_record_id, schema_version, algorithm_version, control_mode,
             die_size, selected_queue_position, selected_index, selection_method,
             session_timezone, local_hour, selected_thread_last_rating,
             selected_thread_last_activity_at, effort_estimate
