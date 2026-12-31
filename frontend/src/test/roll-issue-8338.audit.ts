@@ -24,10 +24,29 @@ test('direct read surfaces state their real effects and a saved rating steps the
   const die = { value: 6 }
   await openRollPage(page, viewportFor(info.project.name), die)
 
-  // The committed direct-rating receipt carries the stepped die, exactly as
-  // the server returns it after a direct save steps the ladder (#8338).
+  const stageIssue = (issueId: number) => ({
+    id: issueId,
+    thread_id: 1,
+    issue_number: String(issueId - 9),
+    status: 'unread',
+    position: issueId - 9,
+    created_at: '2026-12-01T00:00:00Z',
+    read_at: null,
+  })
+
+  // The exact-issue lookup behind the direct-read panel resolves both issues
+  // of the offered series, so the panel never reports a foreign issue.
+  await page.route('**/api/v2/threads/1/issues*', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    return route.fulfill({ json: { issues: [stageIssue(10), stageIssue(11)], next_page_token: null } })
+  })
   await page.route(/\/api\/v2\/issues\/10$/, async (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: stageIssue(10) })
+    }
     if (route.request().method() !== 'PATCH') return route.fallback()
+    // The committed direct-rating receipt carries the stepped die, exactly as
+    // the server returns it after a direct save steps the ladder (#8338).
     const body = route.request().postDataJSON() as { rating?: number; source?: string }
     expect(body.source).toBe('direct')
     die.value = 4
