@@ -618,7 +618,7 @@ pub async fn list_threads(
                     sort: sort.to_string(),
                     search,
                     browse,
-                    tags: tags.clone(),
+                    tags,
                     values: match sort {
                         "position" => vec![
                             if !projection.candidates.contains(&last.id) {
