@@ -2,7 +2,10 @@
 
 //! Local disposable Postgres fixture for the #8271 tag-fact review test.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static NEXT_DB_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 use comicpile_migrate::{connect, run};
 use tokio_postgres::Client;
@@ -36,7 +39,13 @@ impl Fixture {
             .duration_since(UNIX_EPOCH)
             .expect("clock")
             .as_nanos();
-        let temp_db = format!("comicpile_facts_from_tags_{}_{}", std::process::id(), nanos);
+        let sequence = NEXT_DB_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let temp_db = format!(
+            "comicpile_facts_from_tags_{}_{}_{}",
+            std::process::id(),
+            nanos,
+            sequence
+        );
         let admin_client = connect(&admin_url).await.expect("connect admin db");
         admin_client
             .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
