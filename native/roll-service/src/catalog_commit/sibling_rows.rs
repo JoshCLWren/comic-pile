@@ -275,20 +275,11 @@ mod tests {
         );
 
         // Missing-volume sibling (issue 103): the typed row has volume_id=9999
-        // but no comicvine_volumes row exists. The volume name falls back to
-        // comicvine_issues.volume_name (the issue's own typed embedded hint).
-        // The archive has "Archive Volume Name" in volume.name, but that is
-        // never read. The typed embedded hint is NULL because the fixture's
-        // metadata has volume as an object, so comicvine_normalize stores the
-        // volume name from volume.name, which is "Archive Volume Name".
-        // Wait — the normalize function stores volume_name from volume.name
-        // when volume is an object. So ci.volume_name would be "Archive Volume Name".
-        // But the archive also has that. To prove the archive is NOT read, we
-        // need the typed embedded hint to diverge from the archive.
-        // Actually, the normalize function already reads from the archive to
-        // populate ci.volume_name. So they will be the same. The point is that
-        // we don't read the archive at query time. The test proves the COALESCE
-        // works: cv.name is NULL, so ci.volume_name is used.
+        // but no comicvine_volumes row exists, so cv.name is NULL. The volume
+        // name falls back to comicvine_issues.volume_name. The fixture manually
+        // set ci.volume_name='Typed Hint Volume' (diverging from the archive's
+        // "Archive Volume Name"), proving the query reads the typed table and
+        // never touches the archive.
         let missing_vol = siblings.iter().find(|r| r.get("issue_id").and_then(Value::as_i64) == Some(103))
             .expect("missing-volume sibling not found");
         assert_eq!(
@@ -300,8 +291,8 @@ mod tests {
         assert!(!meta.is_null(), "_identity_metadata should not be null for missing-volume sibling");
         assert_eq!(
             meta.get("volume").and_then(|v| v.get("name")).and_then(Value::as_str),
-            Some("Archive Volume Name"),
-            "volume.name should come from comicvine_issues.volume_name when comicvine_volumes join is NULL"
+            Some("Typed Hint Volume"),
+            "volume.name should come from comicvine_issues.volume_name when comicvine_volumes join is NULL (not from the archive)"
         );
 
         // Unmapped sibling (issue 102): null title, null _identity_metadata
@@ -389,6 +380,6 @@ mod tests {
             !incomplete,
             "missing-volume sibling with typed volume_name and issue_number should be complete"
         );
-        assert_eq!(volume_name, Some("Archive Volume Name"));
+        assert_eq!(volume_name, Some("Typed Hint Volume"));
     }
 }
