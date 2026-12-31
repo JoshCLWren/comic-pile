@@ -80,12 +80,12 @@ async fn insert_thread(conn: &tokio_postgres::Client, user_id: i32, title: &str)
     .await
 }
 
-async fn insert_issue(conn: &tokio_postgres::Client, thread_id: i32) -> i32 {
+async fn insert_issue(conn: &tokio_postgres::Client, thread_id: i32, number: &str) -> i32 {
     one(
         conn,
         "INSERT INTO issues (thread_id, issue_number, status, created_at, position) \
-         VALUES ($1, '1', 'unread', now(), 1) RETURNING id",
-        params!(thread_id),
+         VALUES ($1, $2, 'unread', now(), 1) RETURNING id",
+        params!(thread_id, number),
     )
     .await
 }
@@ -127,7 +127,7 @@ async fn mapping_archives_survive_referenced_deletions() {
 
     let user_id = insert_user(&conn, "rh-map").await;
     let thread_id = insert_thread(&conn, user_id, "RH Map").await;
-    let issue_id = insert_issue(&conn, thread_id).await;
+    let issue_id = insert_issue(&conn, thread_id, "1").await;
     let ext_ids: Vec<i32> = conn
         .query(
             "INSERT INTO external_identities \
@@ -197,7 +197,7 @@ async fn corrections_and_read_item_archives_survive_referenced_deletions() {
 
     let user_id = insert_user(&conn, "rh-corr").await;
     let thread_id = insert_thread(&conn, user_id, "RH Corrections").await;
-    let issue_id = insert_issue(&conn, thread_id).await;
+    let issue_id = insert_issue(&conn, thread_id, "1").await;
     let correction_id: i32 = one(
         &conn,
         "INSERT INTO issue_metadata_corrections \
@@ -262,8 +262,8 @@ async fn blocked_id_archives_survive_referenced_deletions() {
     let user_id = insert_user(&conn, "rh-blocked").await;
     let thread_id = insert_thread(&conn, user_id, "RH Blocked Parent").await;
     let other_thread_id = insert_thread(&conn, user_id, "RH Blocked Other").await;
-    let issue_id = insert_issue(&conn, thread_id).await;
-    let other_issue_id = insert_issue(&conn, thread_id).await;
+    let issue_id = insert_issue(&conn, thread_id, "1").await;
+    let other_issue_id = insert_issue(&conn, thread_id, "2").await;
 
     let record_id = insert_history_record(&conn).await;
     exec(
