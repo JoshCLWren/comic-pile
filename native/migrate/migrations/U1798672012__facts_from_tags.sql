@@ -49,18 +49,25 @@ CREATE TABLE public.fact_tag_copy_reviews (
             'no_entity_match', 'ambiguous_name', 'already_in_facts',
             'missing_gcd_provenance', 'ready', 'copied'
         )),
+    -- The unique-entity completeness of a review is re-derived live by
+    -- facts_from_tags_review() and enforced by facts_from_tags_copy_reviewed();
+    -- the static shape only pairs the reviewer fields and requires a non-blank
+    -- GCD ref, so an admin annotation survives a temporary loss of the entity
+    -- match instead of being deleted (#8325 review F1).
     CONSTRAINT fact_tag_copy_reviews_review_shape
         CHECK (
             (reviewed_by_user_id IS NULL AND reviewed_at IS NULL)
             OR (reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL
-                AND unique_entity_id IS NOT NULL
                 AND gcd_source_ref IS NOT NULL AND btrim(gcd_source_ref) <> '')
         ),
+    -- A completed copy record is paired and always names its reviewer; whether
+    -- the row is currently copyable is the derived reason's job, so the record
+    -- also survives a temporary loss of the entity match (#8325 review F1).
     CONSTRAINT fact_tag_copy_reviews_copy_shape
         CHECK (
             (copied_fact_id IS NULL AND copied_at IS NULL)
             OR (copied_fact_id IS NOT NULL AND copied_at IS NOT NULL
-                AND reason = 'copied' AND reviewed_by_user_id IS NOT NULL)
+                AND reviewed_by_user_id IS NOT NULL)
         )
 );
 
