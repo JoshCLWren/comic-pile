@@ -40,6 +40,8 @@ describe('QueueControls', () => {
     baseProps.onBulkMapSeries.mockClear()
     baseProps.onSortChange.mockClear()
     baseProps.onBrowseFilterChange.mockClear()
+    baseProps.onToggleTag.mockClear()
+    baseProps.onClearTags.mockClear()
     baseProps.onSearchChange.mockClear()
   })
 
