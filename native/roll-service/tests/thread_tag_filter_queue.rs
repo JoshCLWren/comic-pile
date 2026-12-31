@@ -9,183 +9,25 @@
 //! previously read issue never matches unread queue content. Selected tags are
 //! OR-ed with the library search inclusion semantics, only reader-visible tags
 //! take part, the authoritative `filtered_count` describes every match before
-//! page boundaries, and a read never writes queue, tag or Roll state.
+//! page boundaries, and a read never writes queue or tag state.
 
 use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::Arc;
 use tokio_postgres::Client;
 use tower::ServiceExt;
 
-fn unique_suffix() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos()
-}
+#[path = "thread_tag_filter_queue/support.rs"]
+mod support;
 
-struct Ctx {
-    state: Arc<AppState>,
-    token: String,
-    csrf: String,
-    user_id: i32,
-    _guard: tokio::sync::MutexGuard<'static, ()>,
-}
-
-async fn setup(prefix: &str) -> Ctx {
-    let url = test_support::database_url().await;
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-tag-filter-secret".into()),
-            "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            // Fixture-only budget (cf. #7068): register runs a debug-build
-            // bcrypt hash inside the request budget, which can exceed the
-            // production timeouts under CI parallel load.
-            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
-            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
-    let guard = test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) =
-        test_support::seeded_user::seed_user(&state, &username).await;
-    Ctx {
-        state,
-        token,
-        csrf,
-        user_id,
-        _guard: guard,
-    }
-}
-
-async fn call_as(state: &Arc<AppState>, token: &str, csrf: &str, path: &str) -> (StatusCode, Value) {
-    let request = Request::builder()
-        .method("GET")
-        .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("x-csrf-token", csrf)
-        .header(header::COOKIE, format!("csrf_token={csrf}"))
-        .body(Body::empty())
-        .unwrap();
-    let response = router(state.clone()).oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
-}
-
-async fn call(ctx: &Ctx, path: &str) -> (StatusCode, Value) {
-    call_as(&ctx.state, &ctx.token, &ctx.csrf, path).await
-}
-
-async fn thread(conn: &Client, owner: i32, title: &str, queue_position: i32) -> i32 {
-    conn.query_one(
-        "INSERT INTO threads (user_id, title, format, issues_remaining, queue_position,
-                              status, created_at, total_issues, reading_progress)
-         VALUES ($1, $2, 'Comic', 1, $3, 'active', now(), 1, '0%') RETURNING id",
-        &[&owner, &title, &queue_position],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-async fn issue(conn: &Client, thread_id: i32, number: &str, status: &str, position: i32) -> i32 {
-    let id: i32 = conn
-        .query_one(
-            "INSERT INTO issues (thread_id, issue_number, status, position, created_at)
-             VALUES ($1, $2, $3, $4, now()) RETURNING id",
-            &[&thread_id, &number, &status, &position],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    if status == "unread" {
-        conn.execute(
-            "UPDATE threads SET next_unread_issue_id = $2, reading_progress = 'in_progress'
-             WHERE id = $1",
-            &[&thread_id, &id],
-        )
-        .await
-        .unwrap();
-    }
-    id
-}
-
-async fn tag(conn: &Client, name: &str, scope: &str, owner: Option<i32>) -> i32 {
-    conn.query_one(
-        "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, '#DC2626', now(), now()) RETURNING id",
-        &[&name.to_lowercase(), &name.to_lowercase(), &scope, &owner],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-async fn assign_thread(conn: &Client, tag_id: i32, thread_id: i32) {
-    conn.execute(
-        "INSERT INTO tag_assignments_arc (tag_id, created_at, thread_id) VALUES ($1, now(), $2)",
-        &[&tag_id, &thread_id],
-    )
-    .await
-    .unwrap();
-}
-
-async fn assign_issue(conn: &Client, tag_id: i32, issue_id: i32) {
-    conn.execute(
-        "INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id) VALUES ($1, now(), $2)",
-        &[&tag_id, &issue_id],
-    )
-    .await
-    .unwrap();
-}
-
-async fn assign_list(conn: &Client, tag_id: i32, list_id: i32) {
-    conn.execute(
-        "INSERT INTO tag_assignments_arc (tag_id, created_at, custom_cbl_list_id)
-         VALUES ($1, now(), $2)",
-        &[&tag_id, &list_id],
-    )
-    .await
-    .unwrap();
-}
-
-async fn reading_list(conn: &Client, owner: i32, name: &str) -> i32 {
-    conn.query_one(
-        "INSERT INTO custom_cbl_lists (user_id, name, mode, created_at, updated_at)
-         VALUES ($1, $2, 'loose', now(), now()) RETURNING id",
-        &[&owner, &name],
-    )
-    .await
-    .unwrap()
-    .get(0)
-}
-
-async fn entry(conn: &Client, list_id: i32, issue_id: i32) {
-    conn.execute(
-        "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at)
-         VALUES ($1, $2, 1, now())",
-        &[&list_id, &issue_id],
-    )
-    .await
-    .unwrap();
-}
-
-fn titles(body: &Value) -> Vec<String> {
-    body["threads"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|thread| thread["title"].as_str().unwrap().to_owned())
-        .collect()
-}
+use support::{
+    assign_issue, assign_list, assign_thread, call, call_as, entry, issue, reading_list, setup,
+    tag, thread, titles, unique_suffix,
+};
 
 /// Series-level assignments match their queued series, several selected tags
 /// are OR-ed, and the whole-queue `active_count` stays distinct (#8277).
