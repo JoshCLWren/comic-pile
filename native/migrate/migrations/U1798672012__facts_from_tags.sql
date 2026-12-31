@@ -402,7 +402,7 @@ BEGIN
     END IF;
     IF tagged.catalog_issue_id IS NOT DISTINCT FROM review.subject_catalog_issue_id
        AND tagged.catalog_series_id IS NOT DISTINCT FROM review.subject_catalog_series_id
-       AND lower(btrim(tagged.name)) IS NOT DISTINCT FROM lower(review.tag_name)
+       AND lower(btrim(tagged.name)) IS NOT DISTINCT FROM lower(btrim(review.tag_name))
        AND num_nonnulls(tagged.catalog_issue_id, tagged.catalog_series_id) = 1 THEN
         NULL;
     ELSE
