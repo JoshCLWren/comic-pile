@@ -123,11 +123,10 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let (archived_read, archived_unread): (i64, i64) = {
         let row = conn
             .query_one(
-                "SELECT count(*) FILTER (WHERE i.status = 'read'), \
-                        count(*) FILTER (WHERE i.status = 'unread') \
-                 FROM reader_history_issues i \
-                 WHERE i.thread_id = $1",
-                &[&seeded.thread_id],
+                "SELECT count(*) FILTER (WHERE status = 'read'), \
+                        count(*) FILTER (WHERE status = 'unread') \
+                 FROM reader_history_issues",
+                &[],
             )
             .await
             .unwrap();
