@@ -339,7 +339,11 @@ async fn small_archive_fks_are_set_null_indexed_and_unmarked() {
             .find(|r| r.get::<_, String>(0) == *table && r.get::<_, String>(1) == *column)
             .unwrap_or_else(|| panic!("missing FK on {table}.{column}"));
         assert_eq!(fk.get::<_, String>(3), "n", "FK {} must use ON DELETE SET NULL", fk.get::<_, String>(2));
-        assert!(fk.get(4), "FK {} must have a leading index", fk.get::<_, String>(2));
+        assert!(
+            fk.get::<_, bool>(4),
+            "FK {} must have a leading index",
+            fk.get::<_, String>(2)
+        );
     }
 }
 
