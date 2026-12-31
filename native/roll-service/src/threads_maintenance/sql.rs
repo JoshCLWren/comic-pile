@@ -7,7 +7,7 @@
 //! issue never hides a read issue that still needs repair.
 
 use super::cover::{confirmed_identity_exists, cover_url_expression, TYPED_COVER_JOIN};
-use super::{QueueBrowseFilter, MAINTENANCE_ISSUE_LIMIT};
+use super::{tag_filter_predicate, QueueBrowseFilter, MAINTENANCE_ISSUE_LIMIT};
 
 const THREADS_SQL_PREFIX: &str = r#"
 WITH auth AS (
@@ -47,6 +47,7 @@ page AS (
     WHERE t.status = 'active'
       {title_search}
       {browse_filter}
+      {tag_filter}
       {upcoming_filter}
       {cursor}
       {queue_membership}
@@ -192,6 +193,7 @@ SELECT json_build_object(
                        WHERE t.status = 'active' AND t.queue_position >= 1
                          {title_search}
                          {browse_filter}
+                         {tag_filter}
                          {upcoming_filter}),
     'excluded_count', (SELECT count(*)::int FROM threads t
                        JOIN me ON t.user_id = me.user_id
