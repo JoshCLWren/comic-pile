@@ -1,7 +1,15 @@
 //! Fixture setup for `thread_tag_filter_queue`, split out so the suite stays
 //! under its file-size cap with the #8277 acceptance cases in place.
 
-use super::*;
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Request, StatusCode},
+};
+use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use serde_json::Value;
+use std::sync::Arc;
+use tokio_postgres::Client;
+use tower::ServiceExt;
 
 pub(super) fn unique_suffix() -> u128 {
     std::time::SystemTime::now()

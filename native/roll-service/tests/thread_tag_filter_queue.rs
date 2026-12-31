@@ -11,15 +11,9 @@
 //! take part, the authoritative `filtered_count` describes every match before
 //! page boundaries, and a read never writes queue or tag state.
 
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
-};
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
-use serde_json::Value;
-use std::sync::Arc;
+use axum::http::StatusCode;
+use comicpile_roll_service::test_support;
 use tokio_postgres::Client;
-use tower::ServiceExt;
 
 #[path = "thread_tag_filter_queue/support.rs"]
 mod support;
