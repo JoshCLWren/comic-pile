@@ -1,10 +1,9 @@
-import { render, screen } from '../test/renderWithQueryClient'
+import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueTagFilter } from '../pages/QueuePage/QueueTagFilter'
-import { queryClient } from '../query/queryClient'
-import { queryKeys } from '../query/queryKeys'
-import type { Tag } from '../services/api-tags'
+import { tagsApi } from '../services/api-tags'
+import type { Tag, TagListResponse } from '../services/api-tags'
 
 function tag(id: number, name: string, scope: Tag['scope']): Tag {
   return {
@@ -23,15 +22,20 @@ const physical = tag(11, 'physical', 'private')
 const favorites = tag(12, 'favorites', 'private')
 const event = tag(13, 'event', 'global')
 
-function seedCatalog(tags: Tag[]) {
-  queryClient.setQueryData(queryKeys.tags.list(undefined), { tags })
+function catalogResponse(tags: Tag[]): TagListResponse {
+  // SAFETY: TagListResponse's wire shape is { tags }; the array is exactly what
+  // the UI reads from the list endpoint, so this object satisfies it.
+  return { tags } as TagListResponse
 }
 
 describe('QueueTagFilter (#8277)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     sessionStorage.clear()
-    queryClient.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('selects several tags with any-match copy and clears them', async () => {
@@ -39,10 +43,10 @@ describe('QueueTagFilter (#8277)', () => {
     const onChange = vi.fn()
     // A Roll saved-filter sentinel: Queue browsing must never touch it.
     sessionStorage.setItem('roll-tag-filters-sentinel', 'unchanged')
+    vi.spyOn(tagsApi, 'list').mockResolvedValue(catalogResponse([event, favorites, physical]))
     const { rerender } = render(
       <QueueTagFilter selectedTagIds={[]} onSelectedTagIdsChange={onChange} />,
     )
-    seedCatalog([event, favorites, physical])
 
     await user.click(screen.getByRole('button', { name: 'Filter by tag' }))
     expect(screen.getByText('Show series matching any selected tag')).toBeTruthy()
@@ -70,17 +74,20 @@ describe('QueueTagFilter (#8277)', () => {
     expect(sessionStorage.getItem('roll-tag-filters-sentinel')).toBe('unchanged')
   })
 
-  it('shows loading and no-tags states without offering a selection', async () => {
+  it('shows the loading state while the catalog loads', async () => {
     const user = userEvent.setup()
-    const { rerender } = render(
-      <QueueTagFilter selectedTagIds={[]} onSelectedTagIdsChange={vi.fn()} />,
-    )
+    let resolveCatalog: (value: TagListResponse) => void
+    const catalogPending = new Promise<TagListResponse>((resolve) => {
+      resolveCatalog = resolve
+    })
+    vi.spyOn(tagsApi, 'list').mockImplementation(() => catalogPending)
+    render(<QueueTagFilter selectedTagIds={[]} onSelectedTagIdsChange={vi.fn()} />)
+
     await user.click(screen.getByRole('button', { name: 'Filter by tag' }))
     expect(screen.getByText('Loading tags…')).toBeTruthy()
 
-    seedCatalog([])
-    rerender(<QueueTagFilter selectedTagIds={[]} onSelectedTagIdsChange={vi.fn()} />)
-    expect(screen.getByText('No tags yet.')).toBeTruthy()
+    resolveCatalog!({ tags: [] })
+    await waitFor(() => expect(screen.getByText('No tags yet.')).toBeTruthy())
   })
 
   it('keeps a restored selection removable even before names load', async () => {
