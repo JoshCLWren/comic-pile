@@ -218,7 +218,7 @@ ALTER TABLE public.snapshot_state_extras
     ALTER COLUMN value DROP NOT NULL;
 
 COMMENT ON COLUMN public.snapshot_state_extras.value IS
-    'legacy: #7590 first release keeps dual-written JSON until typed path is live; second release drops this column';
+    'legacy: #8274 first release keeps dual-written JSON until typed path is live; second release drops this column';
 
 -- Read path: rebuild JSON from typed columns (not the legacy JSON column).
 

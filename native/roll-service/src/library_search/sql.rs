@@ -50,43 +50,45 @@ WITH owned AS (
 });
 
 // Search picks the rows it must enrich before any metadata, credit or tag
-// work (#7729). `scoped` applies only the cheap owner, keyset, text and Queue
-// filters. Without a tag or facet filter, `owned` is just the requested page,
-// so enrichment costs one page and not the whole library. With a tag or
-// facet filter, every scoped row stays a candidate, as before, because the
-// filter needs each candidate's tags or credits.
+// work (#7729). The scoped row set applies only the cheap owner, keyset, text
+// and Queue filters. Without a tag or facet filter it is limited to the
+// requested page before metadata joins, so enrichment costs one page and not
+// the whole library. With a tag or facet filter, every scoped row stays a
+// candidate because the filter needs each candidate's tags or credits.
+// The scoped rows are referenced once so PostgreSQL does not materialize the
+// whole library just to return one page (#8294).
 static SEARCH_OWNED_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
         r#"
-WITH scoped AS (
-  SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
-         t.status AS thread_status, i.issue_number, i.status, i.position
-  FROM issues i
-  JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
-  WHERE i.id > $7::bigint
-    AND ($2::text IS NULL
-           OR t.title ILIKE $2 ESCAPE '\'
-           OR i.issue_number ILIKE $2 ESCAPE '\')
-    AND ($3::text <> 'queue' OR (t.status = 'active' AND i.status = 'unread'
-                                AND t.queue_position >= 1))
-),
-requested_facets AS (
+WITH requested_facets AS (
   SELECT k AS kind, v AS value
-  FROM unnest($5::text[], $6::text[]) AS r(k, v)
+  FROM unnest($6::text[], $7::text[]) AS r(k, v)
 ),
-requested_tags AS (SELECT unnest($4::int[]) AS tag_id),
-filtering AS (
-  SELECT EXISTS (SELECT 1 FROM requested_facets)
-      OR EXISTS (SELECT 1 FROM requested_tags) AS active
-),
+requested_tags AS (SELECT unnest($5::int[]) AS tag_id),
 owned AS (
   SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
          cv.volume_comicvine_id
   FROM (
-    (SELECT s.* FROM scoped s WHERE NOT (SELECT active FROM filtering)
-     ORDER BY s.id LIMIT $8::bigint)
-    UNION ALL
-    (SELECT s.* FROM scoped s WHERE (SELECT active FROM filtering))
+    SELECT *
+    FROM (
+      SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
+             t.status AS thread_status, i.issue_number, i.status, i.position
+      FROM issues i
+      JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+      WHERE i.id > $8::bigint
+        AND ($2::text IS NULL
+               OR {{title_search}}
+               OR i.issue_number ILIKE $2 ESCAPE '\')
+        AND ($4::text <> 'queue' OR (t.status = 'active' AND i.status = 'unread'
+                                    AND t.queue_position >= 1))
+    ) scoped
+    ORDER BY scoped.id
+    LIMIT CASE
+      WHEN EXISTS (SELECT 1 FROM requested_facets)
+        OR EXISTS (SELECT 1 FROM requested_tags)
+      THEN NULL
+      ELSE $9::bigint
+    END
   ) base
 {CONFIRMED_METADATA_JOIN}),
 "#
@@ -205,7 +207,7 @@ page AS (
       AND (NOT EXISTS (SELECT 1 FROM requested_tags)
            OR EXISTS (SELECT 1 FROM tag_match tm WHERE tm.issue_id = o.id))
   ORDER BY o.id
-  LIMIT $8::bigint
+  LIMIT $9::bigint
 ),
 -- Publishing display is a projection of already-persisted provider evidence:
 -- the typed volume id of the confirmed issue identity, then the typed
@@ -253,6 +255,10 @@ ORDER BY o.id
         "{cover_url}",
         &crate::issue_cover::typed_cover_sql("o.cover_image_url"),
     )
+    .replace(
+        "{title_search}",
+        &crate::search_normalize::normalized_title_match("$3", "t.title"),
+    )
 });
 
 #[cfg(test)]
@@ -278,10 +284,10 @@ mod tests {
             );
         }
         assert!(
-            SEARCH_SQL.contains("i.id > $7::bigint"),
+            SEARCH_SQL.contains("i.id > $8::bigint"),
             "keyset predicate missing"
         );
-        assert!(SEARCH_SQL.contains("LIMIT $8::bigint"), "unbounded page");
+        assert!(SEARCH_SQL.contains("LIMIT $9::bigint"), "unbounded page");
         assert!(
             SEARCH_SQL.contains("t.status = 'active'"),
             "queue scope must require an active thread"
