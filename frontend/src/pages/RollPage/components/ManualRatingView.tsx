@@ -7,8 +7,6 @@ import type { Issue } from '../../../types'
 import { ratingSaveError } from '../ratingSaveError'
 import type { RatingThread } from '../types'
 import { RatingView } from './RatingView'
-import ImageWithLoading from '../../../components/ImageWithLoading'
-import { coverUrlForDisplay } from '../../../utils/coverImageSource'
 
 interface ManualRatingViewProps {
   issue: Issue
@@ -23,16 +21,19 @@ interface ManualRatingViewProps {
    * this issue is the pending issue; an unrelated direct read keeps it.
    */
   onSaved?: (issueId: number) => void
-  /**
-   * Rendered inside the cover-forward direct-read shell, which already owns
-   * the cover, title, identity, mapping and tags. Only the rating decision and
-   * its optional reading context are added here.
-   */
-  embedded?: boolean
+  /** Opens the existing manual series picker from the result's Manage menu. */
+  onOpenOverride?: () => void
 }
 
-/** Same Rate presentation, but a direct issue intent never enters the offer lifecycle. */
-export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose, onBusy, onSaved, embedded = false }: ManualRatingViewProps) {
+/**
+ * Same Rate workspace as a rolled result — one comic identity, one cover,
+ * the same decision card and reading context in the same two-region tracks —
+ * but a direct issue intent never enters the offer lifecycle. The manual
+ * pick keeps its genuinely different action (the owned-issue picker, plus no
+ * reroll); the rolled result keeps its roll-specific ones. No fake roll is
+ * played for a manual selection.
+ */
+export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose, onBusy, onSaved, onOpenOverride }: ManualRatingViewProps) {
   // A saved rating still loads and displays; an unrated issue starts empty and
   // the reader must pick a value before saving (#7506).
   const [rating, setRating] = useState<number | null>(card?.rating ?? null)
@@ -80,21 +81,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
   }
 
   return (
-    <>
-      {!embedded && card?.cover_image_url && (
-        <div className="roll-rate-backdrop" aria-hidden="true">
-          <div className="roll-rate-art">
-            <ImageWithLoading
-              src={coverUrlForDisplay(card.cover_image_url, 'full') ?? ''}
-              alt=""
-              loading="eager"
-              className="roll-rate-art-image"
-            />
-          </div>
-          <div className="roll-rate-scrim" />
-        </div>
-      )}
-      <RatingView manual embedded={embedded} coverUrl={card?.cover_image_url} alreadyRead={issue.status === 'read'} data={{
+    <RatingView manual phoneBackClearance coverUrl={card?.cover_image_url} alreadyRead={issue.status === 'read'} onOpenOverride={onOpenOverride} data={{
         activeRatingThread,
         currentDie,
         rolledResult: null,
@@ -128,6 +115,5 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
         onShowContext: () => setReadingContextRequested(true),
         onShowBoundaries: () => setReadingBoundariesRequested(true),
       }} />
-    </>
   )
 }
