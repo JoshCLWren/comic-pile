@@ -244,9 +244,9 @@ BEGIN
         normalized_entity_name = EXCLUDED.normalized_entity_name,
         reason = EXCLUDED.reason,
         unique_entity_id = EXCLUDED.unique_entity_id,
-        gcd_source_ref = EXCLUDED.gcd_source_ref,
-        reviewed_by_user_id = EXCLUDED.reviewed_by_user_id,
-        reviewed_at = EXCLUDED.reviewed_at,
+        gcd_source_ref = COALESCE(EXCLUDED.gcd_source_ref, DELETED.gcd_source_ref),
+        reviewed_by_user_id = COALESCE(EXCLUDED.reviewed_by_user_id, DELETED.reviewed_by_user_id),
+        reviewed_at = COALESCE(EXCLUDED.reviewed_at, DELETED.reviewed_at),
         copied_fact_id = EXCLUDED.copied_fact_id,
         copied_at = EXCLUDED.copied_at,
         updated_at = now();
