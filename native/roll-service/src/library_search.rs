@@ -268,6 +268,7 @@ pub async fn search(
             &[
                 &user.id(),
                 &filters.pattern,
+                &filters.normalized_query,
                 &filters.scope,
                 &filters.tags,
                 &filters.kinds,
