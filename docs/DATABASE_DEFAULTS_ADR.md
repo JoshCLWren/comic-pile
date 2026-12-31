@@ -109,8 +109,8 @@ issue.
 dangling id, joins silently miss rows, and the planner cannot use FK
 information. Id lists in JSON cannot be indexed or constrained at all.
 
-**Current violations (20 `*_id` columns without FK; Appendix C classifies
-each).** Nine need a real FK (#7598), three are polymorphic (#7597 and follow-on),
+**Current violations (19 `*_id` columns without FK; Appendix C classifies
+each).** Nine need a real FK (#7598), two are polymorphic (#7597 and follow-on),
 three are the append-only reader-history archive (V24 documents the deliberate
 absence), four are snapshot ledgers (open decision), one is an external Metron id.
 
@@ -441,7 +441,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 
 Totals: **6 Violation, 4 Borderline, 24 Payload.**
 
-## Appendix C - `*_id` columns without a FK (20)
+## Appendix C - `*_id` columns without a FK (19)
 
 | Column | Type | Class | Next owner |
 | --- | --- | --- | --- |
@@ -456,7 +456,6 @@ Totals: **6 Violation, 4 Borderline, 24 Payload.**
 | `reading_abandonment_targets.thread_id` | integer | Missing FK | #7598 |
 | `queue_exclusion_groups.source_id` | integer | Polymorphic with `source_kind` | #7597 (exclusive arc) |
 | `tag_assignments.target_id` | integer | Polymorphic with `target_type` | #7597 (exclusive arc) |
-| `reader_history_records.source_id` | bigint | Polymorphic with `source_table`; archive | #7598 decision |
 | `reader_history_records.issue_id` | integer | Archive by design (V24 comment) | #7598 decision |
 | `reader_history_records.thread_id` | integer | Archive by design (V24 comment) | #7598 decision |
 | `reader_history_records.user_id` | integer | Archive by design (V24 comment) | #7598 decision |
