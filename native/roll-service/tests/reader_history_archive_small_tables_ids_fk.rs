@@ -126,7 +126,7 @@ async fn archive_links_use_set_null_and_survive_subject_deletion() {
     conn.execute(
         "INSERT INTO issue_read_operations (id, user_id, operation_type, created_at) \
          VALUES ($1, $2, 'bulk_mark_read', NOW())",
-        &[&400i32, &user_id],
+        &[&400i64, &user_id],
     )
     .await
     .unwrap();
