@@ -139,8 +139,10 @@ WHERE lower(t.name) LIKE 'character:%'
 
 -- Refresh the listed review report from current tags/assignments/entities.
 -- Set-based and idempotent; never writes a tag, assignment or entity row.
--- An admin-supplied GCD provenance key is preserved only while the tag name,
--- kind, subject and unique entity match remain unchanged.
+-- Admin-supplied provenance, review and copy fields survive a refresh while
+-- the tag name, kind and subject are unchanged, even when the exactly-one
+-- entity match is temporarily lost; they are cleared only when the tag name,
+-- kind or subject actually changes (#8325 review F1).
 CREATE FUNCTION public.facts_from_tags_review()
 RETURNS void
 LANGUAGE plpgsql
@@ -188,6 +190,14 @@ BEGIN
             r.reviewed_at,
             r.copied_fact_id,
             r.copied_at,
+            -- True when a stored review row keeps its identity (name, kind and
+            -- subject); its admin fields are then preserved whatever the
+            -- freshly derived reason says (#8325 review F1).
+            (r.tag_name IS NOT DISTINCT FROM d.tag_name
+             AND r.entity_kind IS NOT DISTINCT FROM d.entity_kind
+             AND r.subject_catalog_issue_id IS NOT DISTINCT FROM d.catalog_issue_id
+             AND r.subject_catalog_series_id IS NOT DISTINCT FROM d.catalog_series_id
+            ) AS keep_admin_fields,
             CASE
                 WHEN NOT d.is_global THEN 'private_tag'
                 WHEN btrim(d.entity_name) = '' THEN 'empty_name'
