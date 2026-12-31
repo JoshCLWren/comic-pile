@@ -2,12 +2,9 @@ import { render, screen } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueTagFilter } from '../pages/QueuePage/QueueTagFilter'
+import { queryClient } from '../query/queryClient'
+import { queryKeys } from '../query/queryKeys'
 import type { Tag } from '../services/api-tags'
-
-const mockUseTags = vi.fn()
-vi.mock('../hooks/useTags', () => ({
-  useTags: (...args: unknown[]) => mockUseTags(...args),
-}))
 
 function tag(id: number, name: string, scope: Tag['scope']): Tag {
   return {
@@ -26,20 +23,15 @@ const physical = tag(11, 'physical', 'private')
 const favorites = tag(12, 'favorites', 'private')
 const event = tag(13, 'event', 'global')
 
-function catalog(tags: Tag[]) {
-  return {
-    data: { tags },
-    isLoading: false,
-    isError: false,
-    refetch: vi.fn(),
-  }
+function seedCatalog(tags: Tag[]) {
+  queryClient.setQueryData(queryKeys.tags.list(undefined), { tags })
 }
 
 describe('QueueTagFilter (#8277)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     sessionStorage.clear()
-    mockUseTags.mockReturnValue(catalog([event, favorites, physical]))
+    queryClient.clear()
   })
 
   it('selects several tags with any-match copy and clears them', async () => {
@@ -50,6 +42,7 @@ describe('QueueTagFilter (#8277)', () => {
     const { rerender } = render(
       <QueueTagFilter selectedTagIds={[]} onSelectedTagIdsChange={onChange} />,
     )
+    seedCatalog([event, favorites, physical])
 
     await user.click(screen.getByRole('button', { name: 'Filter by tag' }))
     expect(screen.getByText('Show series matching any selected tag')).toBeTruthy()
@@ -57,13 +50,13 @@ describe('QueueTagFilter (#8277)', () => {
     // event (global); favorites is also private, so its position within the
     // private group follows catalog order.
     const chips = screen.getAllByRole('button', { name: /^Filter by tag / })
-    const physical = chips.find((c) => c.getAttribute('aria-label') === 'Filter by tag physical')
-    const event = chips.find((c) => c.getAttribute('aria-label') === 'Filter by tag event')
-    expect(physical).toBeTruthy()
-    expect(event).toBeTruthy()
-    expect(chips.indexOf(physical)).toBeLessThan(chips.indexOf(event))
+    const physicalChip = chips.find((c) => c.getAttribute('aria-label') === 'Filter by tag physical')
+    const eventChip = chips.find((c) => c.getAttribute('aria-label') === 'Filter by tag event')
+    expect(physicalChip).toBeTruthy()
+    expect(eventChip).toBeTruthy()
+    expect(chips.indexOf(physicalChip!)).toBeLessThan(chips.indexOf(eventChip!))
 
-    await user.click(screen.getByRole('button', { name: 'Filter by tag physical' }))
+    await user.click(physicalChip!)
     expect(onChange).toHaveBeenLastCalledWith([11])
 
     rerender(<QueueTagFilter selectedTagIds={[11]} onSelectedTagIdsChange={onChange} />)
@@ -79,19 +72,13 @@ describe('QueueTagFilter (#8277)', () => {
 
   it('shows loading and no-tags states without offering a selection', async () => {
     const user = userEvent.setup()
-    mockUseTags.mockReturnValue({
-      data: undefined,
-      isLoading: true,
-      isError: false,
-      refetch: vi.fn(),
-    })
     const { rerender } = render(
       <QueueTagFilter selectedTagIds={[]} onSelectedTagIdsChange={vi.fn()} />,
     )
     await user.click(screen.getByRole('button', { name: 'Filter by tag' }))
     expect(screen.getByText('Loading tags…')).toBeTruthy()
 
-    mockUseTags.mockReturnValue(catalog([]))
+    seedCatalog([])
     rerender(<QueueTagFilter selectedTagIds={[]} onSelectedTagIdsChange={vi.fn()} />)
     expect(screen.getByText('No tags yet.')).toBeTruthy()
   })
@@ -99,12 +86,6 @@ describe('QueueTagFilter (#8277)', () => {
   it('keeps a restored selection removable even before names load', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    mockUseTags.mockReturnValue({
-      data: undefined,
-      isLoading: true,
-      isError: false,
-      refetch: vi.fn(),
-    })
     render(<QueueTagFilter selectedTagIds={[11]} onSelectedTagIdsChange={onChange} />)
     await user.click(screen.getByRole('button', { name: 'Remove tag filter Tag 11' }))
     expect(onChange).toHaveBeenLastCalledWith([])
