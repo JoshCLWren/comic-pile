@@ -1,6 +1,8 @@
 //! Authenticated issue read/rate completion. Reading List selects offers, not
-//! permissions: this writer applies the exact issue action a reader asked for,
-//! and only a Roll-offer rating carries the Roll completion effects.
+//! permissions: this writer applies the exact issue action a reader asked for.
+//! A committed rating steps the die wherever the read started (#8338); only a
+//! Roll-offer rating additionally carries the queue placement and pending-offer
+//! retirement of a Roll completion.
 //! Uses the canonical issues/events schema and the shared PostgreSQL pool.
 mod card_sql;
 
@@ -66,10 +68,12 @@ pub struct IssueReadRateRequest {
     /// Client-generated retry key. Same key/payload replays the same receipt.
     pub idempotency_key: String,
     /// Source of the issue action. Omitted or "direct" is a manual read from a
-    /// Thread row: it never steps the die and never repositions the queue.
-    /// "roll_offer" is a Roll completion: it applies the Roll rating semantics
-    /// (die stepping, queue placement, and a link back to the originating offer
-    /// event) in the same transaction as the read.
+    /// Thread row: a committed rating steps the die through the same rating
+    /// rule as a Roll completion (#8338), but it never repositions the queue
+    /// and never retires a pending Roll offer. "roll_offer" is a Roll
+    /// completion: it applies the full Roll rating semantics (die stepping,
+    /// queue placement, pending-offer retirement, and a link back to the
+    /// originating offer event) in the same transaction as the read.
     #[serde(default)]
     pub source: Option<String>,
 }
@@ -152,7 +156,8 @@ pub struct IssueReadRateResponse {
     pub rating_event_created: bool,
     pub replayed: bool,
     pub final_rating: Option<f64>,
-    /// Die after this rating, when source is "roll_offer". Null for "direct" source.
+    /// Die after this rating. Set whenever the action committed a rating from
+    /// any source (#8338); null when no rating changed.
     pub die_after: Option<i32>,
     /// Current logical die and last roll after this write, as the GET returns it (#7512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -589,12 +594,15 @@ async fn insert_rating_snapshot(
 
 /// Apply the exact issue action inside an existing owner-serialized transaction.
 ///
-/// A `direct` action only advances the issue and its thread progress. A
-/// `roll_offer` action additionally applies the Roll completion effects the
-/// legacy `/v1/rate/` route carried: the die steps through the durable dice
-/// writer, the series is repositioned in the queue, and the rating event links
-/// back to the originating offer event. Eligibility never re-tests the action
-/// itself (#4453); it only decides where a low rating seats the series.
+/// A `direct` action advances the issue, its thread progress, and the die: a
+/// committed rating steps the ladder through the same durable dice writer and
+/// rating rule as a Roll completion (#8338), so the effective die, the
+/// die-bounded eligible pool and the undo evidence agree wherever the read
+/// started. It never repositions the queue and never retires a pending offer.
+/// A `roll_offer` action additionally applies the Roll completion effects the
+/// legacy `/v1/rate/` route carried: queue placement and a link back to the
+/// originating offer event. Eligibility never re-tests the action itself
+/// (#4453); it only decides where a low rating seats the series.
 pub(crate) async fn persist(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -782,7 +790,7 @@ pub(crate) async fn persist(
         }
     }
 
-    // Track die_after and the durable companion ids for roll_offer source
+    // Track die_after and the durable companion ids for any committed rating
     let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) = (None, None, None);
 
     if alias_changed {
@@ -852,22 +860,49 @@ pub(crate) async fn persist(
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
             rating_dice_event_id = Some(dice_event_id);
-        } else if status_changed && remaining > 0 {
-            // Direct source: existing logic for reactivating completed series
-            tx.execute(
-                "UPDATE threads SET queue_position = (
-                     SELECT COALESCE(MAX(other.queue_position), 0) + 1
-                     FROM threads other
-                     WHERE other.user_id = $1
-                       AND other.status = 'active'
-                       AND other.queue_position >= 1
-                       AND other.id <> $2
-                 )
-                 WHERE id = $2 AND status = 'completed' AND queue_position < 1",
-                &[&user.id(), &thread_id],
-            )
-            .await
-            .map_err(db::query_error)?;
+        } else {
+            // #8338: a committed direct rating is a real rating. Step the die
+            // through the same durable dice writer, idempotency-key shape and
+            // liked-threshold rule as the Roll completion above, so the
+            // effective die, the die-bounded eligible pool and the undo
+            // evidence agree wherever the read started. The queue placement
+            // and pending-offer retirement stay Roll-only (#3230, #3638).
+            if let Some(rating) = requested_rating.filter(|_| rating_changed) {
+                let dice_key = format!(
+                    "roll-rating-{}-{}",
+                    thread_id, request.idempotency_key
+                );
+                let dice = dice_mutation::persist_in_transaction(
+                    tx,
+                    user,
+                    &dice_key,
+                    &DiceCommand::RollRating {
+                        thread_id,
+                        issue_id,
+                        rating,
+                    },
+                )
+                .await?;
+                die_after = Some(dice.die_after);
+                rating_dice_event_id = Some(dice.event_id);
+            }
+            if status_changed && remaining > 0 {
+                // Direct source: existing logic for reactivating completed series
+                tx.execute(
+                    "UPDATE threads SET queue_position = (
+                         SELECT COALESCE(MAX(other.queue_position), 0) + 1
+                         FROM threads other
+                         WHERE other.user_id = $1
+                           AND other.status = 'active'
+                           AND other.queue_position >= 1
+                           AND other.id <> $2
+                     )
+                     WHERE id = $2 AND status = 'completed' AND queue_position < 1",
+                    &[&user.id(), &thread_id],
+                )
+                .await
+                .map_err(db::query_error)?;
+            }
         }
 
         let updated = tx.query_one(
@@ -992,8 +1027,9 @@ pub(crate) async fn persist(
     .map_err(db::query_error)?;
     // Only an explicit Roll-offer completion may retire the pending offer.
     // A direct read/rate is an independent manual intent, even when it targets
-    // the same exact issue currently offered by Roll. Do not change the user's
-    // pending selection, die, or queue state as a side effect of a manual Save.
+    // the same exact issue currently offered by Roll. Its committed rating
+    // steps the die through the rating rule above (#8338), but it never
+    // changes the user's pending selection or queue placement.
     // #3230: the completion event above (context.source = 'roll_offer') is
     // what retires the event-derived pending offer; the bridge is not written.
     Ok(result)
@@ -1223,7 +1259,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn direct_read_is_owner_scoped_and_does_not_touch_roll_or_queue() {
+    async fn direct_read_is_owner_scoped_and_steps_the_die_with_the_rating() {
         let _admin = crate::test_support::required_test_admin_url();
         let url = crate::test_support::database_url().await;
         let _state = crate::test_support::test_state(2)
@@ -1311,9 +1347,11 @@ mod tests {
         tx.commit().await.unwrap();
         assert!(read.read_event_created);
         assert!(read.rating_event_created);
-        // A direct read never touches the Roll die ladder: that state belongs
-        // to the Roll flow (issue #3581).
-        assert_eq!(read.die_after, None);
+        // #8338: a committed direct rating steps the die through the same
+        // rating rule as a Roll completion. The fixture has no die-changing
+        // event, so the reader starts at the d6 default; 4.5 is at or above
+        // the default liked threshold and steps the die down to d4.
+        assert_eq!(read.die_after, Some(4));
         assert_eq!(read.issue.issue_number, "10");
         assert_eq!(read.issue.status, "read");
         assert_eq!(read.issue.rating, Some(4.5));
@@ -1362,8 +1400,9 @@ mod tests {
             .await
             .unwrap()
             .get(0);
-        // The seeded roll offer event plus the one direct read event.
-        assert_eq!(count, 2);
+        // The seeded roll offer event, the direct read receipt event, and the
+        // dice step its committed rating wrote (#8338).
+        assert_eq!(count, 3);
         command.rating = Some(3.5);
         let tx = first.transaction().await.unwrap();
         let collision = persist(&tx, user, 110, &command).await.unwrap_err();
@@ -1384,13 +1423,17 @@ mod tests {
         assert!(corrected.rating_event_created);
         assert_eq!(corrected.issue.rating, Some(3.5));
         assert_eq!(corrected.thread.status, "excluded");
+        // The correction steps the die again (3.5 is below the threshold and
+        // steps d4 back up to d6), so each committed rating carries one receipt
+        // event plus one dice step (#8338): 2 ratings x 2 events = 4.
+        assert_eq!(corrected.die_after, Some(6));
         assert_eq!(
             first
                 .query_one("SELECT COUNT(*) FROM events WHERE type='rate'", &[])
                 .await
                 .unwrap()
                 .get::<_, i64>(0),
-            2
+            4
         );
 
         // #5525: an explicitly selected authorized issue from a blocked
