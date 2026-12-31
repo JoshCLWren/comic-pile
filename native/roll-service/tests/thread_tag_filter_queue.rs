@@ -225,9 +225,9 @@ async fn filter_composes_with_search_sort_and_later_pages() {
     let conn = ctx.state.pool.get().await.unwrap();
     let alpha = tag(&conn, "Alpha", "private", Some(ctx.user_id)).await;
     // Position order and title order deliberately differ.
-    let titles = ["Zeta", "Yankee", "Xray", "Whiskey", "Victor"];
+    let series_titles = ["Zeta", "Yankee", "Xray", "Whiskey", "Victor"];
     let mut ids = Vec::new();
-    for (index, title) in titles.iter().enumerate() {
+    for (index, title) in series_titles.iter().enumerate() {
         let id = thread(&conn, ctx.user_id, title, (index + 1) as i32).await;
         issue(&conn, id, "1", "unread", 1).await;
         ids.push(id);
