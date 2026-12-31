@@ -158,9 +158,9 @@ export default function OverflowMenu({
   useEffect(() => {
     if (!isOpen) return
 
-    const handlePointerDownOutside = (event: MouseEvent) => {
-      // SAFETY: click event targets are always DOM nodes, and Node.contains() requires a Node argument.
-      const target = event.target as Node
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
       if (
         !menuRef.current?.contains(target) &&
         !triggerContainerRef.current?.contains(target)
@@ -169,8 +169,14 @@ export default function OverflowMenu({
       }
     }
 
-    document.addEventListener('mousedown', handlePointerDownOutside)
-    return () => document.removeEventListener('mousedown', handlePointerDownOutside)
+    // Dismiss on the first outside tap. Keep click as a fallback for devices
+    // that do not emit mousedown; closing the menu is idempotent.
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('click', handleOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('click', handleOutside)
+    }
   }, [isOpen, closeMenu])
 
   // The surface mounts through `OverlayPortal`, which only attaches its root
