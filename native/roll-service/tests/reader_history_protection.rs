@@ -115,8 +115,10 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
 
     let archived_issue_numbers: Vec<String> = conn
         .query(
-            "SELECT DISTINCT issue_number FROM reader_history_events \
-             WHERE reason = 'event_deleted' AND event_type = 'rate' \
+            "SELECT issue_number FROM ( \
+                 SELECT DISTINCT issue_number FROM reader_history_events \
+                 WHERE reason = 'event_deleted' AND event_type = 'rate' \
+             ) AS archived_rate_events \
              ORDER BY issue_number::int",
             &[],
         )
