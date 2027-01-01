@@ -62,7 +62,7 @@ BEGIN
             END
         ) WITH ORDINALITY AS cw(value, ordinality)
         WHERE jsonb_typeof(n.ctx) = 'object'
-    },
+    ),
     rebuilt AS (
         SELECT
             c.ctid,
