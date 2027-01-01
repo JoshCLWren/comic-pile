@@ -113,3 +113,61 @@ async fn purge_removes_linked_snapshots_events_and_order_items() {
         .expect("drop temp db");
     result.expect("purge linked account data");
 }
+
+#[tokio::test]
+async fn events_user_id_must_not_be_null() {
+    let admin = admin_url();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let temp_db = format!("comicpile_null_user_id_{}_{}", std::process::id(), nanos);
+    let admin_client = connect(&admin).await.expect("connect admin db");
+    admin_client
+        .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
+        .await
+        .expect("create temp db");
+    let temp_url = with_db(&admin, &temp_db);
+    let mut client = connect(&temp_url).await.expect("connect temp db");
+    run(&mut client).await.expect("run migrations");
+
+    // Create a user and thread so we have valid foreign keys
+    client
+        .batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES (99001, 'null-user-test', now())",
+        )
+        .await
+        .expect("insert user");
+    let tid: i32 = client
+        .query_one(
+            "INSERT INTO threads (title, status, queue_position, created_at, user_id, issues_remaining) \
+             VALUES ('Null user test', 'active', 1, now(), 99001, 0) RETURNING id",
+            &[],
+        )
+        .await
+        .expect("insert thread")
+        .get(0);
+
+    // Attempting to insert an event with NULL user_id should fail with a constraint violation
+    let err = client
+        .execute(
+            "INSERT INTO events (type, \"timestamp\", user_id, thread_id) \
+             VALUES ('roll', now(), NULL, $1)",
+            &[&tid],
+        )
+        .await
+        .expect_err("inserting NULL user_id should fail");
+
+    let err_code = err.as_db_error().map(|e| e.code().code()).unwrap_or("");
+    assert_eq!(
+        err_code, "23502",
+        "NULL user_id should violate NOT NULL constraint: {}",
+        err
+    );
+
+    drop(client);
+    admin_client
+        .batch_execute(&format!("DROP DATABASE \"{temp_db}\" WITH (FORCE)"))
+        .await
+        .expect("drop temp db");
+}
