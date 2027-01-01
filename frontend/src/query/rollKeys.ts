@@ -55,4 +55,11 @@ export const rollKeys = {
    * renders without another request. Nothing fetches this key.
    */
   resultView: (issueId: number) => ['roll', 'result-view', issueId] as const,
+  /**
+   * Eligible Read Next continuation for one exact rated issue (#8337).
+   * Keyed by the rated issue so a new rating never reuses the previous
+   * popup's destination, and Undo clearing the popup leaves no stale
+   * continuation on screen.
+   */
+  readNext: (ratedIssueId: number) => ['roll', 'read-next', ratedIssueId] as const,
 }
