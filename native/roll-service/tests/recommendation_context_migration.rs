@@ -160,7 +160,7 @@ async fn recommendation_context_typed_storage_preserves_explanation_and_guards_d
 
     let history_record_id: i64 = conn
         .query_one(
-            "SELECT history_record_id FROM reader_history_events_archive WHERE id = $1",
+            "SELECT history_record_id FROM reader_history_events_archive WHERE history_record_id = $1",
             &[&event_id],
         )
         .await
