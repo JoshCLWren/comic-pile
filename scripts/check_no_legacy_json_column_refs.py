@@ -46,10 +46,15 @@ SKIP_PREFIXES = [
     ROOT / "scripts" / "tests",
 ]
 SELF = pathlib.Path(__file__).resolve()
-# Rehearses the #7650 additive migration on the pre-drop schema, so it seeds
-# the pre-drop JSON that migration reads.
+# Pins the schema immediately before U1797958347 (#8309), when
+# global_cbl_migration_snapshots.snapshot_json was still NOT NULL and the
+# copy trigger read it to build the typed fields the FK guard checks. Seeding
+# that historical column is the fixture, not a current-schema reference.
 SKIP_FILES = {
+    # Rehearses the #7650 additive migration on the pre-drop schema, so it seeds
+    # the pre-drop JSON that migration reads.
     ROOT / "native" / "roll-service" / "tests" / "source_link_typed_decisions_7650.rs",
+    ROOT / "native" / "roll-service" / "tests" / "historical" / "migration_before_snapshot_owner_fk.rs",
 }
 
 LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
