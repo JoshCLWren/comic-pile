@@ -382,7 +382,25 @@ async fn event_archive_row_survives_referenced_subject_deletions() {
 async fn event_archive_writer_nulls_dangling_links_and_retired_session() {
     let (state, _guard) = setup().await;
     let conn = db::checkout(&state).await.expect("connection");
-    let record_id = insert_history_record(&conn).await;
+    let db_name: String = one(&conn, "SELECT current_database()", &[]).await;
+    drop(conn);
+    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix.to_string())
+        .unwrap_or(base_url);
+    let (client, connection) = tokio_postgres::connect(
+        &format!("{base}/{db_name}"),
+        tokio_postgres::NoTls,
+    )
+    .await
+    .expect("connect admin");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+
+    let record_id = insert_history_record(&client).await;
     let payload = serde_json::json!({
         "id": 999_001,
         "selected_thread_id": 999_002,
@@ -403,12 +421,12 @@ async fn event_archive_writer_nulls_dangling_links_and_retired_session() {
         "repair_issue_id": 999_017
     });
     exec(
-        &conn,
+        &client,
         "SELECT public.reader_history_archive_typed($1, 'events', 'test', now(), $2)",
         &[&record_id, &payload],
     )
     .await;
-    let (count, links) = archive_links(&conn, record_id).await;
+    let (count, links) = archive_links(&client, record_id).await;
     assert_eq!(count, 1, "writer must keep the archive row for dangling links");
     assert!(
         links.iter().all(Option::is_none),
