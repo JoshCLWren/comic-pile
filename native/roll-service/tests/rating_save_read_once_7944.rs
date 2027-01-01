@@ -100,7 +100,10 @@ async fn a_replayed_rating_loads_no_snapshot() {
         )
         .await
         .unwrap();
-    assert_eq!(events.get::<_, i64>(0), 1);
+    // #8338: the direct save writes its receipt event (the only one carrying
+    // issues_read) plus the dice step its committed rating wrote. The replay
+    // added neither.
+    assert_eq!(events.get::<_, i64>(0), 2);
     assert_eq!(events.get::<_, i64>(1), 1);
 }
 
