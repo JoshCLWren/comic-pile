@@ -23,6 +23,10 @@ pub struct SnapshotCost {
 
 tokio::task_local! {
     static COST: Cell<SnapshotCost>;
+    /// Separate payload accumulator for bounded readers that are not the
+    /// reading snapshot. `charge_row` only writes while this scope is active,
+    /// so request logs and the snapshot counter are unchanged.
+    static READER_BYTES: Cell<u64>;
 }
 
 /// Run one request with an isolated accumulator in the request future.
@@ -32,6 +36,30 @@ pub async fn measure<T>(request: impl Future<Output = T>) -> (T, SnapshotCost) {
         (result, COST.with(Cell::get))
     })
     .await
+}
+
+/// Run one bounded reader and return the binary result-payload bytes of the
+/// rows charged with [`charge_row`]. Protocol framing is excluded, as for the
+/// snapshot counter.
+pub async fn measure_reader_bytes<T>(request: impl Future<Output = T>) -> (T, u64) {
+    READER_BYTES
+        .scope(Cell::new(0), async {
+            let result = request.await;
+            (result, READER_BYTES.with(Cell::get))
+        })
+        .await
+}
+
+/// Charge one returned row's binary payload to an active reader measurement.
+/// Outside [`measure_reader_bytes`] this is a no-op.
+pub fn charge_row(row: &Row) {
+    let _ = READER_BYTES.try_with(|total| {
+        let bytes = (0..row.len())
+            .filter_map(|column| row.try_get::<_, Option<WireLength>>(column).ok().flatten())
+            .map(|length| length.0)
+            .fold(0_u64, u64::saturating_add);
+        total.set(total.get().saturating_add(bytes));
+    });
 }
 
 /// The driver has already received these bytes; count their length without

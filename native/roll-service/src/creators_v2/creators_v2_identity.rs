@@ -296,6 +296,7 @@ where
         .query_one(sql.as_str(), &[&user_id])
         .await
         .map_err(query_error)?;
+    crate::db::snapshot_cost::charge_row(&row);
     let (rated_total, rated_with, read_total, read_with, unread_total, unread_with): (
         i64,
         i64,

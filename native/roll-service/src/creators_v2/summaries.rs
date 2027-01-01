@@ -5,202 +5,229 @@
 //! to return a few per-key statistics. Two production requests in the #8090
 //! sample read about 2.74 MB of database bytes each, 27x the R8 budget of
 //! `docs/DATABASE_DEFAULTS_ADR.md`. It now aggregates only the evidence that
-//! the requested keys need.
+//! the requested keys need, in one bounded set-based statement.
 //!
-//! Every statement here is set-based, owner-scoped and index-driven, and the
-//! rows it transfers are bounded by the requested keys plus those keys' own
-//! credited comics (#7614 R9). The semantics mirror `load_library` plus
-//! `build_summaries` exactly:
+//! The aggregation mirrors `load_library` plus `build_summaries`:
 //!
+//! - candidate threads are the same `candidate_threads` the scoped library
+//!   loader uses, and grouping is limited to the candidate issues the old
+//!   `load_dedupe(issue_filter)` used;
 //! - provider credits come from the reader's own confirmed ComicVine person
 //!   credits; a thread's manual credits credit an issue of that thread only
 //!   when the issue carries no provider person credit at all, which is
-//!   `load_library`'s fallback order;
+//!   `load_library`'s fallback order, and manual credits fold onto the
+//!   canonical identity group before counting;
 //! - two copies of one confirmed ComicVine comic fold onto the group's
-//!   canonical issue, including the read state of every copy and one effective
-//!   rating per comic (`creators_v2_identity`);
+//!   canonical issue through one elected identity (`MIN(identity_id)`), never
+//!   fanning out across multiple confirmed evidence rows;
+//! - one effective rating per comic uses the old precedence: the canonical
+//!   copy's own rating first, else the lowest issue id in the group;
+//! - provider and manual roles normalize through `normalize_manual_role`'s
+//!   rules before role reporting and headline-rating membership;
 //! - a rating counts toward the average only through a headline-role credit,
 //!   and every credited role counts toward the reported roles;
 //! - `read_unrated_count` and `upcoming_count` count credited comics, and a
 //!   rated comic is reported by the rating collections only;
-//! - an unknown creator is omitted key by key, and coverage stays the reader's
+//! - the display name is deterministic: the name on the lowest canonical
+//!   issue id, with `MIN` within that issue;
+//! - an unknown creator is omitted key by key, a credited issue with no role
+//!   still makes its creator known, and coverage stays the reader's
 //!   library-wide aggregate rather than a property of the requested keys.
 
 use super::*;
 
-/// Credited comics of the requested people, one row per (creator, canonical
-/// comic, role): the comic's folded read state, its one effective rating and
-/// the creator's display name there.
+/// Per-creator aggregates over the requested people's credited comics.
 ///
-/// `$1` is the requested person ids and `$2` the reader id. Every returned row
-/// descends from a credit the requested people hold in the reader's own
-/// library, so the transfer is bounded by the requested keys and their comics.
-pub(super) const CREDITED_ISSUES: &str = "WITH live AS MATERIALIZED (
-        SELECT i.id::bigint AS id, i.status, i.thread_id::bigint AS thread_id
+/// `$1` user id, `$2` candidate thread ids, `$3` requested creator ids, and
+/// `$4..$7` the manual credit rows already parsed from those candidate
+/// threads (creator id, thread id, display name, normalized role with a NULL
+/// row for a role-less credit). Every returned row is one requested creator
+/// with at least one credited canonical comic, so the transfer is bounded by
+/// the requested keys rather than by the library.
+pub(super) fn summary_aggregate_sql() -> String {
+    let normalized_role = normalized_sql_field("role");
+    format!(
+        "WITH candidate_issues AS MATERIALIZED (
+        SELECT i.id::bigint AS id, i.status::text AS status,
+               i.thread_id::bigint AS thread_id
         FROM threads t JOIN issues i ON i.thread_id = t.id
-        WHERE t.user_id = $2 AND i.merged_into_issue_id IS NULL),
-    credited_roles AS MATERIALIZED (
-        SELECT DISTINCT ce.comicvine_id AS creator_id, m.issue_id::bigint AS issue_id,
-               ce.role
-        FROM comicvine_issue_entities ce
-        JOIN issue_external_identity_mappings m
-          ON m.external_identity_id = ce.issue_external_identity_id
-        JOIN live l ON l.id = m.issue_id
-        WHERE ce.kind = 'person' AND m.status = 'confirmed'
-              AND ce.comicvine_id = ANY($1::bigint[])),
-    credited AS MATERIALIZED (
-        SELECT DISTINCT creator_id, issue_id FROM credited_roles),
+        WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+              AND i.thread_id = ANY($2::bigint[])),
+    provider_flag AS MATERIALIZED (
+        SELECT DISTINCT ci.id AS issue_id
+        FROM candidate_issues ci
+        JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
+        JOIN comicvine_issue_entities ce
+          ON ce.issue_external_identity_id = m.external_identity_id
+         AND ce.kind = 'person'
+        JOIN comicvine_entities entity
+          ON entity.kind = ce.kind
+         AND entity.comicvine_id = ce.comicvine_id
+        WHERE m.status = 'confirmed'),
     identity_evidence AS (
-        SELECT m.issue_id::bigint AS issue_id,
-               m.external_identity_id::bigint AS identity_id
-        FROM issue_external_identity_mappings m
+        SELECT ci.id AS issue_id, m.external_identity_id::bigint AS identity_id
+        FROM candidate_issues ci
+        JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
         JOIN external_identities e ON e.id = m.external_identity_id
-        JOIN live l ON l.id = m.issue_id
         WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
               AND e.entity_type = 'issue'
         UNION ALL
-        SELECT l.id, ci.canonical_external_identity_id::bigint
-        FROM live l
-        JOIN catalog_issues ci ON ci.id = l.catalog_issue_id
-        JOIN external_identities e ON e.id = ci.canonical_external_identity_id
+        SELECT ci.id, catalog.canonical_external_identity_id::bigint
+        FROM candidate_issues ci
+        JOIN issues i ON i.id = ci.id::integer
+        JOIN catalog_issues catalog ON catalog.id = i.catalog_issue_id
+        JOIN external_identities e ON e.id = catalog.canonical_external_identity_id
         WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'),
+    identity AS (
+        SELECT issue_id, MIN(identity_id) AS identity_id
+        FROM identity_evidence
+        GROUP BY issue_id),
     grouped AS (
-        SELECT l.id, l.status, l.thread_id, COALESCE(i.identity_id, -l.id) AS grp
-        FROM live l LEFT JOIN identity_evidence i ON i.issue_id = l.id),
+        SELECT ci.id, ci.status, ci.thread_id,
+               COALESCE(identity.identity_id, -ci.id) AS grp
+        FROM candidate_issues ci
+        LEFT JOIN identity ON identity.issue_id = ci.id),
     canonical AS (
         SELECT grp, MIN(id) AS canonical_id FROM grouped GROUP BY grp),
     issue_group AS (
         SELECT g.id AS issue_id, c.canonical_id
         FROM grouped g JOIN canonical c ON c.grp = g.grp),
-    group_read AS (
-        SELECT c.canonical_id, bool_or(g.status = 'read') AS is_read
+    canonical_state AS (
+        SELECT c.canonical_id,
+               CASE WHEN bool_or(g.status = 'read') THEN 'read'
+                    ELSE max(g.status) FILTER (WHERE g.id = c.canonical_id)
+               END AS status
         FROM canonical c JOIN grouped g ON g.grp = c.grp
         GROUP BY c.canonical_id),
-    attributed AS MATERIALIZED (
-        SELECT DISTINCT c.creator_id, ic.canonical_id, g.thread_id, gr.is_read
-        FROM credited c
-        JOIN issue_group ic ON ic.issue_id = c.issue_id
-        JOIN grouped g ON g.id = ic.canonical_id
-        JOIN group_read gr ON gr.canonical_id = ic.canonical_id),
-    credited_comics AS MATERIALIZED (
-        SELECT DISTINCT issue_id FROM issue_group
-        WHERE canonical_id IN (SELECT canonical_id FROM attributed)),
-    ratings AS (
-        SELECT DISTINCT ON (ic.canonical_id) ic.canonical_id, ev.rating
+    raw_ratings AS (
+        SELECT DISTINCT ON (ev.issue_id)
+               ev.issue_id::bigint AS issue_id, ev.rating
         FROM events ev
-        JOIN issues i ON i.id = ev.issue_id
-        JOIN issue_group ic ON ic.issue_id = i.id::bigint
-        WHERE ev.user_id = $2 AND ev.type = 'rate' AND ev.rating IS NOT NULL
+        JOIN candidate_issues ci ON ci.id = ev.issue_id::bigint
+        WHERE ev.user_id = $1 AND ev.type = 'rate'
+              AND ev.rating IS NOT NULL
               AND ev.undone_by_snapshot_id IS NULL
-              AND i.merged_into_issue_id IS NULL
-              AND ic.canonical_id IN (SELECT canonical_id FROM attributed)
-        ORDER BY ic.canonical_id, ev.timestamp DESC, ev.id DESC),
-    names AS (
-        SELECT ce.comicvine_id AS creator_id, ic.canonical_id,
-               MIN(entity.name) AS name
-        FROM credited_comics cc
-        JOIN issue_external_identity_mappings m ON m.issue_id = cc.issue_id
+        ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC),
+    ranked_ratings AS (
+        SELECT ig.canonical_id, r.rating,
+               ROW_NUMBER() OVER (
+                   PARTITION BY ig.canonical_id
+                   ORDER BY (r.issue_id <> ig.canonical_id), r.issue_id
+               ) AS position
+        FROM raw_ratings r
+        JOIN issue_group ig ON ig.issue_id = r.issue_id),
+    effective_rating AS (
+        SELECT canonical_id, rating FROM ranked_ratings WHERE position = 1),
+    provider_credits AS (
+        SELECT m.issue_id::bigint AS issue_id,
+               ce.comicvine_id AS creator_id,
+               entity.name AS display_name,
+               ce.role AS role
+        FROM candidate_issues ci
+        JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
         JOIN comicvine_issue_entities ce
           ON ce.issue_external_identity_id = m.external_identity_id
-             AND ce.kind = 'person'
+         AND ce.kind = 'person'
         JOIN comicvine_entities entity
-          ON entity.kind = ce.kind AND entity.comicvine_id = ce.comicvine_id
-        JOIN issue_group ic ON ic.issue_id = m.issue_id
-        WHERE m.status = 'confirmed' AND ce.comicvine_id = ANY($1::bigint[])
-        GROUP BY ce.comicvine_id, ic.canonical_id),
-    credited_comic_roles AS (
-        SELECT cr.creator_id, ic.canonical_id, cr.role
-        FROM credited_roles cr
-        JOIN issue_group ic ON ic.issue_id = cr.issue_id
-        WHERE cr.role IS NOT NULL
-        GROUP BY cr.creator_id, ic.canonical_id, cr.role)
-    SELECT a.creator_id, a.canonical_id, a.thread_id, a.is_read,
-           r.rating, n.name, cr.role
-    FROM attributed a
-    LEFT JOIN ratings r ON r.canonical_id = a.canonical_id
-    LEFT JOIN names n ON n.creator_id = a.creator_id
-                     AND n.canonical_id = a.canonical_id
-    LEFT JOIN credited_comic_roles cr
-      ON cr.creator_id = a.creator_id AND cr.canonical_id = a.canonical_id
-    ORDER BY a.creator_id, a.canonical_id, cr.role";
-
-/// One row of [`CREDITED_ISSUES`].
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct CreditedRow {
-    pub(super) creator_id: i64,
-    pub(super) canonical_issue_id: i64,
-    pub(super) thread_id: i64,
-    pub(super) is_read: bool,
-    pub(super) rating: Option<f64>,
-    pub(super) display_name: Option<String>,
-    pub(super) role: Option<String>,
+          ON entity.kind = ce.kind
+         AND entity.comicvine_id = ce.comicvine_id
+        WHERE m.status = 'confirmed' AND ce.comicvine_id = ANY($3::bigint[])),
+    manual_input AS (
+        SELECT creator_id, thread_id, display_name, role
+        FROM unnest($4::bigint[], $5::bigint[], $6::text[], $7::text[])
+          AS manual(creator_id, thread_id, display_name, role)),
+    manual_credits AS (
+        SELECT ci.id AS issue_id, manual.creator_id,
+               manual.display_name, manual.role
+        FROM manual_input manual
+        JOIN candidate_issues ci ON ci.thread_id = manual.thread_id
+        WHERE NOT EXISTS (
+            SELECT 1 FROM provider_flag flag WHERE flag.issue_id = ci.id)),
+    raw_credits AS (
+        SELECT issue_id, creator_id, display_name, role FROM provider_credits
+        UNION ALL
+        SELECT issue_id, creator_id, display_name, role FROM manual_credits),
+    all_credits AS (
+        SELECT issue_id, creator_id, display_name,
+               CASE lower({normalized_role})
+                   WHEN 'cover artist' THEN 'cover'
+                   WHEN 'penciller' THEN 'penciler'
+                   ELSE nullif(lower({normalized_role}), '')
+               END AS normalized_role
+        FROM raw_credits),
+    canonical_credits AS MATERIALIZED (
+        SELECT ig.canonical_id, ac.creator_id,
+               MIN(ac.display_name) AS display_name,
+               array_remove(array_agg(DISTINCT ac.normalized_role), NULL) AS roles
+        FROM all_credits ac
+        JOIN issue_group ig ON ig.issue_id = ac.issue_id
+        GROUP BY ig.canonical_id, ac.creator_id),
+    creator_names AS (
+        SELECT DISTINCT ON (creator_id) creator_id, display_name
+        FROM canonical_credits
+        ORDER BY creator_id, canonical_id, display_name),
+    creator_roles AS (
+        SELECT cc.creator_id,
+               array_remove(array_agg(DISTINCT r.role), NULL) AS roles
+        FROM canonical_credits cc
+        LEFT JOIN LATERAL unnest(cc.roles) AS r(role) ON TRUE
+        GROUP BY cc.creator_id),
+    credited_comics AS (
+        SELECT cc.creator_id, cc.canonical_id, cc.roles,
+               cs.status, er.rating,
+               EXISTS (
+                   SELECT 1 FROM unnest(cc.roles) AS r(role)
+                   WHERE r.role = ANY(ARRAY[
+                       'writer', 'artist', 'penciler', 'inker', 'colorist', 'letterer'
+                   ])
+               ) AS headline
+        FROM canonical_credits cc
+        JOIN canonical_state cs ON cs.canonical_id = cc.canonical_id
+        LEFT JOIN effective_rating er ON er.canonical_id = cc.canonical_id)
+    SELECT cc.creator_id,
+           names.display_name,
+           coalesce(roles.roles, ARRAY[]::text[]) AS roles,
+           (count(*) FILTER (WHERE cc.rating IS NOT NULL AND cc.headline))::bigint,
+           coalesce(
+               sum(cc.rating ORDER BY cc.canonical_id)
+                   FILTER (WHERE cc.rating IS NOT NULL AND cc.headline),
+               0
+           )::double precision,
+           (count(*) FILTER (WHERE cc.rating IS NULL AND cc.status = 'read'))::bigint,
+           (count(*) FILTER (WHERE cc.rating IS NULL AND cc.status = 'unread'))::bigint
+    FROM credited_comics cc
+    JOIN creator_names names ON names.creator_id = cc.creator_id
+    LEFT JOIN creator_roles roles ON roles.creator_id = cc.creator_id
+    GROUP BY cc.creator_id, names.display_name, roles.roles
+    ORDER BY cc.creator_id"
+    )
 }
 
-/// Per-key statistics assembled from the bounded reads.
+/// Per-key statistics assembled from one aggregate row.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct KeyStatistics {
     pub(super) display_name: String,
     pub(super) roles: BTreeSet<String>,
-    /// One rating per rated credited comic whose credit is a headline role.
-    pub(super) headline_ratings: Vec<f64>,
+    /// Headline-role rated credited comics.
+    pub(super) ratings_count: i64,
+    pub(super) rating_sum: f64,
     /// Credited comics that are read and have no effective rating.
-    pub(super) read_unrated: BTreeSet<i64>,
+    pub(super) read_unrated_count: i64,
     /// Credited comics that are unread and have no effective rating.
-    pub(super) upcoming: BTreeSet<i64>,
+    pub(super) upcoming_count: i64,
 }
 
 impl KeyStatistics {
-    /// True when the requested person credits nothing in the reader's library;
-    /// such a key is omitted from the response.
-    pub(super) fn is_unknown(&self) -> bool {
-        self.roles.is_empty()
-            && self.headline_ratings.is_empty()
-            && self.read_unrated.is_empty()
-            && self.upcoming.is_empty()
-    }
-
     pub(super) fn item(&self, creator_key: &str) -> CreatorSummaryItem {
         CreatorSummaryItem {
             canonical_creator_key: creator_key.to_string(),
             display_name: self.display_name.clone(),
             normalized_roles: self.roles.iter().cloned().collect(),
-            average_rating: (!self.headline_ratings.is_empty())
-                .then(|| round2(mean(&self.headline_ratings))),
-            ratings_count: self.headline_ratings.len() as i64,
-            read_unrated_count: self.read_unrated.len() as i64,
-            upcoming_count: self.upcoming.len() as i64,
-        }
-    }
-}
-
-/// Fold one credited comic into its creator's statistics. `roles` is the
-/// creator's complete role set on that comic.
-pub(super) fn attribute(
-    statistics: &mut KeyStatistics,
-    issue_id: i64,
-    is_read: bool,
-    rating: Option<f64>,
-    display_name: &str,
-    roles: &BTreeSet<String>,
-) {
-    if statistics.display_name.is_empty() {
-        statistics.display_name = display_name.to_string();
-    }
-    statistics.roles.extend(roles.iter().cloned());
-    match rating {
-        Some(value) => {
-            if roles
-                .iter()
-                .any(|role| HEADLINE_ROLES.contains(&role.as_str()))
-            {
-                statistics.headline_ratings.push(value);
-            }
-        }
-        None if is_read => {
-            statistics.read_unrated.insert(issue_id);
-        }
-        None => {
-            statistics.upcoming.insert(issue_id);
+            average_rating: (self.ratings_count > 0)
+                .then(|| round2(self.rating_sum / self.ratings_count as f64)),
+            ratings_count: self.ratings_count,
+            read_unrated_count: self.read_unrated_count,
+            upcoming_count: self.upcoming_count,
         }
     }
 }
@@ -208,13 +235,13 @@ pub(super) fn attribute(
 /// Read the summaries response for one reader and a validated key list.
 ///
 /// Runs in one read transaction: coverage is the reader's library-wide
-/// aggregate and the credited reads share the same snapshot.
+/// aggregate and the credited aggregate shares the same snapshot.
 pub(super) async fn load_summaries(
     state: &AppState,
     user_id: i32,
     keys: &[String],
 ) -> Result<CreatorSummariesResponse, ApiError> {
-    let creator_ids: Vec<i64> = summary_ids(keys);
+    let creator_ids = dedupe_ids(summary_ids(keys));
     let mut connection = checkout(state).await?;
     // Same discipline as `load_library`: these bounded reads are too short
     // lived for PostgreSQL's JIT to pay off, and `SET LOCAL` dies with the
@@ -226,194 +253,109 @@ pub(super) async fn load_summaries(
         .map_err(query_error)?;
     let connection = &*transaction;
     let coverage = creators_v2_identity::load_coverage(connection, user_id).await?;
-    let mut statistics = load_credited_statistics(connection, user_id, &creator_ids).await?;
-    apply_manual_credits(connection, user_id, &creator_ids, &mut statistics).await?;
+    let mut statistics = HashMap::new();
+    if !creator_ids.is_empty() {
+        let threads = candidate_threads(connection, user_id, &creator_ids)
+            .await?
+            .into_iter()
+            .collect::<Vec<i64>>();
+        if !threads.is_empty() {
+            let manual_rows = load_manual_credit_rows(connection, user_id, Some(&threads)).await?;
+            let manual = manual_credit_columns(&creator_ids, &manual_rows);
+            let sql = summary_aggregate_sql();
+            let rows = connection
+                .query(
+                    sql.as_str(),
+                    &[
+                        &user_id,
+                        &threads,
+                        &creator_ids,
+                        &manual.creators,
+                        &manual.threads,
+                        &manual.names,
+                        &manual.roles,
+                    ],
+                )
+                .await
+                .map_err(query_error)?;
+            for row in &rows {
+                crate::db::snapshot_cost::charge_row(row);
+            }
+            for row in &rows {
+                let creator_id: i64 = row.get(0);
+                let display_name: String = row.get(1);
+                let roles: Option<Vec<Option<String>>> = row.get(2);
+                let roles = roles
+                    .unwrap_or_default()
+                    .into_iter()
+                    .flatten()
+                    .collect::<BTreeSet<_>>();
+                statistics.insert(
+                    creator_id,
+                    KeyStatistics {
+                        display_name,
+                        roles,
+                        ratings_count: row.get(3),
+                        rating_sum: row.get(4),
+                        read_unrated_count: row.get(5),
+                        upcoming_count: row.get(6),
+                    },
+                );
+            }
+        }
+    }
     transaction.commit().await.map_err(query_error)?;
     Ok(assemble(keys, &statistics, coverage))
 }
 
-/// Decode one rating column that may arrive as `double precision` or `real`.
-fn rating_column(row: &tokio_postgres::Row, index: usize) -> Result<Option<f64>, ApiError> {
-    match row
-        .try_get::<_, Option<f64>>(index)
-        .or_else(|_| row.try_get::<_, Option<f32>>(index).map(|value| value.map(f64::from)))
-    {
-        Ok(value) => Ok(value),
-        Err(error) => Err(query_error(error)),
-    }
+fn dedupe_ids(ids: Vec<i64>) -> Vec<i64> {
+    let mut seen = HashSet::new();
+    ids.into_iter().filter(|id| seen.insert(*id)).collect()
 }
 
-/// Group provider rows into per-creator, per-comic role sets.
-fn fold_rows(
-    rows: Vec<CreditedRow>,
-) -> HashMap<i64, HashMap<i64, (bool, Option<f64>, String, BTreeSet<String>)>> {
-    let mut folded: HashMap<i64, HashMap<i64, (bool, Option<f64>, String, BTreeSet<String>)>> =
-        HashMap::new();
-    for row in rows {
-        let comic = folded
-            .entry(row.creator_id)
-            .or_default()
-            .entry(row.canonical_issue_id)
-            .or_insert_with(|| {
-                (
-                    row.is_read,
-                    row.rating,
-                    row.display_name.clone().unwrap_or_default(),
-                    BTreeSet::new(),
-                )
-            });
-        comic.0 |= row.is_read;
-        if comic.1.is_none() {
-            comic.1 = row.rating;
-        }
-        if comic.2.is_empty() {
-            comic.2 = row.display_name.unwrap_or_default();
-        }
-        if let Some(role) = row.role {
-            comic.3.insert(role);
-        }
-    }
-    folded
+/// Column arrays for the manual-credit `unnest` in [`summary_aggregate_sql`].
+struct ManualCreditColumns {
+    creators: Vec<i64>,
+    threads: Vec<i64>,
+    names: Vec<Option<String>>,
+    roles: Vec<Option<String>>,
 }
 
-/// Aggregate the requested people's own provider credits, scoped to the
-/// reader's library.
-async fn load_credited_statistics(
-    connection: &(impl tokio_postgres::GenericClient + Sync),
-    user_id: i32,
+/// Only the requested creators' credits from the candidate threads cross the
+/// wire; a credit with no roles emits one NULL role row so it still makes the
+/// creator known.
+fn manual_credit_columns(
     creator_ids: &[i64],
-) -> Result<HashMap<i64, KeyStatistics>, ApiError> {
-    let mut statistics: HashMap<i64, KeyStatistics> = HashMap::new();
-    if creator_ids.is_empty() {
-        return Ok(statistics);
-    }
-    let rows = connection
-        .query(CREDITED_ISSUES, &[&creator_ids, &user_id])
-        .await
-        .map_err(query_error)?;
-    let decoded = rows
-        .iter()
-        .map(|row| {
-            Ok(CreditedRow {
-                creator_id: row.get(0),
-                canonical_issue_id: row.get(1),
-                thread_id: row.get(2),
-                is_read: row.get(3),
-                rating: rating_column(row, 4)?,
-                display_name: row.get(5),
-                role: row.get(6),
-            })
-        })
-        .collect::<Result<Vec<_>, ApiError>>()?;
-    for (creator_id, comics) in fold_rows(decoded) {
-        let entry = statistics.entry(creator_id).or_default();
-        for (issue_id, (is_read, rating, name, roles)) in comics {
-            attribute(entry, issue_id, is_read, rating, &name, &roles);
-        }
-    }
-    Ok(statistics)
-}
-
-/// Fold manual (thread-level) credits for the requested people. A thread's
-/// manual credits apply to its issues only when an issue has no provider
-/// person credit at all, which is `load_library`'s fallback order.
-async fn apply_manual_credits(
-    connection: &(impl tokio_postgres::GenericClient + Sync),
-    user_id: i32,
-    creator_ids: &[i64],
-    statistics: &mut HashMap<i64, KeyStatistics>,
-) -> Result<(), ApiError> {
-    if creator_ids.is_empty() {
-        return Ok(());
-    }
+    by_thread: &HashMap<i64, Vec<(String, Option<String>)>>,
+) -> ManualCreditColumns {
     let wanted: HashSet<i64> = creator_ids.iter().copied().collect();
-    // Manual creator ids are hashed from the display name, so the name cannot
-    // be matched in SQL. The rows are one thread's own credits and are read
-    // per thread in position order, exactly as `load_library` does.
-    let mut by_thread: HashMap<i64, Vec<(String, Option<String>)>> = HashMap::new();
-    for row in connection
-        .query(MANUAL_CREDIT_ROWS, &[&user_id, &Option::<Vec<i64>>::None])
-        .await
-        .map_err(query_error)?
-    {
-        by_thread
-            .entry(row.get(0))
-            .or_default()
-            .push((row.get(1), row.get(2)));
-    }
-    // thread id -> credited creators with their name and roles
-    let mut thread_credits: HashMap<i64, Vec<(i64, String, BTreeSet<String>)>> = HashMap::new();
-    for (thread_id, rows) in &by_thread {
+    let mut columns = ManualCreditColumns {
+        creators: Vec::new(),
+        threads: Vec::new(),
+        names: Vec::new(),
+        roles: Vec::new(),
+    };
+    for (thread_id, rows) in by_thread {
         for credit in extract_manual_credits(rows) {
             if !wanted.contains(&credit.external_id) {
                 continue;
             }
-            thread_credits.entry(*thread_id).or_default().push((
-                credit.external_id,
-                credit.display_name,
-                credit.roles.into_iter().collect(),
-            ));
-        }
-    }
-    if thread_credits.is_empty() {
-        return Ok(());
-    }
-    let mut thread_ids: Vec<i64> = thread_credits.keys().copied().collect();
-    thread_ids.sort_unstable();
-    let attributed = group_thread_issues(connection, user_id, &thread_ids).await?;
-    for (thread_id, issues) in attributed {
-        let Some(credits) = thread_credits.get(&thread_id) else {
-            continue;
-        };
-        for (issue_id, is_read, rating, has_provider_credit) in issues {
-            if has_provider_credit {
-                continue;
-            }
-            for (creator_id, name, roles) in credits {
-                let entry = statistics.entry(*creator_id).or_default();
-                attribute(entry, issue_id, is_read, rating, name, roles);
+            if credit.roles.is_empty() {
+                columns.creators.push(credit.external_id);
+                columns.threads.push(*thread_id);
+                columns.names.push(Some(credit.display_name));
+                columns.roles.push(None);
+            } else {
+                for role in credit.roles {
+                    columns.creators.push(credit.external_id);
+                    columns.threads.push(*thread_id);
+                    columns.names.push(Some(credit.display_name.clone()));
+                    columns.roles.push(Some(role));
+                }
             }
         }
     }
-    Ok(())
-}
-
-/// The reader's owned comics in `thread_ids`, folded onto their canonical
-/// identity group, with one effective rating and whether provider person
-/// credits exist for the comic.
-async fn group_thread_issues(
-    connection: &(impl tokio_postgres::GenericClient + Sync),
-    user_id: i32,
-    thread_ids: &[i64],
-) -> Result<HashMap<i64, Vec<(i64, bool, Option<f64>, bool)>>, ApiError> {
-    let mut by_thread: HashMap<i64, Vec<(i64, bool, Option<f64>, bool)>> = HashMap::new();
-    for row in connection
-        .query(THREAD_ISSUES, &[&user_id, &thread_ids])
-        .await
-        .map_err(query_error)?
-    {
-        let issue_id: i64 = row.get(0);
-        let is_read: String = row.get(1);
-        let thread_id: i64 = row.get(2);
-        let has_provider_credit: bool = row.get(3);
-        by_thread
-            .entry(thread_id)
-            .or_default()
-            .push((issue_id, is_read == "read", None, has_provider_credit));
-    }
-    let ratings: HashMap<i64, f64> = connection
-        .query(THREAD_RATINGS, &[&user_id, &thread_ids])
-        .await
-        .map_err(query_error)?
-        .iter()
-        .map(|row| Ok((row.get::<_, i64>(0), rating_column(row, 1)?.unwrap_or_default())))
-        .collect::<Result<_, ApiError>>()?;
-    for issues in by_thread.values_mut() {
-        for issue in issues.iter_mut() {
-            issue.2 = ratings.get(&issue.0).copied();
-        }
-    }
-    Ok(by_thread)
+    columns
 }
 
 /// Report one item per requested known key, in key order, with library-wide
@@ -431,9 +373,6 @@ pub(super) fn assemble(
         let Some(item) = statistics.get(&creator_id) else {
             continue;
         };
-        if item.is_unknown() {
-            continue;
-        }
         summaries.insert(key.clone(), item.item(key));
     }
     CreatorSummariesResponse {

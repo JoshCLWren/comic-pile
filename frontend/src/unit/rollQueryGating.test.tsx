@@ -2,7 +2,8 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
-import { render, screen, waitFor } from '../test/renderWithQueryClient'
+import { act, render, screen, waitFor } from '../test/renderWithQueryClient'
+import { queryKeys } from '../query/queryKeys'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import { affinityInsufficientHistory } from './affinityFixtures'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
@@ -166,6 +167,38 @@ describe('Roll query gating (#7491)', () => {
     view.rerender(<GatedIdentity issueId={2} rollPending />)
     expect(summariesCalls()).toHaveLength(2)
     expect(affinityCalls()).toHaveLength(2)
+  })
+
+  it('coalesces identical normalized creator keys and refetches once when creator analytics invalidate', async () => {
+    servedIntelligence = baseIntelligence({
+      creators: [
+        { creator_id: 123, name: 'Grant Morrison', roles: ['writer'] },
+        { creator_id: 124, name: 'Second Creator', roles: ['artist'] },
+      ],
+    })
+    servedSummaries = summariesResponse({
+      'creator:123': { display_name: 'Grant Morrison', average_rating: 4.3, ratings_count: 17, upcoming_count: 9 },
+      'creator:124': { display_name: 'Second Creator', average_rating: 3.5, ratings_count: 1, upcoming_count: 0 },
+    })
+
+    renderWithToast(
+      <>
+        <GatedIdentity />
+        <GatedIdentity />
+      </>,
+    )
+    await waitFor(() => expect(summariesCalls()).toHaveLength(1))
+    expect(summariesKeys(0)).toEqual(['creator:123', 'creator:124'])
+    await waitFor(() => expect(screen.getAllByText('4.3')).toHaveLength(2))
+    expect(summariesCalls()).toHaveLength(1)
+
+    // A manual-credit edit or saved rating invalidates the whole creator
+    // prefix (invalidateAfterCreatorCreditChange / applyIssueCardMutation).
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.creators.all })
+    })
+    await waitFor(() => expect(summariesCalls()).toHaveLength(2))
+    expect(summariesKeys(1)).toEqual(summariesKeys(0))
   })
 
   it('aborts an in-flight creator-summaries request when the next roll starts', async () => {

@@ -617,7 +617,11 @@ pub(crate) async fn query_one_optional(
         }
         Ok(result) => {
             drop(pending.0.take()); // Complete response consumed: safe to recycle.
-            result.map_err(query_error)
+            let row = result.map_err(query_error)?;
+            if let Some(row) = &row {
+                crate::db::snapshot_cost::charge_row(row);
+            }
+            Ok(row)
         }
     }
 }
