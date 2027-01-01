@@ -22,7 +22,9 @@ pub(super) struct DiscoveryProfile {
     pub(super) top_rating_count: i64,
     pub(super) unread_issue_count: i64,
     pub(super) read_unrated_issue_count: i64,
-    pub(super) trend_points: Vec<(DateTime<Utc>, i64, f64)>,
+    pub(super) trend_sample_count: i64,
+    pub(super) trend_earlier_average: Option<f64>,
+    pub(super) trend_recent_average: Option<f64>,
 }
 
 pub(super) fn discovery_profile(library: &CreatorLibrary, creator_id: i64) -> Option<DiscoveryProfile> {
@@ -87,6 +89,19 @@ pub(super) fn discovery_profile(library: &CreatorLibrary, creator_id: i64) -> Op
         })
         .collect();
     trend_points.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let midpoint = trend_points.len() / 2;
+    let earlier: Vec<f64> = trend_points[..midpoint].iter().map(|point| point.2).collect();
+    let recent: Vec<f64> = trend_points[midpoint..].iter().map(|point| point.2).collect();
+    let trend_earlier_average = if earlier.is_empty() {
+        None
+    } else {
+        Some(round2(mean(&earlier)))
+    };
+    let trend_recent_average = if recent.is_empty() {
+        None
+    } else {
+        Some(round2(mean(&recent)))
+    };
     Some(DiscoveryProfile {
         key: format!("creator:{creator_id}"),
         display_name: attribution.display_name,
@@ -102,7 +117,9 @@ pub(super) fn discovery_profile(library: &CreatorLibrary, creator_id: i64) -> Op
         top_rating_count: top_count,
         unread_issue_count,
         read_unrated_issue_count,
-        trend_points,
+        trend_sample_count: trend_points.len() as i64,
+        trend_earlier_average,
+        trend_recent_average,
     })
 }
 
