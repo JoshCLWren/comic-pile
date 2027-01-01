@@ -854,10 +854,7 @@ pub async fn test_state(pool_size: usize) -> Option<std::sync::Arc<AppState>> {
     Some(std::sync::Arc::new(state_from_url(&url, pool_size, false)))
 }
 
-/// Build a [`counting_app_state`] with a given pool size and return it
-/// wrapped in an `Arc`. The returned state counts database wire bytes on
-/// both plain and TLS connections, enabling budget assertions for the
-/// per-request R8 budget of `DB_WIRE_BYTE_BUDGET` (100_000 bytes).
+/// Build a counting [`AppState`] (R8 wire-byte budget assertions).
 pub async fn test_counting_state(pool_size: usize) -> Option<std::sync::Arc<AppState>> {
     admin_url()?;
     let url = database_url().await;
