@@ -100,8 +100,8 @@ pub(crate) async fn refresh_blocked_for_rating(
     let flips: Vec<BlockedFlagFlip> = payload
         .affected_flags
         .iter()
-        .filter(|(id, stored, status)| (*status == "active" && blocked.contains(id)) != *stored)
-        .map(|(id, stored, _)| (*id, *stored))
+        .filter(|row| (row.2 == "active" && blocked.contains(&row.0)) != row.1)
+        .map(|row| (row.0, row.1))
         .collect();
     write_blocked_flips(tx, user.id(), &flips).await?;
     Ok(RatingBlockedRefresh { blocked_flips: flips })
