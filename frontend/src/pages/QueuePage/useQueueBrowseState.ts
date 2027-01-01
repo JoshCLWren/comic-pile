@@ -104,6 +104,12 @@ function writeState(state: QueueBrowseState): void {
   }
 }
 
+interface TagSelection {
+  ids: number[]
+  /** Set when an add is refused by the server-matching selection bound. */
+  limitMessage: string | null
+}
+
 /**
  * Queue search text, sort selection and effective-tag selection (#8277), kept
  * for the browser tab session so a round trip through a series page (browser
@@ -118,12 +124,6 @@ function writeState(state: QueueBrowseState): void {
  * @param userId - Signed-in reader id while auth is resolved; `null` keeps
  * the sessionless tag bucket instead of guessing an account.
  */
-interface TagSelection {
-  ids: number[]
-  /** Set when an add is refused by the server-matching selection bound. */
-  limitMessage: string | null
-}
-
 export function useQueueBrowseState(userId: number | null = null) {
   const [state, setState] = useState<QueueBrowseState>(readState)
   const [selection, setSelection] = useState<TagSelection>(() => ({
