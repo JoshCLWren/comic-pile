@@ -34,7 +34,8 @@ async fn legacy_context_offer_replay_matches_typed_columns() {
         r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
              INSERT INTO threads
                  (id, user_id, title, issues_remaining, status, queue_position)
-             VALUES (10, 1, 'First', 1, 'active', 1);
+             VALUES (10, 1, 'First', 1, 'active', 1),
+                    (77, 1, 'Snoozed', 1, 'active', 2);
              INSERT INTO issues
                  (id, thread_id, issue_number, status, created_at, position)
              VALUES (100, 10, '1', 'unread', now(), 1);"#,
