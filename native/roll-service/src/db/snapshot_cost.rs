@@ -62,6 +62,14 @@ pub fn charge_row(row: &Row) {
     });
 }
 
+/// Charge one optional row and return it, preserving the caller's ownership.
+pub(crate) fn charged_optional_row(row: Option<Row>) -> Option<Row> {
+    if let Some(row) = &row {
+        charge_row(row);
+    }
+    row
+}
+
 /// The driver has already received these bytes; count their length without
 /// copying their contents or asking Postgres to run another query.
 struct WireLength(u64);

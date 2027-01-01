@@ -52,6 +52,10 @@ function summariesCalls() {
   return transport.calls('GET /api/v2/creators/summaries')
 }
 
+function summariesKeys(index: number): string[] {
+  return (summariesCalls()[index]?.query.keys?.[0] ?? '').split(',').filter(Boolean)
+}
+
 function affinityCalls() {
   return transport.ledger.requests().filter((request) => request.path.endsWith('/affinity'))
 }
