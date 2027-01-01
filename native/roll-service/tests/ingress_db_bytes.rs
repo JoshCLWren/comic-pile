@@ -19,6 +19,7 @@ use comicpile_roll_service::{
     ingress::{ingress_app_with_dispatch, BuildInfo},
     AppState,
 };
+use comicpile_roll_service::test_support::db_transfer::counting_app_state;
 use serde_json::Value;
 use std::{
     io::{self, Write},
