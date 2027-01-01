@@ -372,6 +372,14 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
     // Now apply release 2
     tx.batch_execute(&release_two_do_block()).await.unwrap();
 
+    // Then drop the JSON columns (these statements follow the DO block in the
+    // release-2 migration).
+    tx.batch_execute(
+        "ALTER TABLE public.events DROP COLUMN recommendation_context;\nALTER TABLE public.reader_history_events_archive DROP COLUMN recommendation_context;",
+    )
+    .await
+    .unwrap();
+
     // Release 2 dropped both legacy JSON columns; only the typed tables remain.
     let json_columns: i64 = tx
         .query_one(
