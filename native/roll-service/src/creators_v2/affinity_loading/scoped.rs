@@ -221,11 +221,11 @@ where
         });
         if let Ok(rating) = row
             .try_get::<_, f64>(2)
-            .or_else(|_| row.try_get::<_, f32>(3).map(f64::from))
+            .or_else(|_| row.try_get::<_, f32>(2).map(f64::from))
         {
             ratings.insert(id, rating);
         }
-        if let Ok(epoch) = row.try_get::<_, i64>(4) {
+        if let Ok(epoch) = row.try_get::<_, i64>(3) {
             if let Some(timestamp) = Utc.timestamp_opt(epoch, 0).single() {
                 rating_timestamps.insert(id, timestamp);
             }
