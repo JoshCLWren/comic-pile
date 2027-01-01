@@ -597,7 +597,7 @@ async fn summaries_read_stays_under_byte_budget_on_thousand_series_library() {
         .method("GET")
         .uri("/api/v2/creators/summaries?keys=creator:100")
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("x-csrf-token", csrf)
+        .header("x-csrf-token", csrf.clone())
         .header(header::COOKIE, format!("csrf_token={csrf}"))
         .body(Body::empty())
         .unwrap();
