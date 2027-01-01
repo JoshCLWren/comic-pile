@@ -302,6 +302,16 @@ async fn release_one_backfills_and_round_trips_typed_context() {
         .await
         .unwrap()
         .get(0);
+    // Verify we can find the archive row via history_record_id
+    let archive_count: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM reader_history_events_archive WHERE history_record_id = $1",
+            &[&history_record_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(archive_count, 1, "archive row must exist for the history record");
 
     // The legacy archive JSON column also stays intact as the rollback copy.
     let archive_json: String = conn
