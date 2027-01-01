@@ -13,6 +13,10 @@ const FILTER_KEY = 'comic-pile:queue-browse-filter'
  * keys above.
  */
 const TAGS_KEY_PREFIX = 'comic-pile:queue-browse-tags'
+/** Server-side bound for one queue tag selection (`MAX_TAG_FILTER_VALUES`). */
+export const MAX_QUEUE_TAG_FILTERS = 20
+export const QUEUE_TAG_LIMIT_MESSAGE =
+  `You can filter by at most ${MAX_QUEUE_TAG_FILTERS} tags. Remove a tag to add another.`
 /** Sessionless suffix used only while the signed-in reader is unresolved. */
 const UNSCOPED_SUFFIX = 'anonymous'
 const SORT_VALUES: readonly QueueSortBy[] = ['position', 'alphabetical', 'created']
@@ -50,9 +54,16 @@ function readTagIds(userId: number | null): number[] {
     // a corrupt record falls back to no selection instead of reaching the query.
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (id): id is number => Number.isInteger(id) && id > 0,
-    )
+    const valid = parsed.filter((id): id is number => Number.isInteger(id) && id > 0)
+    // The server rejects more than MAX_QUEUE_TAG_FILTERS ids before checking
+    // ownership, so truncate a stale oversized record and rewrite storage
+    // instead of restoring a selection that breaks every queue request.
+    if (valid.length > MAX_QUEUE_TAG_FILTERS) {
+      const truncated = valid.slice(0, MAX_QUEUE_TAG_FILTERS)
+      writeTagIds(truncated, userId)
+      return truncated
+    }
+    return valid
   } catch {
     return []
   }
@@ -107,9 +118,18 @@ function writeState(state: QueueBrowseState): void {
  * @param userId - Signed-in reader id while auth is resolved; `null` keeps
  * the sessionless tag bucket instead of guessing an account.
  */
+interface TagSelection {
+  ids: number[]
+  /** Set when an add is refused by the server-matching selection bound. */
+  limitMessage: string | null
+}
+
 export function useQueueBrowseState(userId: number | null = null) {
   const [state, setState] = useState<QueueBrowseState>(readState)
-  const [tagIds, setTagIds] = useState<number[]>(() => readTagIds(userId))
+  const [selection, setSelection] = useState<TagSelection>(() => ({
+    ids: readTagIds(userId),
+    limitMessage: null,
+  }))
   const lastUserId = useRef(userId)
 
   // Account boundary: a different reader on this tab restores their own tag
@@ -117,7 +137,7 @@ export function useQueueBrowseState(userId: number | null = null) {
   useEffect(() => {
     if (lastUserId.current === userId) return
     lastUserId.current = userId
-    setTagIds(readTagIds(userId))
+    setSelection({ ids: readTagIds(userId), limitMessage: null })
   }, [userId])
 
   useEffect(() => {
@@ -125,8 +145,8 @@ export function useQueueBrowseState(userId: number | null = null) {
   }, [state])
 
   useEffect(() => {
-    writeTagIds(tagIds, userId)
-  }, [tagIds, userId])
+    writeTagIds(selection.ids, userId)
+  }, [selection.ids, userId])
 
   const setSortBy = useCallback((sortBy: QueueSortBy) => {
     setState((prev) => ({ ...prev, sortBy }))
@@ -141,23 +161,30 @@ export function useQueueBrowseState(userId: number | null = null) {
   }, [])
 
   const toggleTag = useCallback((tagId: number) => {
-    setTagIds((prev) =>
-      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId],
-    )
+    setSelection((prev) => {
+      if (prev.ids.includes(tagId)) {
+        return { ids: prev.ids.filter((id) => id !== tagId), limitMessage: null }
+      }
+      if (prev.ids.length >= MAX_QUEUE_TAG_FILTERS) {
+        return { ids: prev.ids, limitMessage: QUEUE_TAG_LIMIT_MESSAGE }
+      }
+      return { ids: [...prev.ids, tagId], limitMessage: null }
+    })
   }, [])
 
   const clearTags = useCallback(() => {
-    setTagIds([])
+    setSelection({ ids: [], limitMessage: null })
   }, [])
 
   return {
     sortBy: state.sortBy,
     searchQuery: state.searchQuery,
     browseFilter: state.browseFilter,
-    tagIds,
+    tagIds: selection.ids,
+    tagLimitMessage: selection.limitMessage,
     isSearching: state.searchQuery.trim() !== '',
     isFiltering: state.browseFilter !== 'all',
-    isTagFiltering: tagIds.length > 0,
+    isTagFiltering: selection.ids.length > 0,
     setSortBy,
     setSearchQuery,
     setBrowseFilter,

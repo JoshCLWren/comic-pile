@@ -216,6 +216,52 @@ async fn reading_list_tags_inherit_only_through_unread_entries() {
     assert_eq!(body["active_count"].as_i64(), Some(3), "{body:?}");
 }
 
+/// Reading-list inheritance never crosses account boundaries: a tag attached
+/// to another reader's list must not match through an entry pointing at this
+/// reader's unread issue (#8277).
+#[tokio::test]
+async fn reading_list_tag_does_not_match_another_readers_list() {
+    let ctx = setup("tag-list-owner").await;
+    let conn = ctx.state.pool.get().await.unwrap();
+    let physical = tag(&conn, "Physical", "private", Some(ctx.user_id)).await;
+
+    // Viewer-owned series with an unread issue and no direct tag assignment.
+    let mine = thread(&conn, ctx.user_id, "Viewer Series", 1).await;
+    let my_issue = issue(&conn, mine, "1", "unread", 1).await;
+
+    let (other_token, other_csrf, other_id) =
+        test_support::seeded_user::seed_user(&ctx.state, &format!("other-{}", unique_suffix()))
+            .await;
+
+    // Another reader's reading list carries the tag and points at the viewer's
+    // unread issue through a list entry.
+    let foreign_list = reading_list(&conn, other_id, "Foreign List").await;
+    entry(&conn, foreign_list, my_issue, 1).await;
+    assign_list(&conn, physical, foreign_list).await;
+
+    // The tag is visible and effective for the viewer when assigned directly,
+    // so a zero match on "Viewer Series" isolates list ownership.
+    let directly_tagged = thread(&conn, ctx.user_id, "Directly Tagged", 2).await;
+    issue(&conn, directly_tagged, "1", "unread", 1).await;
+    assign_thread(&conn, physical, directly_tagged).await;
+
+    let (status, body) = call(&ctx, &format!("/api/v2/threads?tags={physical}")).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(titles(&body), vec!["Directly Tagged"], "{body:?}");
+    assert_eq!(body["filtered_count"].as_i64(), Some(1), "{body:?}");
+
+    // The private tag is also invisible to the other reader.
+    let (status, body) = call_as(
+        &ctx.state,
+        &other_token,
+        &other_csrf,
+        &format!("/api/v2/threads?tags={physical}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert!(titles(&body).is_empty(), "private tag leaked: {body:?}");
+}
+
 /// The filter narrows the authoritative query before page boundaries: counts
 /// describe every match, later pages still carry their matches, and the filter
 /// composes with title search and server ordering (#8277).

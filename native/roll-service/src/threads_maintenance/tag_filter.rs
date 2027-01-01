@@ -75,6 +75,7 @@ pub fn tag_filter_predicate(param: &str, me_expr: &str) -> String {
              OR EXISTS ( \
                SELECT 1 \
                FROM custom_cbl_entries e \
+               JOIN custom_cbl_lists l ON l.id = e.list_id AND l.user_id = {me_expr} \
                JOIN issues i ON i.id = e.issue_id \
                WHERE e.list_id = ta.custom_cbl_list_id \
                  AND i.thread_id = t.id \
@@ -147,5 +148,10 @@ mod tests {
         assert_eq!(sql.matches("i.status = 'unread'").count(), 2);
         assert_eq!(sql.matches("i.merged_into_issue_id IS NULL").count(), 2);
         assert!(sql.contains("e.list_id = ta.custom_cbl_list_id"));
+        // Reading-list inheritance requires the list to belong to the viewer,
+        // matching the shared effective-tag logic.
+        assert!(sql.contains(
+            "JOIN custom_cbl_lists l ON l.id = e.list_id AND l.user_id = (SELECT user_id FROM me)"
+        ));
     }
 }
