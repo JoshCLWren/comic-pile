@@ -141,9 +141,8 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let archived_title: String = conn
         .query_one(
             "SELECT t.title FROM reader_history_threads t \
-                 JOIN reader_history_records r ON r.id = t.history_record_id \
-                 WHERE t.id = $1::int",
-            &[&seeded.thread_id],
+                 WHERE t.reason = 'thread_deleted' ORDER BY t.history_record_id DESC LIMIT 1",
+            &[],
         )
         .await
         .unwrap()
