@@ -27,6 +27,7 @@ pub(super) fn creator_headline_ratings(
         .collect()
 }
 
+#[cfg(test)]
 pub(super) fn summary_item(
     library: &CreatorLibrary,
     creator_id: i64,
@@ -163,6 +164,7 @@ pub(super) fn build_list(
     }
 }
 
+#[cfg(test)]
 pub(super) fn build_summaries(
     library: &CreatorLibrary,
     keys: &[String],

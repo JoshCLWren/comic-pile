@@ -36,6 +36,7 @@ mod list_page;
 mod page_cursor;
 mod semantic_credits;
 pub mod showcase;
+mod summaries;
 mod tag_features;
 mod team_chemistry;
 mod types;
