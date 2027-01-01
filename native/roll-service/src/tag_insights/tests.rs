@@ -76,11 +76,27 @@ async fn seed_tagged_library(state: &AppState, comics: i32) -> (i32, i32) {
          INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
               SELECT 1, now(), n, NULL, NULL FROM generate_series(1, {comics}) n;
          INSERT INTO tag_assignments_arc (tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
-              VALUES (1, now(), NULL, 1, NULL);
-         ANALYZE threads, issues, events, tag_assignments_arc;"
+              VALUES (1, now(), NULL, 1, NULL);"
     ))
     .await
     .expect("seed tagged library");
+    // The DML-only test role cannot ANALYZE tables it does not own
+    // (PostgreSQL only warns and skips it), so refresh statistics as the
+    // schema owner; otherwise the planner choice is left to autovacuum timing.
+    let (admin, admin_connection) = tokio_postgres::connect(
+        &test_support::process_admin_url(),
+        tokio_postgres::NoTls,
+    )
+    .await
+    .expect("admin analyze connection");
+    tokio::spawn(async move {
+        let _ = admin_connection.await;
+    });
+    admin
+        .batch_execute("ANALYZE threads, issues, events, tag_assignments_arc")
+        .await
+        .expect("analyze tagged library");
+    drop(admin);
     (1, 1)
 }
 
