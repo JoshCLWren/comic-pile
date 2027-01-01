@@ -531,8 +531,8 @@ pub async fn list_threads(
             };
 
             let page = rows.iter().map(|row| row.id).collect();
-            let (facts, facts_bytes) = crate::db::transfer::measure(
-                projection.page_facts(&state, user.id(), page),
+            let (facts, facts_bytes) = transfer_measure(
+                projection.page_facts(&state, user_id, page),
             )
             .await;
             eprintln!(
