@@ -426,7 +426,7 @@ scoped_payload AS (
                 GROUP BY status) s), '{{}}'::jsonb),
             'lists', COALESCE((SELECT jsonb_agg(jsonb_build_array(l.id, l.mode, COALESCE((
                     SELECT string_agg((e.step::bigint * 2 + e.skipped::int)::text, ','
-                                      ORDER BY e.position, e.id), ''))
+                                      ORDER BY e.position, e.id)
                     FROM (SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position,
                                  e.issue_id - COALESCE(lag(e.issue_id) OVER (
                                      PARTITION BY e.list_id ORDER BY e.position, e.id), 0) AS step
