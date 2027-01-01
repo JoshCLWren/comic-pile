@@ -2,7 +2,7 @@
 
 use super::{
     blocked_order_expr, build_threads_sql, cursor_clause, order_expression, Param,
-    QueueBrowseFilter, QueueCursor, VerifiedAccessClaims,
+    QueueBrowseFilter, QueueCursor, SetBinds, VerifiedAccessClaims,
 };
 
 /// Owner and already-evaluated sets passed to the one-statement page reader.
@@ -13,6 +13,9 @@ pub(super) struct PageOwner<'a> {
     pub candidates: Vec<i32>,
     pub upcoming_thread_ids: Vec<i32>,
     pub blocked_thread_ids: Vec<i32>,
+    /// Bounded effective-tag selection for the active Queue (#8277). Every
+    /// other collection binds the empty list as a no-op.
+    pub tag_ids: Vec<i32>,
 }
 
 pub(super) fn prepare(
@@ -29,20 +32,24 @@ pub(super) fn prepare(
     let blocked = blocked_order_expr("$7");
     let order = order_expression(sort, &blocked);
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    // The upcoming and blocked thread ids are appended after the cursor
+    // The upcoming, blocked and tag selections are appended after the cursor
     // bindings, so the existing cursor placeholders keep their positions.
-    // Every statement binds both arrays; filters that do not use a set apply
-    // the empty array as a no-op.
+    // Every statement binds all three arrays; filters that do not use a set
+    // apply the empty array as a no-op.
     let upcoming_param = format!("${}", 8 + cursor_bindings.len());
     let blocked_param = format!("${}", 9 + cursor_bindings.len());
+    let tags_param = format!("${}", 10 + cursor_bindings.len());
     let sql = build_threads_sql(
         status,
         &order,
         &cursor_sql,
         &blocked,
         browse,
-        &upcoming_param,
-        &blocked_param,
+        SetBinds {
+            upcoming: &upcoming_param,
+            blocked: &blocked_param,
+            tags: &tags_param,
+        },
     );
 
     let mut params = vec![
@@ -57,5 +64,6 @@ pub(super) fn prepare(
     params.extend(cursor_bindings);
     params.push(Param::IntArray(owner.upcoming_thread_ids));
     params.push(Param::IntArray(owner.blocked_thread_ids));
+    params.push(Param::IntArray(owner.tag_ids));
     (sql, params)
 }
