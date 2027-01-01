@@ -291,9 +291,12 @@ async fn release_one_backfills_and_round_trips_typed_context() {
     conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
         .await
         .unwrap();
+    // The FK on reader_history_events_archive.id has ON DELETE SET NULL, so the
+    // archive row's id is nulled when the event is deleted. Look up the history
+    // record by the source_events_id instead.
     let history_record_id: i64 = conn
         .query_one(
-            "SELECT history_record_id FROM reader_history_events_archive WHERE id = $1",
+            "SELECT id FROM reader_history_records WHERE source_events_id = $1",
             &[&event_id],
         )
         .await
