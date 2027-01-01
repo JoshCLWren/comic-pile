@@ -123,7 +123,7 @@ async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
     let first_path = "/api/v2/creators/showcase?seed=7";
     // Cold read (first measured request): reported, never asserted as warm.
     let ((status, _cold_body), cold) = meter
-        .measure(send(state, get(first_path, &token, &csrf)))
+        .measure(send(&state, get(first_path, &token, &csrf)))
         .await;
     assert_eq!(status, StatusCode::OK);
     assert!(cold > 0, "cold read must be measured, got {cold}");
@@ -131,7 +131,7 @@ async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
 
     // Warm initial page.
     let ((status, first), warm) = meter
-        .measure(send(state, get(first_path, &token, &csrf)))
+        .measure(send(&state, get(first_path, &token, &csrf)))
         .await;
     assert_eq!(status, StatusCode::OK, "{first:?}");
     assert_wire_budget("warm initial page", warm);
@@ -168,7 +168,7 @@ async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
         .to_owned();
     let ((status, second), warm_second) = meter
         .measure(send(
-            state,
+            &state,
             get(
                 &format!("/api/v2/creators/showcase?page_token={next}"),
                 &token,
@@ -189,7 +189,7 @@ async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
 
     // Parity: the full seeded traversal reaches every eligible creator
     // exactly once with honest full-population statistics.
-    let pages = showcase_pages(state, &token, &csrf, 7).await;
+    let pages = showcase_pages(&state, &token, &csrf, 7).await;
     assert_eq!(pages.len(), 7, "13 creators at two scenes a page: {pages:?}");
     let mut reached: Vec<String> = pages.iter().flat_map(scene_keys).collect();
     reached.sort();
@@ -239,7 +239,7 @@ async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
     seed_bulk_series(&conn, user_id, "Growth", 1000).await;
     drop(conn);
     let ((status, grown), grown_bytes) = meter
-        .measure(send(state, get(first_path, &token, &csrf)))
+        .measure(send(&state, get(first_path, &token, &csrf)))
         .await;
     assert_eq!(status, StatusCode::OK, "{grown:?}");
     assert_wire_budget("grown-library initial page", grown_bytes);
@@ -251,8 +251,8 @@ async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
     assert_eq!(scene_keys(&grown), scene_keys(&first), "{grown:?}");
 
     // Ownership: another reader's traversal is one empty page.
-    let (token_b, csrf_b, _user_b) = register_extra_user(state, "showcase-bounded-b").await;
-    let (status, body_b) = send(state, get(first_path, &token_b, &csrf_b)).await;
+    let (token_b, csrf_b, _user_b) = register_extra_user(&state, "showcase-bounded-b").await;
+    let (status, body_b) = send(&state, get(first_path, &token_b, &csrf_b)).await;
     assert_eq!(status, StatusCode::OK, "{body_b:?}");
     assert!(body_b["scenes"].as_array().unwrap().is_empty(), "{body_b:?}");
     assert!(
