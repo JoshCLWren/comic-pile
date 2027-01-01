@@ -246,6 +246,11 @@ async fn filters_and_sort_variants_stay_within_wire_budget() {
     ] {
         let page = library.get(path).await;
         assert_eq!(page.status, StatusCode::OK, "{path}: {:?}", page.body);
+        eprintln!(
+            "#8386 DEBUG {path}: threads={} wire={}",
+            page.body["threads"].as_array().expect("threads").len(),
+            page.wire_bytes
+        );
         assert_wire_budget(path, page.wire_bytes);
         assert!(
             page.body["threads"].as_array().expect("threads").len() <= DEFAULT_PAGE_SIZE as usize,
