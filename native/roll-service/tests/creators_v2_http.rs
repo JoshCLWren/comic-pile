@@ -8,7 +8,7 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use comicpile_roll_service::{config::Config, router, test_support, AppState};
+use comicpile_roll_service::{config::Config, db::transfer::measure, router, test_support, AppState};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -539,4 +539,81 @@ async fn compare_coverage_numerators_never_exceed_denominators_with_duplicate_jo
     assert_eq!(cov_b["read_unrated_issues_total"], 0, "{cov_b:?}");
     assert_eq!(cov_b["unread_issues_total"], 1, "{cov_b:?}");
     assert_eq!(cov_b["unread_issues_with_creator_metadata"], 1, "{cov_b:?}");
+}
+
+/// #8356: on a 1,000-series library the summaries response transfers only the
+/// compact per-key statistics, not the whole hydrated library, so wire bytes
+/// stay under the 100 KB per-action budget (#7614 R8). Non-TLS local test
+/// sockets report zero bytes (zero is not proof); the TLS measurement is taken
+/// in production after deploy.
+#[tokio::test]
+async fn summaries_read_stays_under_byte_budget_on_thousand_series_library() {
+    const SNAPSHOT_BYTE_BUDGET: u64 = 100_000;
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-bytes").await;
+    let conn = state.pool.get().await.unwrap();
+
+    // 1,000 series x 10 issues (10,000 issues) owned by the reader.
+    conn.batch_execute(
+        "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+         SELECT n, $1, 'Series ' || n, 5, n, 'active', NOW() FROM generate_series(1, 1000) n",
+        &[&user_id],
+    )
+    .await
+    .unwrap();
+    conn.batch_execute(
+        "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+         SELECT n * 10 + p, n, p::text,
+                CASE WHEN p <= 6 THEN 'read' ELSE 'unread' END, NOW(), p
+         FROM generate_series(1, 1000) n, generate_series(0, 9) p",
+        &[],
+    )
+    .await
+    .unwrap();
+
+    // One credited creator spread across the library, rated on half of them.
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES ('comicvine','issue','cv-bytes-100',$1,NOW(),NOW()) RETURNING id",
+            &[&json!({"creator_credits":[{"id":100,"name":"Bytes Writer","role":"writer"}]} )],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    for thread in 1..=50i32 {
+        let issue_id = thread * 10 + 1;
+        conn.execute(
+            "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', NOW(), NOW())",
+            &[&issue_id, &identity],
+        )
+        .await
+        .unwrap();
+        if thread % 2 == 0 {
+            rate(&conn, user_id, thread, issue_id, 4.0).await;
+        }
+    }
+
+    let request = Request::builder()
+        .method("GET")
+        .uri("/api/v2/creators/summaries?keys=creator:100")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"))
+        .body(Body::empty())
+        .unwrap();
+
+    let (response, bytes) = measure(router(state.clone()).oneshot(request)).await;
+    assert_eq!(response.status(), StatusCode::OK, "summaries request failed");
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    let summary = &body["summaries"]["creator:100"];
+    assert_eq!(summary["ratings_count"], 25, "{body:?}");
+    assert_eq!(summary["average_rating"], 4.0, "{body:?}");
+    assert!(summary["read_unrated_count"].as_i64().unwrap() > 0, "{body:?}");
+    assert!(summary["upcoming_count"].as_i64().unwrap() > 0, "{body:?}");
+    assert!(
+        bytes <= SNAPSHOT_BYTE_BUDGET,
+        "summaries transferred {bytes} bytes, over the {SNAPSHOT_BYTE_BUDGET} byte budget"
+    );
 }
