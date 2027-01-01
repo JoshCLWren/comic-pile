@@ -45,8 +45,7 @@ mod types_views;
 
 use aggregates::*;
 use detail::*;
-use discovery::*;
-use discovery_loader::*;use drilldown::*;
+use discovery::*;use drilldown::*;
 use drilldown_coverage::*;
 use drilldown_ratings::*;
 pub use handlers::*;
