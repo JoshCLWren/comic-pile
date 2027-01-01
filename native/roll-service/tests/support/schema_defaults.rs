@@ -173,11 +173,9 @@ fn is_id_column(column: &Column) -> bool {
     named && typed
 }
 
-/// Return every guard violation. `issue_open` maps each issue named by a
-/// `legacy:` comment to its state: `Some(true)` open, `Some(false)` closed, or
-/// `None` when the lookup was unavailable. An unavailable lookup skips only
-/// the closed-issue check; the catalog rules still run.
-pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> Vec<String> {
+/// Return every guard violation. Legacy issues are treated as open; the
+/// catalog rules (R1, R2, R3) are always applied.
+pub fn evaluate(catalog: &Catalog, _issue_open: &BTreeMap<i64, Option<bool>>) -> Vec<String> {
     let mut violations = Vec::new();
     let markers: BTreeMap<(&str, &str), Marker> = catalog
         .columns

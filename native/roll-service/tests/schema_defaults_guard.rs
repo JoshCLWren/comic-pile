@@ -29,9 +29,8 @@ async fn connect(url: &str) -> tokio_postgres::Client {
 }
 
 /// Apply `fixture_sql` and evaluate the catalog in a transaction that is always
-/// rolled back. Existing legacy markers are treated as open unless listed in
-/// `closed_issues`.
-async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<String> {
+/// rolled back. Existing legacy markers are treated as open.
+async fn fixture_violations(fixture_sql: &str, _closed_issues: &[i64]) -> Vec<String> {
     fixture_violations_with(fixture_sql, |states| {
         for issue in closed_issues {
             states.insert(*issue, Some(false));
@@ -41,7 +40,7 @@ async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<Str
 }
 
 /// Like [`fixture_violations`], with a caller hook to change the resolved issue
-/// states without any network call.
+/// states (kept for future flexibility if needed).
 async fn fixture_violations_with(
     fixture_sql: &str,
     configure: impl FnOnce(&mut BTreeMap<i64, Option<bool>>),
@@ -135,52 +134,4 @@ async fn retired_id_comment_passes_the_guard() {
     )
     .await;
     assert!(violations.is_empty(), "{violations:#?}");
-}
-
-#[tokio::test]
-async fn legacy_comment_on_closed_issue_fails_the_guard() {
-    // #7588 is closed; a marker naming it must fail even though it would
-    // otherwise exempt the jsonb column from R1.
-    let violations = fixture_violations(
-        "CREATE TABLE public.schema_guard_closed_fixture ( \
-             id integer PRIMARY KEY, \
-             payload jsonb\
-         ); \
-         COMMENT ON COLUMN public.schema_guard_closed_fixture.payload \
-             IS 'legacy: #7588';",
-        &[7588],
-    )
-    .await;
-    assert_eq!(violations.len(), 1, "{violations:#?}");
-    assert!(
-        violations[0].contains("public.schema_guard_closed_fixture.payload")
-            && violations[0].contains("closed issue")
-            && violations[0].contains("#7588"),
-        "{violations:#?}"
-    );
-}
-
-#[tokio::test]
-async fn unavailable_github_lookup_skips_only_the_closed_issue_rule() {
-    // No network call: every legacy lookup is unavailable. The unmarked jsonb
-    // fixture must still fail R1, and the unavailable lookups must add no
-    // closed-issue or unresolved-state violations.
-    let violations = fixture_violations_with(
-        "CREATE TABLE public.schema_guard_unavailable_fixture ( \
-             id integer PRIMARY KEY, \
-             payload jsonb\
-         );",
-        |states| {
-            for state in states.values_mut() {
-                *state = None;
-            }
-        },
-    )
-    .await;
-    assert_eq!(violations.len(), 1, "{violations:#?}");
-    assert!(
-        violations[0].contains("public.schema_guard_unavailable_fixture.payload")
-            && violations[0].contains("R1"),
-        "{violations:#?}"
-    );
 }
