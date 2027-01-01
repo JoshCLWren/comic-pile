@@ -194,7 +194,23 @@ pub(super) fn build_discoveries(library: &CreatorLibrary) -> CreatorDiscoveryRes
         .into_iter()
         .filter_map(|creator_id| discovery_profile(library, creator_id))
         .collect();
+    let rated_ids: HashSet<i64> = library.ratings.keys().copied().collect();
+    let with_metadata = rated_ids
+        .iter()
+        .filter(|id| library.metadata_issues.contains(id))
+        .count() as i64;
+    let coverage = CreatorDiscoveryCoverage {
+        rated_issues_total: rated_ids.len() as i64,
+        rated_issues_with_creator_metadata: with_metadata,
+        ratings_complete: with_metadata >= rated_ids.len() as i64,
+    };
+    build_discovery_response(profiles, coverage)
+}
 
+pub(super) fn build_discovery_response(
+    profiles: Vec<DiscoveryProfile>,
+    coverage: CreatorDiscoveryCoverage,
+) -> CreatorDiscoveryResponse {
     let mut consistently_loved: Vec<(f64, f64, i64, String, CreatorDiscoveryEntry)> = Vec::new();
     let mut polarizing: Vec<(f64, f64, i64, String, CreatorDiscoveryEntry)> = Vec::new();
     let mut most_read: Vec<(i64, f64, String, CreatorDiscoveryEntry)> = Vec::new();
@@ -316,51 +332,45 @@ pub(super) fn build_discoveries(library: &CreatorLibrary) -> CreatorDiscoveryRes
                 entry,
             ));
         }
-        if profile.trend_points.len() >= TREND_MIN_SAMPLE {
-            let midpoint = profile.trend_points.len() / 2;
-            let earlier: Vec<f64> = profile.trend_points[..midpoint]
-                .iter()
-                .map(|point| point.2)
-                .collect();
-            let recent: Vec<f64> = profile.trend_points[midpoint..]
-                .iter()
-                .map(|point| point.2)
-                .collect();
-            let earlier_average = round2(mean(&earlier));
-            let recent_average = round2(mean(&recent));
-            let delta = round2(recent_average - earlier_average);
-            if delta.abs() >= TREND_MIN_DELTA {
-                let mut entry = discovery_entry(
-                    profile,
-                    vec![
-                        reason(
-                            "trend_delta",
-                            "change in average",
-                            delta.abs(),
-                            TREND_MIN_DELTA,
-                            "gte",
-                        ),
-                        reason(
-                            "trend_sample_count",
-                            "dated rated issues",
-                            profile.trend_points.len() as f64,
-                            TREND_MIN_SAMPLE as f64,
-                            "gte",
-                        ),
-                    ],
-                );
-                entry.trend_direction =
-                    Some(if delta > 0.0 { "warmed" } else { "cooled" }.to_string());
-                entry.earlier_average_rating = Some(earlier_average);
-                entry.recent_average_rating = Some(recent_average);
-                entry.trend_delta = Some(delta);
-                entry.trend_sample_count = profile.trend_points.len() as i64;
-                trend.push((
-                    -delta.abs(),
-                    profile.trend_points.len(),
-                    profile.key.clone(),
-                    entry,
-                ));
+        if profile.trend_sample_count as usize >= TREND_MIN_SAMPLE {
+            if let (Some(earlier_average), Some(recent_average)) = (
+                profile.trend_earlier_average,
+                profile.trend_recent_average,
+            ) {
+                let delta = round2(recent_average - earlier_average);
+                if delta.abs() >= TREND_MIN_DELTA {
+                    let mut entry = discovery_entry(
+                        profile,
+                        vec![
+                            reason(
+                                "trend_delta",
+                                "change in average",
+                                delta.abs(),
+                                TREND_MIN_DELTA,
+                                "gte",
+                            ),
+                            reason(
+                                "trend_sample_count",
+                                "dated rated issues",
+                                profile.trend_sample_count as f64,
+                                TREND_MIN_SAMPLE as f64,
+                                "gte",
+                            ),
+                        ],
+                    );
+                    entry.trend_direction =
+                        Some(if delta > 0.0 { "warmed" } else { "cooled" }.to_string());
+                    entry.earlier_average_rating = Some(earlier_average);
+                    entry.recent_average_rating = Some(recent_average);
+                    entry.trend_delta = Some(delta);
+                    entry.trend_sample_count = profile.trend_sample_count;
+                    trend.push((
+                        -delta.abs(),
+                        profile.trend_sample_count as usize,
+                        profile.key.clone(),
+                        entry,
+                    ));
+                }
             }
         }
     }
