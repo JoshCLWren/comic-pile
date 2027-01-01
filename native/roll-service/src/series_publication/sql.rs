@@ -23,6 +23,22 @@ WITH batch AS (
       ON s.thread_id = m.thread_id AND s.external_identity_id = ei.id
     WHERE t.user_id = $1 AND m.status = 'confirmed'
       AND ei.provider = 'comicvine' AND ei.entity_type = 'series'
+      AND ($4::bool OR NOT COALESCE((
+          (s.match_state <> 'matched' AND s.fallback_activity = 'inactive'
+           AND (s.fallback_source = 'owner_confirmed'
+                OR s.fallback_newest_store_date <= $3::date - 653))
+          OR (s.match_state = 'matched'
+              AND lower(btrim(s.provider_status)) IN ('cancelled', 'canceled', 'complete', 'completed'))
+      ) AND NOT EXISTS (
+          SELECT 1 FROM comicvine_volumes cv
+          JOIN comicvine_issues ci ON ci.volume_comicvine_id = cv.comicvine_id
+          WHERE cv.external_identity_id = ei.id
+            AND COALESCE(ci.store_date,
+                         CASE WHEN ci.cover_date <= $3::date THEN ci.cover_date END) > $3::date - 653
+            AND COALESCE(ci.store_date,
+                         CASE WHEN ci.cover_date <= $3::date THEN ci.cover_date END)
+                 > COALESCE(s.fallback_newest_store_date, $3::date - 653)
+      ), false))
     ORDER BY s.checked_at ASC NULLS FIRST, ei.id, m.thread_id
     LIMIT $2
 )
@@ -51,53 +67,7 @@ LEFT JOIN LATERAL (
         FROM comicvine_issues ci
         JOIN comicvine_volumes cv ON cv.comicvine_id = ci.volume_comicvine_id
         WHERE cv.external_identity_id = b.identity_id
-        GROUP BY CASE WHEN btrim(ci.issue_number) ~ '^[0-9]+
-                 CASE WHEN NULLIF(btrim(ci.issue_number), '') IS NULL THEN ci.comicvine_id END
-    ) releases
-) d ON true
-ORDER BY b.checked_at ASC NULLS FIRST, b.identity_id, b.thread_id
-"#;
-
-pub(super) const UPSERT_SQL: &str = r#"
-INSERT INTO series_publication_status (
-  thread_id, external_identity_id, provider, match_state, metron_series_id,
-  provider_status, year_end, issue_count, series_type, provider_modified_at,
-  next_issue_number, next_store_date, next_foc_date,
-  fallback_activity, fallback_source, fallback_newest_store_date,
-  fallback_gap_days, checked_at, updated_at
-) VALUES (
-  $1, $2, 'metron', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-  $13, 'comicvine_release_gap', $14, $15, $16, NOW()
-)
-ON CONFLICT (thread_id, external_identity_id) DO UPDATE SET
-  provider = EXCLUDED.provider,
-  match_state = EXCLUDED.match_state,
-  metron_series_id = EXCLUDED.metron_series_id,
-  provider_status = EXCLUDED.provider_status,
-  year_end = EXCLUDED.year_end,
-  issue_count = EXCLUDED.issue_count,
-  series_type = EXCLUDED.series_type,
-  provider_modified_at = EXCLUDED.provider_modified_at,
-  next_issue_number = EXCLUDED.next_issue_number,
-  next_store_date = EXCLUDED.next_store_date,
-  next_foc_date = EXCLUDED.next_foc_date,
-  fallback_activity = EXCLUDED.fallback_activity,
-  fallback_source = EXCLUDED.fallback_source,
-  fallback_newest_store_date = EXCLUDED.fallback_newest_store_date,
-  fallback_gap_days = EXCLUDED.fallback_gap_days,
-  checked_at = EXCLUDED.checked_at,
-  updated_at = NOW()
-WHERE series_publication_status.match_state <> 'matched'
-   OR EXCLUDED.match_state = 'matched'
-"#;
-
-/// Advance the rotation cursor for a row the batch considered but did not
-/// rewrite, without changing any provider field.
-pub(super) const TOUCH_SQL: &str = r#"
-UPDATE series_publication_status SET checked_at = NOW(), updated_at = NOW()
-WHERE thread_id = $1 AND external_identity_id = $2
-"#;
-
+        GROUP BY CASE WHEN btrim(ci.issue_number) ~ '^[0-9]+$'
                       THEN COALESCE(NULLIF(ltrim(btrim(ci.issue_number), '0'), ''), '0')
                       ELSE NULLIF(lower(btrim(ci.issue_number)), '') END,
                  CASE WHEN NULLIF(btrim(ci.issue_number), '') IS NULL THEN ci.comicvine_id END
@@ -135,8 +105,11 @@ ON CONFLICT (thread_id, external_identity_id) DO UPDATE SET
   fallback_gap_days = EXCLUDED.fallback_gap_days,
   checked_at = EXCLUDED.checked_at,
   updated_at = NOW()
-WHERE series_publication_status.match_state <> 'matched'
-   OR EXCLUDED.match_state = 'matched'
+WHERE EXCLUDED.match_state = 'matched'
+   OR (series_publication_status.match_state <> 'matched'
+       AND (series_publication_status.fallback_source IS DISTINCT FROM 'owner_confirmed'
+            OR (EXCLUDED.fallback_activity = 'active'
+                AND EXCLUDED.fallback_newest_store_date > series_publication_status.fallback_newest_store_date)))
 "#;
 
 /// Advance the rotation cursor for a row the batch considered but did not
