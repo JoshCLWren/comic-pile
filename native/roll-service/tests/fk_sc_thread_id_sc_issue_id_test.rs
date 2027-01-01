@@ -128,7 +128,8 @@ async fn fk_sc_thread_id_sc_issue_id_migration_test() {
             &[],
         )
         .await
-        .expect("check thread_id comment");
+        .expect("check thread_id comment")
+        .get(0);
     assert_eq!(has_thread_comment, 0, "legacy sc_thread_id comment should be removed");
 
     let has_issue_comment: i64 = conn
@@ -139,6 +140,7 @@ async fn fk_sc_thread_id_sc_issue_id_migration_test() {
             &[],
         )
         .await
-        .expect("check issue_id comment");
+        .expect("check issue_id comment")
+        .get(0);
     assert_eq!(has_issue_comment, 0, "legacy sc_issue_id comment should be removed");
 }
