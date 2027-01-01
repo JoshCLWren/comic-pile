@@ -60,6 +60,13 @@ async fn purge_removes_linked_snapshots_events_and_order_items() {
                     RAISE EXCEPTION 'unexpected recommendation schema after retirement';
                 END IF;
 
+                IF to_regclass('public.metron_series_facts') IS NOT NULL
+                   OR to_regclass('public.migration_data_deletion_audit') IS NOT NULL
+                   OR to_regclass('public.metron_issue_facts') IS NULL
+                   OR to_regclass('public.series_publication_status') IS NULL THEN
+                    RAISE EXCEPTION 'unexpected schema after removing unused tables';
+                END IF;
+
                 FOREACH owner_id IN ARRAY ARRAY[51001, 51002] LOOP
                     INSERT INTO users (id, username, created_at)
                     VALUES (owner_id, 'purge-test-' || owner_id, now());
