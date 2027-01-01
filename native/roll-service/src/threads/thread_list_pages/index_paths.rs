@@ -21,6 +21,7 @@ async fn completed_queue_page_uses_reader_indexes() {
         sort: "title".into(),
         search: "saga".into(),
         browse: QueueBrowseFilter::All,
+        tags: Vec::new(),
         values: vec!["Saga".into(), "42".into()],
     };
     for cursor in [None, Some(&cursor)] {
@@ -31,6 +32,7 @@ async fn completed_queue_page_uses_reader_indexes() {
             candidates: Vec::new(),
             upcoming_thread_ids: Vec::new(),
             blocked_thread_ids: Vec::new(),
+            tag_ids: Vec::new(),
         };
         let (sql, params) = prepare(
             owner,
