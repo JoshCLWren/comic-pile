@@ -1118,7 +1118,7 @@ BEGIN
         'issue_number', e.issue_number,
         'recommendation_reason_codes', to_jsonb(e.recommendation_reason_codes),
         'source_roll_event_id', e.source_roll_event_id,
-        'recommendation_context', COALESCE(rec_ctx, e.recommendation_context),
+        'recommendation_context', COALESCE(rec_ctx, e.recommendation_context::jsonb),
         'context', e.context,
         'rolling_recommendation_context', rolling_ctx,
         'user_id', e.user_id,
