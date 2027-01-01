@@ -745,28 +745,12 @@ fn state_from_url(url: &str, pool_size: usize, register_budget: bool) -> AppStat
     test_app_state(config)
 }
 
-#[cfg(test)]
-static ADMIN_STATE: tokio::sync::OnceCell<std::sync::Arc<AppState>> =
-    tokio::sync::OnceCell::const_new();
 static SCHEMA_READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 
-/// Connections the admin pool needs: one is enough because every admin
-/// operation runs exactly once per process, guarded by [`SCHEMA_READY`] and
-/// [`PROVISIONED`], rather than once per test.
 #[cfg(test)]
-const ADMIN_POOL_SIZE: usize = 1;
-
-/// Admin pool: provisions the test role and runs test DDL in tests.
+mod admin_pool;
 #[cfg(test)]
-pub(crate) async fn admin_state() -> Option<std::sync::Arc<AppState>> {
-    let url = admin_url()?;
-    let state = ADMIN_STATE
-        .get_or_init(
-            || async move { std::sync::Arc::new(state_from_url(&url, ADMIN_POOL_SIZE, false)) },
-        )
-        .await;
-    Some(state.clone())
-}
+pub(crate) use admin_pool::admin_state;
 
 /// Apply the Alembic fixture once per process, however many tests start at once.
 async fn ensure_canonical_schema() {
