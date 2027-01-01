@@ -4,6 +4,7 @@
 //! The FK preserves event rows when their referenced thread or issue is deleted,
 //! dropping only the dead link. Legacy: #7598 comments are removed after FK addition.
 
+use comicpile_roll_service::db;
 use comicpile_roll_service::test_support;
 
 const MIGRATION_SQL: &str = include_str!("../../migrate/migrations/U1798824529__fk_event_rec_ctx_sc_ids.sql");
@@ -12,7 +13,7 @@ const MIGRATION_SQL: &str = include_str!("../../migrate/migrations/U1798824529__
 async fn fk_sc_thread_id_sc_issue_id_migration_test() {
     let state = test_support::test_state(1).await.expect("test database");
     let _guard = test_support::reset_for_test(&state).await;
-    let conn = test_support::checkout(&state).await.expect("connection");
+    let conn = db::checkout(&state).await.expect("connection");
 
     // Verify columns exist and sc_thread_id is currently NOT NULL (migration must handle this)
     let rows = conn
