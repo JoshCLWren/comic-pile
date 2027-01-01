@@ -238,8 +238,14 @@ async fn thousand_series_affinity_within_db_bytes_budget_on_warm_tls() {
     assert_eq!(status, StatusCode::OK, "{warm_body:?}");
     let (warm_again, status, _) = measured_affinity(&state, &token, &csrf, TARGET_ISSUE).await;
     assert_eq!(status, StatusCode::OK);
-    test_support::db_transfer::assert_wire_budget("affinity baseline (cold)", cold);
-    test_support::db_transfer::assert_wire_budget("affinity baseline (warm)", warm);
+    comicpile_roll_service::test_support::db_transfer::assert_wire_budget(
+        "affinity baseline (cold)",
+        cold,
+    );
+    comicpile_roll_service::test_support::db_transfer::assert_wire_budget(
+        "affinity baseline (warm)",
+        warm,
+    );
     assert_eq!(warm, warm_again, "warm reads repeat exactly: cold={cold}");
     eprintln!(
         "#8357 affinity fixture=1000 series: cold={cold} warm={warm} budget=100000"
@@ -252,7 +258,7 @@ async fn thousand_series_affinity_within_db_bytes_budget_on_warm_tls() {
         measured_affinity(&state, &token, &csrf, TARGET_ISSUE).await;
     assert_eq!(status, StatusCode::OK, "{grown_body:?}");
     assert_eq!(body, grown_body, "unrated growth must not change the result");
-    test_support::db_transfer::assert_wire_budget("affinity after unrelated growth", grown);
+        test_support::db_transfer::assert_wire_budget("affinity after unrelated growth", grown);
     assert!(
         grown <= warm + 1024,
         "unrated growth inflated transfer: warm={warm} grown={grown} cold={cold}"
