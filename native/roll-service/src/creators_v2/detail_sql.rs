@@ -40,16 +40,20 @@ use sea_orm::FromRow;
              c.cover_id,
              c.cover_index,
              c.read_status,
-             (SELECT COUNT(*) FROM works w WHERE w.creator_id = c.id) AS work_count,
-             (SELECT AVG(r.rating) FROM ratings r WHERE r.creator_id = c.id) AS avg_rating,
-             (SELECT MAX(r.rating) FROM ratings r WHERE r.creator_id = c.id) AS latest_rating,
-             (SELECT COUNT(DISTINCT r.rating) FROM ratings r WHERE r.creator_id = c.id AND r.rating >= 4) AS high_rating_count,
-             (SELECT COUNT(DISTINCT r.rating) FROM ratings r WHERE r.creator_id = c.id AND r.rating < 4) AS low_rating_count,
-             (SELECT 1 FROM creators cr WHERE cr.id = c.id AND cr.read_status = 'read') AS read_count,
-             (SELECT 1 FROM creators cr WHERE cr.id = c.id AND cr.read_status = 'upcoming') AS upcoming_count,
-             CASE WHEN c.cover_id IS NOT NULL THEN 1 ELSE 0 END AS cover_count
+             COUNT(w.id) AS work_count,
+             AVG(r.rating) AS avg_rating,
+             MAX(cr.rating) AS latest_rating,
+             COUNT(DISTINCT CASE WHEN r.rating >= 4 THEN 1 END) AS high_rating_count,
+             COUNT(DISTINCT CASE WHEN r.rating < 4 THEN 1 END) AS low_rating_count,
+             COUNT(DISTINCT CASE WHEN c.read_status = 'read' THEN 1 END) AS read_count,
+             COUNT(DISTINCT CASE WHEN c.read_status = 'upcoming' THEN 1 END) AS upcoming_count,
+             COUNT(DISTINCT CASE WHEN c.cover_id IS NOT NULL THEN 1 END) AS cover_count
          FROM creators c
+         LEFT JOIN works w ON w.creator_id = c.id
+         LEFT JOIN ratings r ON r.creator_id = c.id
+         LEFT JOIN covers cr ON cr.id = c.cover_id
          WHERE c.id = $1
+         GROUP BY c.id, c.name, c.alias, c.owner_id, c.rating_sum, c.rating_count, c.cover_id, c.cover_index, c.read_status
          "#,
          creator_id
      )
