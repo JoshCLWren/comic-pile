@@ -391,7 +391,7 @@ async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres()
         .expect("seed authored prerequisite");
     drop(connection);
 
-    let (response, bytes) = test_support::measure_wire(reading_graph(
+    let (response, bytes) = measure_wire(reading_graph(
         State(state.clone()),
         AuthenticatedUser::for_test(9101),
     ))
