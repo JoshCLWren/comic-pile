@@ -313,6 +313,21 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
     let _guard = test_support::reset_for_test(&state).await;
     let conn = db::checkout(&state).await.expect("connection");
 
+    // The canonical schema already applied release 2 (dropped the JSON column),
+    // so add it back to simulate the pre-release-2 shape.
+    conn.execute(
+        "ALTER TABLE public.events ADD COLUMN recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "ALTER TABLE public.reader_history_events_archive ADD COLUMN recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+
     // Apply release 1 first (which keeps JSON columns)
     conn.batch_execute(
         include_str!("../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql")
