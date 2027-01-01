@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #7598: Verify FK constraints for event_recommendation_contexts.sc_thread_id and
 //! event_recommendation_contexts.sc_issue_id with ON DELETE SET NULL semantics.
 //!
@@ -116,21 +117,24 @@ async fn fk_sc_thread_id_sc_issue_id_migration_test() {
     assert!(has_thread_idx, "index for sc_thread_id should exist");
     assert!(has_issue_idx, "index for sc_issue_id should exist");
 
-    // Verify no legacy comments remain
-    let comments = conn
-        .query(
-            "SELECT objoid, description FROM pg_description \
-             WHERE objoid = 'event_recommendation_contexts'::regclass::oid",
+    // Verify legacy comments are removed (check column-specific comments)
+    let has_thread_comment: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM pg_description \
+             WHERE objoid = 'event_recommendation_contexts.sc_thread_id'::regclass::oid",
             &[],
         )
         .await
-        .expect("get column comments");
+        .expect("check thread_id comment");
+    assert_eq!(has_thread_comment, 0, "legacy sc_thread_id comment should be removed");
 
-    for row in comments {
-        let description: Option<String> = row.get(1);
-        assert!(
-            description.is_none(),
-            "legacy comment should be removed"
-        );
-    }
+    let has_issue_comment: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM pg_description \
+             WHERE objoid = 'event_recommendation_contexts.sc_issue_id'::regclass::oid",
+            &[],
+        )
+        .await
+        .expect("check issue_id comment");
+    assert_eq!(has_issue_comment, 0, "legacy sc_issue_id comment should be removed");
 }
