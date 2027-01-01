@@ -178,7 +178,10 @@ fn lex(text: &str) -> (Vec<StrLiteral>, Vec<String>) {
                 for b in &mut blank[i..=j] {
                     *b = true;
                 }
-                out.push(StrLiteral { start_line, content });
+                out.push(StrLiteral {
+                    start_line,
+                    content,
+                });
                 i = j + 1;
             } else {
                 break;
@@ -258,7 +261,9 @@ fn cfg_test_module_ranges(masked: &[String]) -> Vec<(usize, usize)> {
             }
             k += 1;
         }
-        let Some((open_line, open_pos)) = open else { continue };
+        let Some((open_line, open_pos)) = open else {
+            continue;
+        };
         let mut depth = 0i32;
         let mut close = None;
         'outer: for m in open_line..masked.len() {
@@ -402,7 +407,10 @@ fn scan_source(text: &str) -> Vec<Hit> {
             .lines()
             .position(|l| l.contains("metadata_json"))
             .unwrap_or(0);
-        hits.push((lit.start_line + offset, lines[lit.start_line + offset - 1].to_string()));
+        hits.push((
+            lit.start_line + offset,
+            lines[lit.start_line + offset - 1].to_string(),
+        ));
     }
     hits
 }
@@ -426,7 +434,9 @@ fn scan_tree() -> Vec<(String, Hit)> {
     let mut stack = vec![src_root];
     let mut files: Vec<PathBuf> = Vec::new();
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -442,7 +452,9 @@ fn scan_tree() -> Vec<(String, Hit)> {
         if is_guard_source(path) || is_test_file(path) {
             continue;
         }
-        let Ok(text) = fs::read_to_string(path) else { continue };
+        let Ok(text) = fs::read_to_string(path) else {
+            continue;
+        };
         let rel = path
             .strip_prefix(Path::new(env!("CARGO_MANIFEST_DIR")))
             .unwrap_or(path)
