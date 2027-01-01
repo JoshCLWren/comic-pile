@@ -87,7 +87,7 @@ describe('DrilldownIssueList', () => {
     expect(screen.getByText('No issues found for this metric.')).toBeInTheDocument()
   })
 
-  it('links each issue to its thread with rating and role context', () => {
+  it('links each issue to its thread with a compact trigger and disclosed role context (#8278)', () => {
     render(
       <MemoryRouter>
         <DrilldownIssueList
@@ -111,11 +111,49 @@ describe('DrilldownIssueList', () => {
     // Metric drilldown rows deep-link to the exact canonical issue (#3626).
     expect(links[0].getAttribute('href')).toBe('/thread/7?issue=11#issue-11')
     expect(links[1].getAttribute('href')).toBe('/thread/7?issue=12#issue-12')
-    expect(screen.getByText('4.5 / 5')).toBeInTheDocument()
-    expect(screen.getByText('writer')).toBeInTheDocument()
-    expect(screen.getByText('Read')).toBeInTheDocument()
-    expect(screen.getByText('Unread')).toBeInTheDocument()
-    expect(screen.getByText('No stored effective rating')).toBeInTheDocument()
+    expect(links[0]).toHaveClass('min-h-11')
+
+    // The shared trigger owns identity, read state and rating once.
+    const readTrigger = screen.getByRole('button', { name: 'Reading and ComicVine match actions for Writer Book #1' })
+    expect(readTrigger).toHaveTextContent('Read · Rated 4.5 · Read / Rate / Match')
+    expect(readTrigger).toHaveClass('min-h-11')
+    const unreadTrigger = screen.getByRole('button', { name: 'Reading and ComicVine match actions for Writer Book #2' })
+    expect(unreadTrigger).toHaveTextContent('Unread · Read / Rate / Match')
+    expect(screen.queryByText('4.5 / 5')).not.toBeInTheDocument()
+    expect(screen.queryByText('Read', { exact: true })).not.toBeInTheDocument()
+    expect(screen.queryByText('Unread', { exact: true })).not.toBeInTheDocument()
+    expect(screen.queryByText('writer')).not.toBeInTheDocument()
+    expect(screen.queryByText('No stored effective rating')).not.toBeInTheDocument()
+
+    const toggles = screen.getAllByRole('button', { name: /Show details for issue #/ })
+    expect(toggles).toHaveLength(2)
+    expect(toggles[0]).toHaveClass('min-h-11', 'sm:min-h-9')
+    expect(toggles[0]).toHaveAttribute('aria-expanded', 'false')
+    expect(toggles[0]).not.toHaveAttribute('aria-controls')
+    fireEvent.click(toggles[0])
+    const hideFirst = screen.getByRole('button', { name: 'Hide details for issue #1' })
+    expect(hideFirst).toHaveAttribute('aria-expanded', 'true')
+    const details = screen.getByTestId('drilldown-issue-details-11')
+    expect(hideFirst).toHaveAttribute('aria-controls', details.id)
+    expect(details).toHaveTextContent('writer')
+    expect(details).not.toHaveTextContent('No stored effective rating')
+    fireEvent.click(screen.getByRole('button', { name: 'Show details for issue #2' }))
+    expect(screen.getByTestId('drilldown-issue-details-12'))
+      .toHaveTextContent('No stored effective rating')
+  })
+
+  it('omits the Details disclosure when a row has no secondary evidence', () => {
+    render(
+      <MemoryRouter>
+        <DrilldownIssueList
+          issues={[makeIssue({ creator_roles: [], exclusion_reason: null, effective_rating_source: null })]}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Writer Book #1' }))
+      .toHaveTextContent('Read · Rated 4.5 · Read / Rate / Match')
+    expect(screen.queryByRole('button', { name: /details for issue #/ })).not.toBeInTheDocument()
   })
 })
 

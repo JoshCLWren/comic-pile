@@ -121,14 +121,14 @@ it('clears loaded issues and fetches the new thread after a route change', async
 
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#Saga 1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #Saga 1 in Saga' })).toBeInTheDocument())
 
   await user.click(screen.getByRole('button', { name: 'go to thread 2' }))
 
   await waitFor(() => expect(screen.getByText('Monstress')).toBeInTheDocument())
-  expect(screen.queryByText('#Saga 1')).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'Issue #Saga 1 in Saga' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#Monstress 1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #Monstress 1 in Monstress' })).toBeInTheDocument())
 
   expect(transport.calls('GET /api/v2/threads/1/issues')).toHaveLength(1)
   expect(transport.calls('GET /api/v2/threads/1/issues')[0]?.query.page_size).toEqual(['100'])
@@ -147,7 +147,7 @@ it('keys thread and issue caches per thread so stale issue responses never leak'
   await user.click(screen.getByRole('button', { name: 'go to thread 2' }))
   await waitFor(() => expect(screen.getByText('Monstress')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#Monstress 1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #Monstress 1 in Monstress' })).toBeInTheDocument())
 
   firstIssues.resolve({ data: issueResult(1) })
   await waitFor(() => expect(screen.queryByText('#Saga 1')).not.toBeInTheDocument())
