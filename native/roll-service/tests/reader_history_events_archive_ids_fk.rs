@@ -1,7 +1,7 @@
-// #8312: reader_history_events_archive id columns are immutable audit identities.
-//
-// Focused DB tests: archive rows survive deletion of every referenced live
-// subject, and every column carries 'archive-id' instead of 'legacy: #7598'.
+//! #8312: reader_history_events_archive id columns are immutable audit identities.
+//!
+//! Focused DB tests: archive rows survive deletion of every referenced live
+//! subject, and no #7598 legacy marker remains on the resolved columns.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -9,7 +9,7 @@ use comicpile_roll_service::db;
 use comicpile_roll_service::test_support;
 
 #[tokio::test]
-async fn reader_history_events_archive_has_no_legacy_marker() {
+async fn reader_history_events_archive_columns_have_no_legacy_7598_marker() {
     let state = test_support::test_state(1)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
@@ -29,15 +29,14 @@ async fn reader_history_events_archive_has_no_legacy_marker() {
         ("reader_history_events_archive", "undone_by_snapshot_id"),
         ("reader_history_events_archive", "session_id"),
     ];
-
     for (table, column) in legacy_columns {
         let comment: String = conn
             .query_one(
                 "SELECT COALESCE(col_description(c.oid, a.attnum), '') \
                  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-                 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (k.conkey) \
-                 WHERE n.nspname = 'public' AND c.relname = $1 AND a.attname = $2",
-                &[&table, &column],
+                 JOIN pg_attribute a ON a.attrelid = c.oid \
+                 WHERE n.nspname = $1 AND c.relname = $2 AND a.attname = $3",
+                &["public", &table, &column],
             )
             .await
             .unwrap()
