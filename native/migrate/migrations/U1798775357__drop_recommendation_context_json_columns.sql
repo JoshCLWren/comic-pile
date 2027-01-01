@@ -1,337 +1,29 @@
--- #8272 release 1 of 2: typed storage for events.recommendation_context.
+-- #8272 release 2 of 2: drop the recommendation_context JSON columns.
 --
--- Additive only: create typed tables, copy every stored JSON value into
--- them, and dual-write / dual-read them from the archive functions. The
--- JSON columns stay as the rollback copy until release 2 drops them.
---
--- Pinned source shape (build_recommendation_context in reading_effort.py):
---   v2: {context_version, selected_candidate, candidate_weights,
---        selected_weight, bandwidth, bandwidth_source, bandwidth_confidence,
---        random_bypass, balanced_neutrality, algorithm_version, control_mode}
---   v1: {context_version, selected_candidate} only.
--- selected_candidate keys: thread_id, issue_id, issue_number, effort_minutes,
---   effort_band, effort_source, effort_confidence, effort_sample_count.
--- candidate_weights entries: candidate_id, weight, reasons, factors.
---
--- Unknown keys/values are refused so no data is silently discarded.
+-- Release 1 (U1798775356) added typed tables, copied every stored JSON
+-- value into them, and made archiving and the archive row-json reader
+-- dual-write/dual-read the typed copy while the JSON columns stayed as the
+-- rollback copy. This release re-runs the copy, refuses to drop while any
+-- non-null JSON value lacks a typed row, drops both JSON columns, and makes
+-- the archive writer and row-json reader typed-only.
 
-CREATE TABLE IF NOT EXISTS public.event_recommendation_contexts (
-    event_id integer PRIMARY KEY REFERENCES public.events(id) ON DELETE CASCADE,
-    context_version integer NOT NULL,
-    sc_thread_id integer NOT NULL,
-    sc_issue_id integer,
-    sc_has_issue_number boolean NOT NULL DEFAULT false,
-    sc_issue_number text,
-    sc_has_effort_minutes boolean NOT NULL DEFAULT false,
-    sc_effort_minutes double precision,
-    sc_has_effort_band boolean NOT NULL DEFAULT false,
-    sc_effort_band text,
-    sc_has_effort_source boolean NOT NULL DEFAULT false,
-    sc_effort_source text,
-    sc_has_effort_confidence boolean NOT NULL DEFAULT false,
-    sc_effort_confidence double precision,
-    sc_has_effort_sample_count boolean NOT NULL DEFAULT false,
-    sc_effort_sample_count integer,
-    has_candidate_weights boolean NOT NULL DEFAULT false,
-    candidate_weights_is_null boolean NOT NULL DEFAULT true,
-    has_selected_weight boolean NOT NULL DEFAULT false,
-    selected_weight double precision,
-    has_bandwidth boolean NOT NULL DEFAULT false,
-    bandwidth text,
-    has_bandwidth_source boolean NOT NULL DEFAULT false,
-    bandwidth_source text,
-    has_bandwidth_confidence boolean NOT NULL DEFAULT false,
-    bandwidth_confidence double precision,
-    has_random_bypass boolean NOT NULL DEFAULT false,
-    random_bypass boolean,
-    has_balanced_neutrality boolean NOT NULL DEFAULT false,
-    balanced_neutrality boolean,
-    has_algorithm_version boolean NOT NULL DEFAULT false,
-    algorithm_version text,
-    has_control_mode boolean NOT NULL DEFAULT false,
-    control_mode text
-);
+SET LOCAL lock_timeout = '5s';
 
-CREATE TABLE IF NOT EXISTS public.event_recommendation_context_candidate_weights (
-    event_id integer NOT NULL,
-    position integer NOT NULL,
-    candidate_id integer NOT NULL,
-    weight double precision NOT NULL,
-    reasons text[] NOT NULL,
-    factors text[] NOT NULL,
-    CONSTRAINT event_rec_ctx_candidate_weights_pkey PRIMARY KEY (event_id, position),
-    CONSTRAINT event_rec_ctx_candidate_weights_event_fkey
-        FOREIGN KEY (event_id) REFERENCES public.event_recommendation_contexts(event_id)
-        ON DELETE CASCADE,
-    CONSTRAINT event_rec_ctx_candidate_weights_candidate_fkey
-        FOREIGN KEY (candidate_id) REFERENCES public.threads(id)
-        ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS ix_event_rec_ctx_candidate_weights_event
-    ON public.event_recommendation_context_candidate_weights USING btree (event_id);
-CREATE INDEX IF NOT EXISTS ix_event_rec_ctx_candidate_weights_candidate
-    ON public.event_recommendation_context_candidate_weights USING btree (candidate_id);
-
-CREATE TABLE IF NOT EXISTS public.reader_history_event_recommendation_contexts (
-    history_record_id bigint PRIMARY KEY REFERENCES public.reader_history_records(id) ON DELETE CASCADE,
-    context_version integer NOT NULL,
-    sc_thread_id integer NOT NULL,
-    sc_issue_id integer,
-    sc_has_issue_number boolean NOT NULL DEFAULT false,
-    sc_issue_number text,
-    sc_has_effort_minutes boolean NOT NULL DEFAULT false,
-    sc_effort_minutes double precision,
-    sc_has_effort_band boolean NOT NULL DEFAULT false,
-    sc_effort_band text,
-    sc_has_effort_source boolean NOT NULL DEFAULT false,
-    sc_effort_source text,
-    sc_has_effort_confidence boolean NOT NULL DEFAULT false,
-    sc_effort_confidence double precision,
-    sc_has_effort_sample_count boolean NOT NULL DEFAULT false,
-    sc_effort_sample_count integer,
-    has_candidate_weights boolean NOT NULL DEFAULT false,
-    candidate_weights_is_null boolean NOT NULL DEFAULT true,
-    has_selected_weight boolean NOT NULL DEFAULT false,
-    selected_weight double precision,
-    has_bandwidth boolean NOT NULL DEFAULT false,
-    bandwidth text,
-    has_bandwidth_source boolean NOT NULL DEFAULT false,
-    bandwidth_source text,
-    has_bandwidth_confidence boolean NOT NULL DEFAULT false,
-    bandwidth_confidence double precision,
-    has_random_bypass boolean NOT NULL DEFAULT false,
-    random_bypass boolean,
-    has_balanced_neutrality boolean NOT NULL DEFAULT false,
-    balanced_neutrality boolean,
-    has_algorithm_version boolean NOT NULL DEFAULT false,
-    algorithm_version text,
-    has_control_mode boolean NOT NULL DEFAULT false,
-    control_mode text
-);
-
-CREATE TABLE IF NOT EXISTS public.reader_history_event_recommendation_context_candidate_weights (
-    history_record_id bigint NOT NULL,
-    position integer NOT NULL,
-    candidate_id integer NOT NULL,
-    weight double precision NOT NULL,
-    reasons text[] NOT NULL,
-    factors text[] NOT NULL,
-    CONSTRAINT reader_history_event_rec_ctx_cw_pkey PRIMARY KEY (history_record_id, position),
-    CONSTRAINT reader_history_event_rec_ctx_cw_record_fkey
-        FOREIGN KEY (history_record_id) REFERENCES public.reader_history_event_recommendation_contexts(history_record_id)
-        ON DELETE CASCADE
-);
-
-COMMENT ON COLUMN public.reader_history_event_recommendation_context_candidate_weights.candidate_id IS 'legacy: #7598';
+COMMENT ON COLUMN public.event_recommendation_contexts.sc_thread_id
+    IS 'legacy: #7598';
+COMMENT ON COLUMN public.event_recommendation_contexts.sc_issue_id
+    IS 'legacy: #7598';
+COMMENT ON COLUMN public.reader_history_event_recommendation_contexts.sc_thread_id
+    IS 'legacy: #7598';
+COMMENT ON COLUMN public.reader_history_event_recommendation_contexts.sc_issue_id
+    IS 'legacy: #7598';
 
 DO $$
 DECLARE
-    bad_live bigint;
-    bad_archive bigint;
-    copied_live bigint := 0;
-    copied_archive bigint := 0;
+    missing_live bigint := 0;
+    missing_archive bigint := 0;
 BEGIN
-    -- Live events: refuse any non-null, non-json-null value that doesn't match
-    -- the pinned shape (no silent discard / no defaulting).
-    WITH normalized AS (
-        SELECT e.id,
-            CASE
-                WHEN jsonb_typeof(e.recommendation_context::jsonb) = 'string'
-                     AND left(ltrim((e.recommendation_context::jsonb) #>> '{}'), 1) = '{'
-                    THEN ((e.recommendation_context::jsonb) #>> '{}')::jsonb
-                ELSE e.recommendation_context::jsonb
-            END AS ctx
-        FROM public.events e
-        WHERE e.recommendation_context IS NOT NULL
-    ), bad AS (
-        SELECT n.id
-        FROM normalized n
-        WHERE jsonb_typeof(n.ctx) <> 'null'
-          AND (
-            jsonb_typeof(n.ctx) <> 'object'
-            OR NOT (n.ctx ? 'context_version')
-            OR jsonb_typeof(n.ctx -> 'context_version') <> 'number'
-            OR NOT (n.ctx ? 'selected_candidate')
-            OR jsonb_typeof(n.ctx -> 'selected_candidate') <> 'object'
-            -- top-level unknown keys
-            OR EXISTS (
-                SELECT 1 FROM jsonb_object_keys(n.ctx) AS k(key)
-                WHERE k.key NOT IN (
-                    'context_version','selected_candidate','candidate_weights','selected_weight',
-                    'bandwidth','bandwidth_source','bandwidth_confidence','random_bypass',
-                    'balanced_neutrality','algorithm_version','control_mode'
-                )
-            )
-            -- selected_candidate unknown keys / bad types
-            OR EXISTS (
-                SELECT 1 FROM jsonb_object_keys(n.ctx -> 'selected_candidate') AS k(key)
-                WHERE k.key NOT IN (
-                    'thread_id','issue_id','issue_number','effort_minutes','effort_band',
-                    'effort_source','effort_confidence','effort_sample_count'
-                )
-            )
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'thread_id')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'thread_id') <> 'number'
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'issue_id')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'issue_id') NOT IN ('number','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'issue_number')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'issue_number') NOT IN ('string','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_minutes')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_minutes') NOT IN ('number','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_band')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_band') NOT IN ('string','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_source')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_source') NOT IN ('string','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_confidence')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_confidence') NOT IN ('number','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_sample_count')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_sample_count') NOT IN ('number','null')
-            -- v2 field type checks when present
-            OR ((n.ctx ? 'candidate_weights') AND jsonb_typeof(n.ctx -> 'candidate_weights') NOT IN ('array','null'))
-            OR ((n.ctx ? 'selected_weight') AND jsonb_typeof(n.ctx -> 'selected_weight') NOT IN ('number','null'))
-            OR ((n.ctx ? 'bandwidth') AND jsonb_typeof(n.ctx -> 'bandwidth') NOT IN ('string','null'))
-            OR ((n.ctx ? 'bandwidth_source') AND jsonb_typeof(n.ctx -> 'bandwidth_source') NOT IN ('string','null'))
-            OR ((n.ctx ? 'bandwidth_confidence') AND jsonb_typeof(n.ctx -> 'bandwidth_confidence') NOT IN ('number','null'))
-            OR ((n.ctx ? 'random_bypass') AND jsonb_typeof(n.ctx -> 'random_bypass') NOT IN ('boolean','null'))
-            OR ((n.ctx ? 'balanced_neutrality') AND jsonb_typeof(n.ctx -> 'balanced_neutrality') NOT IN ('boolean','null'))
-            OR ((n.ctx ? 'algorithm_version') AND jsonb_typeof(n.ctx -> 'algorithm_version') NOT IN ('string','null'))
-            OR ((n.ctx ? 'control_mode') AND jsonb_typeof(n.ctx -> 'control_mode') NOT IN ('string','null'))
-            -- candidate_weights element validation
-            OR EXISTS (
-                SELECT 1
-                FROM jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(n.ctx -> 'candidate_weights') = 'array' THEN n.ctx -> 'candidate_weights' ELSE '[]'::jsonb END
-                ) AS cw(value)
-                WHERE jsonb_typeof(cw.value) <> 'object'
-                   OR EXISTS (
-                       SELECT 1 FROM jsonb_object_keys(cw.value) AS ck(key)
-                       WHERE ck.key NOT IN ('candidate_id','weight','reasons','factors')
-                   )
-                   OR NOT (cw.value ? 'candidate_id') OR jsonb_typeof(cw.value -> 'candidate_id') <> 'number'
-                   OR NOT (cw.value ? 'weight') OR jsonb_typeof(cw.value -> 'weight') <> 'number'
-                   OR NOT (cw.value ? 'reasons') OR jsonb_typeof(cw.value -> 'reasons') <> 'array'
-                   OR NOT (cw.value ? 'factors') OR jsonb_typeof(cw.value -> 'factors') <> 'array'
-                   OR EXISTS (SELECT 1 FROM jsonb_array_elements(cw.value -> 'reasons') r(v) WHERE jsonb_typeof(r.v) <> 'string')
-                   OR EXISTS (SELECT 1 FROM jsonb_array_elements(cw.value -> 'factors') f(v) WHERE jsonb_typeof(f.v) <> 'string')
-            )
-          )
-    )
-    SELECT count(*) INTO bad_live FROM bad;
-    IF bad_live > 0 THEN
-        RAISE EXCEPTION 'recommendation_context backfill refused: % live events rows hold a non-null value that does not match the pinned shape; nothing was copied', bad_live;
-    END IF;
-
-    -- Archive rows
-    WITH normalized AS (
-        SELECT a.history_record_id,
-            CASE
-                WHEN jsonb_typeof(a.recommendation_context::jsonb) = 'string'
-                     AND left(ltrim((a.recommendation_context::jsonb) #>> '{}'), 1) = '{'
-                    THEN ((a.recommendation_context::jsonb) #>> '{}')::jsonb
-                ELSE a.recommendation_context::jsonb
-            END AS ctx
-        FROM public.reader_history_events_archive a
-        WHERE a.recommendation_context IS NOT NULL
-    ), bad AS (
-        SELECT n.history_record_id
-        FROM normalized n
-        WHERE jsonb_typeof(n.ctx) <> 'null'
-          AND (
-            jsonb_typeof(n.ctx) <> 'object'
-            OR NOT (n.ctx ? 'context_version')
-            OR jsonb_typeof(n.ctx -> 'context_version') <> 'number'
-            OR NOT (n.ctx ? 'selected_candidate')
-            OR jsonb_typeof(n.ctx -> 'selected_candidate') <> 'object'
-            OR EXISTS (
-                SELECT 1 FROM jsonb_object_keys(n.ctx) AS k(key)
-                WHERE k.key NOT IN (
-                    'context_version','selected_candidate','candidate_weights','selected_weight',
-                    'bandwidth','bandwidth_source','bandwidth_confidence','random_bypass',
-                    'balanced_neutrality','algorithm_version','control_mode'
-                )
-            )
-            OR EXISTS (
-                SELECT 1 FROM jsonb_object_keys(n.ctx -> 'selected_candidate') AS k(key)
-                WHERE k.key NOT IN (
-                    'thread_id','issue_id','issue_number','effort_minutes','effort_band',
-                    'effort_source','effort_confidence','effort_sample_count'
-                )
-            )
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'thread_id')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'thread_id') <> 'number'
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'issue_id')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'issue_id') NOT IN ('number','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'issue_number')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'issue_number') NOT IN ('string','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_minutes')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_minutes') NOT IN ('number','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_band')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_band') NOT IN ('string','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_source')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_source') NOT IN ('string','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_confidence')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_confidence') NOT IN ('number','null')
-            OR NOT ((n.ctx -> 'selected_candidate') ? 'effort_sample_count')
-            OR jsonb_typeof((n.ctx -> 'selected_candidate') -> 'effort_sample_count') NOT IN ('number','null')
-            OR ((n.ctx ? 'candidate_weights') AND jsonb_typeof(n.ctx -> 'candidate_weights') NOT IN ('array','null'))
-            OR ((n.ctx ? 'selected_weight') AND jsonb_typeof(n.ctx -> 'selected_weight') NOT IN ('number','null'))
-            OR ((n.ctx ? 'bandwidth') AND jsonb_typeof(n.ctx -> 'bandwidth') NOT IN ('string','null'))
-            OR ((n.ctx ? 'bandwidth_source') AND jsonb_typeof(n.ctx -> 'bandwidth_source') NOT IN ('string','null'))
-            OR ((n.ctx ? 'bandwidth_confidence') AND jsonb_typeof(n.ctx -> 'bandwidth_confidence') NOT IN ('number','null'))
-            OR ((n.ctx ? 'random_bypass') AND jsonb_typeof(n.ctx -> 'random_bypass') NOT IN ('boolean','null'))
-            OR ((n.ctx ? 'balanced_neutrality') AND jsonb_typeof(n.ctx -> 'balanced_neutrality') NOT IN ('boolean','null'))
-            OR ((n.ctx ? 'algorithm_version') AND jsonb_typeof(n.ctx -> 'algorithm_version') NOT IN ('string','null'))
-            OR ((n.ctx ? 'control_mode') AND jsonb_typeof(n.ctx -> 'control_mode') NOT IN ('string','null'))
-            OR EXISTS (
-                SELECT 1
-                FROM jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(n.ctx -> 'candidate_weights') = 'array' THEN n.ctx -> 'candidate_weights' ELSE '[]'::jsonb END
-                ) AS cw(value)
-                WHERE jsonb_typeof(cw.value) <> 'object'
-                   OR EXISTS (
-                       SELECT 1 FROM jsonb_object_keys(cw.value) AS ck(key)
-                       WHERE ck.key NOT IN ('candidate_id','weight','reasons','factors')
-                   )
-                   OR NOT (cw.value ? 'candidate_id') OR jsonb_typeof(cw.value -> 'candidate_id') <> 'number'
-                   OR NOT (cw.value ? 'weight') OR jsonb_typeof(cw.value -> 'weight') <> 'number'
-                   OR NOT (cw.value ? 'reasons') OR jsonb_typeof(cw.value -> 'reasons') <> 'array'
-                   OR NOT (cw.value ? 'factors') OR jsonb_typeof(cw.value -> 'factors') <> 'array'
-                   OR EXISTS (SELECT 1 FROM jsonb_array_elements(cw.value -> 'reasons') r(v) WHERE jsonb_typeof(r.v) <> 'string')
-                   OR EXISTS (SELECT 1 FROM jsonb_array_elements(cw.value -> 'factors') f(v) WHERE jsonb_typeof(f.v) <> 'string')
-            )
-          )
-    )
-    SELECT count(*) INTO bad_archive FROM bad;
-    IF bad_archive > 0 THEN
-        RAISE EXCEPTION 'recommendation_context backfill refused: % archive rows hold a non-null value that does not match the pinned shape; nothing was copied', bad_archive;
-    END IF;
-
-    -- Refuse if any live candidate id would be lost because the referenced thread no longer exists.
-    IF EXISTS (
-        SELECT 1
-        FROM (
-            SELECT e.id,
-                CASE
-                    WHEN jsonb_typeof(e.recommendation_context::jsonb) = 'string'
-                         AND left(ltrim((e.recommendation_context::jsonb) #>> '{}'), 1) = '{'
-                        THEN ((e.recommendation_context::jsonb) #>> '{}')::jsonb
-                    ELSE e.recommendation_context::jsonb
-                END AS ctx
-            FROM public.events e
-            WHERE e.recommendation_context IS NOT NULL
-        ) n
-        CROSS JOIN LATERAL jsonb_array_elements(
-            CASE WHEN jsonb_typeof(n.ctx -> 'candidate_weights') = 'array' THEN n.ctx -> 'candidate_weights' ELSE '[]'::jsonb END
-        ) AS cw(value)
-        WHERE jsonb_typeof(n.ctx) = 'object'
-          AND jsonb_typeof(cw.value -> 'candidate_id') = 'number'
-          AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = ((cw.value ->> 'candidate_id')::double precision)::integer)
-    ) THEN
-        RAISE EXCEPTION 'recommendation_context backfill refused: a live candidate weight references a missing thread; nothing was copied';
-    END IF;
-
-    -- Copy live events
+    -- Re-run the release-1 copy for rows written after release 1.
     INSERT INTO public.event_recommendation_contexts (
         event_id, context_version,
         sc_thread_id, sc_issue_id, sc_has_issue_number, sc_issue_number,
@@ -425,9 +117,6 @@ BEGIN
       AND jsonb_typeof(n.ctx -> 'candidate_weights') = 'array'
     ON CONFLICT (event_id, position) DO NOTHING;
 
-    GET DIAGNOSTICS copied_live = ROW_COUNT;
-
-    -- Copy archive rows
     INSERT INTO public.reader_history_event_recommendation_contexts (
         history_record_id, context_version,
         sc_thread_id, sc_issue_id, sc_has_issue_number, sc_issue_number,
@@ -521,12 +210,37 @@ BEGIN
       AND jsonb_typeof(n.ctx -> 'candidate_weights') = 'array'
     ON CONFLICT (history_record_id, position) DO NOTHING;
 
-    GET DIAGNOSTICS copied_archive = ROW_COUNT;
-    RAISE NOTICE 'recommendation_context backfill: copied live context rows, copied % archive candidate-weight rows', copied_archive;
+    -- Refuse to drop if any non-null JSON value lacks a typed row.
+    SELECT count(*) INTO missing_live
+    FROM public.events e
+    WHERE e.recommendation_context IS NOT NULL
+      AND jsonb_typeof(e.recommendation_context::jsonb) <> 'null'
+      AND NOT EXISTS (
+          SELECT 1 FROM public.event_recommendation_contexts t WHERE t.event_id = e.id);
+    IF missing_live > 0 THEN
+        RAISE EXCEPTION
+            'refusing to drop events.recommendation_context: % live event(s) hold a non-null context with no typed row (#8272); run the copy first',
+            missing_live;
+    END IF;
+
+    SELECT count(*) INTO missing_archive
+    FROM public.reader_history_events_archive a
+    WHERE a.recommendation_context IS NOT NULL
+      AND jsonb_typeof(a.recommendation_context::jsonb) <> 'null'
+      AND NOT EXISTS (
+          SELECT 1 FROM public.reader_history_event_recommendation_contexts t WHERE t.history_record_id = a.history_record_id);
+    IF missing_archive > 0 THEN
+        RAISE EXCEPTION
+            'refusing to drop reader_history_events_archive.recommendation_context: % archive row(s) hold a non-null context with no typed row (#8272); run the copy first',
+            missing_archive;
+    END IF;
 END
 $$;
 
--- Dual-read/dual-write archive functions (release 1 keeps JSON columns).
+ALTER TABLE public.events DROP COLUMN recommendation_context;
+ALTER TABLE public.reader_history_events_archive DROP COLUMN recommendation_context;
+
+-- Typed-only archive functions (release 2: JSON columns dropped).
 CREATE OR REPLACE FUNCTION public.reader_history_archive_typed(
     p_history_id bigint,
     p_source_table text,
@@ -553,16 +267,17 @@ BEGIN
             issue_number_alias, global_issue_mapping_id, on_sale_date
         ) VALUES (
             p_history_id, p_reason, p_archived_at,
-            (p_row ->> 'id')::integer, (p_row ->> 'thread_id')::integer,
+            (SELECT i.id FROM public.issues i WHERE i.id = (p_row ->> 'id')::integer),
+            (SELECT t.id FROM public.threads t WHERE t.id = (p_row ->> 'thread_id')::integer),
             p_row ->> 'issue_number', p_row ->> 'status',
             (p_row ->> 'read_at')::timestamptz,
             (p_row ->> 'created_at')::timestamptz,
             (p_row ->> 'position')::integer,
-            (p_row ->> 'catalog_issue_id')::bigint,
-            (p_row ->> 'merged_into_issue_id')::integer,
+            (SELECT c.id FROM public.catalog_issues c WHERE c.id = (p_row ->> 'catalog_issue_id')::bigint),
+            (SELECT i.id FROM public.issues i WHERE i.id = (p_row ->> 'merged_into_issue_id')::integer),
             (p_row ->> 'merged_at')::timestamptz,
             p_row ->> 'issue_number_alias',
-            (p_row ->> 'global_issue_mapping_id')::integer,
+            (SELECT m.id FROM public.global_comicvine_issue_mappings m WHERE m.id = (p_row ->> 'global_issue_mapping_id')::integer),
             (p_row ->> 'on_sale_date')::date
         ) ON CONFLICT (history_record_id) DO NOTHING;
     ELSIF p_source_table = 'threads' THEN
@@ -576,7 +291,8 @@ BEGIN
             next_unread_issue_id, reading_progress
         ) VALUES (
             p_history_id, p_reason, p_archived_at,
-            (p_row ->> 'id')::integer, (p_row ->> 'user_id')::integer,
+            (SELECT t.id FROM public.threads t WHERE t.id = (p_row ->> 'id')::integer),
+            (SELECT u.id FROM public.users u WHERE u.id = (p_row ->> 'user_id')::integer),
             p_row ->> 'title', p_row ->> 'format', p_row ->> 'status',
             (p_row ->> 'queue_position')::integer,
             (p_row ->> 'queue_position_is_manual')::boolean,
@@ -587,18 +303,19 @@ BEGIN
             p_row ->> 'notes', (p_row ->> 'is_test')::boolean,
             (p_row ->> 'last_rating')::double precision,
             (p_row ->> 'last_activity_at')::timestamptz,
-            (p_row ->> 'catalog_series_id')::bigint,
-            (p_row ->> 'global_series_mapping_id')::integer,
-            (p_row ->> 'queue_exclusion_group_id')::integer,
+            (SELECT c.id FROM public.catalog_series c WHERE c.id = (p_row ->> 'catalog_series_id')::bigint),
+            (SELECT m.id FROM public.global_comicvine_series_mappings m WHERE m.id = (p_row ->> 'global_series_mapping_id')::integer),
+            (SELECT g.id FROM public.queue_exclusion_groups g WHERE g.id = (p_row ->> 'queue_exclusion_group_id')::integer),
             (p_row ->> 'created_at')::timestamptz,
             (p_row ->> 'total_issues')::integer,
-            (p_row ->> 'next_unread_issue_id')::integer,
+            (SELECT i.id FROM public.issues i WHERE i.id = (p_row ->> 'next_unread_issue_id')::integer),
             p_row ->> 'reading_progress'
         ) ON CONFLICT (history_record_id) DO NOTHING;
         INSERT INTO public.reader_history_blocked_thread_ids (
             history_record_id, "position", blocked_thread_id
         )
-        SELECT p_history_id, (e.ordinality - 1)::integer, (e.value #>> '{}')::integer
+        SELECT p_history_id, (e.ordinality - 1)::integer,
+               (SELECT t.id FROM public.threads t WHERE t.id = (e.value #>> '{}')::integer)
         FROM jsonb_array_elements(
             CASE WHEN jsonb_typeof(p_row -> 'blocked_by_thread_ids') = 'array'
                  THEN p_row -> 'blocked_by_thread_ids' ELSE '[]'::jsonb END
@@ -607,7 +324,8 @@ BEGIN
         INSERT INTO public.reader_history_blocked_issue_ids (
             history_record_id, "position", blocked_issue_id
         )
-        SELECT p_history_id, (e.ordinality - 1)::integer, (e.value #>> '{}')::integer
+        SELECT p_history_id, (e.ordinality - 1)::integer,
+               (SELECT i.id FROM public.issues i WHERE i.id = (e.value #>> '{}')::integer)
         FROM jsonb_array_elements(
             CASE WHEN jsonb_typeof(p_row -> 'blocked_by_issue_ids') = 'array'
                  THEN p_row -> 'blocked_by_issue_ids' ELSE '[]'::jsonb END
@@ -627,7 +345,7 @@ BEGIN
             die, result, selected_thread_id, selection_method, rating,
             issues_read, queue_move, die_after, thread_id, issue_id,
             issue_number, recommendation_reason_codes, source_roll_event_id,
-            recommendation_context, context,
+            context,
             user_id, linked_roll_event_id, rating_dice_event_id,
             dice_command_key, issue_command_key, roll_offer_key,
             idempotency_key, event_source, undone_by_snapshot_id,
@@ -653,7 +371,6 @@ BEGIN
                  THEN ARRAY(SELECT jsonb_array_elements_text(p_row -> 'recommendation_reason_codes'))
                  ELSE NULL END,
             (p_row ->> 'source_roll_event_id')::integer,
-            (p_row -> 'recommendation_context')::json,
             (p_row -> 'context')::json,
             (p_row ->> 'user_id')::integer,
             (p_row ->> 'linked_roll_event_id')::integer,
@@ -687,87 +404,11 @@ BEGIN
             (p_row ->> 'repair_issue_id')::integer
         ) ON CONFLICT (history_record_id) DO NOTHING;
 
-        -- Dual-write recommendation_context typed storage from payload.
-        INSERT INTO public.reader_history_event_recommendation_contexts (
-            history_record_id, context_version,
-            sc_thread_id, sc_issue_id, sc_has_issue_number, sc_issue_number,
-            sc_has_effort_minutes, sc_effort_minutes, sc_has_effort_band, sc_effort_band,
-            sc_has_effort_source, sc_effort_source, sc_has_effort_confidence, sc_effort_confidence,
-            sc_has_effort_sample_count, sc_effort_sample_count,
-            has_candidate_weights, candidate_weights_is_null,
-            has_selected_weight, selected_weight,
-            has_bandwidth, bandwidth,
-            has_bandwidth_source, bandwidth_source,
-            has_bandwidth_confidence, bandwidth_confidence,
-            has_random_bypass, random_bypass,
-            has_balanced_neutrality, balanced_neutrality,
-            has_algorithm_version, algorithm_version,
-            has_control_mode, control_mode
-        )
-        SELECT
-            p_history_id,
-            ((p_row -> 'recommendation_context') ->> 'context_version')::integer,
-            (((p_row -> 'recommendation_context') -> 'selected_candidate') ->> 'thread_id')::integer,
-            CASE WHEN jsonb_typeof(((p_row -> 'recommendation_context') -> 'selected_candidate') -> 'issue_id') = 'number' THEN (((p_row -> 'recommendation_context') -> 'selected_candidate') ->> 'issue_id')::integer ELSE NULL END,
-            (((p_row -> 'recommendation_context') -> 'selected_candidate') ? 'issue_number'),
-            CASE WHEN ((p_row -> 'recommendation_context') -> 'selected_candidate') ? 'issue_number' THEN ((p_row -> 'recommendation_context') -> 'selected_candidate') ->> 'issue_number' ELSE NULL END,
-            (((p_row -> 'recommendation_context') -> 'selected_candidate') ? 'effort_minutes'),
-            CASE WHEN jsonb_typeof(((p_row -> 'recommendation_context') -> 'selected_candidate') -> 'effort_minutes') = 'number' THEN (((p_row -> 'recommendation_context') -> 'selected_candidate') ->> 'effort_minutes')::double precision ELSE NULL END,
-            (((p_row -> 'recommendation_context') -> 'selected_candidate') ? 'effort_band'),
-            CASE WHEN jsonb_typeof(((p_row -> 'recommendation_context') -> 'selected_candidate') -> 'effort_band') = 'string' THEN ((p_row -> 'recommendation_context') -> 'selected_candidate') ->> 'effort_band' ELSE NULL END,
-            (((p_row -> 'recommendation_context') -> 'selected_candidate') ? 'effort_source'),
-            CASE WHEN jsonb_typeof(((p_row -> 'recommendation_context') -> 'selected_candidate') -> 'effort_source') = 'string' THEN ((p_row -> 'recommendation_context') -> 'selected_candidate') ->> 'effort_source' ELSE NULL END,
-            (((p_row -> 'recommendation_context') -> 'selected_candidate') ? 'effort_confidence'),
-            CASE WHEN jsonb_typeof(((p_row -> 'recommendation_context') -> 'selected_candidate') -> 'effort_confidence') = 'number' THEN (((p_row -> 'recommendation_context') -> 'selected_candidate') ->> 'effort_confidence')::double precision ELSE NULL END,
-            (((p_row -> 'recommendation_context') -> 'selected_candidate') ? 'effort_sample_count'),
-            CASE WHEN jsonb_typeof(((p_row -> 'recommendation_context') -> 'selected_candidate') -> 'effort_sample_count') = 'number' THEN (((p_row -> 'recommendation_context') -> 'selected_candidate') ->> 'effort_sample_count')::integer ELSE NULL END,
-            ((p_row -> 'recommendation_context') ? 'candidate_weights'),
-            (NOT ((p_row -> 'recommendation_context') ? 'candidate_weights') OR jsonb_typeof((p_row -> 'recommendation_context') -> 'candidate_weights') = 'null'),
-            ((p_row -> 'recommendation_context') ? 'selected_weight'),
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'selected_weight') = 'number' THEN ((p_row -> 'recommendation_context') ->> 'selected_weight')::double precision ELSE NULL END,
-            ((p_row -> 'recommendation_context') ? 'bandwidth'),
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'bandwidth') = 'string' THEN (p_row -> 'recommendation_context') ->> 'bandwidth' ELSE NULL END,
-            ((p_row -> 'recommendation_context') ? 'bandwidth_source'),
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'bandwidth_source') = 'string' THEN (p_row -> 'recommendation_context') ->> 'bandwidth_source' ELSE NULL END,
-            ((p_row -> 'recommendation_context') ? 'bandwidth_confidence'),
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'bandwidth_confidence') = 'number' THEN ((p_row -> 'recommendation_context') ->> 'bandwidth_confidence')::double precision ELSE NULL END,
-            ((p_row -> 'recommendation_context') ? 'random_bypass'),
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'random_bypass') = 'boolean' THEN ((p_row -> 'recommendation_context') ->> 'random_bypass')::boolean ELSE NULL END,
-            ((p_row -> 'recommendation_context') ? 'balanced_neutrality'),
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'balanced_neutrality') = 'boolean' THEN ((p_row -> 'recommendation_context') ->> 'balanced_neutrality')::boolean ELSE NULL END,
-            ((p_row -> 'recommendation_context') ? 'algorithm_version'),
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'algorithm_version') = 'string' THEN (p_row -> 'recommendation_context') ->> 'algorithm_version' ELSE NULL END,
-            ((p_row -> 'recommendation_context') ? 'control_mode'),
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'control_mode') = 'string' THEN (p_row -> 'recommendation_context') ->> 'control_mode' ELSE NULL END
-        WHERE p_row ? 'recommendation_context'
-          AND jsonb_typeof(p_row -> 'recommendation_context') = 'object'
-          AND (p_row -> 'recommendation_context') ? 'context_version'
-          AND jsonb_typeof((p_row -> 'recommendation_context') -> 'context_version') = 'number'
-          AND (p_row -> 'recommendation_context') ? 'selected_candidate'
-          AND jsonb_typeof((p_row -> 'recommendation_context') -> 'selected_candidate') = 'object'
-          AND jsonb_typeof(((p_row -> 'recommendation_context') -> 'selected_candidate') -> 'thread_id') = 'number'
-        ON CONFLICT (history_record_id) DO NOTHING;
-
-        INSERT INTO public.reader_history_event_recommendation_context_candidate_weights (
-            history_record_id, position, candidate_id, weight, reasons, factors
-        )
-        SELECT
-            p_history_id,
-            (cw.ordinality - 1)::integer,
-            ((cw.value ->> 'candidate_id')::double precision)::integer,
-            ((cw.value ->> 'weight')::double precision),
-            ARRAY(SELECT jsonb_array_elements_text(cw.value -> 'reasons')),
-            ARRAY(SELECT jsonb_array_elements_text(cw.value -> 'factors'))
-        FROM jsonb_array_elements(
-            CASE WHEN jsonb_typeof((p_row -> 'recommendation_context') -> 'candidate_weights') = 'array'
-                 THEN (p_row -> 'recommendation_context') -> 'candidate_weights' ELSE '[]'::jsonb END
-        ) WITH ORDINALITY AS cw(value, ordinality)
-        WHERE EXISTS (SELECT 1 FROM public.reader_history_event_recommendation_contexts c WHERE c.history_record_id = p_history_id)
-          AND p_row ? 'recommendation_context'
-          AND jsonb_typeof((p_row -> 'recommendation_context') -> 'candidate_weights') = 'array'
-        ON CONFLICT (history_record_id, position) DO NOTHING;
-
-        -- Fallback: copy from live typed rows when payload lacks JSON context.
+        -- Fallback: release 2 drops events.recommendation_context, so the
+        -- delete trigger's to_jsonb(OLD) payload no longer carries it. Copy the
+        -- live typed row (still present because the archive trigger runs BEFORE
+        -- DELETE, before the event_recommendation_contexts ON DELETE CASCADE
+        -- fires) so archiving never loses stored context.
         INSERT INTO public.reader_history_event_recommendation_contexts (
             history_record_id, context_version,
             sc_thread_id, sc_issue_id, sc_has_issue_number, sc_issue_number,
@@ -906,99 +547,6 @@ BEGIN
         -- live typed row (still present because the archive trigger runs BEFORE
         -- DELETE, before the event_rolling_recommendation_contexts ON DELETE
         -- CASCADE fires) so archiving never loses stored context.
-
-        INSERT INTO public.reader_history_event_rolling_recommendation_contexts (
-            history_record_id, schema_version, algorithm_version, control_mode,
-            die_size, selected_queue_position, selected_index, selection_method,
-            session_timezone, local_hour, selected_thread_last_rating,
-            selected_thread_last_activity_at, effort_estimate
-        )
-        SELECT
-            p_history_id,
-            ((p_row -> 'rolling_recommendation_context') ->> 'schema_version')::integer,
-            (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version',
-            COALESCE(
-                NULLIF((p_row -> 'rolling_recommendation_context') ->> 'control_mode', ''),
-                CASE WHEN (p_row -> 'rolling_recommendation_context') ->> 'algorithm_version' = 'legacy'
-                     THEN 'legacy' ELSE 'contextual' END
-            ),
-            ((p_row -> 'rolling_recommendation_context') ->> 'die_size')::integer,
-            ((p_row -> 'rolling_recommendation_context') ->> 'selected_queue_position')::integer,
-            ((p_row -> 'rolling_recommendation_context') ->> 'selected_index')::integer,
-            (p_row -> 'rolling_recommendation_context') ->> 'selection_method',
-            NULLIF((p_row -> 'rolling_recommendation_context') ->> 'session_timezone', ''),
-            CASE
-                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'local_hour') = 'number'
-                    THEN ((p_row -> 'rolling_recommendation_context') ->> 'local_hour')::integer
-                ELSE NULL
-            END,
-            CASE
-                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_thread_last_rating') = 'number'
-                    THEN ((p_row -> 'rolling_recommendation_context') ->> 'selected_thread_last_rating')::double precision
-                ELSE NULL
-            END,
-            CASE
-                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_thread_last_activity_at') = 'string'
-                     AND ((p_row -> 'rolling_recommendation_context') ->> 'selected_thread_last_activity_at') <> ''
-                    THEN ((p_row -> 'rolling_recommendation_context') ->> 'selected_thread_last_activity_at')::timestamptz
-                ELSE NULL
-            END,
-            CASE
-                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'effort_estimate') = 'string'
-                    THEN (p_row -> 'rolling_recommendation_context') ->> 'effort_estimate'
-                ELSE NULL
-            END
-        WHERE p_row ? 'rolling_recommendation_context'
-          AND jsonb_typeof(p_row -> 'rolling_recommendation_context') = 'object'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'schema_version') = 'number'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'algorithm_version') = 'string'
-          AND (NOT ((p_row -> 'rolling_recommendation_context') ? 'control_mode')
-               OR jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'control_mode')
-                  IN ('string', 'null'))
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'die_size') = 'number'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_queue_position') = 'number'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selected_index') = 'number'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'selection_method') = 'string'
-          AND jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids') IN ('array', 'null')
-          AND NOT EXISTS (
-              SELECT 1
-              FROM jsonb_array_elements(
-                  CASE
-                      WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids') = 'array'
-                          THEN (p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids'
-                      ELSE '[]'::jsonb
-                  END
-              ) AS elem(value)
-              WHERE jsonb_typeof(elem.value) <> 'number'
-          )
-        ON CONFLICT (history_record_id) DO NOTHING;
-
-        INSERT INTO public.reader_history_event_rolling_recommendation_context_candidates (
-            history_record_id, position, candidate_thread_id
-        )
-        SELECT
-            p_history_id,
-            (cand.ordinality - 1)::integer,
-            (cand.value #>> '{}')::integer
-        FROM jsonb_array_elements(
-            CASE
-                WHEN jsonb_typeof((p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids') = 'array'
-                    THEN (p_row -> 'rolling_recommendation_context') -> 'bounded_candidate_ids'
-                ELSE '[]'::jsonb
-            END
-        ) WITH ORDINALITY AS cand(value, ordinality)
-        WHERE EXISTS (
-              SELECT 1
-              FROM public.reader_history_event_rolling_recommendation_contexts c
-              WHERE c.history_record_id = p_history_id
-          )
-        ON CONFLICT (history_record_id, position) DO NOTHING;
-
-        -- Fallback: release 2 drops events.rolling_recommendation_context, so the
-        -- delete trigger's to_jsonb(OLD) payload no longer carries it. Copy the
-        -- live typed row (still present because the archive trigger runs BEFORE
-        -- DELETE, before the event_rolling_recommendation_contexts ON DELETE
-        -- CASCADE fires) so archiving never loses stored context.
         INSERT INTO public.reader_history_event_rolling_recommendation_contexts (
             history_record_id, schema_version, algorithm_version, control_mode,
             die_size, selected_queue_position, selected_index, selection_method,
@@ -1037,17 +585,18 @@ BEGIN
         INSERT INTO public.reader_history_issue_mappings (
             history_record_id, reason, archived_at, id, issue_id,
             external_identity_id, status, evidence_source, confidence,
-            created_at, updated_at, rejection_reason, evidence_json
+            created_at, updated_at, rejection_reason
         ) VALUES (
             p_history_id, p_reason, p_archived_at,
-            (p_row ->> 'id')::integer, (p_row ->> 'issue_id')::integer,
-            (p_row ->> 'external_identity_id')::integer, p_row ->> 'status',
+            (SELECT m.id FROM public.issue_external_identity_mappings m WHERE m.id = (p_row ->> 'id')::integer),
+            (SELECT i.id FROM public.issues i WHERE i.id = (p_row ->> 'issue_id')::integer),
+            (SELECT e.id FROM public.external_identities e WHERE e.id = (p_row ->> 'external_identity_id')::integer),
+            p_row ->> 'status',
             p_row ->> 'evidence_source',
             (p_row ->> 'confidence')::double precision,
             (p_row ->> 'created_at')::timestamptz,
             (p_row ->> 'updated_at')::timestamptz,
-            p_row ->> 'rejection_reason',
-            (p_row -> 'evidence_json')::json
+            p_row ->> 'rejection_reason'
         ) ON CONFLICT (history_record_id) DO NOTHING;
     ELSIF p_source_table = 'thread_external_series_mappings' THEN
         INSERT INTO public.reader_history_series_mappings (
@@ -1056,8 +605,10 @@ BEGIN
             created_at, updated_at
         ) VALUES (
             p_history_id, p_reason, p_archived_at,
-            (p_row ->> 'id')::integer, (p_row ->> 'thread_id')::integer,
-            (p_row ->> 'external_identity_id')::integer, p_row ->> 'status',
+            (SELECT m.id FROM public.thread_external_series_mappings m WHERE m.id = (p_row ->> 'id')::integer),
+            (SELECT t.id FROM public.threads t WHERE t.id = (p_row ->> 'thread_id')::integer),
+            (SELECT e.id FROM public.external_identities e WHERE e.id = (p_row ->> 'external_identity_id')::integer),
+            p_row ->> 'status',
             p_row ->> 'evidence_source',
             (p_row ->> 'confidence')::double precision,
             (p_row ->> 'created_at')::timestamptz,
@@ -1070,10 +621,11 @@ BEGIN
             reverted_at, created_at, updated_at
         ) VALUES (
             p_history_id, p_reason, p_archived_at,
-            (p_row ->> 'id')::integer, (p_row ->> 'issue_id')::integer,
+            (SELECT c.id FROM public.issue_metadata_corrections c WHERE c.id = (p_row ->> 'id')::integer),
+            (SELECT i.id FROM public.issues i WHERE i.id = (p_row ->> 'issue_id')::integer),
             p_row ->> 'field_name', p_row ->> 'provider_value',
             p_row ->> 'canonical_value', p_row ->> 'provenance',
-            (p_row ->> 'created_by')::integer,
+            (SELECT u.id FROM public.users u WHERE u.id = (p_row ->> 'created_by')::integer),
             (p_row ->> 'reverted_at')::timestamptz,
             (p_row ->> 'created_at')::timestamptz,
             (p_row ->> 'updated_at')::timestamptz
@@ -1085,8 +637,10 @@ BEGIN
             previous_read_at
         ) VALUES (
             p_history_id, p_reason, p_archived_at,
-            (p_row ->> 'id')::bigint, (p_row ->> 'operation_id')::bigint,
-            (p_row ->> 'issue_id')::integer, (p_row ->> 'thread_id')::integer,
+            (SELECT it.id FROM public.issue_read_operation_items it WHERE it.id = (p_row ->> 'id')::bigint),
+            (SELECT op.id FROM public.issue_read_operations op WHERE op.id = (p_row ->> 'operation_id')::bigint),
+            (SELECT i.id FROM public.issues i WHERE i.id = (p_row ->> 'issue_id')::integer),
+            (SELECT t.id FROM public.threads t WHERE t.id = (p_row ->> 'thread_id')::integer),
             p_row ->> 'issue_number', p_row ->> 'previous_status',
             (p_row ->> 'previous_read_at')::timestamptz
         ) ON CONFLICT (history_record_id) DO NOTHING;
@@ -1191,7 +745,7 @@ BEGIN
         'issue_number', e.issue_number,
         'recommendation_reason_codes', to_jsonb(e.recommendation_reason_codes),
         'source_roll_event_id', e.source_roll_event_id,
-        'recommendation_context', COALESCE(rec_ctx, e.recommendation_context),
+        'recommendation_context', rec_ctx,
         'context', e.context,
         'rolling_recommendation_context', rolling_ctx,
         'user_id', e.user_id,
