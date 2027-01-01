@@ -66,5 +66,14 @@
         401
       ]
     ]
+  },
+  "readNext": {
+    "samples": [
+      [
+        "roll",
+        "read-next",
+        401
+      ]
+    ]
   }
 }
