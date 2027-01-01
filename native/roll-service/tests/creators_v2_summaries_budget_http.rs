@@ -235,7 +235,7 @@ async fn summaries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow()
         "unchanged keys must not grow transferred rows"
     );
     assert!(grown_bytes <= READ_ONCE_BYTE_BUDGET);
-    test_support::db_transfer::assert_wire_budget(
+    comicpile_roll_service::test_support::db_transfer::assert_wire_budget(
         "creator summaries after unrelated growth",
         grown_wire,
     );
