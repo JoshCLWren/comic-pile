@@ -236,6 +236,7 @@ pub(super) async fn apply_manual_credits(
         .query(MANUAL_CREDIT_ROWS, &[&user_id])
         .await
         .map_err(query_error)?;
+    eprintln!("DEBUG MANUAL names rows={}", rows.len());
     let mut by_thread: HashMap<i64, Vec<(String, Option<String>)>> = HashMap::new();
     for row in rows {
         by_thread
