@@ -736,7 +736,13 @@ pub(crate) async fn persist(
     // Correction evidence is unconditional and event-keyed (#3230): a direct
     // rating with no active session still writes its undo delta, keyed by
     // user + rating event. No session row is created or consulted here.
-    let pre_positions = thread_pre_states(tx, user).await?;
+    //
+    // The queue/blocked deltas are captured from the statements that change
+    // them (#8382) instead of re-reading every owned thread twice: the queue
+    // moves return each shifted row's pre-action position, and the blocked
+    // refresh returns each flipped row's stored flag.
+    let mut undo_queue_changes: Vec<(i32, i32)> = Vec::new();
+    let mut undo_blocked_changes: Vec<(i32, bool)> = Vec::new();
     // The undo event records the die the reader saw: the event-derived die
     // (#4352). The legacy session manual die is never consulted; a stale one
     // made undoing a d10 rating restore d12 (#6026).
@@ -848,9 +854,15 @@ pub(crate) async fn persist(
                 remaining,
                 idempotency_key: &request.idempotency_key,
             };
-            let (stepped, offered_by, dice_event_id) =
-                apply_roll_offer_effects(tx, user, &effects, placement_is_manual, &mut placement)
-                    .await?;
+            let (stepped, offered_by, dice_event_id) = apply_roll_offer_effects(
+                tx,
+                user,
+                &effects,
+                placement_is_manual,
+                &mut placement,
+                &mut undo_queue_changes,
+            )
+            .await?;
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
             rating_dice_event_id = Some(dice_event_id);
@@ -881,7 +893,12 @@ pub(crate) async fn persist(
                 rating_dice_event_id = Some(dice.event_id);
             }
             if status_changed && remaining > 0 {
-                // Direct source: existing logic for reactivating completed series
+                // Direct source: existing logic for reactivating completed series.
+                // The move only ever changes this one row, so its pre-action
+                // position comes from the already-locked owner row (#8382).
+                if owner_status == "completed" && owner_queue_position < 1 {
+                    undo_queue_changes.push((thread_id, owner_queue_position));
+                }
                 tx.execute(
                     "UPDATE threads SET queue_position = (
                          SELECT COALESCE(MAX(other.queue_position), 0) + 1
@@ -916,16 +933,30 @@ pub(crate) async fn persist(
             &[&thread_id, &status_changed, &remaining, &next_id, &rating_for_thread],
         ).await.map_err(db::query_error)?;
         placement_blockers = placement
-            .map(|inputs| {
-                evaluated(|| crate::blocked_state::placement_blockers(inputs, thread_id, &updated))
+            .map(|validated| {
+                let inputs = validated.inputs().clone();
+                evaluated(|| {
+                    crate::blocked_state::placement_blockers(inputs, thread_id, &updated)
+                })
             })
             .transpose()?;
     }
 
     if let Some(validated) = placement_blockers {
-        refresh_blocked_from(tx, user.id(), &validated).await?;
+        // The below-threshold placement already loaded the compact snapshot;
+        // project the thread update onto it and refresh from the same inputs
+        // (#7815 read-once shape, #8382 bounded form).
+        undo_blocked_changes =
+            crate::blocked_state::refresh_blocked_from_tracking(tx, user.id(), &validated)
+                .await?;
     } else {
-        refresh_blocked_threads(tx, user.id()).await?;
+        // Every other rating shape refreshes through the bounded frontier walk
+        // (#8382), which falls back to the canonical whole-graph statement for
+        // any shape its proof rejects.
+        undo_blocked_changes =
+            crate::rating_frontier::refresh_blocked_for_rating(tx, user, issue_id)
+                .await?
+                .blocked_flips;
     }
 
     // An already-read issue with a new rating must create correction history.
