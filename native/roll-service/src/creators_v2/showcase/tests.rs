@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::creators_v2::{CreatorCredit, CreatorLibrary, OwnedIssue};
+use self::reference_pools::build_pools;
 use std::collections::{HashMap, HashSet};
 
 fn owned_issue(id: i64, thread_id: i64, number: &str) -> OwnedIssue {
@@ -434,5 +435,7 @@ fn scene_issues_keep_rating_order_and_skip_issues_without_art() {
     );
 }
 
+mod bounded_index_path;
 mod capacity;
 mod fallback;
+mod reference_pools;
