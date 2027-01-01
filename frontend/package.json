@@ -92,6 +92,7 @@
     "jsdom": "31.3.0",
     "knip": "^6.58.0",
     "msw": "^3.0.11",
+    "openapi-typescript": "7.10.1",
     "oxlint": "^1.99.0",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
