@@ -183,7 +183,9 @@ fn release_gap(days: &[NaiveDate], latest_store: Option<NaiveDate>, today: Naive
     let floor = if days.len() >= 12 { 180 } else { 120 };
     let within_cadence = gap.is_some_and(|days| elapsed <= (3 * days).clamp(floor, 180));
     ReleaseGap {
-        activity: if recent_sale || within_cadence {
+        activity: if elapsed >= 653 {
+            "inactive"
+        } else if recent_sale || within_cadence {
             "active"
         } else {
             "unknown"
@@ -257,6 +259,7 @@ pub(crate) async fn refresh_for_user(
     state: &Arc<AppState>,
     user_id: i32,
     deadline: Option<Instant>,
+    manual: bool,
 ) -> Result<RefreshReport, ApiError> {
     let api_key = metron_provider::api_key();
     refresh_for_user_at(
@@ -265,6 +268,7 @@ pub(crate) async fn refresh_for_user(
         api_key.as_deref(),
         Utc::now().date_naive(),
         deadline,
+        manual,
     )
     .await
 }
@@ -277,10 +281,14 @@ pub(crate) async fn refresh_for_user_at(
     api_key: Option<&str>,
     today: NaiveDate,
     deadline: Option<Instant>,
+    manual: bool,
 ) -> Result<RefreshReport, ApiError> {
     let connection = db::checkout(state).await?;
     let rows = connection
-        .query(sql::SERIES_SQL, &[&user_id, &MAX_SERIES_PER_REFRESH, &today])
+        .query(
+            sql::SERIES_SQL,
+            &[&user_id, &MAX_SERIES_PER_REFRESH, &today, &manual],
+        )
         .await
         .map_err(db::query_error)?;
     drop(connection);
@@ -299,7 +307,7 @@ pub(crate) async fn refresh_for_user_at(
         let identity_id: i32 = row.get(1);
         let external_id: String = row.get(2);
         let mut fallback = release_gap(&release_days(&row.get(3)), row.get(8), today);
-        if row.get::<_, bool>(9) {
+        if fallback.activity == "active" && row.get::<_, bool>(9) {
             fallback.activity = "unknown";
         }
         let existing_state: Option<String> = row.get(4);
@@ -325,7 +333,7 @@ pub(crate) async fn refresh_for_user_at(
             report.failed += 1;
             continue;
         };
-        if existing_recheck_blocked(existing_state.as_deref(), existing_checked, Utc::now()) {
+        if !manual && existing_recheck_blocked(existing_state.as_deref(), existing_checked, Utc::now()) {
             // Keep the weekly retry clock: this checked_at is what makes the
             // persisted no-match due again, so a skip must not advance it.
             report.skipped += 1;
