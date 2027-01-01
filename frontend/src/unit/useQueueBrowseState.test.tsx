@@ -85,4 +85,51 @@ describe('useQueueBrowseState', () => {
     const { result } = renderHook(() => useQueueBrowseState())
     expect(result.current.browseFilter).toBe('all')
   })
+
+  it('defaults to no tag filtering', () => {
+    const { result } = renderHook(() => useQueueBrowseState())
+    expect(result.current.tagIds).toEqual([])
+    expect(result.current.tagLimitMessage).toBeNull()
+  })
+
+  it('toggles tags on and off', () => {
+    const { result } = renderHook(() => useQueueBrowseState())
+    act(() => result.current.toggleTag(1))
+    expect(result.current.tagIds).toEqual([1])
+    act(() => result.current.toggleTag(1))
+    expect(result.current.tagIds).toEqual([])
+  })
+
+  it('stores selected tags in sessionStorage', () => {
+    const { result } = renderHook(() => useQueueBrowseState())
+    act(() => result.current.toggleTag(1))
+    act(() => result.current.toggleTag(2))
+    const stored = JSON.parse(sessionStorage.getItem('comic-pile:queue-browse-tags:null') || '[]')
+    expect(stored).toEqual([1, 2])
+  })
+
+  it('restores tags from sessionStorage', () => {
+    sessionStorage.setItem('comic-pile:queue-browse-tags:null', JSON.stringify([1, 2, 3]))
+    const { result } = renderHook(() => useQueueBrowseState())
+    expect(result.current.tagIds).toEqual([1, 2, 3])
+  })
+
+  it('sets tag limit message when trying to add at capacity', () => {
+    const { result } = renderHook(() => useQueueBrowseState())
+    // Add 20 tags to reach the limit
+    act(() => {
+      for (let i = 1; i <= 20; i++) {
+        result.current.toggleTag(i)
+      }
+    })
+    expect(result.current.tagIds).toHaveLength(20)
+    expect(result.current.tagLimitMessage).toBeNull()
+
+    // Try to add another tag
+    act(() => result.current.toggleTag(21))
+    expect(result.current.tagIds).toHaveLength(20)
+    expect(result.current.tagLimitMessage).toBe(
+      'You can filter by at most 20 tags. Remove a tag to add another.',
+    )
+  })
 })
