@@ -170,6 +170,20 @@ describe('QueueTagFilterControl (#8277)', () => {
     expect(options[MAX_QUEUE_TAG_FILTERS]).toBeEnabled()
   })
 
+  it('surfaces the limit notice at the cap even with no refused toggle', async () => {
+    const many = Array.from({ length: MAX_QUEUE_TAG_FILTERS + 1 }, (_, index) =>
+      tag(index + 1, `Tag ${index + 1}`),
+    )
+    listTags.mockResolvedValue({ tags: many })
+    const selected = Array.from({ length: MAX_QUEUE_TAG_FILTERS }, (_, index) => index + 1)
+    renderControl(selected)
+    const panel = await openPanel()
+    await within(panel).findAllByTestId('queue-tag-filter-option')
+    expect(within(panel).getByTestId('queue-tag-filter-limit')).toHaveTextContent(
+      QUEUE_TAG_LIMIT_MESSAGE,
+    )
+  })
+
   it('distinguishes loading, an empty catalog and a failed load', async () => {
     // A pending catalog read keeps the loading state visible.
     listTags.mockImplementation(() => new Promise(() => undefined))

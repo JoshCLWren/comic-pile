@@ -3,7 +3,10 @@ import { XMarkIcon } from '@heroicons/react/24/outline'
 import Modal from '../../components/Modal'
 import { useTags } from '../../hooks/useTags'
 import type { Tag } from '../../services/api-tags'
-import { MAX_QUEUE_TAG_FILTERS } from './useQueueBrowseState'
+import {
+  MAX_QUEUE_TAG_FILTERS,
+  QUEUE_TAG_LIMIT_MESSAGE,
+} from './useQueueBrowseState'
 
 const TAG_SEARCH_DEBOUNCE_MS = 250
 
@@ -70,6 +73,9 @@ export function QueueTagFilterControl({
   // Unselected options are disabled at the server's 20-id bound; selected
   // chips stay removable so the reader can always make room.
   const atTagLimit = activeCount >= MAX_QUEUE_TAG_FILTERS
+  // Surface the bound whenever the cap is reached, not only after a refused
+  // toggle: unselected options are disabled here, so a click cannot report it.
+  const limitNotice = tagLimitMessage ?? (atTagLimit ? QUEUE_TAG_LIMIT_MESSAGE : null)
   const selectedIds = [...tagIds]
   const listed: Tag[] = (query !== '' ? results.data?.tags : catalog.data?.tags) ?? []
   // Resolve names for the selected chips even when the current list is a
@@ -135,13 +141,13 @@ export function QueueTagFilterControl({
               : 'Select tags to show matching series. Matching any selected tag.'}
           </p>
 
-          {tagLimitMessage && (
+          {limitNotice && (
             <p
               role="status"
               className="text-xs font-semibold text-[var(--theme-warning)]"
               data-testid="queue-tag-filter-limit"
             >
-              {tagLimitMessage}
+              {limitNotice}
             </p>
           )}
 
