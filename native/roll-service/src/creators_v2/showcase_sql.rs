@@ -37,7 +37,6 @@ CREATE TEMP TABLE showcase_pairs (
 /// copy — the exact dedupe rule the library loader applies (#6241, #7630).
 /// `$1` is the reader's `users.id`.
 pub(super) const FOLD_PAIRS_INSERT: &str = r#"
-INSERT INTO showcase_pairs
 WITH live AS (
   SELECT i.id::bigint AS id, i.issue_number, t.title AS thread_title, t.id::bigint AS thread_id,
          i.status, i.catalog_issue_id::bigint
@@ -166,6 +165,7 @@ all_pairs AS (
   LEFT JOIN folded_rating fr ON fr.grp = ci.grp
   WHERE NOT EXISTS (SELECT 1 FROM real_pairs rp WHERE rp.issue_id = ci.canonical_id)
 )
+INSERT INTO showcase_pairs
 SELECT issue_id, thread_id, issue_number, thread_title, status, rating,
        creator_id, display_name, roles
 FROM all_pairs
