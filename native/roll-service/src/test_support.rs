@@ -745,6 +745,7 @@ fn state_from_url(url: &str, pool_size: usize, register_budget: bool) -> AppStat
     test_app_state(config)
 }
 
+#[cfg(test)]
 static ADMIN_STATE: tokio::sync::OnceCell<std::sync::Arc<AppState>> =
     tokio::sync::OnceCell::const_new();
 static SCHEMA_READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
@@ -752,9 +753,11 @@ static SCHEMA_READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_ne
 /// Connections the admin pool needs: one is enough because every admin
 /// operation runs exactly once per process, guarded by [`SCHEMA_READY`] and
 /// [`PROVISIONED`], rather than once per test.
+#[cfg(test)]
 const ADMIN_POOL_SIZE: usize = 1;
 
-/// Admin pool: loads the fixture, provisions the test role and runs test DDL.
+/// Admin pool: provisions the test role and runs test DDL in tests.
+#[cfg(test)]
 pub(crate) async fn admin_state() -> Option<std::sync::Arc<AppState>> {
     let url = admin_url()?;
     let state = ADMIN_STATE
