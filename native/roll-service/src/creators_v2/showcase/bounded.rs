@@ -6,12 +6,12 @@
 # (#6241), effective-rating folding onto the canonical copy, typed
 # ComicVine person credits with manual thread credits as the per-issue
 # fallback, and the exhibiting-role qualifying population (#7223) - the
-# same chain the creator list statement in `list_page.rs` uses. Only
+# same chain the creator list statement in list_page.rs uses. Only
 # bounded rows cross the wire back: eligible creator ids, per-batch
 # statistics, deduped/capped scene candidates and a 128-row fallback
 # candidate window. Cover distinctness is judged in SQL on the same
-# normalized display URL `covers::display_cover_url` computes in Rust;
-# `scene_issues` re-checks it before anything reaches the wire.
+# normalized display URL covers::display_cover_url computes in Rust;
+# scene_issues re-checks it before anything reaches the wire.
 !
 use crate::{db::query_error, issue_cover, ApiError};
 use std::collections::HashMap;
@@ -48,7 +48,7 @@ use std::collections::HashMap;
 ! /// The exhibition floor (#7223), shared with the handler's pool filter.
 ! pub(super) const MIN_RATED: i64 = super::MIN_EXHIBITION_RATED_ISSUES as i64;
 ! 
-! /// Rust `split_whitespace`'s Unicode White_Space characters, kept explicit
+! /// Rust split_whitespace's Unicode White_Space characters, kept explicit
 ! /// because manual creator ids hash the normalized spelling (list_page).
 ! fn whitespace_expr() -> String {
 !     [
@@ -67,10 +67,10 @@ use std::collections::HashMap;
 !     )
 ! }
 ! 
-! /// SQL form of `covers::display_cover_url` for one cover column: Comic Vine
-! /// gamespot uploads serve one asset under `original`, `scale_large`,
-! /// `scale_medium` and `scale_small`; the first resizable segment after the
-! /// first `uploads` segment displays as `scale_small`. Scheme and host match
+! /// SQL form of covers::display_cover_url for one cover column: Comic Vine
+! /// gamespot uploads serve one asset under original, scale_large,
+! /// scale_medium and scale_small; the first resizable segment after the
+! /// first uploads segment displays as scale_small. Scheme and host match
 ! /// case-insensitively (a ported host is not the canonical host); every other
 ! /// value keeps its exact stored form.
 ! fn display_cover_sql(column: &str) -> String {
@@ -118,7 +118,7 @@ use std::collections::HashMap;
 !     )
 ! }
 ! 
-! /// The elected-mapping cover lateral used by the old `load_covers`: the
+! /// The elected-mapping cover lateral used by the old load_covers: the
 ! /// typed column filled at import (#7875), never the archive JSON.
 ! fn cover_lateral(issue_expr: &str) -> String {
 !     let cover = issue_cover::typed_cover_sql("cv.cover_image_url");
@@ -133,8 +133,8 @@ use std::collections::HashMap;
 !     )
 ! }
 ! 
-! /// The shared canonical-library chain ending at per-role `credit_rows`
-! /// (one row per group/creator/role) and folded `group_rating`. `$1` is the
+! /// The shared canonical-library chain ending at per-role credit_rows
+! /// (one row per group/creator/role) and folded group_rating. $1 is the
 ! /// reader id on every statement built here.
 ! fn chain_sql() -> String {
 !     let whitespace = whitespace_expr();
@@ -261,7 +261,7 @@ use std::collections::HashMap;
 !         ", qualifying_pairs AS (\
 !              SELECT DISTINCT cr.grp, cr.creator_id \
 #              FROM credit_rows cr \
-#              JOIN group_rating gr ON gr.grp = cr.grp \
+!              JOIN group_rating gr ON gr.grp = cr.grp \
 #              WHERE cr.role = ANY(ARRAY[{exhibiting}])), \
 #          creator_stats AS (\
 #              SELECT p.creator_id, count(*)::bigint AS ratings_count, \
@@ -314,8 +314,8 @@ use std::collections::HashMap;
 ! /// Scene candidates for one batch: qualifying rated canonical issues with
 ! /// a usable cover, deduped by normalized display URL within the creator
 ! /// and capped per creator, in rating-desc / seeded-tie / issue-id order.
-! /// `$2` is the creator batch, `$3` the exhibition seed (the same sha256
-! /// tie key `order::issue_tie_key` computes in Rust, first eight bytes).
+! /// $2 is the creator batch, $3 the exhibition seed (the same sha256
+! /// tie key order::issue_tie_key computes in Rust, first eight bytes).
 ! pub(super) fn scene_sql() -> String {
 #         let display = display_cover_sql("cover_url");
 #         let lateral = cover_lateral("l.id");
@@ -358,7 +358,7 @@ use std::collections::HashMap;
 ! 
 ! /// Fallback candidates: attributed canonical issues in id order, excluding
 ! /// issues a ranked scene already shows, windowed to the same bounded
-! /// candidate count the in-Rust selection always considered. `$2` is the
+! /// candidate count the in-Rust selection always considered. $2 is the
 ! /// ranked scenes' issue ids.
 ! pub(super) fn fallback_sql() -> String {
 #         let lateral = cover_lateral("l.id");
