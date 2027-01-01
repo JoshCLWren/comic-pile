@@ -1,7 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Counting-pool harness for `creators_showcase_bounded_http` (#8355): a
-//! deadpool connector that counts raw socket bytes on the plain disposable
-//! test database, where the production TLS-only counter would log zero.
+# Common lint suppressions for unit tests.
 
 use comicpile_roll_service::{config::Config, test_support, AppState};
 use deadpool_postgres::{
@@ -40,7 +38,7 @@ impl<S: AsyncRead + Unpin> AsyncRead for CountedStream<S> {
         let before = buf.filled().len();
         let poll = Pin::new(&mut self.inner).poll_read(cx, buf);
         let read = buf.filled().len().saturating_sub(before);
-        self.counter.add(read as u64);
+        self.counter.fetch_add(read as u64, Ordering::Relaxed);
         poll
     }
 }
@@ -209,8 +207,7 @@ impl Connect for CountingConnector {
     fn connect(
         &self,
         pg_config: &PgConfig,
-    ) -> Pin<Box<dyn Future<Output = Result<(PgClient, JoinHandle<()>), PgError>> + Send + '_>>
-    {
+    ) -> Pin<Box<dyn Future<Output = Result<(PgClient, JoinHandle<()>), PgError>> + Send + '_>> {
         let meter = self.meter.clone();
         let pg_config = pg_config.clone();
         Box::pin(async move { connect_counted(&pg_config, &meter).await })
@@ -258,4 +255,3 @@ pub(super) async fn counting_state() -> (Arc<AppState>, WireMeter) {
     state.pool = pool;
     (Arc::new(state), meter)
 }
-
