@@ -1,7 +1,14 @@
--- #7598: add real foreign keys for sc_thread_id and sc_issue_id in event_recommendation_contexts.
--- Preserve event rows by ensuring referential integrity; handle dead references by deleting invalid rows.
--- ON DELETE SET NULL preserves the event row while dropping only the dead link.
--- Indexes on FK columns for performance and constraint enforcement.
+-- #8398 (part of #7590, continuing the closed #7598 tracker): real foreign keys
+-- for the live typed recommendation-context table event_recommendation_contexts:
+--   sc_thread_id -> public.threads(id)   selected-candidate thread
+--   sc_issue_id  -> public.issues(id)    selected-candidate issue
+--
+-- Documented rule for existing rows: dead references (ids whose referenced
+-- thread/issue row no longer exists) are nulled and counted in a NOTICE; valid
+-- references are kept; no context row is ever deleted.
+--
+-- ON DELETE SET NULL preserves each context row, dropping only a dead link.
+-- Each FK column gets a leading index for constraint enforcement and joins.
 
 LOCK TABLE public.event_recommendation_contexts IN SHARE ROW EXCLUSIVE MODE;
 
@@ -9,6 +16,7 @@ LOCK TABLE public.event_recommendation_contexts IN SHARE ROW EXCLUSIVE MODE;
 ALTER TABLE public.event_recommendation_contexts
     ALTER COLUMN sc_thread_id DROP NOT NULL;
 
+-- Steps 2-3 (the documented rule above): null dead references, report counts.
 DO $$
 DECLARE
     v_thread_count bigint;
