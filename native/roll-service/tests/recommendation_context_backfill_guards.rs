@@ -189,6 +189,9 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
         .await
         .unwrap()
         .get(0);
+    conn.execute("SET comic_pile.reader_history_maintenance = 'on'")
+        .await
+        .unwrap();
     conn.execute(
         "INSERT INTO reader_history_events_archive \
              (history_record_id, reason, archived_at, id, type, timestamp, recommendation_context) \
