@@ -416,6 +416,7 @@ pub(super) async fn load_detail_for_creator(
             issues: Vec::new(),
             credits: HashMap::new(),
             ratings: HashMap::new(),
+            rating_timestamps: HashMap::new(),
             coverage,
             missing_rating_causes: HashMap::new(),
         });
