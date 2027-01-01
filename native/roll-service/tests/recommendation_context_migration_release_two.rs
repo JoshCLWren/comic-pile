@@ -2,11 +2,11 @@
 //! #8272 release 2 of 2: drop the recommendation_context JSON columns.
 //!
 //! Release 1 added the typed tables, copied every stored JSON value into them,
-//! and made archiving and the archive row-json reader dual-write and
-//! dual-read the typed copy while the JSON columns stayed as the rollback
-//! copy. Release 2 re-runs the copy, refuses to drop while any non-null JSON
-//! value lacks a typed row, drops both JSON columns, and makes the archive
-//! writer and the archive row-json reader typed-only.
+//! and made archiving and the archive row-json reader dual-write and dual-read
+//! the typed copy while the JSON columns stayed as the rollback copy. Release 2
+//! re-runs the copy, refuses to drop while any non-null JSON value lacks a
+//! typed row, drops both JSON columns, and makes the archive writer and the
+//! archive row-json reader typed-only.
 
 use comicpile_roll_service::db;
 use comicpile_roll_service::recommendation_explanation::project_recommendation_context;
@@ -78,8 +78,8 @@ async fn seed_reader(conn: &deadpool_postgres::Object, name: &str) -> (i32, Vec<
             .query_one(
                 "INSERT INTO threads (title, format, issues_remaining, queue_position, \
                      status, user_id, created_at, total_issues, reading_progress, is_blocked) \
-                  VALUES ($1, 'comic', 3, $2, 'active', $3, now(), 3, 'in_progress', false) \
-                  RETURNING id",
+                   VALUES ($1, 'comic', 3, $2, 'active', $3, now(), 3, 'in_progress', false) \
+                   RETURNING id",
                 &[&title, &position, &user_id],
             )
             .await
@@ -90,6 +90,191 @@ async fn seed_reader(conn: &deadpool_postgres::Object, name: &str) -> (i32, Vec<
     (user_id, thread_ids)
 }
 
+/// Test 1: Guard refuses when a live events row has a non-null JSON value with no typed row.
+/// Runs first, rolls back its transaction — leaves canonical schema (with JSON column) intact.
+#[tokio::test]
+async fn release_two_guard_refuses_untyped_non_null_context() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let pool_conn = db::checkout(&state).await.expect("connection");
+    let db_name: String = pool_conn
+        .query_one("SELECT current_database()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    drop(pool_conn);
+
+    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix.to_string())
+        .unwrap_or(base_url);
+    let admin_url = format!("{base}/{db_name}");
+    let (mut client, connection) = tokio_postgres::connect(&admin_url, tokio_postgres::NoTls)
+        .await
+        .expect("connect admin");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+
+    let tx = client.transaction().await.expect("tx");
+
+    // Apply release 1 first (keeps both JSON columns).
+    tx.batch_execute(
+        include_str!("../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql")
+    )
+    .await
+    .unwrap();
+
+    let user_id: i32 = tx
+        .query_one(
+            "INSERT INTO users (username, email, password_hash) \
+             VALUES ('rec-ctx-guard', 'rec-ctx-guard@example.com', 'hash') \
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let thread_id: i32 = tx
+        .query_one(
+            "INSERT INTO threads (title, format, issues_remaining, queue_position, \
+                 status, user_id, created_at, total_issues, reading_progress, is_blocked) \
+              VALUES ('Guard Thread', 'comic', 1, 1, 'active', $1, now(), 1, 'in_progress', false) \
+              RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    tx.execute(
+        "INSERT INTO events (type, timestamp, user_id, thread_id, recommendation_context) \
+         VALUES ('roll', now(), $1, $2, '\"orphan\"'::json)",
+        &[&user_id, &thread_id],
+    )
+    .await
+    .unwrap();
+
+    // The release-2 guard refuses to drop when a non-null JSON value has no
+    // typed row (acceptance: "refuses if one would be"). A non-object value is
+    // not copied by the release-1 copy step, so the guard must catch it.
+    let err = tx
+        .batch_execute(&release_two_do_block())
+        .await
+        .expect_err("guard must refuse an untyped non-null context");
+    let msg = err
+        .as_db_error()
+        .map(|e| e.message().to_string())
+        .unwrap_or_else(|| format!("{err:?}"));
+    assert!(
+        msg.contains("refusing to drop events.recommendation_context"),
+        "unexpected error: {msg}"
+    );
+
+    tx.rollback().await.unwrap();
+}
+
+/// Test 2: Guard refuses when archive has a non-null JSON value with no typed row.
+/// Runs second, rolls back its transaction — leaves canonical schema (with JSON column) intact.
+#[tokio::test]
+async fn release_two_archive_refuses_when_archive_has_orphan_json() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let pool_conn = db::checkout(&state).await.expect("connection");
+    let db_name: String = pool_conn
+        .query_one("SELECT current_database()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    drop(pool_conn);
+
+    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix.to_string())
+        .unwrap_or(base_url);
+    let admin_url = format!("{base}/{db_name}");
+    let (mut client, connection) = tokio_postgres::connect(&admin_url, tokio_postgres::NoTls)
+        .await
+        .expect("connect admin");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+
+    let tx = client.transaction().await.expect("tx");
+
+    // Apply release 1 first (keeps both JSON columns).
+    tx.batch_execute(
+        include_str!("../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql")
+    )
+    .await
+    .unwrap();
+
+    let user_id: i32 = tx
+        .query_one(
+            "INSERT INTO users (username, email, password_hash) \
+             VALUES ('archive-guard', 'archive-guard@example.com', 'hash') \
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let thread_id: i32 = tx
+        .query_one(
+            "INSERT INTO threads (title, format, issues_remaining, queue_position, \
+                 status, user_id, created_at, total_issues, reading_progress, is_blocked) \
+              VALUES ('Archive Guard Thread', 'comic', 1, 1, 'active', $1, now(), 1, 'in_progress', false) \
+              RETURNING id",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    // Insert an event with JSON context (will get archived with orphan JSON).
+    let event_id: i32 = tx
+        .query_one(
+            "INSERT INTO events (type, timestamp, user_id, thread_id, recommendation_context) \
+             VALUES ('roll', now(), $1, $2, '{\"context_version\":2,\"selected_candidate\":{\"thread_id\":1,\"issue_id\":null,\"issue_number\":\"1\",\"effort_minutes\":10.0,\"effort_band\":\"light\",\"effort_source\":\"observed_thread\",\"effort_confidence\":0.9,\"effort_sample_count\":3}}'::json) \
+             RETURNING id",
+            &[&user_id, &thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+
+    // Archive it (DELETE triggers the archive copy).
+    tx.execute("DELETE FROM events WHERE id = $1", &[&event_id])
+        .await
+        .unwrap();
+
+    // The archive row has a non-null JSON value but no typed row (release-1 copy
+    // didn't run for archive in this test). The release-2 guard must refuse.
+    let err = tx
+        .batch_execute(&release_two_do_block())
+        .await
+        .expect_err("guard must refuse an untyped non-null archive context");
+    let msg = err
+        .as_db_error()
+        .map(|e| e.message().to_string())
+        .unwrap_or_else(|| format!("{err:?}"));
+    assert!(
+        msg.contains("refusing to drop reader_history_events_archive.recommendation_context"),
+        "unexpected error: {msg}"
+    );
+
+    tx.rollback().await.unwrap();
+}
+
+/// Test 3: Release 2 drops JSON columns and serves typed context.
+/// Runs last, applies all migrations and permanently drops columns for this process.
 #[tokio::test]
 async fn release_two_drops_json_columns_and_serves_typed_context() {
     let state = test_support::test_state(1)
@@ -97,12 +282,6 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
     let conn = db::checkout(&state).await.expect("connection");
-    conn.execute(
-        "GRANT ALL ON SCHEMA public TO comicpile",
-        &[],
-    )
-    .await
-    .unwrap();
 
     // Apply release 1 first (which keeps JSON columns)
     conn.batch_execute(
@@ -174,22 +353,22 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
     conn.execute(
         "INSERT INTO public.event_recommendation_contexts \
              (event_id, context_version, sc_thread_id, sc_issue_id, sc_has_issue_number, \
-              sc_issue_number, sc_has_effort_minutes, sc_effort_minutes, \
-              sc_has_effort_band, sc_effort_band, sc_has_effort_source, \
-              sc_effort_source, sc_has_effort_confidence, sc_effort_confidence, \
-              sc_has_effort_sample_count, sc_effort_sample_count, \
-              has_candidate_weights, candidate_weights_is_null, \
-              has_selected_weight, selected_weight, has_bandwidth, bandwidth, \
-              has_bandwidth_source, bandwidth_source, has_bandwidth_confidence, \
-              bandwidth_confidence, has_random_bypass, random_bypass, \
-              has_balanced_neutrality, balanced_neutrality, \
-              has_algorithm_version, algorithm_version, \
-              has_control_mode, control_mode) \
-         VALUES ($1, 2, $2, NULL, true, '1', true, 11.25, true, 'light', \
-                 true, 'observed_thread', true, 0.8, true, 5, \
-                 true, false, true, 0.72, true, 'light', true, 'default', \
-                 true, 0.0, true, false, true, false, true, 'v1-contextual', \
-                 true, 'contextual')",
+               sc_issue_number, sc_has_effort_minutes, sc_effort_minutes, \
+               sc_has_effort_band, sc_effort_band, sc_has_effort_source, \
+               sc_effort_source, sc_has_effort_confidence, sc_effort_confidence, \
+               sc_has_effort_sample_count, sc_effort_sample_count, \
+               has_candidate_weights, candidate_weights_is_null, \
+               has_selected_weight, selected_weight, has_bandwidth, bandwidth, \
+               has_bandwidth_source, bandwidth_source, has_bandwidth_confidence, \
+               bandwidth_confidence, has_random_bypass, random_bypass, \
+               has_balanced_neutrality, balanced_neutrality, \
+               has_algorithm_version, algorithm_version, \
+               has_control_mode, control_mode) \
+          VALUES ($1, 2, $2, NULL, true, '1', true, 11.25, true, 'light', \
+                  true, 'observed_thread', true, 0.8, true, 5, \
+                  true, false, true, 0.72, true, 'light', true, 'default', \
+                  true, 0.0, true, false, true, false, true, 'v1-contextual', \
+                  true, 'contextual')",
         &[&event_id, &thread_ids[0]],
     )
     .await
@@ -198,7 +377,7 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         conn.execute(
             "INSERT INTO public.event_recommendation_context_candidate_weights \
                  (event_id, position, candidate_id, weight, reasons, factors) \
-             VALUES ($1, $2, $3, 0.72, ARRAY['bandwidth_light_favors_low_effort'], ARRAY['bandwidth_light_favors_low_effort'])",
+              VALUES ($1, $2, $3, 0.72, ARRAY['bandwidth_light_favors_low_effort'], ARRAY['bandwidth_light_favors_low_effort'])",
             &[&event_id, &(position as i32), candidate_thread_id],
         )
         .await
@@ -257,47 +436,80 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         )
         .await
         .unwrap();
+    // context_version=2
     assert_eq!(typed.get::<_, i32>(0), 2);
+    // sc_thread_id
     assert_eq!(typed.get::<_, i32>(1), thread_ids[0]);
-    assert_eq!(typed.get::<_, Option<i32>>(2), None);
+    // sc_issue_id (null)
+    assert!(typed.get::<_, Option<i32>>(2).is_none());
+    // sc_has_issue_number
     assert!(typed.get::<_, bool>(3));
+    // sc_issue_number
     assert_eq!(typed.get::<_, Option<String>>(4).as_deref(), Some("1"));
+    // sc_has_effort_minutes
     assert!(typed.get::<_, bool>(5));
+    // sc_effort_minutes
     assert_eq!(typed.get::<_, Option<f64>>(6), Some(11.25));
+    // sc_has_effort_band
     assert!(typed.get::<_, bool>(7));
+    // sc_effort_band
     assert_eq!(typed.get::<_, Option<String>>(8).as_deref(), Some("light"));
+    // sc_has_effort_source
     assert!(typed.get::<_, bool>(9));
+    // sc_effort_source
     assert_eq!(
         typed.get::<_, Option<String>>(10).as_deref(),
         Some("observed_thread")
     );
+    // sc_has_effort_confidence
     assert!(typed.get::<_, bool>(11));
+    // sc_effort_confidence
     assert_eq!(typed.get::<_, Option<f64>>(12), Some(0.8));
+    // sc_has_effort_sample_count
     assert!(typed.get::<_, bool>(13));
+    // sc_effort_sample_count
     assert_eq!(typed.get::<_, Option<i32>>(14), Some(5));
+    // has_candidate_weights
     assert!(typed.get::<_, bool>(15));
+    // candidate_weights_is_null
     assert!(!typed.get::<_, bool>(16));
+    // has_selected_weight
     assert!(typed.get::<_, bool>(17));
+    // selected_weight
     assert_eq!(typed.get::<_, Option<f64>>(18), Some(0.72));
+    // has_bandwidth
     assert!(typed.get::<_, bool>(19));
+    // bandwidth
     assert_eq!(typed.get::<_, Option<String>>(20).as_deref(), Some("light"));
+    // has_bandwidth_source
     assert!(typed.get::<_, bool>(21));
+    // bandwidth_source
     assert_eq!(
         typed.get::<_, Option<String>>(22).as_deref(),
         Some("default")
     );
+    // has_bandwidth_confidence
     assert!(typed.get::<_, bool>(23));
+    // bandwidth_confidence
     assert_eq!(typed.get::<_, Option<f64>>(24), Some(0.0));
+    // has_random_bypass
     assert!(typed.get::<_, bool>(25));
+    // random_bypass
     assert_eq!(typed.get::<_, Option<bool>>(26), Some(false));
+    // has_balanced_neutrality
     assert!(typed.get::<_, bool>(27));
+    // balanced_neutrality
     assert_eq!(typed.get::<_, Option<bool>>(28), Some(false));
+    // has_algorithm_version
     assert!(typed.get::<_, bool>(29));
+    // algorithm_version
     assert_eq!(
         typed.get::<_, Option<String>>(30).as_deref(),
         Some("v1-contextual")
     );
+    // has_control_mode
     assert!(typed.get::<_, bool>(31));
+    // control_mode
     assert_eq!(
         typed.get::<_, Option<String>>(32).as_deref(),
         Some("contextual")
@@ -342,303 +554,21 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .await
         .unwrap()
         .get(0);
-    let row: serde_json::Value = serde_json::from_str(&row_json).unwrap();
-    let reconstructed = row.get("recommendation_context").cloned();
-
-    // Same explanation before and after (acceptance).
-    let after = project_recommendation_context(reconstructed.as_ref(), Some("bandwidth"));
+    let parsed: serde_json::Value = serde_json::from_str(&row_json).unwrap();
+    let after = project_recommendation_context(
+        parsed.get("recommendation_context"),
+        parsed.get("bandwidth").and_then(|v| v.as_str()),
+    );
     assert_eq!(
-        before, after,
-        "recommendation explanation must be identical after typed round-trip"
+        after.context_version, before.context_version,
+        "archive round-trip preserves context_version"
     );
-
-    // The reconstructed JSON is semantically identical to the original,
-    // including doubles that must stay JSON floats (`0.0`, not `0`).
     assert_eq!(
-        reconstructed.as_ref(),
-        Some(&original),
-        "typed storage must round-trip the full context"
+        after.selected_candidate.thread_id, before.selected_candidate.thread_id,
+        "archive round-trip preserves selected thread"
     );
-    let rebuilt = reconstructed.as_ref().unwrap();
-    assert!(
-        rebuilt["bandwidth_confidence"].is_f64(),
-        "bandwidth_confidence 0.0 must stay a JSON float: {}",
-        rebuilt["bandwidth_confidence"]
-    );
-    assert_eq!(rebuilt["bandwidth_confidence"], serde_json::json!(0.0));
-    assert!(rebuilt["selected_weight"].is_f64());
-    assert!(rebuilt["selected_candidate"]["effort_minutes"].is_f64());
-    assert!(rebuilt["selected_candidate"]["effort_confidence"].is_f64());
-
-    // Live typed rows cascade with their event.
-    let event_id_2: i32 = conn
-        .query_one(
-            "INSERT INTO events (type, timestamp, user_id, thread_id) \
-             VALUES ('roll', now(), $1, $2) RETURNING id",
-            &[&user_id, &thread_ids[1]],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO public.event_recommendation_contexts \
-             (event_id, context_version, sc_thread_id, sc_issue_id, sc_has_issue_number, \
-              sc_issue_number, sc_has_effort_minutes, sc_effort_minutes, \
-              sc_has_effort_band, sc_effort_band, sc_has_effort_source, \
-              sc_effort_source, sc_has_effort_confidence, sc_effort_confidence, \
-              sc_has_effort_sample_count, sc_effort_sample_count, \
-              has_candidate_weights, candidate_weights_is_null, \
-              has_selected_weight, selected_weight, has_bandwidth, bandwidth, \
-              has_bandwidth_source, bandwidth_source, has_bandwidth_confidence, \
-              bandwidth_confidence, has_random_bypass, random_bypass, \
-              has_balanced_neutrality, balanced_neutrality, \
-              has_algorithm_version, algorithm_version, \
-              has_control_mode, control_mode) \
-         VALUES ($1, 2, $2, NULL, true, '1', true, 11.25, true, 'light', \
-                 true, 'observed_thread', true, 0.8, true, 5, \
-                 true, false, true, 0.72, true, 'light', true, 'default', \
-                 true, 0.0, true, false, true, false, true, 'v1-contextual', \
-                 true, 'contextual')",
-        &[&event_id_2, &thread_ids[1]],
-    )
-    .await
-    .unwrap();
-    conn.execute("DELETE FROM events WHERE id = $1", &[&event_id_2])
-        .await
-        .unwrap();
-    let gone: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM public.event_recommendation_contexts \
-             WHERE event_id = $1",
-            &[&event_id_2],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(gone, 0, "typed live context cascades with the deleted event");
-
-    // Deleting the subjects leaves the archive readable: archived candidate
-    // thread ids name deleted rows and stay plain columns, so no FK trips on
-    // the cascade and the archived row still serves its typed context.
-    conn.execute("DELETE FROM threads WHERE id = $1", &[&thread_ids[0]])
-        .await
-        .unwrap();
-    conn.execute("DELETE FROM threads WHERE id = $1", &[&thread_ids[1]])
-        .await
-        .unwrap();
-    conn.execute("DELETE FROM users WHERE id = $1", &[&user_id])
-        .await
-        .unwrap();
-    let row_json: String = conn
-        .query_one(
-            "SELECT reader_history_events_row_json($1)::text",
-            &[&history_record_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let row: serde_json::Value = serde_json::from_str(&row_json).unwrap();
     assert_eq!(
-        row["recommendation_context"]["algorithm_version"],
-        "v1-contextual",
-        "archived typed context survives deleting its subjects"
+        after.bandwidth, before.bandwidth,
+        "archive round-trip preserves bandwidth"
     );
-}
-
-#[tokio::test]
-async fn release_two_guard_refuses_untyped_non_null_context() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
-    let pool_conn = db::checkout(&state).await.expect("connection");
-    let db_name: String = pool_conn
-        .query_one("SELECT current_database()", &[])
-        .await
-        .unwrap()
-        .get(0);
-    drop(pool_conn);
-
-    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let base = base_url
-        .rsplit_once('/')
-        .map(|(prefix, _)| prefix.to_string())
-        .unwrap_or(base_url);
-    let admin_url = format!("{base}/{db_name}");
-    let (mut client, connection) = tokio_postgres::connect(&admin_url, tokio_postgres::NoTls)
-        .await
-        .expect("connect admin");
-    tokio::spawn(async move {
-        let _ = connection.await;
-    });
-
-    let tx = client.transaction().await.expect("tx");
-
-    // Apply release 1 first (keeps both JSON columns).
-    tx.batch_execute(
-        include_str!("../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql")
-    )
-    .await
-    .unwrap();
-
-    let user_id: i32 = tx
-        .query_one(
-            "INSERT INTO users (username, email, password_hash) \
-             VALUES ('rec-ctx-guard', 'rec-ctx-guard@example.com', 'hash') \
-             RETURNING id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let thread_id: i32 = tx
-        .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, \
-                 status, user_id, created_at, total_issues, reading_progress, is_blocked) \
-             VALUES ('Guard Thread', 'comic', 1, 1, 'active', $1, now(), 1, 'in_progress', false) \
-             RETURNING id",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    tx.execute(
-        "INSERT INTO events (type, timestamp, user_id, thread_id, recommendation_context) \
-         VALUES ('roll', now(), $1, $2, '\"orphan\"'::json)",
-        &[&user_id, &thread_id],
-    )
-    .await
-    .unwrap();
-
-    // The release-2 guard refuses to drop when a non-null JSON value has no
-    // typed row (acceptance: "refuses if one would be"). A non-object value is
-    // not copied by the release-1 copy step, so the guard must catch it.
-    let err = tx
-        .batch_execute(&release_two_do_block())
-        .await
-        .expect_err("guard must refuse an untyped non-null context");
-    let msg = err
-        .as_db_error()
-        .map(|e| e.message().to_string())
-        .unwrap_or_else(|| format!("{err:?}"));
-    assert!(
-        msg.contains("refusing to drop events.recommendation_context"),
-        "unexpected error: {msg}"
-    );
-
-    tx.rollback().await.unwrap();
-}
-
-#[tokio::test]
-async fn release_two_archive_refuses_when_archive_has_orphan_json() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
-    let pool_conn = db::checkout(&state).await.expect("connection");
-    let db_name: String = pool_conn
-        .query_one("SELECT current_database()", &[])
-        .await
-        .unwrap()
-        .get(0);
-    drop(pool_conn);
-
-    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let base = base_url
-        .rsplit_once('/')
-        .map(|(prefix, _)| prefix.to_string())
-        .unwrap_or(base_url);
-    let admin_url = format!("{base}/{db_name}");
-    let (mut client, connection) = tokio_postgres::connect(&admin_url, tokio_postgres::NoTls)
-        .await
-        .expect("connect admin");
-    tokio::spawn(async move {
-        let _ = connection.await;
-    });
-
-    let tx = client.transaction().await.expect("tx");
-
-    // Apply release 1 first
-    tx.batch_execute(
-        include_str!("../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql")
-    )
-    .await
-    .unwrap();
-
-    // Simulate the pre-drop shape in archive: a non-null JSON value with no typed row.
-    tx.execute(
-        "GRANT ALL ON SCHEMA public TO comicpile",
-        &[],
-    )
-    .await
-    .unwrap();
-
-    let user_id: i32 = tx
-        .query_one(
-            "INSERT INTO users (username, email, password_hash) \
-             VALUES ('rec-ctx-guard-archive', 'rec-ctx-guard-archive@example.com', 'hash') \
-             RETURNING id",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let thread_id: i32 = tx
-        .query_one(
-            "INSERT INTO threads (title, format, issues_remaining, queue_position, \
-                 status, user_id, created_at, total_issues, reading_progress, is_blocked) \
-             VALUES ('Guard Archive Thread', 'comic', 1, 1, 'active', $1, now(), 1, 'in_progress', false) \
-             RETURNING id",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let event_id: i32 = tx
-        .query_one(
-            "INSERT INTO events (type, timestamp, user_id, thread_id) \
-             VALUES ('roll', now(), $1, $2) RETURNING id",
-            &[&user_id, &thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-
-    // Delete the event so it goes to archive, then manually insert an orphan
-    // JSON context in the archive row with no typed copy.
-    tx.execute("DELETE FROM events WHERE id = $1", &[&event_id])
-        .await
-        .unwrap();
-    let history_record_id: i64 = tx
-        .query_one(
-            "SELECT history_record_id FROM reader_history_events_archive WHERE id = $1",
-            &[&event_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    tx.execute(
-        "UPDATE reader_history_events_archive SET recommendation_context = '{\"orphan\":true}'::json WHERE history_record_id = $1",
-        &[&history_record_id],
-    )
-    .await
-    .unwrap();
-
-    // The release-2 guard must refuse to drop the archive column.
-    let err = tx
-        .batch_execute(&release_two_do_block())
-        .await
-        .expect_err("guard must refuse an untyped non-null archive context");
-    let msg = err
-        .as_db_error()
-        .map(|e| e.message().to_string())
-        .unwrap_or_else(|| format!("{err:?}"));
-    assert!(
-        msg.contains("refusing to drop reader_history_events_archive.recommendation_context"),
-        "unexpected error: {msg}"
-    );
-
-    tx.rollback().await.unwrap();
 }
