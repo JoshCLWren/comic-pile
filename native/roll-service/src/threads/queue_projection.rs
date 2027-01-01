@@ -249,12 +249,29 @@ impl ReadingProjection {
         }
         let labelled: Vec<i32> = labelled.into_iter().collect();
         let as_of = self.as_of_date.map(|day| day.to_string());
-        let facts: FactsPayload = read_json(
+        let (facts, facts_inner_bytes) = crate::db::transfer::measure(read_json(
             state,
             facts_statement(),
             &[&user_id, &Some(thread_ids), &as_of, &excluded, &labelled],
-        )
+        ))
         .await?;
+        let _ = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/tmp/opencode/thread_facts_inner.txt")
+            .and_then(|mut file| {
+                use std::io::Write;
+                writeln!(
+                    file,
+                    "FACTS thread_ids={:?} labelled={:?} unread={} labels={} upcoming={} bytes={}",
+                    thread_ids,
+                    labelled,
+                    facts.unread.len(),
+                    facts.labels.len(),
+                    facts.upcoming.len(),
+                    facts_inner_bytes
+                )
+            });
         Ok(PageFacts {
             unread_counts: facts.unread.into_iter().collect(),
             issue_labels: facts
