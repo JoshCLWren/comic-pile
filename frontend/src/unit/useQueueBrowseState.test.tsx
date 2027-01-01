@@ -104,12 +104,12 @@ describe('useQueueBrowseState', () => {
     const { result } = renderHook(() => useQueueBrowseState())
     act(() => result.current.toggleTag(1))
     act(() => result.current.toggleTag(2))
-    const stored = JSON.parse(sessionStorage.getItem('comic-pile:queue-browse-tags:null') || '[]')
+    const stored = JSON.parse(sessionStorage.getItem('comic-pile:queue-browse-tags:anonymous') || '[]')
     expect(stored).toEqual([1, 2])
   })
 
   it('restores tags from sessionStorage', () => {
-    sessionStorage.setItem('comic-pile:queue-browse-tags:null', JSON.stringify([1, 2, 3]))
+    sessionStorage.setItem('comic-pile:queue-browse-tags:anonymous', JSON.stringify([1, 2, 3]))
     const { result } = renderHook(() => useQueueBrowseState())
     expect(result.current.tagIds).toEqual([1, 2, 3])
   })
@@ -131,5 +131,28 @@ describe('useQueueBrowseState', () => {
     expect(result.current.tagLimitMessage).toBe(
       'You can filter by at most 20 tags. Remove a tag to add another.',
     )
+  })
+
+  it('clears tag limit message when a tag is unselected at the limit', () => {
+    const { result } = renderHook(() => useQueueBrowseState())
+    // Add 20 tags to reach the limit
+    act(() => {
+      for (let i = 1; i <= 20; i++) {
+        result.current.toggleTag(i)
+      }
+    })
+    expect(result.current.tagIds).toHaveLength(20)
+    expect(result.current.tagLimitMessage).toBeNull()
+
+    // Try to add another tag to set the limit message
+    act(() => result.current.toggleTag(21))
+    expect(result.current.tagLimitMessage).toBe(
+      'You can filter by at most 20 tags. Remove a tag to add another.',
+    )
+
+    // Unselect a tag - this should clear the limit message
+    act(() => result.current.toggleTag(1))
+    expect(result.current.tagIds).toHaveLength(20)
+    expect(result.current.tagLimitMessage).toBeNull()
   })
 })
