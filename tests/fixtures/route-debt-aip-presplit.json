@@ -454,6 +454,12 @@
       "reason": "non-lowercamelcase-segment"
     },
     {
+      "method": "GET",
+      "path": "/api/v2/roll/read-next",
+      "owning_issue": 8337,
+      "reason": "non-lowercamelcase-segment"
+    },
+    {
       "method": "POST",
       "path": "/api/v2/roll/reset",
       "owning_issue": 4335,
