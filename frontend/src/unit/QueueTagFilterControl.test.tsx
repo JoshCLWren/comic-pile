@@ -2,6 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQu
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueTagFilterControl } from '../pages/QueuePage/QueueTagFilterControl'
+import {
+  MAX_QUEUE_TAG_FILTERS,
+  QUEUE_TAG_LIMIT_MESSAGE,
+} from '../pages/QueuePage/useQueueBrowseState'
 import { queryClient } from '../query/queryClient'
 import { rollTagFiltersApi } from '../services/api-roll'
 import { tagsApi, type Tag } from '../services/api-tags'
@@ -36,12 +40,13 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function renderControl(tagIds: number[] = []) {
+function renderControl(tagIds: number[] = [], tagLimitMessage?: string | null) {
   const onToggleTag = vi.fn()
   const onClearTags = vi.fn()
   const utils = render(
     <QueueTagFilterControl
       tagIds={tagIds}
+      tagLimitMessage={tagLimitMessage}
       onToggleTag={onToggleTag}
       onClearTags={onClearTags}
     />,
@@ -123,6 +128,46 @@ describe('QueueTagFilterControl (#8277)', () => {
     const panel = await openPanel()
     fireEvent.click(within(panel).getByTestId('queue-tag-filter-clear'))
     expect(onClearTags).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables unselected options and shows the message at the 20-tag bound', async () => {
+    const many = Array.from({ length: MAX_QUEUE_TAG_FILTERS + 1 }, (_, index) =>
+      tag(index + 1, `Tag ${index + 1}`),
+    )
+    listTags.mockResolvedValue({ tags: many })
+    const selected = Array.from({ length: MAX_QUEUE_TAG_FILTERS }, (_, index) => index + 1)
+    const onToggleTag = vi.fn()
+    const { rerender } = render(
+      <QueueTagFilterControl
+        tagIds={selected}
+        tagLimitMessage={QUEUE_TAG_LIMIT_MESSAGE}
+        onToggleTag={onToggleTag}
+        onClearTags={vi.fn()}
+      />,
+    )
+    const panel = await openPanel()
+    expect(within(panel).getByTestId('queue-tag-filter-limit')).toHaveTextContent(
+      QUEUE_TAG_LIMIT_MESSAGE,
+    )
+    const options = await within(panel).findAllByTestId('queue-tag-filter-option')
+    expect(options).toHaveLength(many.length)
+    // Selected options remain removable; unselected options cannot exceed the bound.
+    expect(options[0]).toBeEnabled()
+    expect(options[0]).toHaveAttribute('aria-pressed', 'true')
+    expect(options[MAX_QUEUE_TAG_FILTERS]).toBeDisabled()
+    fireEvent.click(options[MAX_QUEUE_TAG_FILTERS])
+    expect(onToggleTag).not.toHaveBeenCalled()
+
+    rerender(
+      <QueueTagFilterControl
+        tagIds={selected.slice(0, MAX_QUEUE_TAG_FILTERS - 1)}
+        tagLimitMessage={null}
+        onToggleTag={onToggleTag}
+        onClearTags={vi.fn()}
+      />,
+    )
+    expect(within(panel).queryByTestId('queue-tag-filter-limit')).not.toBeInTheDocument()
+    expect(options[MAX_QUEUE_TAG_FILTERS]).toBeEnabled()
   })
 
   it('distinguishes loading, an empty catalog and a failed load', async () => {

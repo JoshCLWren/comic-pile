@@ -4,7 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useQueueThreads } from '../hooks/useQueue'
-import { useQueueBrowseState } from '../pages/QueuePage/useQueueBrowseState'
+import {
+  MAX_QUEUE_TAG_FILTERS,
+  QUEUE_TAG_LIMIT_MESSAGE,
+  useQueueBrowseState,
+} from '../pages/QueuePage/useQueueBrowseState'
 import { threadsApi as realThreadsApi } from '../services/api-threads'
 import { rollTagFiltersApi } from '../services/api-roll'
 
@@ -189,6 +193,49 @@ describe('useQueueBrowseState tag selection (#8277)', () => {
     sessionStorage.setItem(TAGS_KEY, JSON.stringify(['3', -1, 0, 2.5, 7]))
     const mixed = renderHook(() => useQueueBrowseState(7))
     expect(mixed.result.current.tagIds).toEqual([7])
+  })
+
+  it('caps the selection at 20, ignores further adds and shows a reader-facing message', () => {
+    const { result } = renderHook(() => useQueueBrowseState(7))
+    act(() => {
+      for (let id = 1; id <= MAX_QUEUE_TAG_FILTERS + 2; id += 1) {
+        result.current.toggleTag(id)
+      }
+    })
+    expect(result.current.tagIds).toEqual(
+      Array.from({ length: MAX_QUEUE_TAG_FILTERS }, (_, index) => index + 1),
+    )
+    expect(result.current.tagLimitMessage).toBe(QUEUE_TAG_LIMIT_MESSAGE)
+    expect(JSON.parse(sessionStorage.getItem(TAGS_KEY) ?? '[]')).toEqual(result.current.tagIds)
+
+    // Removing one clears the message and leaves room for exactly one more tag.
+    act(() => result.current.toggleTag(1))
+    expect(result.current.tagIds).toHaveLength(MAX_QUEUE_TAG_FILTERS - 1)
+    expect(result.current.tagLimitMessage).toBeNull()
+    act(() => result.current.toggleTag(99))
+    expect(result.current.tagIds).toContain(99)
+    expect(result.current.tagIds).toHaveLength(MAX_QUEUE_TAG_FILTERS)
+    expect(result.current.tagLimitMessage).toBeNull()
+
+    // Clearing resets both selection and message.
+    act(() => result.current.toggleTag(100))
+    expect(result.current.tagLimitMessage).toBe(QUEUE_TAG_LIMIT_MESSAGE)
+    act(() => result.current.clearTags())
+    expect(result.current.tagIds).toEqual([])
+    expect(result.current.tagLimitMessage).toBeNull()
+  })
+
+  it('sanitizes an already-stored oversized selection by truncating and rewriting storage', () => {
+    const stored = [-1, ...Array.from({ length: MAX_QUEUE_TAG_FILTERS + 5 }, (_, i) => i + 1)]
+    sessionStorage.setItem(TAGS_KEY, JSON.stringify(stored))
+    const { result } = renderHook(() => useQueueBrowseState(7))
+    const expected = Array.from({ length: MAX_QUEUE_TAG_FILTERS }, (_, i) => i + 1)
+    expect(result.current.tagIds).toEqual(expected)
+    expect(JSON.parse(sessionStorage.getItem(TAGS_KEY) ?? '[]')).toEqual(expected)
+
+    // A reload restores exactly the sanitized selection, never the 400-causing one.
+    const reloaded = renderHook(() => useQueueBrowseState(7))
+    expect(reloaded.result.current.tagIds).toEqual(expected)
   })
 
   it('never reads or writes Roll\u2019s saved tag filters', async () => {

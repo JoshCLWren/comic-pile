@@ -37,6 +37,8 @@ interface QueueControlsProps {
   onBrowseFilterChange: (next: QueueBrowseFilter) => void
   /** Selected effective-tag ids for the queue tag filter (#8277). */
   tagIds: readonly number[]
+  /** Reader-facing message when the 20-tag selection bound is hit. */
+  tagLimitMessage?: string | null
   onToggleTag: (tagId: number) => void
   onClearTags: () => void
   searchQuery: string
@@ -77,6 +79,7 @@ function QueueControlsInner({
   browseFilter,
   onBrowseFilterChange,
   tagIds,
+  tagLimitMessage,
   onToggleTag,
   onClearTags,
   searchQuery,
@@ -226,6 +229,7 @@ function QueueControlsInner({
           ))}
           <QueueTagFilterControl
             tagIds={tagIds}
+            tagLimitMessage={tagLimitMessage}
             onToggleTag={onToggleTag}
             onClearTags={onClearTags}
           />

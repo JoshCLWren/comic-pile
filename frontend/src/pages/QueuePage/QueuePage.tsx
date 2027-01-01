@@ -51,8 +51,16 @@ export default function QueuePage() {
   // a degraded pre-auth mount keeps the sessionless bucket until auth settles.
   const auth = useContext(AuthContext)
   const browse = useQueueBrowseState(auth?.user?.id ?? null)
-  const { sortBy, searchQuery, browseFilter, tagIds, isSearching, isFiltering, isTagFiltering } =
-    browse
+  const {
+    sortBy,
+    searchQuery,
+    browseFilter,
+    tagIds,
+    tagLimitMessage,
+    isSearching,
+    isFiltering,
+    isTagFiltering,
+  } = browse
 
   const queueLoader = useQueueThreads(searchQuery, sortBy, undefined, browseFilter, tagIds)
   const {
@@ -190,6 +198,7 @@ export default function QueuePage() {
           browseFilter={browseFilter}
           onBrowseFilterChange={browse.setBrowseFilter}
           tagIds={tagIds}
+          tagLimitMessage={tagLimitMessage}
           onToggleTag={browse.toggleTag}
           onClearTags={browse.clearTags}
           searchQuery={searchQuery}

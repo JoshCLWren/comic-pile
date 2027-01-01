@@ -230,16 +230,20 @@ export function QueueTagFilterControl({
             >
               {listed.map((tag) => {
                 const selected = tagIds.includes(tag.id)
+                const disabled = !selected && atTagLimit
                 return (
                   <li key={tag.id}>
                     <button
                       type="button"
                       onClick={() => onToggleTag(tag.id)}
+                      disabled={disabled}
                       aria-pressed={selected}
                       className={`flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] ${
                         selected
                           ? 'border-[var(--theme-primary-action)] bg-[var(--theme-primary-action)]/10 text-[var(--theme-text-primary)]'
-                          : 'border-[var(--theme-border)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]'
+                          : disabled
+                            ? 'cursor-not-allowed border-[var(--theme-border)] text-[var(--theme-text-muted)] opacity-60'
+                            : 'border-[var(--theme-border)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]'
                       }`}
                       data-testid="queue-tag-filter-option"
                     >
