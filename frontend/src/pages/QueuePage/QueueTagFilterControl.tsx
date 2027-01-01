@@ -176,6 +176,9 @@ export function QueueTagFilterControl({
                         type="button"
                         onClick={() => onToggleTag(tagId)}
                         aria-label={`Remove ${identity?.name ?? `tag ${tagId}`} tag filter`}
+                        // Icon-only controls need a large hit target
+                        // (FRONTEND_VISUAL_GRAMMAR, Icons); the old 14px
+                        // target made unselection hard to hit (#8387).
                         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                       >
                         <XMarkIcon className="h-4 w-4" aria-hidden="true" />
