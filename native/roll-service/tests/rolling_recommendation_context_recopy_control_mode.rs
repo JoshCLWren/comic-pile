@@ -212,8 +212,8 @@ async fn release_two_recopy_derives_control_mode_for_pre_control_mode_rows() {
     tx.execute(
         "INSERT INTO reader_history_events_archive \
              (history_record_id, reason, archived_at, id, type, timestamp, rolling_recommendation_context) \
-         VALUES ($1, 'rolling-recopy-regression', now(), 900001, 'roll', now(), $2)",
-        &[&history_record_id, &pre_control_mode_context(thread_id)],
+         VALUES ($1, 'rolling-recopy-regression', now(), $3, 'roll', now(), $2)",
+        &[&history_record_id, &pre_control_mode_context(thread_id), &event_id],
     )
     .await
     .unwrap();
