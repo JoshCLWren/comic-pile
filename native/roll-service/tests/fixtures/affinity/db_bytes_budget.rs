@@ -16,6 +16,32 @@ use super::*;
 
 const TARGET_ISSUE: i32 = 899_999;
 
+/// Refresh planner statistics after a bulk seed. The DML-only test role
+/// cannot ANALYZE tables it does not own (PostgreSQL only warns and skips
+/// it), so without this the planner's choice can depend on autovacuum timing
+/// and a 3,000-series fixture can be nested-looped far past the request
+/// deadline.
+async fn analyze_fixture() {
+    let (admin, admin_connection) = tokio_postgres::connect(
+        &test_support::process_admin_url(),
+        tokio_postgres::NoTls,
+    )
+    .await
+    .expect("admin analyze connection");
+    tokio::spawn(async move {
+        let _ = admin_connection.await;
+    });
+    admin
+        .batch_execute(
+            "ANALYZE threads, issues, comicvine_entities, external_identities, \
+             issue_external_identity_mappings, comicvine_issue_entities, events, \
+             tags, tag_assignments_arc, thread_manual_credits",
+        )
+        .await
+        .expect("analyze thousand-series affinity fixture");
+    drop(admin);
+}
+
 /// 1,000 rated series. Series 1..=10 share the target's writer and
 /// character and carry the shared `moody` tag, rated 5.0; the other
 /// 990 cycle 3/4/5 by series number, summing to a personal mean of
@@ -81,6 +107,7 @@ async fn seed_thousand_series(conn: &Conn, user_id: i32) {
     ))
     .await
     .expect("seed thousand-series affinity fixture");
+    analyze_fixture().await;
 }
 
 /// 2,000 additional unread series sharing entities, tags and manual
@@ -121,6 +148,7 @@ async fn seed_unrated_growth(conn: &Conn, user_id: i32) {
     ))
     .await
     .expect("seed unrated growth fixture");
+    analyze_fixture().await;
 }
 
 fn assert_budget_baseline(body: &Value) {
