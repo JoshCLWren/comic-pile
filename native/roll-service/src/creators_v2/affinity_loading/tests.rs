@@ -422,4 +422,25 @@ async fn affinity_population_queries_use_index_paths() {
     )
     .await
     .expect("affinity related population index path");
+
+    let population: Vec<i64> = (0..1000).map(|n| 11 + n * 10).collect();
+    let tag_names = vec!["tag-1".to_string()];
+    assert_index_path(
+        &mut conn,
+        super::scoped::TAG_RELATED_SQL.as_str(),
+        &[&user_id, &population, &tag_names],
+        &["issues", "threads", "tag_assignments_arc", "tags"],
+    )
+    .await
+    .expect("affinity tag-related index path");
+
+    let manual_names = vec!["Manual Writer".to_string()];
+    assert_index_path(
+        &mut conn,
+        super::scoped::MANUAL_RELATED_SQL,
+        &[&user_id, &population, &manual_names],
+        &["issues", "threads", "thread_manual_credits"],
+    )
+    .await
+    .expect("affinity manual-related index path");
 }
