@@ -1,0 +1,72 @@
+=== TABLE SCHEMAS ===
+
+events (V1__baseline.sql):
+CREATE TABLE public.events (
+    id integer NOT NULL,
+    type character varying(50) NOT NULL,
+    "timestamp" timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    die integer,
+    result integer,
+    selected_thread_id integer,
+    selection_method character varying(50),
+    rating double precision,
+    issues_read integer,
+    queue_move character varying(20),
+    die_after integer,
+    session_id integer,
+    thread_id integer,
+    issue_id integer,
+    issue_number character varying(50),
+    recommendation_reason_codes text[],
+    source_roll_event_id integer,
+    recommendation_context json,
+    context json,
+    rolling_recommendation_context json,
+    user_id integer
+);
+
+reader_history_events_archive (U1798310287__reader_history_archive_tables.sql):
+CREATE TABLE public.reader_history_events_archive (
+    history_record_id bigint PRIMARY KEY
+        REFERENCES public.reader_history_records (id) ON DELETE CASCADE,
+    reason text NOT NULL,
+    archived_at timestamp with time zone NOT NULL,
+    id integer,
+    type character varying(50),
+    "timestamp" timestamp with time zone,
+    die integer,
+    result integer,
+    selected_thread_id integer,
+    selection_method character varying(50),
+    rating double precision,
+    issues_read integer,
+    queue_move character varying(20),
+    die_after integer,
+    thread_id integer,
+    issue_id integer,
+    issue_number character varying(50),
+    recommendation_reason_codes text[],
+    source_roll_event_id integer,
+    recommendation_context json,
+    context json,
+    rolling_recommendation_context json,
+    user_id integer,
+    linked_roll_event_id integer,
+    rating_dice_event_id integer,
+    dice_command_key text,
+    issue_command_key text,
+    roll_offer_key text,
+    idempotency_key text,
+    event_source text,
+    undone_by_snapshot_id integer,
+    undo_of_issue_read_operation bigint,
+    session_id integer,
+    CONSTRAINT ck_reader_history_events_type
+        CHECK (type IS NULL OR type IN (
+            'roll', 'rate', 'snooze', 'unsnooze', 'manual_die', 'reset_dice',
+            'dismiss', 'undo', 'rolled_but_skipped', 'unskip', 'shuffle',
+            'reorder', 'delete', 'issue_read', 'issue_unread', 'issue_command',
+            'issue_deleted', 'issues_created', 'session_mode', 'reading_mode',
+            'reading_graph_repair'
+        ))
+);
