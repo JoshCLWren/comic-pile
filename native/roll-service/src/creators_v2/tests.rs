@@ -172,7 +172,7 @@ fn discovery_trend_counts_only_headline_eligible_credits() {
         }
     }
     let profile = discovery_profile(&library, creator_id).expect("profile");
-    assert!(profile.trend_points.is_empty());
+    assert_eq!(profile.trend_sample_count, 0);
     assert_eq!(profile.rated_issue_count, 0);
     for id in &issue_ids {
         for credit in library.credits.get_mut(id).unwrap() {
@@ -182,7 +182,7 @@ fn discovery_trend_counts_only_headline_eligible_credits() {
         }
     }
     let profile = discovery_profile(&library, creator_id).expect("profile");
-    assert_eq!(profile.trend_points.len(), issue_ids.len());
+    assert_eq!(profile.trend_sample_count as usize, issue_ids.len());
     assert_eq!(profile.rated_issue_count as usize, issue_ids.len());
 }
 
