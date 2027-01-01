@@ -70,48 +70,15 @@ pub(crate) async fn lock_queue(tx: &Transaction<'_>, user_id: i32) -> Result<(),
     Ok(())
 }
 
-/// Dense-reposition one owned thread to a stored rank for an automatic move.
-///
-/// This is the write surface `comic_pile.queue._MOVE_POSITION_SQL` defines: the
-/// target takes the requested rank and every row between its old and new rank
-/// shifts by one, so the stored positions stay dense. Unlike the reader-driven
-/// `reposition` route it never records `queue_position_is_manual`, because an
-/// automatic rating- or completion-time placement is not a reader placement
-/// (#3638). A thread outside the active queue is not matched, so the move is a
-/// no-op for it.
-///
-/// The statement lives in [`crate::rating_frontier::move_to_rank_capturing`],
-/// which also returns the pre-action position of every row it changed so a
-/// rating undo delta never re-reads the whole queue (#8382).
-pub(crate) async fn move_to_rank(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    thread_id: i32,
-    raw_rank: i32,
-) -> Result<(), ApiError> {
-    let _ =
-        crate::rating_frontier::move_to_rank_capturing(tx, user_id, thread_id, raw_rank).await?;
-    Ok(())
-}
-
-/// Move one owned thread behind the active queue, mirroring
-/// `comic_pile.queue._MOVE_TO_BACK_SQL`.
-///
-/// The target is ranked even when it has just been marked completed, and every
-/// row that ranked behind it moves up one so the stored positions stay dense.
-/// The reader-visible manual-placement flag is left untouched here; completing
-/// a series clears it in the caller's progress update (#3638).
-///
-/// The statement lives in [`crate::rating_frontier::move_to_back_capturing`],
-/// with the same pre-position capture (#8382).
-pub(crate) async fn move_to_back(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    thread_id: i32,
-) -> Result<(), ApiError> {
-    let _ = crate::rating_frontier::move_to_back_capturing(tx, user_id, thread_id).await?;
-    Ok(())
-}
+// The automatic queue moves a rating makes — the
+// `comic_pile.queue._MOVE_POSITION_SQL` and `_MOVE_TO_BACK_SQL` equivalents —
+// live in [`crate::rating_frontier::move_to_rank_capturing`] /
+// [`crate::rating_frontier::move_to_back_capturing`]: they mirror these rank
+// shifts row-for-row and additionally return the pre-action position of every
+// row they change, so a rating undo delta never re-reads the whole queue
+// (#8382). The target takes the requested rank, rows between the old and new
+// rank shift by one to keep positions dense, and the reader-visible manual
+// placement flag is untouched (#3638).
 
 /// Compute the stored rank a below-threshold rating places its thread at,
 /// mirroring `comic_pile.queue.move_to_safe_position`.
