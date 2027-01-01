@@ -1,0 +1,39 @@
+1. MAX_PROBE_TIMEOUT:
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/db/probe_budget.rs
+   - Lines 21-25: probe_timeout function definition
+   - No MAX_PROBE_TIMEOUT constant found in codebase
+
+2. Retry-After handling:
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/api_error.rs
+   - Lines 226-235: DatabaseUnavailable error variant includes retry_after_seconds and sets "Retry-After" header
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/auth/error.rs
+   - Lines 70, 172, 238: Comments reference database-unavailable 503 with Retry-After payload
+   - Lines 228, 394, 424: Header handling code for Retry-After
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/bug_reports.rs
+   - Lines 30, 179: Comments reference Retry-After in rate-limit responses
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/comicvine_limits.rs
+   - Lines 6, 9, 48: Comments reference Retry-After for provider throttling
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/metron_provider/mod.rs
+   - Line 13: Comment about Retry-After bound
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/db.rs
+   - Line 140: Comment about retryable database_unavailable with derived Retry-After
+
+3. Retry sleep patterns (1s/2s):
+   - File: /home/runner/work/comic-pile/comic-pile/.github/scripts/factory_fork_control.py
+   - Line 546: time.sleep(2) (2 second sleep)
+   - No asyncio.sleep with 1 or 2 seconds found in Python files
+
+4. Test files related to probe/timeout:
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/db/probe_budget.rs
+   - Lines 28-66: Comprehensive tests for probe_timeout function
+   - Line 37-64: Test cases verify probe_timeout behavior with different inputs
+   - Line 43: probe_timeout(cap, 3, cap) > secs(2) test
+   - Line 62: probe_timeout(secs(120), 3, cap) == cap test (long deadline handling)
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/src/db.rs
+   - Line 320: probe_budget calculation using probe_timeout
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/tests/db_transfer_budget_8358.rs
+   - Line 77: test_support::db_transfer::assert_wire_budget("oversized probe", oversized)
+   - File: /home/runner/work/comic-pile/comic-pile/native/roll-service/tests/ingress_v2.rs
+   - Lines 26, 74: probe_ingress test functions
+
+No files found for comic_ripper/reconcile/auth.py - this path does not exist in the repository.

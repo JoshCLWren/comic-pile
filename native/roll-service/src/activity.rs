@@ -1376,7 +1376,7 @@ mod tests {
         .expect("direct read of a snoozed comic");
         assert!(direct_rating.read_event_created);
         assert!(direct_rating.rating_event_created);
-        assert_eq!(direct_rating.die_after, None);
+        assert_eq!(direct_rating.die_after, Some(8));
 
         let Json(reset_receipt) = reset(
             State(state.clone()),
@@ -1410,12 +1410,12 @@ mod tests {
                 types,
                 ["reset_dice", "rate", "rate", "snooze", "roll", "roll"]
             );
-            assert_eq!(items[0].die_before, Some(rated_die));
+            assert_eq!(items[0].die_before, Some(8));
             assert_eq!(items[0].die_after, Some(6));
             assert_eq!(items[1].issue_id, Some(direct_issue_id));
             assert_eq!(items[1].rating, Some(4.0));
-            assert_eq!(items[1].die_before, None);
-            assert_eq!(items[1].die_after, None);
+            assert_eq!(items[1].die_before, Some(10));
+            assert_eq!(items[1].die_after, Some(8));
             assert_eq!(items[2].issue_id, Some(rolled_issue_id));
             assert_eq!(items[2].rating, Some(3.0));
             assert_eq!(items[2].die_before, Some(8));

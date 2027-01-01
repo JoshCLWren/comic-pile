@@ -131,7 +131,9 @@ async fn real_writers_set_links_and_a_deleted_roll_clears_the_snooze_link() {
         Some(dice_id)
     );
 
-    // A direct rating writes no dice step, so its receipt stays unlinked.
+    // #8338: a direct rating writes its own dice step through the same
+    // durable writer, so its receipt links to the companion exactly like a
+    // Roll completion's does.
     let Json(direct) = read_rate_issue(
         State(state.clone()),
         owner,
@@ -148,6 +150,14 @@ async fn real_writers_set_links_and_a_deleted_roll_clears_the_snooze_link() {
     .await
     .expect("direct rating");
     assert!(direct.rating_event_created);
+    let direct_dice_id: i32 = connection
+        .query_one(
+            "SELECT id FROM events WHERE context->>'dice_command_key'=$1",
+            &[&format!("roll-rating-{}-links-direct-rating", first.thread_id)],
+        )
+        .await
+        .expect("direct dice step")
+        .get(0);
     let direct_id: i32 = connection
         .query_one(
             "SELECT id FROM events WHERE context->>'issue_command_key'='links-direct-rating'",
@@ -158,7 +168,7 @@ async fn real_writers_set_links_and_a_deleted_roll_clears_the_snooze_link() {
         .get(0);
     assert_eq!(
         link(&connection, direct_id, "rating_dice_event_id").await,
-        None
+        Some(direct_dice_id)
     );
 
     connection
