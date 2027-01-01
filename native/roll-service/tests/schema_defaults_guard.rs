@@ -5,7 +5,8 @@
 //! migration. The guard fails when a base table gains an unmarked `json`/`jsonb`
 //! column, an unconstrained `*_id`/`*_ids` column, or a foreign key without a
 //! leading-column index. Exemptions are schema comments only: `external-id` for
-//! provider ids, and `legacy: #<open issue>` for debt owned by an open issue.
+//! provider ids, `retired-id` for a local id whose target table was removed, and
+//! `legacy: #<open issue>` for debt owned by an open issue.
 //! A `legacy:` comment that names a closed issue fails the guard so a fix
 //! cannot land while its exemption stays behind.
 //!
@@ -222,6 +223,21 @@ async fn unindexed_foreign_key_fails_the_guard() {
             && violations[0].contains("R3"),
         "{violations:#?}"
     );
+}
+
+#[tokio::test]
+async fn retired_id_comment_passes_the_guard() {
+    let violations = fixture_violations(
+        "CREATE TABLE public.schema_guard_retired_fixture ( \
+             id integer PRIMARY KEY, \
+             old_session_id integer\
+         ); \
+         COMMENT ON COLUMN public.schema_guard_retired_fixture.old_session_id \
+             IS 'retired-id';",
+        &[],
+    )
+    .await;
+    assert!(violations.is_empty(), "{violations:#?}");
 }
 
 #[tokio::test]
