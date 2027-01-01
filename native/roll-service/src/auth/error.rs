@@ -247,9 +247,7 @@ mod tests {
 
     #[test]
     fn no_retry_after_header_for_non_unavailable() {
-        let error = crate::ApiError::DatabaseQuery(
-            tokio_postgres::error::Error::db("something broke", None),
-        );
+        let error = crate::ApiError::Internal("something broke".to_string());
         let auth_error: AuthError = error.into();
         let response = auth_error.into_response();
         let headers = response.headers();
