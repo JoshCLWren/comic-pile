@@ -171,7 +171,7 @@ fn discovery_trend_counts_only_headline_eligible_credits() {
             }
         }
     }
-    let profile = discovery_profile(&library, creator_id).expect("profile");
+    let profile = super::discovery::discovery_profile(&library, creator_id).expect("profile");
     assert_eq!(profile.trend_sample_count, 0);
     assert_eq!(profile.rated_issue_count, 0);
     for id in &issue_ids {
@@ -181,7 +181,7 @@ fn discovery_trend_counts_only_headline_eligible_credits() {
             }
         }
     }
-    let profile = discovery_profile(&library, creator_id).expect("profile");
+    let profile = super::discovery::discovery_profile(&library, creator_id).expect("profile");
     assert_eq!(profile.trend_sample_count as usize, issue_ids.len());
     assert_eq!(profile.rated_issue_count as usize, issue_ids.len());
 }
@@ -444,7 +444,7 @@ fn list_summaries_and_comparison_share_one_owner_scope() {
 #[test]
 fn discovery_and_team_chemistry_are_bounded_and_deterministic() {
     let library = fixture_library();
-    let discoveries = build_discoveries(&library);
+    let discoveries = super::discovery::build_discoveries(&library);
     assert_eq!(discoveries.views.len(), 7);
     assert_eq!(discoveries.minimum_reliable_sample, 5);
     assert_eq!(discoveries.max_entries_per_view, 10);
