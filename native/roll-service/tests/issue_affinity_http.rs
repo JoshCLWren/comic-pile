@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 
+#[path = "fixtures/affinity/db_bytes_budget.rs"]
+mod db_bytes_budget;
 #[path = "fixtures/affinity/effective_tags.rs"]
 mod effective_tags;
 #[path = "fixtures/affinity/feature_groups.rs"]
