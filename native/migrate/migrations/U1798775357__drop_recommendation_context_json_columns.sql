@@ -695,10 +695,10 @@ BEGIN
                     'thread_id', c.sc_thread_id,
                     'issue_id', c.sc_issue_id,
                     'issue_number', to_jsonb(c.sc_issue_number),
-                    'effort_minutes', to_jsonb(c.sc_effort_minutes),
+                    'effort_minutes', to_jsonb((c.sc_effort_minutes::numeric) + 0.0),
                     'effort_band', to_jsonb(c.sc_effort_band),
                     'effort_source', to_jsonb(c.sc_effort_source),
-                    'effort_confidence', to_jsonb(c.sc_effort_confidence),
+                    'effort_confidence', to_jsonb((c.sc_effort_confidence::numeric) + 0.0),
                     'effort_sample_count', to_jsonb(c.sc_effort_sample_count)
                 )
             )
@@ -706,7 +706,7 @@ BEGIN
                 jsonb_build_object('candidate_weights', CASE WHEN c.candidate_weights_is_null THEN 'null'::jsonb ELSE COALESCE((
                     SELECT jsonb_agg(jsonb_build_object(
                         'candidate_id', cw.candidate_id,
-                        'weight', cw.weight,
+                        'weight', to_jsonb((cw.weight::numeric) + 0.0),
                         'reasons', to_jsonb(cw.reasons),
                         'factors', to_jsonb(cw.factors)
                     ) ORDER BY cw.position)
@@ -714,10 +714,10 @@ BEGIN
                     WHERE cw.history_record_id = c.history_record_id
                 ), '[]'::jsonb) END)
                ELSE '{}'::jsonb END
-            || CASE WHEN c.has_selected_weight THEN jsonb_build_object('selected_weight', to_jsonb(c.selected_weight)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_selected_weight THEN jsonb_build_object('selected_weight', to_jsonb((c.selected_weight::numeric) + 0.0)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_bandwidth THEN jsonb_build_object('bandwidth', to_jsonb(c.bandwidth)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_bandwidth_source THEN jsonb_build_object('bandwidth_source', to_jsonb(c.bandwidth_source)) ELSE '{}'::jsonb END
-            || CASE WHEN c.has_bandwidth_confidence THEN jsonb_build_object('bandwidth_confidence', to_jsonb(c.bandwidth_confidence::numeric)) ELSE '{}'::jsonb END
+            || CASE WHEN c.has_bandwidth_confidence THEN jsonb_build_object('bandwidth_confidence', to_jsonb((c.bandwidth_confidence::numeric) + 0.0)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_random_bypass THEN jsonb_build_object('random_bypass', to_jsonb(c.random_bypass)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_balanced_neutrality THEN jsonb_build_object('balanced_neutrality', to_jsonb(c.balanced_neutrality)) ELSE '{}'::jsonb END
             || CASE WHEN c.has_algorithm_version THEN jsonb_build_object('algorithm_version', to_jsonb(c.algorithm_version)) ELSE '{}'::jsonb END
