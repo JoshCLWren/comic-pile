@@ -90,7 +90,7 @@ async fn debug_archive_trigger() {
     println!("ROW VALID: {}", valid);
 
     // Delete and check archive
-    let deleted: i32 = conn
+    let deleted: u64 = conn
         .execute("DELETE FROM events WHERE id = $1", &[&event_id])
         .await
         .unwrap();
