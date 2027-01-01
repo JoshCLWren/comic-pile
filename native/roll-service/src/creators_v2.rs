@@ -23,6 +23,7 @@ mod aggregates;
 mod creator_credits;
 mod creators_v2_identity;
 mod detail;
+mod detail_sql;
 mod discovery;
 mod drilldown;
 mod drilldown_coverage;
@@ -44,6 +45,7 @@ mod types_views;
 
 use aggregates::*;
 use detail::*;
+use detail_sql::*;
 use discovery::*;
 use drilldown::*;
 use drilldown_coverage::*;
