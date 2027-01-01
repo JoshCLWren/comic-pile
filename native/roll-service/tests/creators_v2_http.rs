@@ -553,7 +553,7 @@ async fn summaries_read_stays_under_byte_budget_on_thousand_series_library() {
     let conn = state.pool.get().await.unwrap();
 
     // 1,000 series x 10 issues (10,000 issues) owned by the reader.
-    conn.batch_execute(
+    conn.execute(
         "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
          SELECT n, $1, 'Series ' || n, 5, n, 'active', NOW() FROM generate_series(1, 1000) n",
         &[&user_id],
@@ -565,7 +565,6 @@ async fn summaries_read_stays_under_byte_budget_on_thousand_series_library() {
          SELECT n * 10 + p, n, p::text,
                 CASE WHEN p <= 6 THEN 'read' ELSE 'unread' END, NOW(), p
          FROM generate_series(1, 1000) n, generate_series(0, 9) p",
-        &[],
     )
     .await
     .unwrap();
