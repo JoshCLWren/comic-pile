@@ -1,9 +1,9 @@
-utc: 2027-01-01T04:40:34Z
-uptime: 560.11s load: 0.19 0.33 0.24
-processes: 163
+utc: 2027-01-01T04:40:51Z
+uptime: 576.69s load: 0.20 0.32 0.24
+processes: 162
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983         973       11009          51        4396       15009
+Mem:           15983         979       11002          51        4396       15003
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
@@ -16,7 +16,7 @@ Filesystem      Size  Used Avail Use% Mounted on
 81312 dockerd
 56116 php-fpm8.5
 46224 containerd
-44240 ExtHandler
+44284 ExtHandler
 36948 Daemon
 30180 networkd-dispat
 21456 php-fpm8.5
@@ -26,7 +26,6 @@ Filesystem      Size  Used Avail Use% Mounted on
 15840 hosted-compute-
 14872 udisksd
 --- top cpu (name only)
- 9.6 fstrim
  1.1 Runner.Worker
  1.1 provjobd3036293
  0.3 systemd
@@ -34,6 +33,7 @@ Filesystem      Size  Used Avail Use% Mounted on
  0.1 bash
  0.1 ExtHandler
  0.0 pr/ttyS0
+ 0.0 containerd
 --- kernel oom/kill
 --- shutdown/session signals
 2027-01-01T04:31:58+00:00 runnervmtxfie hosted-compute-agent[1902]: {"level":"INFO","ts":1798777918.9953551,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
