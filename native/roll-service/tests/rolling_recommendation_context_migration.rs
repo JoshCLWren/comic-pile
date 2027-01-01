@@ -113,15 +113,26 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
 
     // The delete trigger archives the event the way production does. It must
     // preserve the typed context without manual repair.
+    let prior_history_record_id: i64 = conn
+        .query_one(
+            "SELECT COALESCE(max(history_record_id), 0) FROM reader_history_events_archive",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
         .await
         .unwrap();
 
+    // ON DELETE SET NULL clears the deleted event link while keeping the row.
     let history_record_id: i64 = conn
         .query_one(
             "SELECT history_record_id \
-             FROM reader_history_events_archive WHERE id = $1",
-            &[&event_id],
+             FROM reader_history_events_archive \
+             WHERE history_record_id > $1 AND id IS NULL \
+             ORDER BY history_record_id LIMIT 1",
+            &[&prior_history_record_id],
         )
         .await
         .unwrap()
@@ -458,6 +469,14 @@ async fn pre_control_mode_legacy_context_archives_with_derived_legacy_mode() {
     .await
     .unwrap();
 
+    let prior_history_record_id: i64 = conn
+        .query_one(
+            "SELECT COALESCE(max(history_record_id), 0) FROM reader_history_events_archive",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
         .await
         .unwrap();
@@ -468,8 +487,9 @@ async fn pre_control_mode_legacy_context_archives_with_derived_legacy_mode() {
              FROM reader_history_event_rolling_recommendation_contexts t \
              JOIN reader_history_events_archive a \
                ON a.history_record_id = t.history_record_id \
-             WHERE a.id = $1",
-            &[&event_id],
+             WHERE a.history_record_id > $1 AND a.id IS NULL \
+             ORDER BY a.history_record_id DESC LIMIT 1",
+            &[&prior_history_record_id],
         )
         .await
         .expect("pre-control_mode derived legacy context should archive to typed storage");

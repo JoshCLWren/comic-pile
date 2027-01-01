@@ -288,13 +288,24 @@ async fn release_one_backfills_and_round_trips_typed_context() {
     );
 
     // Archive via delete trigger (production path) - must preserve typed context.
+    let prior_history_record_id: i64 = conn
+        .query_one(
+            "SELECT COALESCE(max(history_record_id), 0) FROM reader_history_events_archive",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
     conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
         .await
         .unwrap();
+    // ON DELETE SET NULL clears the deleted event link while keeping the row.
     let history_record_id: i64 = conn
         .query_one(
-            "SELECT history_record_id FROM reader_history_events_archive WHERE id = $1",
-            &[&event_id],
+            "SELECT history_record_id FROM reader_history_events_archive \
+             WHERE history_record_id > $1 AND id IS NULL \
+             ORDER BY history_record_id LIMIT 1",
+            &[&prior_history_record_id],
         )
         .await
         .unwrap()

@@ -809,4 +809,3 @@ EXCEPTION WHEN others THEN
     RAISE WARNING 'reader history typed archive skipped % row %: %', p_source_table, p_history_id, SQLERRM;
 END;
 $$;
-

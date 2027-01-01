@@ -24,6 +24,7 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
     let ctx = setup("hist-thread").await;
     let conn = ctx.state.pool.get().await.unwrap();
     let seeded = seed_series(&conn, ctx.user_id, "Ultimate Black Panther").await;
+    let expected_issue_numbers: Vec<String> = (1..=12).map(|n| n.to_string()).collect();
     let archived_before: i64 = conn
         .query_one("SELECT count(*) FROM reader_history_records", &[])
         .await
@@ -79,36 +80,45 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
         .get(0);
     assert_eq!(current_events, 0, "the removal still clears live rows");
 
-    let archived_events: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM reader_history_events \
-             WHERE thread_id = $1 AND reason = 'event_deleted'",
-            &[&seeded.thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    let (archived_events, cleared_event_links): (i64, i64) = {
+        let row = conn
+            .query_one(
+                "SELECT count(*), count(*) FILTER (WHERE event_id IS NULL \
+                         AND thread_id IS NULL AND issue_id IS NULL) \
+                 FROM reader_history_events WHERE reason = 'event_deleted'",
+                &[],
+            )
+            .await
+            .unwrap();
+        (row.get(0), row.get(1))
+    };
     assert_eq!(
         archived_events, 24,
         "every read and rating event is retained"
+    );
+    assert_eq!(
+        cleared_event_links, 24,
+        "deleted subject links are cleared without dropping archive rows"
     );
 
     let archived_ratings: i64 = conn
         .query_one(
             "SELECT count(*) FROM reader_history_events \
-             WHERE thread_id = $1 AND event_type = 'rate' AND rating IS NOT NULL",
-            &[&seeded.thread_id],
+             WHERE reason = 'event_deleted' AND event_type = 'rate' \
+               AND rating IS NOT NULL",
+            &[],
         )
         .await
         .unwrap()
         .get(0);
     assert_eq!(archived_ratings, 12, "every original rating is retained");
 
-    let archived_issue_ids: Vec<i32> = conn
+    let archived_issue_numbers: Vec<String> = conn
         .query(
-            "SELECT DISTINCT issue_id FROM reader_history_events \
-             WHERE thread_id = $1 AND event_type = 'rate' ORDER BY issue_id",
-            &[&seeded.thread_id],
+            "SELECT DISTINCT issue_number FROM reader_history_events \
+             WHERE reason = 'event_deleted' AND event_type = 'rate' \
+             ORDER BY issue_number::int",
+            &[],
         )
         .await
         .unwrap()
@@ -116,8 +126,8 @@ async fn thread_removal_archives_exact_events_issues_and_thread() {
         .map(|row| row.get(0))
         .collect();
     assert_eq!(
-        archived_issue_ids, seeded.read_issue_ids,
-        "the exact issue association survives the cascade"
+        archived_issue_numbers, expected_issue_numbers,
+        "issue numbers survive the cascade while deleted issue links are cleared"
     );
 
     let (archived_read, archived_unread): (i64, i64) = {
@@ -174,20 +184,21 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
     )
     .await
     .unwrap();
-    let archived: (Option<i32>, Option<f64>, String) = {
+    let archived: (i64, Option<i32>, Option<f64>, String) = {
         let row = conn
             .query_one(
-                "SELECT issue_id, rating, reason FROM reader_history_records \
+                "SELECT id, issue_id, rating, reason FROM reader_history_records \
                  WHERE source_events_id = $1::int ORDER BY id DESC LIMIT 1",
                 &[&event_id],
             )
             .await
             .unwrap();
-        (row.get(0), row.get(1), row.get(2))
+        (row.get(0), row.get(1), row.get(2), row.get(3))
     };
-    assert_eq!(archived.0, Some(original.0));
-    assert_eq!(archived.1, Some(original.1));
-    assert_eq!(archived.2, "event_issue_reassociated");
+    let rewrite_record_id = archived.0;
+    assert_eq!(archived.1, Some(original.0));
+    assert_eq!(archived.2, Some(original.1));
+    assert_eq!(archived.3, "event_issue_reassociated");
 
     conn.execute("DELETE FROM events WHERE id = $1", &[&event_id])
         .await
@@ -196,13 +207,18 @@ async fn direct_event_rewrite_and_delete_keep_the_original_fact() {
         .query_one(
             "SELECT count(*) FROM reader_history_records r \
              JOIN reader_history_events_archive e ON e.history_record_id = r.id \
-             WHERE e.id = $1::int",
-            &[&event_id],
+             WHERE r.id >= $1::bigint \
+               AND r.reason IN ('event_issue_reassociated', 'event_deleted') \
+               AND e.id IS NULL",
+            &[&rewrite_record_id],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(retained, 2, "the rewrite and the delete are both auditable");
+    assert_eq!(
+        retained, 2,
+        "the rewrite and the delete are both auditable with the event link cleared"
+    );
 }
 
 #[tokio::test]
