@@ -52,7 +52,7 @@ use std::collections::HashMap;
 ! /// because manual creator ids hash the normalized spelling (list_page).
 ! fn whitespace_expr() -> String {
 !     [
-!         9, 10, 11, 12, 13, 32, 133, 160, 5760, 8192, 8193, 8194, 8194, 8195, 8196, 8197, 8198, 8199,
+!         9, 10, 11, 12, 13, 32, 133, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199,
 !         8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288,
 !     ]
 !     .iter()
@@ -270,7 +270,7 @@ use std::collections::HashMap;
 #              JOIN group_rating gr ON gr.grp = p.grp \
 #              GROUP BY p.creator_id), \
 #          creator_names AS (\
-!              SELECT p.creator_id, \
+#              SELECT p.creator_id, \
 #                     (array_agg(cr.name ORDER BY c.canonical_id, cr.name))[1] AS display_name, \
 #                     coalesce(array_agg(DISTINCT cr.role) \
 #                              FILTER (WHERE cr.role IS NOT NULL), \
