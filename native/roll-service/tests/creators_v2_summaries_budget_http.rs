@@ -56,7 +56,7 @@ async fn summaries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow()
     let user_id = library.user_id();
     let issue_ids: Vec<i32> = {
         let conn = library.state().pool.get().await.unwrap();
-        let ids = conn
+        let ids: Vec<i32> = conn
             .query(
                 "SELECT i.id FROM issues i JOIN threads t ON t.id = i.thread_id \
                  WHERE t.user_id = $1 ORDER BY i.id LIMIT 5",
