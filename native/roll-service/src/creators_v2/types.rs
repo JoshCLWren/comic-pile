@@ -218,15 +218,3 @@ pub struct CreatorDetailResponse {
     #[schema(required)]
     pub insights: Option<CreatorInsights>,
 }
-
-/// Internal library structure for loading creator detail data.
-/// This is a simplified version of CreatorLibrary that only contains
-/// the data needed for a single creator's detail page.
-pub(super) struct DetailCreatorLibrary {
-    pub issues: Vec<OwnedIssue>,
-    pub credits: HashMap<i64, Vec<CreatorCredit>>,
-    pub ratings: HashMap<i64, f64>,
-    pub rating_timestamps: HashMap<i64, DateTime<Utc>>,
-    pub coverage: CreatorSummaryCoverage,
-    pub missing_rating_causes: HashMap<i64, String>,
-}
