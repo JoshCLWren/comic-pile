@@ -370,7 +370,7 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
 
 #[tokio::test]
 async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres() {
-    let state = test_support::test_state(2)
+    let state = test_support::test_counting_state(2)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
@@ -390,9 +390,16 @@ async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres()
         .expect("seed authored prerequisite");
     drop(connection);
 
-    let Json(response) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9101))
-        .await
-        .expect("reading graph after authoring");
+    let (response, bytes) = test_support::measure_wire(reading_graph(
+        State(state.clone()),
+        AuthenticatedUser::for_test(9101),
+    ))
+    .await;
+    let Json(response) = response.expect("reading graph after authoring");
+    test_support::db_transfer::assert_wire_budget(
+        "reading_graph authored prerequisite",
+        bytes,
+    );
     let audit = response.frontier_audit.as_ref().expect("audit present");
     assert!(
         audit.findings.is_empty(),

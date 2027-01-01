@@ -868,7 +868,7 @@ pub async fn test_counting_state(pool_size: usize) -> Option<std::sync::Arc<AppS
         _ => None,
     })
     .expect("canonical test config");
-    Some(std::sync::Arc::new(counting_app_state(config)))
+    Some(std::sync::Arc::new(db_transfer::counting_app_state(config)))
 }
 
 /// [`test_state`] with the fixture register budget (#7090 pattern): the
