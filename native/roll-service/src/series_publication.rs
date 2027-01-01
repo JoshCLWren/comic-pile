@@ -1,17 +1,8 @@
 //! Series publication status and solicitation projection (#7404).
 //!
-//! Metron answers the questions ComicVine cannot: whether a series is ongoing,
-//! on hiatus, cancelled or complete, its end year, and the next solicited
-//! issue with `store_date` / `foc_date`. ComicVine only adds an issue on its
-//! release day, so it can never carry a "next issue" signal.
-//!
-//! Refresh runs inside the release-sync budget, least recently considered first,
-//! and only for threads with a confirmed ComicVine series identity. A Metron
-//! miss is persisted so it is not re-queried every run; a series is re-read
-//! only when its provider `modified` stamp changes. When Metron is absent or
-//! unavailable, the ComicVine release-gap fallback uses the series' own
-//! observed cadence instead of a fixed day threshold, and no solicited issue
-//! is ever fabricated.
+//! Metron supplies provider status and solicitation dates. The bounded refresh
+//! reuses unchanged provider matches, caches misses, and estimates fallback
+//! status from exact-volume ComicVine evidence using the startup policy.
 
 #![forbid(unsafe_code)]
 
@@ -159,7 +150,12 @@ fn release_days(dates: &Value) -> Vec<NaiveDate> {
 
 /// Missing releases never prove cancellation. Keep positive, exact-volume
 /// release evidence for a bounded grace period; a late issue is not an end.
-fn release_gap(days: &[NaiveDate], latest_store: Option<NaiveDate>, today: NaiveDate) -> ReleaseGap {
+fn release_gap(
+    days: &[NaiveDate],
+    latest_store: Option<NaiveDate>,
+    today: NaiveDate,
+    policy: &crate::config::PublicationPolicy,
+) -> ReleaseGap {
     let Some(newest) = days.last().copied() else {
         return ReleaseGap {
             activity: "unknown",
@@ -178,12 +174,18 @@ fn release_gap(days: &[NaiveDate], latest_store: Option<NaiveDate>, today: Naive
         (lower + upper + 1) / 2
     });
     let elapsed = (today - newest).num_days();
-    let recent_sale = latest_store.is_some_and(|day| (today - day).num_days() <= 45);
+    let recent_sale = latest_store.is_some_and(|day| (today - day).num_days() <= policy.singleton_days);
     // A year of distinct release dates supports a longer hiatus than a short run.
-    let floor = if days.len() >= 12 { 180 } else { 120 };
-    let within_cadence = gap.is_some_and(|days| elapsed <= (3 * days).clamp(floor, 180));
+    let floor = if days.len() >= policy.sustained_release_count {
+        policy.maximum_grace_days
+    } else {
+        policy.minimum_grace_days
+    };
+    let within_cadence = gap.is_some_and(|days| {
+        elapsed <= (policy.cadence_multiplier * days).clamp(floor, policy.maximum_grace_days)
+    });
     ReleaseGap {
-        activity: if elapsed >= 653 {
+        activity: if elapsed >= i64::from(policy.inactive_after_days) {
             "inactive"
         } else if recent_sale || within_cadence {
             "active"
@@ -287,7 +289,13 @@ pub(crate) async fn refresh_for_user_at(
     let rows = connection
         .query(
             sql::SERIES_SQL,
-            &[&user_id, &MAX_SERIES_PER_REFRESH, &today, &manual],
+            &[
+                &user_id,
+                &MAX_SERIES_PER_REFRESH,
+                &today,
+                &manual,
+                &state.publication_policy.inactive_after_days,
+            ],
         )
         .await
         .map_err(db::query_error)?;
@@ -306,7 +314,12 @@ pub(crate) async fn refresh_for_user_at(
         let thread_id: i32 = row.get(0);
         let identity_id: i32 = row.get(1);
         let external_id: String = row.get(2);
-        let mut fallback = release_gap(&release_days(&row.get(3)), row.get(8), today);
+        let mut fallback = release_gap(
+            &release_days(&row.get(3)),
+            row.get(8),
+            today,
+            &state.publication_policy,
+        );
         if fallback.activity == "active" && row.get::<_, bool>(9) {
             fallback.activity = "unknown";
         }
@@ -440,7 +453,7 @@ pub(crate) async fn refresh_for_user_at(
     if !writes.is_empty() || !touches.is_empty() {
         let connection = db::checkout(state).await?;
         for (thread_id, identity_id, write) in writes {
-            connection
+            let updated = connection
                 .execute(
                     sql::UPSERT_SQL,
                     &[
@@ -464,6 +477,9 @@ pub(crate) async fn refresh_for_user_at(
                 )
                 .await
                 .map_err(db::query_error)?;
+            if updated == 0 {
+                touches.push((thread_id, identity_id));
+            }
         }
         for (thread_id, identity_id) in touches {
             connection
