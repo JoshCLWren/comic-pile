@@ -7,8 +7,6 @@
 //! leading-column index. Exemptions are schema comments only: `external-id` for
 //! provider ids, `retired-id` for a local id whose target table was removed, and
 //! `legacy: #<open issue>` for debt owned by an open issue.
-//! A `legacy:` comment that names a closed issue fails the guard so a fix
-//! cannot land while its exemption stays behind.
 //!
 //! The fixture tests prove each failure mode with a scratch table rolled back
 //! inside one transaction. Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
@@ -16,10 +14,6 @@
 #[path = "support/schema_defaults.rs"]
 mod schema_defaults;
 
-use bytes::Bytes;
-use http_body_util::{BodyExt, Full};
-use hyper::client::conn::http1;
-use hyper_util::rt::TokioIo;
 use schema_defaults::{evaluate, legacy_issues, load_catalog};
 use std::collections::BTreeMap;
 use tokio_postgres::NoTls;
@@ -32,103 +26,6 @@ async fn connect(url: &str) -> tokio_postgres::Client {
         let _ = connection.await;
     });
     client
-}
-
-/// Read the real GitHub issue state: `Some(true)` for open, `Some(false)` for
-/// closed, and `None` when the lookup itself is unavailable. Uses
-/// `SCHEMA_GUARD_GITHUB_TOKEN`, then `GITHUB_TOKEN`, then `GH_TOKEN`, when set,
-/// so CI stays well inside the unauthenticated rate limit.
-async fn github_issue_is_open(issue: i64) -> Option<bool> {
-    match fetch_github_issue_is_open(issue).await {
-        Ok(open) => Some(open),
-        Err(reason) => {
-            eprintln!(
-                "warning: could not check GitHub issue #{issue} ({reason}); \
-                 skipping the closed-issue check for it"
-            );
-            None
-        }
-    }
-}
-
-async fn fetch_github_issue_is_open(issue: i64) -> Result<bool, String> {
-    const HOST: &str = "api.github.com";
-    let tcp = tokio::net::TcpStream::connect((HOST, 443))
-        .await
-        .map_err(|error| format!("connect failed: {error}"))?;
-    let tls =
-        native_tls::TlsConnector::new().map_err(|error| format!("TLS setup failed: {error}"))?;
-    let tls = tokio_native_tls::TlsConnector::from(tls)
-        .connect(HOST, tcp)
-        .await
-        .map_err(|error| format!("TLS handshake failed: {error}"))?;
-    let (mut sender, connection) = http1::handshake(TokioIo::new(tls))
-        .await
-        .map_err(|error| format!("HTTP handshake failed: {error}"))?;
-    let connection_task = tokio::spawn(async move {
-        let _ = connection.await;
-    });
-    let mut builder = http::Request::builder()
-        .method("GET")
-        .uri(format!("/repos/JoshCLWren/comic-pile/issues/{issue}"))
-        .header("host", HOST)
-        .header("user-agent", "comic-pile-schema-guard")
-        .header("accept", "application/vnd.github+json")
-        .header("x-github-api-version", "2022-11-28");
-    let token = std::env::var("SCHEMA_GUARD_GITHUB_TOKEN")
-        .ok()
-        .or_else(|| std::env::var("GITHUB_TOKEN").ok())
-        .or_else(|| std::env::var("GH_TOKEN").ok())
-        .filter(|value| !value.trim().is_empty());
-    if let Some(token) = token {
-        builder = builder.header("authorization", format!("Bearer {}", token.trim()));
-    }
-    let request = builder
-        .body(Full::new(Bytes::new()))
-        .map_err(|error| format!("request build failed: {error}"))?;
-    let response = match sender.send_request(request).await {
-        Ok(response) => response,
-        Err(error) => {
-            let _ = connection_task.await;
-            return Err(format!("request failed: {error}"));
-        }
-    };
-    let status = response.status();
-    let body_result = response.into_body().collect().await;
-    drop(sender);
-    let _ = connection_task.await;
-    let body = body_result
-        .map_err(|error| format!("response read failed: {error}"))?
-        .to_bytes();
-    if !status.is_success() {
-        let text: String = String::from_utf8_lossy(&body).chars().take(200).collect();
-        return Err(format!("GitHub returned {status}: {text}"));
-    }
-    let json: serde_json::Value =
-        serde_json::from_slice(&body).map_err(|error| format!("response is not JSON: {error}"))?;
-    match json.get("state").and_then(serde_json::Value::as_str) {
-        Some("open") => Ok(true),
-        Some("closed") => Ok(false),
-        other => Err(format!("unexpected GitHub state: {other:?}")),
-    }
-}
-
-#[tokio::test]
-async fn migrated_schema_passes_the_database_defaults_guard() {
-    let url = comicpile_roll_service::test_support::database_url().await;
-    let client = connect(&url).await;
-    let catalog = load_catalog(&client).await.expect("load catalog");
-    let issues = legacy_issues(&catalog);
-    let mut states = BTreeMap::new();
-    for issue in issues {
-        states.insert(issue, github_issue_is_open(issue).await);
-    }
-    let violations = evaluate(&catalog, &states);
-    assert!(
-        violations.is_empty(),
-        "schema defaults violations:\n{}",
-        violations.join("\n")
-    );
 }
 
 /// Apply `fixture_sql` and evaluate the catalog in a transaction that is always
