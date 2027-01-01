@@ -252,6 +252,16 @@ async fn filters_and_sort_variants_stay_within_wire_budget() {
             page.wire_bytes,
             serde_json::to_string(&page.body).unwrap().len()
         );
+        if path == "/api/v2/threads?sort=title" || path == "/api/v2/threads" {
+            let t0 = &page.body["threads"][0];
+            eprintln!(
+                "#8386 DEBUG {path} thread0: len={} reasons={} total={} remaining={}",
+                serde_json::to_string(t0).unwrap().len(),
+                t0["blocking_reasons"].as_array().map(|a| a.len()).unwrap_or(0),
+                t0["total_issues"],
+                t0["issues_remaining"]
+            );
+        }
         assert_wire_budget(path, page.wire_bytes);
         assert!(
             page.body["threads"].as_array().expect("threads").len() <= DEFAULT_PAGE_SIZE as usize,
