@@ -251,6 +251,17 @@ impl ReadingProjection {
         let as_of = self.as_of_date.map(|day| day.to_string());
         let thread_ids_len = thread_ids.len();
         let labelled_len = labelled.len();
+        let labelled_sample: Vec<i32> = labelled.iter().cloned().take(10).collect();
+        let frontiers_sample: Vec<Option<i32>> = thread_ids
+            .iter()
+            .take(10)
+            .map(|tid| self.frontiers.get(tid).copied().flatten())
+            .collect();
+        let gates_sample: Vec<usize> = thread_ids
+            .iter()
+            .take(10)
+            .map(|tid| self.gates.get(tid).map(|g| g.len()).unwrap_or(0))
+            .collect();
         let (facts_result, facts_inner_bytes) = crate::db::transfer::measure(read_json(
             state,
             facts_statement(),
@@ -266,13 +277,16 @@ impl ReadingProjection {
                 use std::io::Write;
                 writeln!(
                     file,
-                    "FACTS thread_ids_len={} labelled_len={} unread={} labels={} upcoming={} bytes={}",
+                    "FACTS thread_ids_len={} labelled_len={} labelled_sample={:?} unread={} labels={} upcoming={} bytes={} frontiers_sample={:?} gates_sample={:?}",
                     thread_ids_len,
                     labelled_len,
+                    labelled_sample,
                     facts.unread.len(),
                     facts.labels.len(),
                     facts.upcoming.len(),
-                    facts_inner_bytes
+                    facts_inner_bytes,
+                    frontiers_sample,
+                    gates_sample,
                 )
             });
         Ok(PageFacts {
