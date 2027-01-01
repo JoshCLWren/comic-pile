@@ -1,7 +1,9 @@
-//! Seed-stable shuffled traversal and page tokens for the creator showcase
-//! (#6867). One seed fixes the order of every eligible creator; a page token
-//! records the seed and how far through that order the previous page got, so
-//! paging with one seed reaches each creator once before the token runs out.
+//! Seed-stable traversal and page tokens for the creator showcase (#6867).
+//! One seed fixes the order of every eligible creator; a page token records
+//! the seed and how far through that order the previous page got, so paging
+//! with one seed reaches each creator once before the token runs out. The
+//! order itself is computed in SQL (`showcase_sql::WINNERS_SQL`), over the
+//! same SHA-256 bytes this module computes for tests.
 
 use crate::ApiError;
 use sha2::{Digest, Sha256};
@@ -18,6 +20,9 @@ const TOKEN_PREFIX: &str = "v1.";
 
 /// Stable per-seed sort key for a creator: the same seed and creator key
 /// always give the same position, and a different seed reorders creators.
+/// The SQL traversal in `showcase_sql` computes the identical bytes from
+/// SHA-256; this Rust copy exists as the reference the parity tests pin.
+#[cfg(test)]
 pub(super) fn shuffle_key(seed: u32, creator_key: &str) -> u64 {
     let digest = Sha256::digest(format!("{seed}:{creator_key}").as_bytes());
     let mut bytes = [0u8; 8];
@@ -27,6 +32,8 @@ pub(super) fn shuffle_key(seed: u32, creator_key: &str) -> u64 {
 
 /// Stable per-seed tie key for ranked issues within one creator scene (#7224):
 /// equal-rated issues vary across seeds but stay deterministic within one.
+/// The SQL scene ordering computes the identical bytes.
+#[cfg(test)]
 pub(super) fn issue_tie_key(seed: u32, issue_id: i64) -> u64 {
     shuffle_key(seed, &format!("issue:{issue_id}"))
 }
@@ -41,27 +48,6 @@ pub(super) fn daily_seed(user_id: i32, local_date: &str) -> u32 {
     let mut bytes = [0u8; 4];
     bytes.copy_from_slice(&digest[..4]);
     u32::from_be_bytes(bytes)
-}
-
-/// Order every pool's rated issues for one seed (#7224): personal rating stays
-/// primary, so a lower-rated issue never outranks a higher-rated usable one.
-/// Equal ratings break on the seeded tie key, then issue id for collisions.
-pub(super) fn order_pool_issues(
-    pools: &mut [super::CreatorPool],
-    ratings: &std::collections::HashMap<i64, f64>,
-    seed: u32,
-) {
-    for pool in pools {
-        pool.rated_issue_ids.sort_by(|a, b| {
-            ratings
-                .get(b)
-                .copied()
-                .partial_cmp(&ratings.get(a).copied())
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| issue_tie_key(seed, *a).cmp(&issue_tie_key(seed, *b)))
-                .then_with(|| a.cmp(b))
-        });
-    }
 }
 
 pub(super) fn encode(cursor: Cursor) -> String {
