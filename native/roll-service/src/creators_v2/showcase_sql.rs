@@ -175,8 +175,7 @@ FROM all_pairs
 /// elects them (confirmed mapping wins, newest first). Temp table; the inner
 /// query is scoped to issues that can reach a scene (exhibiting, rated).
 pub(super) const COVERS_CREATE_SQL: &str = r#"
-CREATE TEMP TABLE showcase_covers (issue_id bigint, cover_url text) ON COMMIT DROP
-AS
+CREATE TEMP TABLE showcase_covers ON COMMIT DROP AS
 SELECT DISTINCT ON (i.id) i.id::bigint AS issue_id, cv.cover_image_url AS cover_url
 FROM issues i
 JOIN (SELECT DISTINCT issue_id FROM showcase_pairs
