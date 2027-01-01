@@ -249,6 +249,8 @@ impl ReadingProjection {
         }
         let labelled: Vec<i32> = labelled.into_iter().collect();
         let as_of = self.as_of_date.map(|day| day.to_string());
+        let thread_ids_len = thread_ids.len();
+        let labelled_len = labelled.len();
         let (facts_result, facts_inner_bytes) = crate::db::transfer::measure(read_json(
             state,
             facts_statement(),
@@ -264,9 +266,9 @@ impl ReadingProjection {
                 use std::io::Write;
                 writeln!(
                     file,
-                    "FACTS thread_ids={:?} labelled={:?} unread={} labels={} upcoming={} bytes={}",
-                    thread_ids,
-                    labelled,
+                    "FACTS thread_ids_len={} labelled_len={} unread={} labels={} upcoming={} bytes={}",
+                    thread_ids_len,
+                    labelled_len,
                     facts.unread.len(),
                     facts.labels.len(),
                     facts.upcoming.len(),
