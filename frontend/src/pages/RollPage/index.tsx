@@ -32,6 +32,7 @@ import type { ThreadMetadata } from './types'
 import { useRollPageState } from './useRollPageState'
 import { useRollPendingSession } from './useRollPendingSession'
 import { useRollRating } from './useRollRating'
+import { usePostRateReadNext } from './usePostRateReadNext'
 import { useRollSnooze } from './useRollSnooze'
 import { useSnoozedSeries } from './useSnoozedSeries'
 import { useRollActions } from './useRollActions'
@@ -235,7 +236,13 @@ export default function RollPage() {
     pendingSelection,
     rollPool,
     coverUrl: ratingArtUrl,
-    issueId: ratingIssueId,
+  })
+
+  const readNext = usePostRateReadNext({
+    state,
+    lastRated: rating.lastRated,
+    clearLastRated: rating.clearLastRated,
+    enabled: !rateWorkspaceOpen && rating.lastRated != null,
   })
 
   // Only a committed save anchors the Roll stage instantly on exit (#7301):
@@ -628,7 +635,8 @@ export default function RollPage() {
               >
                 <PostRateCopyPrompt reference={rating.lastRated} onDismiss={rating.clearLastRated}
                   onUndo={() => { void rating.undoLastRating() }} undoPending={rating.undoPending}
-                  canUndo={rating.lastRated?.undoSnapshotId != null} embedded />
+                  canUndo={rating.lastRated?.undoSnapshotId != null}
+                  readNext={readNext.destination} onReadNext={readNext.handleReadNext} embedded />
               </FloatingPanel>
             )}
 
