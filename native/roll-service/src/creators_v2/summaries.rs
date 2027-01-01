@@ -183,12 +183,13 @@ pub(super) async fn load_creator_aggregates(
             creator_id: row.get(0),
             issue_id: row.get(1),
             is_read: row.get(2),
+            is_unread: row.get(3),
             rating: row
-                .try_get::<_, Option<f64>>(3)
-                .or_else(|_| row.try_get::<_, Option<f32>>(3).map(|v| v.map(f64::from)))
+                .try_get::<_, Option<f64>>(4)
+                .or_else(|_| row.try_get::<_, Option<f32>>(4).map(|v| v.map(f64::from)))
                 .map_err(query_error)?,
-            display_name: row.try_get::<_, Option<String>>(4).ok().flatten(),
-            role: row.try_get::<_, Option<String>>(5).ok().flatten(),
+            display_name: row.try_get::<_, Option<String>>(5).ok().flatten(),
+            role: row.try_get::<_, Option<String>>(6).ok().flatten(),
         };
         let a = agg.entry(row.creator_id).or_default();
         if let Some(name) = &row.display_name {
@@ -208,9 +209,10 @@ pub(super) async fn load_creator_aggregates(
             None if row.is_read => {
                 a.read_unrated.insert(row.issue_id);
             }
-            None => {
+            None if row.is_unread => {
                 a.upcoming.insert(row.issue_id);
             }
+            None => {}
             _ => {}
         }
     }
