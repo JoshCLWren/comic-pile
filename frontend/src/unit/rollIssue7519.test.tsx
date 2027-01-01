@@ -237,6 +237,7 @@ beforeEach(() => {
     }
   }
 
+  handlers['GET /api/v2/roll/read-next'] = () => ({ data: { destination: null } })
   transport = installReadingListTransport(handlers)
 })
 

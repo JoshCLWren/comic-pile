@@ -990,6 +990,9 @@ pub(crate) async fn persist(
         replayed: false,
         final_rating,
         die_after,
+        // Attached after commit by issue_handler::read_rate_issue from the
+        // current committed projection (#7512); absent if another write moved
+        // the pool first or the projection failed.
         die_state: None,
         pool_version: None,
         last_read: None,

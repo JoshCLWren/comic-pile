@@ -640,10 +640,12 @@ fn repair_receipt_typed(action: &ReadingGraphRepairAction) -> (&'static str, Opt
 
 async fn repair_receipt_exists(tx: &Transaction<'_>, user_id: i32, action: &ReadingGraphRepairAction) -> Result<bool, crate::ApiError> {
     let context = repair_receipt_context(action).to_string();
-    let (a, pid, lid, iid) = repair_receipt_typed(action);
+    // The typed repair ids are real FKs with ON DELETE SET NULL, so deleting
+    // the repaired list or prerequisite clears them on the receipt. Match the
+    // durable context payload, which keeps the exact action and ids.
     let receipt = tx.query_opt(
-        "SELECT id FROM events WHERE user_id=$1 AND type='reading_graph_repair' AND ((repair_action = $3 AND repair_prerequisite_id IS NOT DISTINCT FROM $4 AND repair_list_id IS NOT DISTINCT FROM $5 AND repair_issue_id IS NOT DISTINCT FROM $6) OR context::jsonb @> $2::text::jsonb) ORDER BY id DESC LIMIT 1",
-        &[&user_id, &context, &a, &pid, &lid, &iid],
+        "SELECT id FROM events WHERE user_id=$1 AND type='reading_graph_repair' AND context::jsonb @> $2::text::jsonb ORDER BY id DESC LIMIT 1",
+        &[&user_id, &context],
     ).await.map_err(db::query_error)?;
     Ok(receipt.is_some())
 }
@@ -952,6 +954,10 @@ pub async fn repair(
     write_guard::reject_new_cycles(&validated, &after)?;
 
     if let Some(tx) = transaction {
+        // Record the receipt while the repaired target still exists, so its
+        // typed FK columns are valid; the delete then SET NULLs only the link
+        // and keeps the receipt event in history.
+        record_repair_receipt(&tx, user.id(), &action).await?;
         let deleted = delete_owned(&tx, user.id(), &action).await?;
         if deleted == 0 {
             tx.rollback().await.map_err(db::query_error)?;
@@ -963,7 +969,6 @@ pub async fn repair(
         // writer out, and `after` drops exactly the rows just deleted, so it
         // is the stored graph. Loading it again would only repeat the read.
         crate::issue_service::refresh_blocked_from(&tx, user.id(), &after).await?;
-        record_repair_receipt(&tx, user.id(), &action).await?;
         tx.commit().await.map_err(db::query_error)?;
         tracing::info!(
             user_id = user.id(),

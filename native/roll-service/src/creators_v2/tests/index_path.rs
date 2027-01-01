@@ -21,11 +21,18 @@ async fn creator_summary_readers_have_index_paths() {
     let user = 1i32;
     let creators = vec![117106i64, 40985];
     let threads = Some(vec![10i64, 11]);
+    let candidate_threads = vec![10i64, 11];
+    let manual_creators = vec![117106i64];
+    let manual_threads = vec![10i64];
+    let manual_names = vec![Some("Writer One".to_string())];
+    let manual_roles = vec![Some("writer".to_string())];
     let issues = Some(vec![101i64, 102, 201]);
     let characters = false;
     let coverage = creators_v2_identity::coverage_sql();
     let candidates = candidate_identity_threads_sql();
-    let statements: [Statement; 8] = [
+    let manual_candidates = manual_candidate_threads_sql();
+    let summary = super::super::summaries::summary_aggregate_sql();
+    let statements: [Statement; 9] = [
         (
             "coverage",
             &coverage,
@@ -46,9 +53,9 @@ async fn creator_summary_readers_have_index_paths() {
         ),
         (
             "candidate manual threads",
-            MANUAL_CREDIT_NAMES,
-            &[&user],
-            &["threads"],
+            &manual_candidates,
+            &[&user, &creators],
+            &["threads", "thread_manual_credits"],
         ),
         (
             "library issues",
@@ -88,6 +95,29 @@ async fn creator_summary_readers_have_index_paths() {
                 "threads",
                 "external_identities",
                 "issue_external_identity_mappings",
+            ],
+        ),
+        (
+            "summary aggregate",
+            &summary,
+            &[
+                &user,
+                &candidate_threads,
+                &creators,
+                &manual_creators,
+                &manual_threads,
+                &manual_names,
+                &manual_roles,
+            ],
+            &[
+                "issues",
+                "threads",
+                "events",
+                "external_identities",
+                "issue_external_identity_mappings",
+                "catalog_issues",
+                "comicvine_issue_entities",
+                "comicvine_entities",
             ],
         ),
     ];

@@ -983,19 +983,16 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                 data-issue-number={issue.issue_number}
                 className="surface-panel flex flex-wrap items-center gap-2 px-2 min-h-[44px]"
               >
-                <span className="text-xs font-bold text-[var(--theme-text-primary)]">
-                  #{issue.issue_number}
-                </span>
-                <IssueReadState issue={issue} />
-                <CompactIssueCardTrigger
-                  issueId={issue.id}
-                  card={cardsByIssue.get(issue.id)}
-                  threadTitle={cardsByIssue.get(issue.id)?.thread_title ?? 'Comic'}
-                  issueNumber={issue.issue_number}
-                  status={issue.status === 'read' ? 'read' : 'unread'}
-                  onMutated={onDirectIssueMutated}
-                />
-                <span className="flex-1" />
+                <div className="min-w-0 flex-1">
+                  <CompactIssueCardTrigger
+                    issueId={issue.id}
+                    card={cardsByIssue.get(issue.id)}
+                    threadTitle={cardsByIssue.get(issue.id)?.thread_title ?? 'Comic'}
+                    issueNumber={issue.issue_number}
+                    status={issue.status === 'read' ? 'read' : 'unread'}
+                    onMutated={onDirectIssueMutated}
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => handleMoveIssue(issue, 'up')}
@@ -1065,14 +1062,15 @@ export const IssueToggleList = forwardRef<IssueToggleListHandle, {
                    onClick={() => handleToggle(issue)}
                    disabled={isBusy}
                    className={[
-                     'min-h-[36px] md:min-h-[44px] min-w-[36px] md:min-w-[44px] flex items-center justify-center px-2 py-0.5 text-xs font-bold transition-all',
+                     'min-h-11 min-w-11 flex items-center justify-center px-2 py-0.5 text-xs font-bold transition-all',
                      isBusy ? '' : 'hover:opacity-80 cursor-grab active:cursor-grabbing',
                    ].join(' ')}
                     title={`#${issue.issue_number}: ${issue.status}. Reorder with the arrow buttons or by dragging.`}
                    aria-label={`Toggle issue #${issue.issue_number}`}
+                   aria-pressed={issue.status === 'read'}
                    data-testid={`issue-toggle-${issue.id}`}
                  >
-                   #{issue.issue_number} <IssueReadState issue={issue} />
+                   <IssueReadState issue={issue} showLabel={false} />
                  </button>
                  <CompactIssueCardTrigger
                    issueId={issue.id}
