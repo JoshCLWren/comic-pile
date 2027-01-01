@@ -23,6 +23,7 @@ mod aggregates;
 mod creator_credits;
 mod creators_v2_identity;
 mod detail;
+mod detail_sql;
 mod discovery;
 mod drilldown;
 mod drilldown_coverage;
