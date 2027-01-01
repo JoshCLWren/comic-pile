@@ -956,7 +956,7 @@ pub async fn sync_released_issues_endpoint(
     // this route is derived from it (`request_timeout_for`), so the handler
     // always stops itself and answers before the middleware would 503.
     let deadline = Instant::now() + CRON_MAX_DURATION;
-    let report = sync_released_issues_for_user(&state, user.id(), as_of, Some(deadline)).await?;
+    let report = sync_released_issues_for_user(&state, user.id(), as_of, Some(deadline), true).await?;
     log_user_sync("manual", user.id(), &report);
     Ok(Json(SyncResponse {
         success: report.succeeded(),
@@ -974,11 +974,12 @@ pub async fn sync_released_issues_for_user(
     user_id: i32,
     as_of: DateTime<Utc>,
     deadline: Option<Instant>,
+    manual: bool,
 ) -> Result<SyncReport, ApiError> {
     let mock_rosters = std::env::var("RUST_ROLL_SYNC_MOCK_ROSTER_JSON")
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok());
-    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, deadline).await
+    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, deadline, manual).await
 }
 
 #[cfg(test)]
@@ -988,7 +989,7 @@ async fn sync_released_issues_for_user_with_rosters(
     as_of: DateTime<Utc>,
     mock_rosters: Option<Value>,
 ) -> Result<SyncReport, ApiError> {
-    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, None).await
+    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, None, true).await
 }
 
 async fn sync_released_issues_for_user_until(
@@ -997,6 +998,7 @@ async fn sync_released_issues_for_user_until(
     as_of: DateTime<Utc>,
     mock_rosters: Option<Value>,
     deadline: Option<Instant>,
+    manual: bool,
 ) -> Result<SyncReport, ApiError> {
     let mut connection = db::checkout(state).await?;
 
@@ -1033,13 +1035,11 @@ async fn sync_released_issues_for_user_until(
 
     let exclusions = load_release_exclusions(&connection, user_id).await?;
 
-    // #7404: publication status is refreshed for every confirmed series
-    // identity, not only Reading List release subscriptions, so this runs
-    // before the no-enabled-sources return. It gets a bounded slice of the run
-    // deadline and its failures never fail the release sync it rides on.
+    // #7404: refresh publication before the empty-subscriptions return;
+    // use a bounded deadline slice and isolate failures.
     let publication_deadline =
         deadline.map(|limit| limit.min(Instant::now() + Duration::from_secs(15)));
-    match crate::series_publication::refresh_for_user(state, user_id, publication_deadline).await {
+    match crate::series_publication::refresh_for_user(state, user_id, publication_deadline, manual).await {
         Ok(report) => tracing::info!(
             user_id,
             checked = report.checked,
@@ -1886,7 +1886,7 @@ async fn run_scheduled_release_sync(
             report.users_deferred = report.users_total.saturating_sub(index as i32);
             break;
         }
-        match sync_released_issues_for_user(state, user_id, as_of, Some(deadline)).await {
+        match sync_released_issues_for_user(state, user_id, as_of, Some(deadline), false).await {
             Ok(user_report) => {
                 log_user_sync("cron", user_id, &user_report);
                 report.users_processed += 1;
