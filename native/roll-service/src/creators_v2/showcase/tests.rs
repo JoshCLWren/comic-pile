@@ -25,7 +25,7 @@ use crate::creators_v2::{manual_creator_id, normalize_manual_role};
 use crate::test_support;
 use sha2::{Digest, Sha256};
 
-async fn temp_functions() -> (std::sync::Arc<crate::AppState>, crate::db::checkout::Object) {
+async fn temp_functions() -> (std::sync::Arc<crate::AppState>, deadpool_postgres::Object) {
     let state = test_support::test_state(1)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
@@ -73,14 +73,12 @@ async fn sql_shuffle_prefix_matches_the_rust_creator_order() {
         (5, "creator:9223372036854775807"),
         (4294967295, "creator:3"),
     ] {
+        let input = format!("{seed}:{key}");
         let row = connection
-            .query_one(
-                "SELECT substring(showcase_sha256($1 || ':creator:' || $2::text) from 1 for 8)",
-                &[&seed.to_string(), &key.trim_start_matches("creator:")],
-            )
+            .query_one("SELECT substring(showcase_sha256($1) from 1 for 8)", &[&input])
             .await
             .unwrap();
-        let digest = Sha256::digest(format!("{seed}:{key}").as_bytes());
+        let digest = Sha256::digest(input.as_bytes());
         assert_eq!(
             row.get::<_, Vec<u8>>(0).as_slice(),
             &digest[..8],
