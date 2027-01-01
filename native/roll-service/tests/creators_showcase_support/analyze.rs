@@ -5,7 +5,7 @@
 
 use comicpile_roll_service::test_support;
 
-pub(super) async fn analyze_showcase_fixture() {
+pub async fn analyze_showcase_fixture() {
     let (admin, admin_connection) = tokio_postgres::connect(
         &test_support::process_admin_url(),
         tokio_postgres::NoTls,
