@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
+import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -197,7 +197,7 @@ function mockMigratedThreadWithTwoIssues() {
 
 async function selectTwoIssues(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Select' }))
   await user.click(screen.getByRole('checkbox', { name: 'Select issue #1' }))
   await user.click(screen.getByRole('checkbox', { name: 'Select issue #2' }))
@@ -443,7 +443,7 @@ it('fetches one bounded page when the Issues section expands', async () => {
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(issuesCalls()).toHaveLength(1))
   expect(issuesCalls()[0]?.query.page_size).toEqual(['100'])
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument()
 })
 
@@ -461,7 +461,7 @@ it('caches loaded issues under the canonical issue-pages query key', async () =>
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
   await waitFor(() => {
     const cached = queryClient.getQueryData<
       { pages: { issues: { id: number; issue_number: string }[] }[] }
@@ -488,9 +488,9 @@ it('loads the next page without duplicates or gaps', async () => {
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Load more' }))
-  await waitFor(() => expect(screen.getByText('#2')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #2 in Saga' })).toBeInTheDocument())
   expect(issuesCalls().at(-1)?.query).toMatchObject({ page_size: ['100'], page_token: ['next'] })
   expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
 })
@@ -528,7 +528,7 @@ it('shows a retry action when loading issues fails', async () => {
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   await waitFor(() => expect(screen.getByText('Failed to load issues')).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Retry' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
 })
 
 it('renders migrated progress, paginated issues, and saves edits', async () => {
@@ -549,7 +549,7 @@ it('renders migrated progress, paginated issues, and saves edits', async () => {
   await waitFor(() => expect(screen.getByText('80% complete')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   await user.clear(screen.getByDisplayValue('Saga'))
   await user.type(screen.getAllByDisplayValue('')[0]!, 'Updated')
@@ -837,7 +837,7 @@ it('edits migrated threads and displays the all-read boundary', async () => {
   await waitFor(() => expect(screen.getByText('All issues read')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeInTheDocument())
   await user.click(screen.getByRole('button', { name: 'Collapse' }))
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
@@ -1058,10 +1058,9 @@ it('shows direct and inherited tag chips on issue rows without opening an editor
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
-
-  // Both rows render chips with no editor opened: the direct chip is solid
-  // while the inherited chip is dashed and marked read-only.
+  // #8278: chips live in each row's details disclosure; still no editor opened.
+  await user.click(within(await screen.findByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
+  await user.click(within(screen.getByRole('group', { name: 'Issue #2 in Saga' })).getByRole('button', { name: 'Show details for issue #2' }))
   await waitFor(() => expect(screen.getByText('Mine')).toBeInTheDocument())
   expect(screen.getByText('Physical')).toBeInTheDocument()
   expect(screen.getByText('Inherited')).toBeInTheDocument()
@@ -1091,10 +1090,10 @@ it('offers per-issue tag editing directly without enabling Select mode (#3424)',
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
-
   // The regression: the per-issue tag button used to render only after
   // enabling bulk Select mode, leaving no tag access on plain issue rows.
+  // #8278 keeps it one disclosure away: the row's own details region.
+  await user.click(within(await screen.findByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
   const tagButton = screen.getByRole('button', { name: 'Edit tags for issue #1' })
   expect(tagButton).toBeInTheDocument()
 
@@ -1183,7 +1182,7 @@ it('opens the exact required issue after loading its later page', async () => {
   expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
   expect(document.getElementById('issue-101')).toHaveClass('issue-deep-link-target')
   expect(issuesCalls().at(-1)?.query).toMatchObject({ page_size: ['100'], page_token: ['next'] })
-  expect(screen.getByText('#101')).toBeVisible()
+  expect(screen.getByRole('group', { name: 'Issue #101 in Saga' })).toBeVisible()
   scrollIntoView.mockRestore()
 })
 
@@ -1222,7 +1221,7 @@ it('leaves ordinary thread navigation unfocused and unhighlighted', async () => 
   await renderPage()
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   await userEvent.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeVisible())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeVisible())
   expect(document.querySelector('.issue-deep-link-target')).toBeNull()
   expect(document.getElementById('issue-11')).not.toHaveFocus()
   expect(scrollIntoView).not.toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
@@ -1240,7 +1239,7 @@ it('does not retarget an unknown deep-linked issue to another row', async () => 
     next_page_token: null, total_count: 2, page_size: 100,
   })
   await renderPage('/thread/1?issue=999')
-  await waitFor(() => expect(screen.getByText('#1')).toBeVisible())
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Issue #1 in Saga' })).toBeVisible())
   // Missing/unowned targets fail safely: no arbitrary first or same-number issue
   // gets focused or highlighted, and no extra page is requested past the end.
   expect(document.querySelector('.issue-deep-link-target')).toBeNull()
@@ -1324,7 +1323,8 @@ it("renders each issue's own provider creators instead of shared series credits 
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
-  await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
+  await user.click(within(await screen.findByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
+  await user.click(within(screen.getByRole('group', { name: 'Issue #2 in Saga' })).getByRole('button', { name: 'Show details for issue #2' }))
   expect(await screen.findByText('by Alan Moore (Writer)')).toBeInTheDocument()
   expect(screen.getByText('by Dave Gibbons (Artist)')).toBeInTheDocument()
   expect(screen.queryByText(/Series Fallback/)).not.toBeInTheDocument()
@@ -1350,6 +1350,7 @@ it('falls back to the series manual creator credits when an issue has no provide
   await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
+  await user.click(within(await screen.findByRole('group', { name: 'Issue #1 in Saga' })).getByRole('button', { name: 'Show details for issue #1' }))
   expect(await screen.findByText('by Series Writer (Writer)')).toBeInTheDocument()
 })
 

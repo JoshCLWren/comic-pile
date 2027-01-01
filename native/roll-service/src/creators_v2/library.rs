@@ -84,11 +84,52 @@ pub(super) const MANUAL_CREDIT_ROWS: &str = "SELECT mc.thread_id::bigint, mc.nam
                    AND ($2::bigint[] IS NULL OR mc.thread_id = ANY($2::bigint[]))
              ORDER BY mc.thread_id, mc.\"position\"";
 
-/// Manual credit names per owned thread, matched to creator ids in Rust.
-pub(super) const MANUAL_CREDIT_NAMES: &str = "SELECT DISTINCT t.id::bigint, mc.name
+/// Collapse Unicode whitespace and trim, matching Rust's `split_whitespace`
+/// normalization that both manual names and roles use.
+pub(super) fn normalized_sql_field(field: &str) -> String {
+    let whitespace = [
+        9, 10, 11, 12, 13, 32, 133, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199,
+        8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288,
+    ]
+    .iter()
+    .map(|code| format!("chr({code})"))
+    .collect::<Vec<_>>()
+    .join(" || ");
+    format!(
+        "btrim(regexp_replace(translate({field}, {whitespace}, repeat(' ', 25)), ' +', ' ', 'g'))"
+    )
+}
+
+/// Manual-credit threads whose normalized name hashes to one of the requested
+/// creator ids. The hash matches `manual_creator_id` exactly: SHA-256 over
+/// UTF-8 bytes, big-endian integer mod 1e9. Only matching thread ids cross the
+/// wire, so unrelated manual credits do not grow the read.
+pub(super) fn manual_candidate_threads_sql() -> String {
+    let name = normalized_sql_field("mc.name");
+    format!(
+        "WITH names AS (
+             SELECT DISTINCT t.id::bigint AS thread_id, {name} AS name
              FROM public.thread_manual_credits mc
              JOIN public.threads t ON t.id = mc.thread_id
-             WHERE t.user_id = $1";
+             WHERE t.user_id = $1),
+         digests AS MATERIALIZED (
+             SELECT names.thread_id,
+                    sha256(convert_to(names.name, 'UTF8')) AS digest
+             FROM names
+             WHERE names.name <> ''),
+         hashed AS (
+             SELECT digests.thread_id,
+                    (1000000000 + (
+                        SELECT mod(sum(get_byte(digests.digest, gs.i)::numeric
+                                      * power(256::numeric, 31 - gs.i)), 1000000000)
+                        FROM generate_series(0, 31) AS gs(i)
+                    ))::bigint AS creator_id
+             FROM digests)
+         SELECT DISTINCT thread_id
+         FROM hashed
+         WHERE creator_id = ANY($2::bigint[])"
+    )
+}
 
 /// Owned threads with a confirmed identity crediting a wanted ComicVine person.
 pub(super) fn candidate_identity_threads_sql() -> String {
@@ -125,6 +166,9 @@ where
         )
         .await
         .map_err(query_error)?;
+    for row in &rows {
+        crate::db::snapshot_cost::charge_row(row);
+    }
     let mut by_thread: HashMap<i64, Vec<(String, Option<String>)>> = HashMap::new();
     for row in rows {
         by_thread
@@ -202,30 +246,25 @@ where
 {
     let wanted: Vec<i64> = creator_ids.to_vec();
     let sql = candidate_identity_threads_sql();
-    let mut threads: BTreeSet<i64> = connection
+    let rows = connection
         .query(sql.as_str(), &[&user_id, &wanted])
         .await
-        .map_err(query_error)?
+        .map_err(query_error)?;
+    for row in &rows {
+        crate::db::snapshot_cost::charge_row(row);
+    }
+    let manual_sql = manual_candidate_threads_sql();
+    let manual_rows = connection
+        .query(manual_sql.as_str(), &[&user_id, &wanted])
+        .await
+        .map_err(query_error)?;
+    for row in &manual_rows {
+        crate::db::snapshot_cost::charge_row(row);
+    }
+    let threads: BTreeSet<i64> = rows
         .iter()
+        .chain(manual_rows.iter())
         .map(|row| row.get::<_, i64>(0))
         .collect();
-    let wanted_set: HashSet<i64> = creator_ids.iter().copied().collect();
-    for row in connection
-        .query(
-            MANUAL_CREDIT_NAMES,
-            &[&user_id],
-        )
-        .await
-        .map_err(query_error)?
-    {
-        let name: String = row.get(1);
-        let normalized_name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-        if normalized_name.is_empty() {
-            continue;
-        }
-        if wanted_set.contains(&manual_creator_id(&normalized_name)) {
-            threads.insert(row.get(0));
-        }
-    }
     Ok(threads.into_iter().collect())
 }
