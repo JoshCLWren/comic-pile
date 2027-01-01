@@ -250,7 +250,12 @@ async fn reading_list_tag_does_not_match_another_readers_list() {
     assert_eq!(titles(&body), vec!["Directly Tagged"], "{body:?}");
     assert_eq!(body["filtered_count"].as_i64(), Some(1), "{body:?}");
 
-    // The private tag is also invisible to the other reader.
+    // The private tag is also invisible to the other reader. Remove the
+    // cross-owner entry first: the other reader's own reading snapshot rejects
+    // entries pointing at issues they do not own as unresolved references.
+    conn.execute("DELETE FROM custom_cbl_entries WHERE list_id = $1", &[&foreign_list])
+        .await
+        .unwrap();
     let (status, body) = call_as(
         &ctx.state,
         &other_token,
