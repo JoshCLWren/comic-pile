@@ -249,46 +249,12 @@ impl ReadingProjection {
         }
         let labelled: Vec<i32> = labelled.into_iter().collect();
         let as_of = self.as_of_date.map(|day| day.to_string());
-        let thread_ids_len = thread_ids.len();
-        let labelled_len = labelled.len();
-        let labelled_sample: Vec<i32> = labelled.iter().cloned().take(10).collect();
-        let frontiers_sample: Vec<Option<i32>> = thread_ids
-            .iter()
-            .take(10)
-            .map(|tid| self.frontiers.get(tid).copied().flatten())
-            .collect();
-        let gates_sample: Vec<usize> = thread_ids
-            .iter()
-            .take(10)
-            .map(|tid| self.gates.get(tid).map(|g| g.len()).unwrap_or(0))
-            .collect();
-        let (facts_result, facts_inner_bytes) = crate::db::transfer::measure(read_json(
+        let facts: FactsPayload = read_json(
             state,
             facts_statement(),
             &[&user_id, &Some(thread_ids), &as_of, &excluded, &labelled],
-        ))
-        .await;
-        let facts: FactsPayload = facts_result?;
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open("/tmp/opencode/thread_facts_inner.txt")
-            .and_then(|mut file| {
-                use std::io::Write;
-                writeln!(
-                    file,
-                    "FACTS thread_ids_len={} labelled_len={} labelled_sample={:?} unread={} labels={} upcoming={} bytes={} frontiers_sample={:?} gates_sample={:?}",
-                    thread_ids_len,
-                    labelled_len,
-                    labelled_sample,
-                    facts.unread.len(),
-                    facts.labels.len(),
-                    facts.upcoming.len(),
-                    facts_inner_bytes,
-                    frontiers_sample,
-                    gates_sample,
-                )
-            });
+        )
+        .await?;
         Ok(PageFacts {
             unread_counts: facts.unread.into_iter().collect(),
             issue_labels: facts

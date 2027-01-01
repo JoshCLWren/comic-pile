@@ -28,7 +28,7 @@ use crate::{
     threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
-use crate::db::transfer::measure as transfer_measure;
+
 use axum::{
     extract::{Query, State},
     Json,
@@ -467,20 +467,13 @@ pub async fn list_threads(
 
             // Grouping, availability and frontier require the evaluated graph before
             // the page can be ordered or sliced.
-            let (user_result, auth_bytes) = transfer_measure(crate::auth::authenticate_claims(
-                &state,
-                &claims,
-            ))
-            .await;
-            let user = user_result?;
+            let user = crate::auth::authenticate_claims(&state, &claims).await?;
             let user_id = user.id();
-            let (validated_result, snapshot_bytes) =
-                transfer_measure(option_inputs::compact::load_contained(&state, user)).await;
-            let validated = validated_result?;
+            let validated = option_inputs::compact::load_contained(&state, user).await?;
             let projection = ReadingProjection::build(&validated)?;
             let preauthenticated = Some(user_id);
 
-            let (query_result, page_bytes) = transfer_measure(query_page(
+            let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
                 &state,
                 &claims,
                 preauthenticated,
@@ -492,10 +485,8 @@ pub async fn list_threads(
                 "active",
                 browse,
                 &tags,
-            ))
-            .await;
-            let (_auth, active_count, filtered_count, removed, list_names, rows) =
-                query_result?;
+            )
+            .await?;
             let mut rows = rows;
             let next_page_token = if rows.len() > page_size as usize {
                 rows.truncate(page_size as usize);
@@ -534,23 +525,7 @@ pub async fn list_threads(
             };
 
             let page = rows.iter().map(|row| row.id).collect();
-            let (facts_result, facts_bytes) = transfer_measure(
-                projection.page_facts(&state, user_id, page),
-            )
-            .await;
-            let facts = facts_result?;
-            let _ = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open("/tmp/opencode/thread_phases.txt")
-                .and_then(|mut file| {
-                    use std::io::Write;
-                    writeln!(
-                        file,
-                        "THREAD_PHASES sort={sort} auth={auth_bytes}B snapshot={snapshot_bytes}B page={page_bytes}B facts={facts_bytes}B total={}B",
-                        auth_bytes + snapshot_bytes + page_bytes + facts_bytes
-                    )
-                });
+            let facts = projection.page_facts(&state, user_id, page).await?;
             let threads: Vec<ThreadListItem> = rows
                 .into_iter()
                 .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
