@@ -58,7 +58,9 @@ issue_canonical AS (
     JOIN canonical c ON c.grp = g.grp
 ),
 canonical_read AS (
-    SELECT c.canonical_id, bool_or(g.status = 'read') AS is_read
+    SELECT c.canonical_id,
+           bool_or(g.status = 'read') AS is_read,
+           bool_or(g.status = 'unread') AS is_unread
     FROM canonical c
     JOIN groups g ON g.grp = c.grp
     GROUP BY c.canonical_id
@@ -69,6 +71,7 @@ person_credits AS (
     SELECT ce.comicvine_id AS creator_id,
            ic.canonical_id AS issue_id,
            cr.is_read,
+           cr.is_unread,
            entity.name AS display_name,
            ce.role AS role
     FROM issue_external_identity_mappings m
@@ -99,7 +102,7 @@ ratings AS (
       AND ev.issue_id = ANY(SELECT issue_id FROM issue_canonical)
     ORDER BY ic.canonical_id, (i.id <> ic.canonical_id)::int, ev.timestamp DESC, ev.id DESC
 )
-SELECT a.creator_id, a.issue_id, a.is_read, r.rating, a.display_name, a.role
+SELECT a.creator_id, a.issue_id, a.is_read, a.is_unread, r.rating, a.display_name, a.role
 FROM person_credits a
 LEFT JOIN ratings r ON r.issue_id = a.issue_id
 ORDER BY a.creator_id, a.issue_id, a.role
@@ -129,6 +132,7 @@ struct CreatorSummaryRow {
     creator_id: i64,
     issue_id: i64,
     is_read: bool,
+    is_unread: bool,
     rating: Option<f64>,
     display_name: Option<String>,
     role: Option<String>,
