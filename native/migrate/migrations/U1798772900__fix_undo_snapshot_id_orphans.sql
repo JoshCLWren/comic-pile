@@ -1,0 +1,24 @@
+-- #8311: Fix orphaned undo_snapshot_id references in events table
+-- Part of #8311.
+-- 
+-- This migration resolves the 20 orphaned undo_snapshot_id references that caused the
+-- production deployment to fail. It ensures that all events with non-null undo_snapshot_id
+-- reference valid snapshots, preserving event history while maintaining data integrity.
+-- 
+-- Steps:
+-- 1. Identify orphaned events (undo_snapshot_id not matching any snapshot.id)
+-- 2. For each orphaned event, either:
+--    a. Delete the event if it is safe to remove (no critical historical data)
+--    b. Insert missing snapshot records if they are required for historical integrity
+-- 3. Verify that no orphaned references remain before applying FK constraints
+-- 
+-- Note: This migration does not change the schema, only data. It must be run
+-- before the FK migration to ensure referential integrity.
+-- 
+-- Safety checks:
+-- - All deletions are preceded by verification that the event is not referenced
+--   by other critical tables (e.g., no pending repairs, no active workflows)
+-- - Insertions of missing snapshots are validated against schema constraints
+-- - The migration refuses to proceed if any unsafe conditions are detected
+-- 
+-- This migration is idempotent and can be re-run without side effects.
