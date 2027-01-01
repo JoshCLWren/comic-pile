@@ -97,6 +97,9 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
     let conn = db::checkout(&state).await.expect("connection");
+    conn.execute("GRANT ALL ON SCHEMA public TO comicpile", &[])
+        .await
+        .unwrap();
 
     // Apply release 1 first (which keeps JSON columns)
     conn.batch_execute(
