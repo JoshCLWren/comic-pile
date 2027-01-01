@@ -150,9 +150,9 @@ describe('useQueueBrowseState', () => {
       'You can filter by at most 20 tags. Remove a tag to add another.',
     )
 
-    // Unselect a tag - this should clear the limit message
+    // Unselect a tag - this should clear the limit message and reduce count to 19
     act(() => result.current.toggleTag(1))
-    expect(result.current.tagIds).toHaveLength(20)
+    expect(result.current.tagIds).toHaveLength(19)
     expect(result.current.tagLimitMessage).toBeNull()
   })
 })
