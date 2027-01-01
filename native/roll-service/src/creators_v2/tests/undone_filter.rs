@@ -44,7 +44,7 @@ fn coverage_rows(rows: &[Row]) -> Vec<(i64, i64, i64, i64, i64, i64)> {
         .collect()
 }
 
-fn population_rows(rows: &[Row]) -> Vec<(i64, String, i64, String, String, i64, i64)> {
+fn population_rows(rows: &[Row]) -> Vec<(i64, i64, i16, Option<f64>, Option<i64>)> {
     rows.iter()
         .map(|row| {
             (
@@ -53,8 +53,6 @@ fn population_rows(rows: &[Row]) -> Vec<(i64, String, i64, String, String, i64, 
                 row.get(2),
                 row.get(3),
                 row.get(4),
-                row.get(5),
-                row.get(6),
             )
         })
         .collect()
@@ -117,13 +115,23 @@ async fn creators_v2_readers_exclude_undone_events_through_the_typed_column() {
     let json_population_sql = json_variant(POPULATION_SQL);
     let json_population = population_rows(&rows(&conn, &json_population_sql, &binds).await);
     assert_eq!(column_population, json_population);
+    assert!(
+        column_population
+            .iter()
+            .filter_map(|row| row.4)
+            .all(|epoch| epoch > 0),
+        "the folded rated_at epoch must be a positive timestamp"
+    );
     assert_eq!(
         column_population
             .iter()
-            .map(|row| row.0)
+            .map(|row| (row.0, row.1, row.2, row.3, row.4.is_some()))
             .collect::<Vec<_>>(),
-        vec![101, 103],
-        "the scoped population keeps the active-rated and target issues"
+        vec![
+            (101, 10, 1, Some(4.0), true),
+            (103, 10, 2, None, false),
+        ],
+        "the scoped population keeps the active-rated and target issues with their compact columns"
     );
 
     let no_issue_filter: Option<Vec<i64>> = None;
