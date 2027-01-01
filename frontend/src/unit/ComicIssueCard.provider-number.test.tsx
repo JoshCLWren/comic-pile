@@ -30,7 +30,7 @@ const baseCard: IssueCard = {
   rating: null,
   mapping_state: 'confirmed',
   has_confirmed_identity: true,
-  comicvine_issue_id: '8311',
+  comicvine_issue_id: '83111',
   provider_issue_number: '18',
 }
 
