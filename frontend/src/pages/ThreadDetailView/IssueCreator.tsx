@@ -19,7 +19,7 @@ export function IssueCreator({
   const displayText = getCreatorDisplayText(creatorsToShow)
   if (!displayText) return null
   return (
-    <span className="text-xs text-[var(--theme-text-muted)]">
+    <span className="block min-w-0 break-words text-xs text-[var(--theme-text-muted)]">
       by {displayText}
     </span>
   )

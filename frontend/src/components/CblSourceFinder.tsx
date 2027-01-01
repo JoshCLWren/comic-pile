@@ -65,7 +65,7 @@ function LookupError({
       <button
         type="button"
         onClick={retry}
-        className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
+        className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] sm:min-h-9"
       >
         Retry
       </button>
@@ -245,7 +245,7 @@ export function CblComicFinder({
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid={`${testIdPrefix}-open`}
-        className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
+        className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] sm:min-h-9"
       >
         Find shared reading lists
       </button>
@@ -361,7 +361,7 @@ export function CblReadingListFinder({
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         data-testid={`${testIdPrefix}-open`}
-        className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
+        className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] sm:min-h-9"
       >
         Find shared reading lists
       </button>
