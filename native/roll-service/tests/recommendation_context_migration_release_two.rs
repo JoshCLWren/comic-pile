@@ -404,6 +404,7 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
 
     // Now use the DML pool for inserts and verification
     let conn = db::checkout(&state).await.expect("connection");
+    let (user_id, thread_ids) = seed_reader(&conn, "rec-ctx-user-r2").await;
     let original = context_json(&thread_ids);
     let before = project_recommendation_context(Some(&original), Some("bandwidth"));
 
