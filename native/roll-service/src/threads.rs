@@ -28,7 +28,6 @@ use crate::{
     threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
-
 use axum::{
     extract::{Query, State},
     Json,
@@ -468,10 +467,9 @@ pub async fn list_threads(
             // Grouping, availability and frontier require the evaluated graph before
             // the page can be ordered or sliced.
             let user = crate::auth::authenticate_claims(&state, &claims).await?;
-            let user_id = user.id();
             let validated = option_inputs::compact::load_contained(&state, user).await?;
             let projection = ReadingProjection::build(&validated)?;
-            let preauthenticated = Some(user_id);
+            let preauthenticated = Some(user.id());
 
             let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
                 &state,
@@ -525,7 +523,7 @@ pub async fn list_threads(
             };
 
             let page = rows.iter().map(|row| row.id).collect();
-            let facts = projection.page_facts(&state, user_id, page).await?;
+            let facts = projection.page_facts(&state, user.id(), page).await?;
             let threads: Vec<ThreadListItem> = rows
                 .into_iter()
                 .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
