@@ -1,0 +1,122 @@
+=== TABLE SCHEMAS ===
+
+events (V1__baseline.sql):
+CREATE TABLE public.events (
+    id integer NOT NULL,
+    type character varying(50) NOT NULL,
+    "timestamp" timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    die integer,
+    result integer,
+    selected_thread_id integer,
+    selection_method character varying(50),
+    rating double precision,
+    issues_read integer,
+    queue_move character varying(20),
+    die_after integer,
+    session_id integer,
+    thread_id integer,
+    issue_id integer,
+    issue_number character varying(50),
+    recommendation_reason_codes text[],
+    source_roll_event_id integer,
+    recommendation_context json,
+    context json,
+    rolling_recommendation_context json,
+    user_id integer
+);
+
+reader_history_events_archive (U1798310287__reader_history_archive_tables.sql):
+CREATE TABLE public.reader_history_events_archive (
+    history_record_id bigint PRIMARY KEY
+        REFERENCES public.reader_history_records (id) ON DELETE CASCADE,
+    reason text NOT NULL,
+    archived_at timestamp with time zone NOT NULL,
+    id integer,
+    type character varying(50),
+    "timestamp" timestamp with time zone,
+    die integer,
+    result integer,
+    selected_thread_id integer,
+    selection_method character varying(50),
+    rating double precision,
+    issues_read integer,
+    queue_move character varying(20),
+    die_after integer,
+    thread_id integer,
+    issue_id integer,
+    issue_number character varying(50),
+    recommendation_reason_codes text[],
+    source_roll_event_id integer,
+    recommendation_context json,
+    context json,
+    rolling_recommendation_context json,
+    user_id integer,
+    linked_roll_event_id integer,
+    rating_dice_event_id integer,
+    dice_command_key text,
+    issue_command_key text,
+    roll_offer_key text,
+    idempotency_key text,
+    event_source text,
+    undone_by_snapshot_id integer,
+    undo_of_issue_read_operation bigint,
+    session_id integer,
+    CONSTRAINT ck_reader_history_events_type
+        CHECK (type IS NULL OR type IN (
+            'roll', 'rate', 'snooze', 'unsnooze', 'manual_die', 'reset_dice',
+            'dismiss', 'undo', 'rolled_but_skipped', 'unskip', 'shuffle',
+            'reorder', 'delete', 'issue_read', 'issue_unread', 'issue_command',
+            'issue_deleted', 'issues_created', 'session_mode', 'reading_mode',
+            'reading_graph_repair'
+        ))
+);
+
+=== MIGRATION FILES ===
+
+1. /home/runner/work/comic-pile/comic-pile/native/migrate/migrations/V1__baseline.sql
+   - Contains original events table schema with recommendation_context json and rolling_recommendation_context json columns
+
+2. /home/runner/work/comic-pile/comic-pile/native/migrate/migrations/U1798310287__reader_history_archive_tables.sql
+   - Contains reader_history_events_archive table with recommendation_context json and context json columns
+
+3. /home/runner/work/comic-pile/comic-pile/native/migrate/migrations/U1798775356__recommendation_context_typed_storage.sql
+   - Creates typed storage tables for recommendation_context:
+     - event_recommendation_contexts (event_id PK, context_version, sc_thread_id, sc_issue_id, etc.)
+     - event_recommendation_context_candidate_weights (event_id, position, candidate_id, weight, reasons, factors)
+     - reader_history_event_recommendation_contexts (history_record_id PK, context_version, sc_thread_id, sc_issue_id, etc.)
+     - reader_history_event_recommendation_context_candidate_weights (history_record_id, position, candidate_id, weight, reasons, factors)
+   - Contains DO block that backfills recommendation_context from JSON to typed tables with validation
+
+=== FUNCTIONS ===
+
+- project_recommendation_context (native/roll-service/src/recommendation_explanation.rs:239)
+  - Takes Option<&serde_json::Value> context and Option<&str> selection_method
+  - Returns Vec<ExplainableFactor>
+  - Extracts factors from context fields: bandwidth, intent, taste_bank_factors, primary_score, affinity_notes, selection_method
+
+=== CODE REFERENCES ===
+
+1. Migration U1798775356__recommendation_context_typed_storage.sql contains:
+   - Validation logic for JSON shape (context_version, selected_candidate structure)
+   - Backfill process copying data from live events and archive tables to typed tables
+   - Dual-read/write functions (reader_history_archive_typed) that handle both JSON and typed storage
+   - Fallback mechanism to copy from live typed rows when payload lacks JSON context
+
+2. The function project_recommendation_context in native/roll-service/src/recommendation_explanation.rs:
+   - Is called with context from recommendation_context (either live events or archive)
+   - Does not directly query database columns but works with deserialized JSON values
+
+=== TEST FILES ===
+
+1. /home/runner/work/comic-pile/comic-pile/native/roll-service/tests/recommendation_context_migration.rs
+   - Tests project_recommendation_context function with various context shapes
+   - Validates backfill process behavior
+
+2. /home/runner/work/comic-pile/comic-pile/native/roll-service/tests/recommendation_context_backfill_guards.rs
+   - Tests backfill validation logic and refusal conditions
+   - Ensures malformed JSON contexts are rejected
+
+3. /home/runner/work/comic-pile/comic-pile/native/roll-service/tests/rolling_recommendation_context_orphan_prune.rs
+   - Tests orphan cleanup of recommendation_context data
+
+4. Various test files in test directories that reference recommendation_context
