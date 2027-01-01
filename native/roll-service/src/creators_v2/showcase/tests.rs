@@ -1,438 +1,178 @@
-//! In-memory unit regressions for the exhibition floors, qualifying
-//! population and credited-role union (#7223). The authenticated
-//! DB-backed HTTP contract lives in `tests/creators_showcase_*`; these
-//! tests pin the pure pool/scene rules without a database.
+//! SQL parity regressions for the set-based showcase (#8355).
+//!
+//! The eligibility, ordering, cover selection and paging of
+//! `GET /api/v2/creators/showcase` run in SQL now, so the SQL helpers must
+//! agree byte-for-byte with the Rust implementations they replaced. Every
+//! assertion here pins one of the session-local helper functions against its
+//! Rust counterpart:
+//!
+//! - `showcase_sha256` against `sha2::Sha256` (the seed traversal order and
+//!   the seeded tie-break of equal-rated issues),
+//! - `showcase_manual_creator_id` against `manual_creator_id` (the manual
+//!   creator key space),
+//! - `showcase_display_cover_url` against `covers::display_cover_url` (the
+//!   provider size-alias rule),
+//! - `showcase_norm_role` against `normalize_manual_role` (the credit role
+//!   contract).
+//!
+//! Requires `RUST_ROLL_TEST_DATABASE_URL`; hard-fails without it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::*;
-use crate::creators_v2::{CreatorCredit, CreatorLibrary, OwnedIssue};
-use std::collections::{HashMap, HashSet};
+use super::covers::display_cover_url;
+use super::order::shuffle_key;
+use crate::creators_v2::{manual_creator_id, normalize_manual_role};
+use crate::test_support;
+use sha2::{Digest, Sha256};
 
-fn owned_issue(id: i64, thread_id: i64, number: &str) -> OwnedIssue {
-    OwnedIssue {
-        id,
-        status: "read".to_string(),
-        thread_id,
-        thread_title: format!("Series {thread_id}"),
-        issue_number: number.to_string(),
-        queue_position: 1,
-        position: 1,
+async fn temp_functions() -> (std::sync::Arc<crate::AppState>, crate::db::checkout::Object) {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let connection = crate::db::checkout(&state).await.expect("parity connection");
+    connection
+        .batch_execute(super::super::showcase_functions::TEMP_FUNCTIONS_SQL)
+        .await
+        .expect("register temp showcase functions");
+    (state, connection)
+}
+
+#[tokio::test]
+async fn sql_sha256_matches_rust_for_seed_keys_and_issue_ties() {
+    let (_state, connection) = temp_functions().await;
+    for input in [
+        "0:creator:1".to_string(),
+        "5:creator:200".to_string(),
+        "4294967295:creator:9223372036854775807".to_string(),
+        "7:issue:1".to_string(),
+        "4242:issue:9223372036854775807".to_string(),
+        "".to_string(),
+        "a".repeat(55),
+        "a".repeat(56),
+        "a".repeat(200),
+        "The quick brown fox jumps over the lazy dog".to_string(),
+    ] {
+        let row = connection
+            .query_one("SELECT encode(showcase_sha256($1), 'hex')", &[&input])
+            .await
+            .unwrap();
+        let expected = format!("{:x}", Sha256::digest(input.as_bytes()));
+        assert_eq!(row.get::<_, String>(0), expected, "sha256({input})");
     }
 }
 
-fn credit(external_id: i64, roles: &[&str]) -> CreatorCredit {
-    CreatorCredit {
-        external_id,
-        roles: roles.iter().map(|role| role.to_string()).collect(),
-        display_name: format!("Creator {external_id}"),
+#[tokio::test]
+async fn sql_shuffle_prefix_matches_the_rust_creator_order() {
+    // The traversal keys the SQL order by the first eight digest bytes.
+    let (_state, connection) = temp_functions().await;
+    for (seed, key) in [
+        (0u32, "creator:1"),
+        (5, "creator:100"),
+        (5, "creator:200"),
+        (5, "creator:9223372036854775807"),
+        (4294967295, "creator:3"),
+    ] {
+        let row = connection
+            .query_one(
+                "SELECT substring(showcase_sha256($1 || ':creator:' || $2::text) from 1 for 8)",
+                &[&seed.to_string(), &key.trim_start_matches("creator:")],
+            )
+            .await
+            .unwrap();
+        let digest = Sha256::digest(format!("{seed}:{key}").as_bytes());
+        assert_eq!(
+            row.get::<_, Vec<u8>>(0).as_slice(),
+            &digest[..8],
+            "shuffle prefix seed={seed} key={key}"
+        );
+        // The full u64 the Rust side sorts by, big-endian.
+        let mut bytes = [0u8; 8];
+        bytes.copy_from_slice(&digest[..8]);
+        assert_eq!(shuffle_key(seed, key), u64::from_be_bytes(bytes));
     }
 }
 
-fn library(
-    issue_ids: &[i64],
-    credits: HashMap<i64, Vec<CreatorCredit>>,
-    ratings: HashMap<i64, f64>,
-) -> CreatorLibrary {
-    let issues: Vec<OwnedIssue> = issue_ids
-        .iter()
-        .enumerate()
-        .map(|(index, id)| owned_issue(*id, index as i64 + 1, &(index + 1).to_string()))
-        .collect();
-    let issue_index = issues
-        .iter()
-        .enumerate()
-        .map(|(index, issue)| (issue.id, index))
-        .collect();
-    let metadata_issues: HashSet<i64> = credits.keys().copied().collect();
-    CreatorLibrary {
-        issues,
-        issue_index,
-        credits,
-        ratings,
-        rating_timestamps: HashMap::new(),
-        metadata_issues,
-        missing_rating_causes: HashMap::new(),
-        coverage_override: None,
-    }
-}
-
-fn pool_for(pools: &[CreatorPool], creator_id: i64) -> Option<&CreatorPool> {
-    pools
-        .iter()
-        .find(|pool| pool.key == format!("creator:{creator_id}"))
-}
-
-/// One rated, exhibited issue: a creator credit plus a personal rating.
-fn rated_issue(
-    issues: &mut Vec<i64>,
-    credits: &mut HashMap<i64, Vec<CreatorCredit>>,
-    ratings: &mut HashMap<i64, f64>,
-    id: i64,
-    creator_id: i64,
-    roles: &[&str],
-    rating: f64,
-) {
-    issues.push(id);
-    credits
-        .entry(id)
-        .or_default()
-        .push(credit(creator_id, roles));
-    ratings.insert(id, rating);
-}
-
-#[test]
-fn creators_below_six_rated_issues_are_rejected_before_cover_lookup() {
-    let mut issues = Vec::new();
-    let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
-    let mut ratings: HashMap<i64, f64> = HashMap::new();
-    // The Scot Eaton shape: one rated penciler credit plus one artist credit
-    // with no rating. The unrated issue can never fill the threshold.
-    rated_issue(
-        &mut issues,
-        &mut credits,
-        &mut ratings,
-        1,
-        100,
-        &["penciler"],
-        4.0,
-    );
-    issues.push(2);
-    credits.entry(2).or_default().push(credit(100, &["artist"]));
-    // A five-rated-issue creator: still one short of the floor.
-    for id in 3..=7 {
-        rated_issue(
-            &mut issues,
-            &mut credits,
-            &mut ratings,
-            id,
-            150,
-            &["writer"],
-            4.0,
+#[tokio::test]
+async fn sql_manual_creator_id_matches_rust() {
+    let (_state, connection) = temp_functions().await;
+    for name in [
+        "A",
+        "Alan Moore",
+        "  Spaced   Out  ",
+        "Émile Zola",
+        &"long name ".repeat(40),
+        "x",
+    ] {
+        let row = connection
+            .query_one("SELECT showcase_manual_creator_id($1)", &[&name])
+            .await
+            .unwrap();
+        let normalized: String = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            row.get::<_, i64>(0),
+            manual_creator_id(&normalized),
+            "manual creator id for {name:?}"
         );
     }
-    // A second creator reaches the floor with six rated issues.
-    for id in 8..=13 {
-        rated_issue(
-            &mut issues,
-            &mut credits,
-            &mut ratings,
-            id,
-            200,
-            &["writer"],
-            5.0,
+}
+
+#[tokio::test]
+async fn sql_display_cover_url_matches_rust() {
+    let (_state, connection) = temp_functions().await;
+    for url in [
+        "https://comicvine.gamespot.com/a/uploads/original/1/x.jpg",
+        "https://comicvine.gamespot.com/a/uploads/scale_large/1/x.jpg",
+        "https://comicvine.gamespot.com/a/uploads/scale_medium/1/2/3/cover.jpg",
+        "https://comicvine.gamespot.com/a/uploads/scale_small/1/x.jpg",
+        "https://comicvine.gamespot.com/a/uploads/extra/original/1/x.jpg?width=200",
+        "HTTPS://COMICVINE.GAMESPOT.COM/a/uploads/original/1/x.jpg",
+        "https://comicvine.gamespot.com:8443/a/uploads/original/1/x.jpg",
+        "https://comicvine.gamespot.com/a/uploads/square_avatar/1/x.jpg",
+        "https://img.example.test/covers/a.jpg",
+        "data:image/svg+xml;utf8,<svg/>",
+        "https://comicvine.gamespot.com/original/1/x.jpg",
+        "https://comicvine.gamespot.com/uploads/x.jpg",
+        "",
+        "   ",
+    ] {
+        let row = connection
+            .query_one("SELECT showcase_display_cover_url($1)", &[&url])
+            .await
+            .unwrap();
+        assert_eq!(
+            row.get::<_, Option<String>>(0).as_deref(),
+            Some(display_cover_url(url).as_str()),
+            "display cover url for {url:?}"
         );
     }
-    let library = library(&issues, credits, ratings);
-    let pools = build_pools(&library);
-    assert!(
-        pool_for(&pools, 100).is_none(),
-        "the Scot Eaton shape must be rejected before any cover lookup: {pools:?}"
-    );
-    assert!(
-        pool_for(&pools, 150).is_none(),
-        "five rated issues must be rejected before any cover lookup: {pools:?}"
-    );
-    let pool = pool_for(&pools, 200).expect("six rated issues qualify");
-    assert_eq!(pool.ratings_count, 6);
-    assert_eq!(pool.average_rating, 5.0);
-    assert_eq!(pool.credited_roles, vec!["writer".to_string()]);
 }
 
-#[test]
-fn cover_only_creators_qualify_on_the_same_floors() {
-    let mut issues = Vec::new();
-    let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
-    let mut ratings: HashMap<i64, f64> = HashMap::new();
-    for id in 1..=6 {
-        rated_issue(
-            &mut issues,
-            &mut credits,
-            &mut ratings,
-            id,
-            300,
-            &["cover"],
-            4.5,
+#[tokio::test]
+async fn sql_norm_role_matches_rust() {
+    let (_state, connection) = temp_functions().await;
+    for role in [
+        Some("Writer"),
+        Some("  HEAD   WRITER "),
+        Some("cover artist"),
+        Some("Penciller"),
+        Some("inker"),
+        Some(""),
+        Some("   "),
+        Some("colorist"),
+        Some("Letterer"),
+        None,
+    ] {
+        let row = connection
+            .query_one("SELECT showcase_norm_role($1)", &[&role])
+            .await
+            .unwrap();
+        assert_eq!(
+            row.get::<_, Option<String>>(0),
+            role.and_then(normalize_manual_role),
+            "normalized role for {role:?}"
         );
     }
-    // An editor-only credit is not an exhibiting role, however many issues.
-    for id in 7..=12 {
-        rated_issue(
-            &mut issues,
-            &mut credits,
-            &mut ratings,
-            id,
-            400,
-            &["editor"],
-            5.0,
-        );
-    }
-    let library = library(&issues, credits, ratings);
-    let pools = build_pools(&library);
-    let cover_artist = pool_for(&pools, 300).expect("cover-only creator qualifies");
-    assert_eq!(cover_artist.ratings_count, 6);
-    assert_eq!(cover_artist.average_rating, 4.5);
-    assert_eq!(cover_artist.credited_roles, vec!["cover".to_string()]);
-    assert!(
-        pool_for(&pools, 400).is_none(),
-        "editor-only credits never exhibit"
-    );
 }
 
-#[test]
-fn multi_role_credits_count_once_and_union_the_qualifying_roles() {
-    let mut issues = Vec::new();
-    let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
-    let mut ratings: HashMap<i64, f64> = HashMap::new();
-    // Six issues, one multi-role credit mix; one credit also carries a
-    // contract-defined non-exhibiting role on an otherwise qualifying issue.
-    rated_issue(
-        &mut issues,
-        &mut credits,
-        &mut ratings,
-        1,
-        500,
-        &["writer", "artist"],
-        5.0,
-    );
-    rated_issue(
-        &mut issues,
-        &mut credits,
-        &mut ratings,
-        2,
-        500,
-        &["writer"],
-        4.0,
-    );
-    rated_issue(
-        &mut issues,
-        &mut credits,
-        &mut ratings,
-        3,
-        500,
-        &["cover"],
-        4.0,
-    );
-    rated_issue(
-        &mut issues,
-        &mut credits,
-        &mut ratings,
-        4,
-        500,
-        &["penciler"],
-        3.0,
-    );
-    rated_issue(
-        &mut issues,
-        &mut credits,
-        &mut ratings,
-        5,
-        500,
-        &["inker"],
-        3.0,
-    );
-    rated_issue(
-        &mut issues,
-        &mut credits,
-        &mut ratings,
-        6,
-        500,
-        &["letterer"],
-        3.0,
-    );
-    credits
-        .entry(1)
-        .or_default()
-        .push(credit(500, &["writer", "editor"]));
-    // The same creator on a seventh issue through a different creator id is
-    // a different creator; here only the duplicate-role credit matters.
-    let library = library(&issues, credits, ratings);
-    let pools = build_pools(&library);
-    let pool = pool_for(&pools, 500).expect("qualifying creator");
-    assert_eq!(
-        pool.ratings_count, 6,
-        "multi-role credits never multiply one issue: {pool:?}"
-    );
-    assert_eq!(
-        pool.credited_roles,
-        vec![
-            "artist".to_string(),
-            "cover".to_string(),
-            "editor".to_string(),
-            "inker".to_string(),
-            "letterer".to_string(),
-            "penciler".to_string(),
-            "writer".to_string(),
-        ],
-        "the role union is stable-ordered and deduplicated: {pool:?}"
-    );
-    // (5 + 4 + 4 + 3 + 3 + 3) / 6 = 3.67 (round-half-even on 3.666...)
-    assert_eq!(pool.average_rating, 3.67);
-    // Ranked by rating desc, then issue id asc.
-    assert_eq!(pool.rated_issue_ids, vec![1, 2, 3, 4, 5, 6]);
-}
-
-#[test]
-fn full_population_statistics_ignore_uncredited_and_unrated_issues() {
-    let mut issues = Vec::new();
-    let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
-    let mut ratings: HashMap<i64, f64> = HashMap::new();
-    // The Alan Moore shape: 56 distinct rated issues, 50 at 5.0 and 6 at
-    // 3.0, writer/artist roles mixed.
-    for id in 1..=50i64 {
-        rated_issue(
-            &mut issues,
-            &mut credits,
-            &mut ratings,
-            id,
-            600,
-            &["writer"],
-            5.0,
-        );
-    }
-    for id in 51..=56i64 {
-        let roles = if id % 2 == 0 {
-            &["writer", "artist"][..]
-        } else {
-            &["artist"][..]
-        };
-        rated_issue(&mut issues, &mut credits, &mut ratings, id, 600, roles, 3.0);
-    }
-    // An unrelated highly rated title and an unrated credited issue must not
-    // move the creator's statistics.
-    rated_issue(
-        &mut issues,
-        &mut credits,
-        &mut ratings,
-        57,
-        601,
-        &["writer"],
-        5.0,
-    );
-    issues.push(58);
-    credits
-        .entry(58)
-        .or_default()
-        .push(credit(600, &["writer"]));
-    let library = library(&issues, credits, ratings);
-    let pools = build_pools(&library);
-    let pool = pool_for(&pools, 600).expect("qualifying creator");
-    assert_eq!(pool.ratings_count, 56);
-    // (50*5 + 6*3) / 56 = 4.785714... rounds half-even to 4.79.
-    assert_eq!(pool.average_rating, 4.79);
-    assert_eq!(
-        pool.credited_roles,
-        vec!["artist".to_string(), "writer".to_string()]
-    );
-    assert_eq!(pool.rated_issue_ids.len(), 56);
-    assert!(!pool.rated_issue_ids.contains(&57));
-    assert!(!pool.rated_issue_ids.contains(&58));
-}
-
-#[test]
-fn scene_issues_enforce_the_six_distinct_cover_floor() {
-    let library_issues: Vec<i64> = (1..=9).collect();
-    let library = library(
-        &library_issues,
-        HashMap::new(),
-        (1..=9).map(|id| (id, 4.0)).collect(),
-    );
-    let pool = CreatorPool {
-        key: "creator:1".to_string(),
-        display_name: "Test".to_string(),
-        average_rating: 4.0,
-        ratings_count: 9,
-        credited_roles: vec!["writer".to_string()],
-        rated_issue_ids: (1..=9).collect(),
-    };
-    let mut all: HashMap<i64, Option<String>> = HashMap::new();
-    for id in 1..=9 {
-        all.insert(id, Some(format!("https://img/{id}.jpg")));
-    }
-    // Six distinct usable covers fill the floor.
-    let mut six: HashMap<i64, Option<String>> = HashMap::new();
-    for id in 1..=6 {
-        six.insert(id, all[&id].clone());
-    }
-    assert_eq!(
-        scene_issues(&pool, &library, &six).len(),
-        MIN_EXHIBITION_COVERS
-    );
-    // One missing cover leaves five usable issues: below the floor.
-    let mut missing = six.clone();
-    missing.insert(6, None);
-    assert_eq!(scene_issues(&pool, &library, &missing).len(), 5);
-    // A blank cover is unusable too.
-    let mut blank = six.clone();
-    blank.insert(6, Some("   ".to_string()));
-    assert_eq!(scene_issues(&pool, &library, &blank).len(), 5);
-    // Six rated issues whose stored covers include two size aliases of one
-    // asset: five distinct display URLs stay below the floor.
-    let mut aliases: HashMap<i64, Option<String>> = HashMap::new();
-    for id in 1..=4 {
-        aliases.insert(id, Some(format!("https://img/{id}.jpg")));
-    }
-    aliases.insert(
-        5,
-        Some("https://comicvine.gamespot.com/a/uploads/scale_medium/1/2/3/cover.jpg".to_string()),
-    );
-    aliases.insert(
-        6,
-        Some("https://comicvine.gamespot.com/a/uploads/original/1/2/3/cover.jpg".to_string()),
-    );
-    let alias_issues = scene_issues(&pool, &library, &aliases);
-    assert_eq!(
-        alias_issues.len(),
-        MIN_EXHIBITION_COVERS - 1,
-        "size aliases cannot count twice: {alias_issues:?}"
-    );
-    // With more usable art than the floor, every distinct cover is kept and
-    // the wire keeps the exact stored URL.
-    let mut distinct = all.clone();
-    distinct.insert(
-        9,
-        Some("https://comicvine.gamespot.com/a/uploads/original/1/2/3/other.jpg".to_string()),
-    );
-    let filled = scene_issues(&pool, &library, &distinct);
-    assert_eq!(filled.len(), 9);
-    assert_eq!(
-        filled.first().and_then(|issue| issue.cover_url.as_deref()),
-        Some("https://img/1.jpg"),
-        "the wire keeps the exact stored cover URL"
-    );
-    let distinct_covers: HashSet<&str> = filled
-        .iter()
-        .filter_map(|issue| issue.cover_url.as_deref())
-        .collect();
-    assert_eq!(distinct_covers.len(), 9);
-}
-
-#[test]
-fn scene_issues_keep_rating_order_and_skip_issues_without_art() {
-    let issues: Vec<i64> = (1..=8).collect();
-    let library = library(&issues, HashMap::new(), HashMap::new());
-    // Rating desc, id asc order as built by build_pools.
-    let pool = CreatorPool {
-        key: "creator:1".to_string(),
-        display_name: "Test".to_string(),
-        average_rating: 4.0,
-        ratings_count: 8,
-        credited_roles: vec!["writer".to_string()],
-        rated_issue_ids: vec![8, 3, 5, 1, 2, 4, 6, 7],
-    };
-    let mut covers: HashMap<i64, Option<String>> = HashMap::new();
-    for id in 1..=8 {
-        covers.insert(id, Some(format!("https://img/{id}.jpg")));
-    }
-    covers.insert(3, None);
-    let shown = scene_issues(&pool, &library, &covers);
-    let ids: Vec<i64> = shown.iter().map(|issue| issue.issue_id).collect();
-    assert_eq!(
-        ids,
-        vec![8, 5, 1, 2, 4, 6, 7],
-        "pool order preserved, issue 3 skipped: {ids:?}"
-    );
-}
-
-mod capacity;
 mod fallback;
