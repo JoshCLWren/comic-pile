@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
-import { rollUtilityActionClass } from '../actionClasses'
+import type { RollReadNextDestination } from '../../../services/rollResourcesApi'
+import { rollPrimaryActionClass, rollUtilityActionClass } from '../actionClasses'
 
 /** The just-rated comic reference offered on the post-rate copy prompt. */
 export interface PostRateReference {
@@ -28,8 +29,23 @@ interface PostRateCopyPromptProps {
   /** Pending state of the page-owned undo mutation. */
   undoPending?: boolean
   canUndo?: boolean
+  /**
+   * Eligible continuation resolved by the canonical reading-order
+   * evaluator (#8337), or null/undefined when none exists. The page owns
+   * opening it through the normal Read Now flow; this prompt only names
+   * the actual destination, including a prerequisite in another series.
+   */
+  readNext?: RollReadNextDestination | null
+  onReadNext?: (destination: RollReadNextDestination) => void
   /** Omit outer card chrome when rendered inside the translucent FloatingPanel shell. */
   embedded?: boolean
+}
+
+function destinationLabel(destination: RollReadNextDestination): string {
+  const issue = destination.issue_number.startsWith('#')
+    ? destination.issue_number
+    : `#${destination.issue_number}`
+  return `${destination.thread_title} ${issue}`
 }
 
 /**
@@ -54,6 +70,8 @@ export function PostRateCopyPrompt({
   onUndo,
   undoPending = false,
   canUndo = false,
+  readNext = null,
+  onReadNext,
   embedded = false,
 }: PostRateCopyPromptProps) {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -107,6 +125,24 @@ export function PostRateCopyPrompt({
           a <strong className="text-[var(--theme-personal-accent)]">{reference.rating}/5</strong>.
         </p>
       </div>
+      {readNext && onReadNext && (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => onReadNext(readNext)}
+            className={`${rollPrimaryActionClass} break-words text-left min-h-11`}
+            aria-label={`Read next: ${destinationLabel(readNext)}`}
+            data-testid="post-rate-read-next"
+          >
+            Read next: {destinationLabel(readNext)}
+          </button>
+          {readNext.kind === 'prerequisite' && (
+            <p className="mt-1.5 text-xs text-[var(--theme-text-muted)]">
+              Read this first in your reading order.
+            </p>
+          )}
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
