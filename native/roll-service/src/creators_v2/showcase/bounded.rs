@@ -75,10 +75,46 @@ fn normalized(field: &str, whitespace: &str) -> String {
 /// value keeps its exact stored form.
 fn display_cover_sql(column: &str) -> String {
     format!(
-        "CASE WHEN {column} ~* '^https?://comicvine\\.gamespot\\.com/' \
-         THEN regexp_replace({column}, \
-         '^((?i:https?://comicvine\\.gamespot\\.com/)[^?#]*?/uploads(?:/[^/]*?)*?)/(?:original|scale_large|scale_medium|scale_small)(?=$|[/?#])', \
-         '\\1/scale_small') ELSE {column} END"
+        r#"CASE WHEN {column} ~* '^https?://comicvine[.]gamespot[.]com/'
+            THEN COALESCE((
+                SELECT parsed.origin || rebuilt.value || parsed.tail
+                FROM (
+                    SELECT parts[1] AS origin, parts[2] AS path, parts[3] AS tail
+                    FROM (
+                        SELECT regexp_match(
+                            {column},
+                            '^(https?://comicvine[.]gamespot[.]com)(/[^?#]*)(.*)$',
+                            'i'
+                        ) AS parts
+                    ) matched
+                ) parsed
+                CROSS JOIN LATERAL (
+                    SELECT string_to_array(parsed.path, '/') AS segments
+                ) split
+                CROSS JOIN LATERAL (
+                    SELECT array_position(split.segments, 'uploads') AS uploads_at
+                ) uploads
+                CROSS JOIN LATERAL (
+                    SELECT min(numbered.ord) AS variant_at
+                    FROM unnest(split.segments) WITH ORDINALITY AS numbered(segment, ord)
+                    WHERE uploads.uploads_at IS NOT NULL
+                      AND numbered.ord > uploads.uploads_at
+                      AND numbered.segment IN (
+                          'original', 'scale_large', 'scale_medium', 'scale_small'
+                      )
+                ) variant
+                CROSS JOIN LATERAL (
+                    SELECT string_agg(
+                        CASE WHEN numbered.ord = variant.variant_at
+                             THEN 'scale_small' ELSE numbered.segment END,
+                        '/' ORDER BY numbered.ord
+                    ) AS value
+                    FROM unnest(split.segments) WITH ORDINALITY AS numbered(segment, ord)
+                ) rebuilt
+                WHERE uploads.uploads_at IS NOT NULL
+                  AND variant.variant_at IS NOT NULL
+            ), {column})
+            ELSE {column} END"#
     )
 }
 

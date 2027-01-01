@@ -43,7 +43,7 @@ async fn seed_bulk_series(conn: &Conn, user_id: i32, prefix: &str, count: i64) {
     let rows = conn
         .query(
             "WITH th AS (INSERT INTO threads (title, issues_remaining, queue_position, status, user_id) \
-             SELECT $2 || ' ' || g::text, 0, 1, 'active', $1 FROM generate_series(1, $3) g \
+             SELECT $2 || ' ' || g::text, 0, 1, 'active', $1 FROM generate_series(1, $3::bigint) g \
              RETURNING id), \
              iss AS (INSERT INTO issues (thread_id, issue_number, status, created_at, position) \
              SELECT id, '1', 'read', NOW(), 1 FROM th RETURNING thread_id, id) \
@@ -119,6 +119,7 @@ async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
     // the manual thread), 1,066 rated issues.
     seed_bulk_series(&conn, user_id, "Bulk", 988).await;
     drop(conn);
+    analyze_showcase_fixture().await;
 
     let first_path = "/api/v2/creators/showcase?seed=7";
     // Cold read (first measured request): reported, never asserted as warm.
@@ -238,6 +239,7 @@ async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
     let conn = state.pool.get().await.unwrap();
     seed_bulk_series(&conn, user_id, "Growth", 1000).await;
     drop(conn);
+    analyze_showcase_fixture().await;
     let ((status, grown), grown_bytes) = meter
         .measure(send(&state, get(first_path, &token, &csrf)))
         .await;
