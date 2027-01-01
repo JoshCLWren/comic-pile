@@ -9,21 +9,29 @@ LOCK TABLE public.event_recommendation_contexts IN SHARE ROW EXCLUSIVE MODE;
 ALTER TABLE public.event_recommendation_contexts
     ALTER COLUMN sc_thread_id DROP NOT NULL;
 
--- Step 2: Nullify any orphaned sc_thread_id references
--- These are references to threads that no longer exist
-UPDATE public.event_recommendation_contexts ec
-   SET sc_thread_id = NULL
- FROM public.threads t
- WHERE ec.sc_thread_id = t.id
-   AND NOT EXISTS (SELECT 1 FROM public.threads WHERE id = ec.sc_thread_id);
+DO $$
+DECLARE
+    v_thread_count bigint;
+    v_issue_count bigint;
+BEGIN
+    -- Nullify orphaned sc_thread_id references (references to non-existent threads)
+    UPDATE public.event_recommendation_contexts
+       SET sc_thread_id = NULL
+     WHERE sc_thread_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = event_recommendation_contexts.sc_thread_id);
+    
+    GET DIAGNOSTICS v_thread_count = ROW_COUNT;
+    RAISE NOTICE 'event_recommendation_contexts: % orphaned sc_thread_id references nulled', v_thread_count;
 
--- Step 3: Nullify any orphaned sc_issue_id references
--- These are references to issues that no longer exist
-UPDATE public.event_recommendation_contexts ec
-   SET sc_issue_id = NULL
- FROM public.issues i
- WHERE ec.sc_issue_id = i.id
-   AND NOT EXISTS (SELECT 1 FROM public.issues WHERE id = ec.sc_issue_id);
+    -- Nullify orphaned sc_issue_id references (references to non-existent issues)
+    UPDATE public.event_recommendation_contexts
+       SET sc_issue_id = NULL
+     WHERE sc_issue_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM public.issues i WHERE i.id = event_recommendation_contexts.sc_issue_id);
+    
+    GET DIAGNOSTICS v_issue_count = ROW_COUNT;
+    RAISE NOTICE 'event_recommendation_contexts: % orphaned sc_issue_id references nulled', v_issue_count;
+END $$;
 
 -- Step 4: Add foreign key constraint for sc_thread_id with ON DELETE SET NULL
 ALTER TABLE public.event_recommendation_contexts
