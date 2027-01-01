@@ -1,0 +1,12 @@
+{
+  "head": "ecb70d90e74936feebe3828674b0c087bda0d975",
+  "findings": [],
+  "blockers": [
+    {
+      "reason": "acceptance-unmet",
+      "body": "PR is a helper-only precursor (Part of #8271) that explicitly does not close issue #8271. Factory review requires issue acceptance (Closes/Fixes/Resolves) for approval; Part of does not satisfy acceptance.",
+      "fix": "Either deliver full acceptance for #8271 in this PR (change to Closes #8271 with complete acceptance) or acknowledge this helper precursor cannot be approved per factory gate without owner-explicit override.",
+      "path": "native/migrate/migrations/U1798672012__facts_from_tags.sql"
+    }
+  ]
+}
