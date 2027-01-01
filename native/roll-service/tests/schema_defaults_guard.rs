@@ -30,31 +30,16 @@ async fn connect(url: &str) -> tokio_postgres::Client {
 
 /// Apply `fixture_sql` and evaluate the catalog in a transaction that is always
 /// rolled back. Existing legacy markers are treated as open.
-async fn fixture_violations(fixture_sql: &str, _closed_issues: &[i64]) -> Vec<String> {
-    fixture_violations_with(fixture_sql, |states| {
-        for issue in closed_issues {
-            states.insert(*issue, Some(false));
-        }
-    })
-    .await
-}
-
-/// Like [`fixture_violations`], with a caller hook to change the resolved issue
-/// states (kept for future flexibility if needed).
-async fn fixture_violations_with(
-    fixture_sql: &str,
-    configure: impl FnOnce(&mut BTreeMap<i64, Option<bool>>),
-) -> Vec<String> {
+async fn fixture_violations(fixture_sql: &str) -> Vec<String> {
     let admin_url = comicpile_roll_service::test_support::process_admin_url();
     let client = connect(&admin_url).await;
     client.batch_execute("BEGIN").await.unwrap();
     client.batch_execute(fixture_sql).await.unwrap();
     let catalog = load_catalog(&client).await.expect("load catalog");
-    let mut states: BTreeMap<i64, Option<bool>> = legacy_issues(&catalog)
+    let states: BTreeMap<i64, Option<bool>> = legacy_issues(&catalog)
         .into_iter()
         .map(|issue| (issue, Some(true)))
         .collect();
-    configure(&mut states);
     let violations = evaluate(&catalog, &states);
     client.batch_execute("ROLLBACK").await.unwrap();
     violations
@@ -67,7 +52,6 @@ async fn unmarked_jsonb_column_fails_the_guard() {
              id integer PRIMARY KEY, \
              payload jsonb\
          );",
-        &[],
     )
     .await;
     assert_eq!(violations.len(), 1, "{violations:#?}");
@@ -86,7 +70,6 @@ async fn unconstrained_foo_id_column_fails_the_guard() {
              id integer PRIMARY KEY, \
              foo_id integer\
          );",
-        &[],
     )
     .await;
     assert_eq!(violations.len(), 1, "{violations:#?}");
@@ -109,7 +92,6 @@ async fn unindexed_foreign_key_fails_the_guard() {
              parent_id integer REFERENCES public.schema_guard_fk_parent_fixture(id) \
                  ON DELETE CASCADE\
          );",
-        &[],
     )
     .await;
     assert_eq!(violations.len(), 1, "{violations:#?}");
@@ -130,7 +112,6 @@ async fn retired_id_comment_passes_the_guard() {
          ); \
          COMMENT ON COLUMN public.schema_guard_retired_fixture.old_session_id \
              IS 'retired-id';",
-        &[],
     )
     .await;
     assert!(violations.is_empty(), "{violations:#?}");
