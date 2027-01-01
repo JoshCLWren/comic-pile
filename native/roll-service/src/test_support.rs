@@ -857,7 +857,7 @@ pub async fn test_state(pool_size: usize) -> Option<std::sync::Arc<AppState>> {
 /// Build a [`counting_app_state`] with a given pool size and return it
 /// wrapped in an `Arc`. The returned state counts database wire bytes on
 /// both plain and TLS connections, enabling budget assertions for the
-/// per-request R8 budget of DB_WIRE_BYTE_BUDGET (100_000 bytes).
+/// per-request R8 budget of `DB_WIRE_BYTE_BUDGET` (100_000 bytes).
 pub async fn test_counting_state(pool_size: usize) -> Option<std::sync::Arc<AppState>> {
     admin_url()?;
     let url = database_url().await;
@@ -865,15 +865,10 @@ pub async fn test_counting_state(pool_size: usize) -> Option<std::sync::Arc<AppS
         "RUST_ROLL_DATABASE_URL" => Some(url.to_string()),
         "RUST_ROLL_JWT_SECRET" => Some(TEST_JWT_SECRET.into()),
         "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_string()),
-        // Fixture-only budget (cf. #7068/#7090): register runs a debug-build
-        // bcrypt hash inside the request budget, which can exceed the
-        // production timeouts under CI parallel load.
-        "RUST_ROLL_POOL_TIMEOUT_MS" if true => Some("10000".into()),
-        "RUST_ROLL_REQUEST_TIMEOUT_MS" if true => Some("30000".into()),
         _ => None,
     })
     .expect("canonical test config");
-    Some(std::sync::Arc::new(crate::test_support::counting_app_state(config)))
+    Some(std::sync::Arc::new(counting_app_state(config)))
 }
 
 /// [`test_state`] with the fixture register budget (#7090 pattern): the
