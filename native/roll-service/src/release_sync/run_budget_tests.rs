@@ -154,6 +154,7 @@ async fn an_expired_deadline_defers_every_source_and_stamps_none() {
         as_of(),
         Some(serde_json::json!({"74051": [], "74052": []})),
         Some(Instant::now()),
+        false,
     )
     .await
     .expect("deadline sync");
