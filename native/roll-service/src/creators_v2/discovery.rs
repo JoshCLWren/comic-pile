@@ -450,7 +450,6 @@ pub(super) fn build_discovery_response(
 // Bounded SQL-backed discovery loader (#8381)
 // ---------------------------------------------------------------------------
 
-use crate::creators_v2::creators_v2_identity;
 
 struct DiscoveryManualColumns {
     creators: Vec<i64>,
