@@ -91,7 +91,10 @@ async fn initial_and_subsequent_pages_stay_within_wire_budget() {
         "cold read must be measured, got {}",
         cold.wire_bytes
     );
-    eprintln!("#8386 fixture=1000 series: cold={}", cold.wire_bytes);
+    eprintln!(
+        "#8386 fixture=1000 series: cold={} snapshot_queries={} snapshot_bytes={}",
+        cold.wire_bytes, cold.snapshot.loads, cold.snapshot.bytes
+    );
 
     // Warm initial page.
     let warm1 = library.get("/api/v2/threads").await;
@@ -108,7 +111,10 @@ async fn initial_and_subsequent_pages_stay_within_wire_budget() {
         DEFAULT_PAGE_SIZE as usize,
         "first page must be a full page"
     );
-    eprintln!("#8386 fixture=1000 series: warm_initial={}", warm1.wire_bytes);
+    eprintln!(
+        "#8386 fixture=1000 series: warm_initial={} snapshot_queries={} snapshot_bytes={}",
+        warm1.wire_bytes, warm1.snapshot.loads, warm1.snapshot.bytes
+    );
     let page1_ids: std::collections::HashSet<i32> =
         thread_ids(&warm1.body).into_iter().collect();
 
