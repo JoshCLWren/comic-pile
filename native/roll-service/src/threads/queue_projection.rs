@@ -255,7 +255,7 @@ impl ReadingProjection {
             &[&user_id, &Some(thread_ids), &as_of, &excluded, &labelled],
         ))
         .await;
-        let facts = facts_result?;
+        let facts: FactsPayload = facts_result?;
         let _ = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
