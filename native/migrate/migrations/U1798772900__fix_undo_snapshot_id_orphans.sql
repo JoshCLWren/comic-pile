@@ -7,18 +7,13 @@
 -- 
 -- Steps:
 -- 1. Identify orphaned events (undo_snapshot_id not matching any snapshot.id)
--- 2. For each orphaned event, either:
---    a. Delete the event if it is safe to remove (no critical historical data)
---    b. Insert missing snapshot records if they are required for historical integrity
+-- 2. For each orphaned event, delete it if it is safe to remove (no critical historical data)
 -- 3. Verify that no orphaned references remain before applying FK constraints
--- 
--- Note: This migration does not change the schema, only data. It must be run
--- before the FK migration to ensure referential integrity.
 -- 
 -- Safety checks:
 -- - All deletions are preceded by verification that the event is not referenced
 --   by other critical tables (e.g., no pending repairs, no active workflows)
--- - Insertions of missing snapshots are validated against schema constraints
 -- - The migration refuses to proceed if any unsafe conditions are detected
+-- - The migration is idempotent and can be re-run without side effects
 -- 
--- This migration is idempotent and can be re-run without side effects.
+-- This migration must be run before the FK migration to ensure referential integrity.
