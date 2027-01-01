@@ -176,7 +176,7 @@ use std::collections::HashMap;
 !                     ev.rating::float8 AS rating \
 !              FROM events ev JOIN groups g ON g.id = ev.issue_id \
 !              WHERE ev.user_id = $1 AND ev.type = 'rate' AND ev.issue_id IS not NULL \
-!                    AND ev.rating IS NOT NULL AND ev.undone_by_snapshot_id IS NULL \
+!                    AND ev.rating IS not NULL AND ev.undone_by_snapshot_id IS NULL \
 !              ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC), \
 !          group_rating AS (\
 !              SELECT grp, rating FROM (\
@@ -261,7 +261,7 @@ use std::collections::HashMap;
 !         ", qualifying_pairs AS (\
 !              SELECT DISTINCT cr.grp, cr.creator_id \
 #              FROM credit_rows cr \
-!              JOIN group_rating gr ON gr.grp = cr.grp \
+#              JOIN group_rating gr ON gr.grp = cr.grp \
 #              WHERE cr.role = ANY(ARRAY[{exhibiting}])), \
 #          creator_stats AS (\
 #              SELECT p.creator_id, count(*)::bigint AS ratings_count, \
@@ -384,8 +384,8 @@ use std::collections::HashMap;
 #             connection: &C,
 #             user_id: i32,
 #             ) -> Result<Vec<i64>, ApiError>
-#             where
-#             C: tokio_postgres::GenericClient + Sync,
+!             where
+!             C: tokio_postgres::GenericClient + Sync,
 #             {
 #             let rows = connection
 #                 .query(eligible_ids_sql().as_str(), &[&user_id])
