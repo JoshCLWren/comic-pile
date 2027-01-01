@@ -17,8 +17,8 @@ use super::*;
 /// Bounded query returning one row per (requested creator, attributed issue)
 /// with that issue's folded read status, latest effective rating and the
 /// creator's credit name/role on it. Internal scans may touch the whole
-//! library, but only matched rows are sent over the wire, so transfer stays
-//! proportional to the requested creators, not the library size.
+/// library, but only matched rows are sent over the wire, so transfer stays
+/// proportional to the requested creators, not the library size.
 pub(super) const SUMMARY_SQL: &str = r#"
 WITH live AS (
     SELECT i.id::bigint AS id, i.status
