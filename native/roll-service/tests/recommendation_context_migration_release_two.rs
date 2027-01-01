@@ -555,20 +555,11 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .unwrap()
         .get(0);
     let parsed: serde_json::Value = serde_json::from_str(&row_json).unwrap();
-    let after = project_recommendation_context(
-        parsed.get("recommendation_context"),
-        parsed.get("bandwidth").and_then(|v| v.as_str()),
-    );
-    assert_eq!(
-        after.context_version, before.context_version,
-        "archive round-trip preserves context_version"
-    );
-    assert_eq!(
-        after.selected_candidate.thread_id, before.selected_candidate.thread_id,
-        "archive round-trip preserves selected thread"
-    );
-    assert_eq!(
-        after.bandwidth, before.bandwidth,
-        "archive round-trip preserves bandwidth"
-    );
+    let context = parsed
+        .get("recommendation_context")
+        .expect("row-json carries recommendation_context");
+    assert_eq!(context.get("context_version").and_then(|v| v.as_i64()), Some(2));
+    let selected = context.get("selected_candidate").expect("selected_candidate");
+    assert_eq!(selected.get("thread_id").and_then(|v| v.as_i64()), Some(thread_ids[0] as i64));
+    assert_eq!(context.get("bandwidth").and_then(|v| v.as_str()), Some("light"));
 }
