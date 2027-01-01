@@ -432,6 +432,7 @@ describe('#4276 Roll and Queue request budget', () => {
             next_issue_id: 402, next_issue_number: '1', die_size: 20, result: 2, offset: 0, snoozed_count: 0,
           },
         }),
+        'GET /api/v2/roll/read-next': () => ({ data: { destination: null } }),
       }),
     })
     await app.settle()
@@ -463,14 +464,17 @@ describe('#4276 Roll and Queue request budget', () => {
       'GET /api/v2/roll/tagFilters x1',
       'GET /api/v2/tags?search=physical x1',
       'PATCH /api/v2/issues/401 x1',
+      'GET /api/v2/roll/read-next?rated_issue_id=401 x1',
     ])
     expect(rateRows.some((row) => row.startsWith('GET /api/v2/threads'))).toBe(false)
     expect(rateRows.some((row) => row.includes('threads:batchGet'))).toBe(false)
     expectNoForbiddenRows(rateRows)
-    // Measured response bytes for those three rows: the spec-justified removal
+    // Measured response bytes for those four rows: the spec-justified removal
     // of the 112-byte eligible read lowers the budget from 595 to 483, and the
-    // snoozed-series batch read is absent because no series is snoozed.
-    expect(totalResponseBytes(app.ledger.since(rate))).toBe(404)
+    // snoozed-series batch read is absent because no series is snoozed. The
+    // Just Rated popup reads its canonical Read Next destination for the rated
+    // issue (#8337); that single null-destination response adds 20 bytes.
+    expect(totalResponseBytes(app.ledger.since(rate))).toBe(424)
 
     const roll = app.ledger.mark()
     await app.perform('roll the dice', () => {

@@ -239,8 +239,10 @@ export default function RollPage() {
   })
 
   const readNext = usePostRateReadNext({
-    state, lastRated: rating.lastRated, clearLastRated: rating.clearLastRated,
-    enabled: !rateWorkspaceOpen,
+    state,
+    lastRated: rating.lastRated,
+    clearLastRated: rating.clearLastRated,
+    enabled: !rateWorkspaceOpen && rating.lastRated != null,
   })
 
   // Only a committed save anchors the Roll stage instantly on exit (#7301):

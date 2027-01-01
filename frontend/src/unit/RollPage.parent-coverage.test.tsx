@@ -308,6 +308,7 @@ beforeEach(() => {
     })
     handlers[`POST /api/v2/issues/${issueId}/read-markers`] = () => ({ data: {} })
   }
+  handlers['GET /api/v2/roll/read-next'] = () => ({ data: { destination: null } })
   transport = installReadingListTransport(handlers)
 })
 
