@@ -157,10 +157,9 @@ fn release_days(dates: &Value) -> Vec<NaiveDate> {
     days
 }
 
-/// Active when the time since the newest release is within the series' own
-/// median observed gap. No fixed day threshold, and fewer than two releases
-/// stays `unknown` because no cadence has been observed yet.
-fn release_gap(days: &[NaiveDate], today: NaiveDate) -> ReleaseGap {
+/// Missing releases never prove cancellation. Keep positive, exact-volume
+/// release evidence for a bounded grace period; a late issue is not an end.
+fn release_gap(days: &[NaiveDate], latest_store: Option<NaiveDate>, today: NaiveDate) -> ReleaseGap {
     let Some(newest) = days.last().copied() else {
         return ReleaseGap {
             activity: "unknown",
@@ -173,20 +172,24 @@ fn release_gap(days: &[NaiveDate], today: NaiveDate) -> ReleaseGap {
         .map(|pair| (pair[1] - pair[0]).num_days())
         .filter(|gap| *gap > 0)
         .collect();
-    if gaps.is_empty() {
-        return ReleaseGap {
-            activity: "unknown",
-            newest: Some(newest),
-            gap_days: None,
-        };
-    }
     gaps.sort_unstable();
-    let gap = gaps[gaps.len() / 2];
-    let elapsed = (today - newest).num_days().max(0);
+    let gap = gaps.get(gaps.len() / 2).map(|upper| {
+        let lower = gaps[(gaps.len() - 1) / 2];
+        (lower + upper + 1) / 2
+    });
+    let elapsed = (today - newest).num_days();
+    let recent_sale = latest_store.is_some_and(|day| (today - day).num_days() <= 45);
+    // A year of distinct release dates supports a longer hiatus than a short run.
+    let floor = if days.len() >= 12 { 180 } else { 120 };
+    let within_cadence = gap.is_some_and(|days| elapsed <= (3 * days).clamp(floor, 180));
     ReleaseGap {
-        activity: if elapsed <= gap { "active" } else { "inactive" },
+        activity: if recent_sale || within_cadence {
+            "active"
+        } else {
+            "unknown"
+        },
         newest: Some(newest),
-        gap_days: i32::try_from(gap).ok(),
+        gap_days: gap.and_then(|days| i32::try_from(days).ok()),
     }
 }
 
@@ -277,7 +280,7 @@ pub(crate) async fn refresh_for_user_at(
 ) -> Result<RefreshReport, ApiError> {
     let connection = db::checkout(state).await?;
     let rows = connection
-        .query(sql::SERIES_SQL, &[&user_id, &MAX_SERIES_PER_REFRESH])
+        .query(sql::SERIES_SQL, &[&user_id, &MAX_SERIES_PER_REFRESH, &today])
         .await
         .map_err(db::query_error)?;
     drop(connection);
@@ -295,7 +298,10 @@ pub(crate) async fn refresh_for_user_at(
         let thread_id: i32 = row.get(0);
         let identity_id: i32 = row.get(1);
         let external_id: String = row.get(2);
-        let fallback = release_gap(&release_days(&row.get(3)), today);
+        let mut fallback = release_gap(&release_days(&row.get(3)), row.get(8), today);
+        if row.get::<_, bool>(9) {
+            fallback.activity = "unknown";
+        }
         let existing_state: Option<String> = row.get(4);
         let existing_series: Option<i64> = row.get(5);
         let existing_modified: Option<String> = row.get(6);
@@ -390,6 +396,11 @@ pub(crate) async fn refresh_for_user_at(
                         }
                     }
                 }
+            }
+            Ok(None) if existing_state.as_deref() == Some("matched") => {
+                // An empty lookup is not evidence that a known series changed status.
+                report.skipped += 1;
+                touches.push((thread_id, identity_id));
             }
             Ok(None) => {
                 report.missing += 1;
