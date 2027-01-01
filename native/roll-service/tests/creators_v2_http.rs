@@ -293,8 +293,14 @@ async fn loader_reads_integer_columns_and_scoped_reads_match_full_library() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{compare:?}");
-    let (status, _) = send(&state, get("/api/v2/creators/discoveries", &token, &csrf)).await;
-    assert_eq!(status, StatusCode::OK);
+    let (status, discoveries) = send(&state, get("/api/v2/creators/discoveries", &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{discoveries:?}");
+    // Validate discovery response structure
+    assert_eq!(discoveries["views"].as_array().unwrap().len(), 7, "expected 7 views");
+    assert_eq!(discoveries["minimum_reliable_sample"], 5);
+    assert_eq!(discoveries["max_entries_per_view"], 10);
+    // Coverage matches the list endpoint
+    assert_eq!(discoveries["coverage"], list["coverage"]);
     let (status, _) = send(
         &state,
         get("/api/v2/creators/team-chemistry", &token, &csrf),
