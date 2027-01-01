@@ -331,19 +331,10 @@ affected_threads AS MATERIALIZED (
            OR (d.origin IS NULL AND (d.note IS NULL
                OR (d.note NOT LIKE 'cbl-order:%' AND d.note NOT LIKE 'canonical:rule:%'))))
 ),
-affected_lists AS MATERIALIZED (
-    SELECT DISTINCT e.list_id
-    FROM custom_cbl_entries e
-    JOIN issues i ON i.id = e.issue_id
-    WHERE i.thread_id IN (SELECT id FROM affected_threads)
-),
 seed_issues AS MATERIALIZED (
     SELECT i.id AS issue_id FROM issues i
     WHERE i.thread_id IN (SELECT id FROM affected_threads)
       AND i.merged_into_issue_id IS NULL
-    UNION
-    SELECT e.issue_id FROM custom_cbl_entries e
-    WHERE e.list_id IN (SELECT list_id FROM affected_lists)
 ),
 -- Transitive incoming closure over the same enforced edges: every issue that
 -- can (transitively) block a seed is present with its status, so no affected
