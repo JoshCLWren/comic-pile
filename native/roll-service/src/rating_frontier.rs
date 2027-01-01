@@ -218,7 +218,7 @@ fn scoped_statement() -> &'static str {
     static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     SQL.get_or_init(|| {
         format!(
-            r#"WITH me AS (SELECT $2::int AS user_id),
+            r#"WITH RECURSIVE me AS (SELECT $2::int AS user_id),
 changed AS MATERIALIZED (
     SELECT i.id AS issue_id, i.thread_id
     FROM issues i JOIN threads t ON t.id = i.thread_id
@@ -331,7 +331,7 @@ affected_lists AS MATERIALIZED (
     WHERE i.thread_id IN (SELECT id FROM affected_threads)
 ),
 seed_issues AS MATERIALIZED (
-    SELECT i.id FROM issues i
+    SELECT i.id AS issue_id FROM issues i
     WHERE i.thread_id IN (SELECT id FROM affected_threads)
       AND i.merged_into_issue_id IS NULL
     UNION
