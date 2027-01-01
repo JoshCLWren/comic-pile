@@ -21,12 +21,10 @@ const GUARDED: &[&str] = &[
     "issues",
     "issue_external_identity_mappings",
     "external_identities",
-    "catalog_issues",
     "comicvine_issues",
+    "comicvine_issue_entities",
+    "comicvine_entities",
     "comicvine_volumes",
-    "facts",
-    "entities",
-    "entity_source_ids",
 ];
 
 #[tokio::test]
