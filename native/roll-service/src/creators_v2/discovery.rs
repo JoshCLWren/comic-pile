@@ -674,6 +674,7 @@ pub(super) fn discovery_aggregate_sql() -> String {
         ) tr ON tr.creator_id = cc.creator_id
         GROUP BY cc.creator_id, names.display_name, roles.roles,
                  tr.trend_count, tr.earlier_sum, tr.earlier_count, tr.recent_sum, tr.recent_count
+        HAVING count(*) FILTER (WHERE cc.rating IS NOT NULL AND cc.headline) >= 1
         ORDER BY cc.creator_id",
     )
 }
