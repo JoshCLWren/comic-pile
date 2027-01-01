@@ -145,14 +145,18 @@ mod tests {
 
     #[test]
     fn blocked_and_ready_filters_select_on_the_evaluated_candidates() {
+        let sets = super::super::sql::SetBinds {
+            upcoming: "$8",
+            blocked: "$9",
+            tags: "$10",
+        };
         let blocked = build_threads_sql(
             "active",
             "t.title, t.id",
             "",
             "false",
             QueueBrowseFilter::Blocked,
-            "$8",
-            "$9",
+            sets,
         );
         let ready = build_threads_sql(
             "active",
@@ -160,8 +164,7 @@ mod tests {
             "",
             "false",
             QueueBrowseFilter::Ready,
-            "$8",
-            "$9",
+            sets,
         );
         // Rows and the authoritative filtered count share one predicate.
         assert_eq!(blocked.matches("AND t.id = ANY($9::int[])").count(), 2);
@@ -189,8 +192,11 @@ mod tests {
             "",
             "false",
             QueueBrowseFilter::All,
-            "$8",
-            "$9",
+            super::super::sql::SetBinds {
+                upcoming: "$8",
+                blocked: "$9",
+                tags: "$10",
+            },
         );
         assert!(!all.contains("t.id = ANY($7::int[])"));
         // The blocked set is still consumed as a no-op in every other query.
