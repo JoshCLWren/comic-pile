@@ -59,13 +59,13 @@ mod tests;
 use covers::{display_cover_url, usable_cover};
 use day::{local_day_clock, reader_timezone};
 use fallback::{scene_display_cover_urls, select_fallback_issues};
-use showcase_sql::{
-    COVERAGE_TOTAL_SQL, COVERS_CREATE_SQL, FALLBACK_CANDIDATES_SQL, FOLD_PAIRS_AS, FOLD_PAIRS_SQL,
-    SCENES_SQL, TEMP_FUNCTIONS_SQL, WINNERS_SQL, WINNER_STATS_SQL,
+use super::{
+    showcase_functions,
+    showcase_sql::{
+        COVERAGE_TOTAL_SQL, COVERS_CREATE_SQL, FALLBACK_CANDIDATES_SQL, FOLD_PAIRS_AS,
+        FOLD_PAIRS_SQL, SCENES_SQL, WINNERS_SQL, WINNER_STATS_SQL,
+    },
 };
-
-use super::showcase_functions;
-use super::showcase_sql;
 
 /// Paging for the shuffled exhibition (#6867). Send `seed` to repeat an
 /// order; send the previous response's `next_page_token` for the next page.
@@ -224,7 +224,7 @@ async fn stage_showcase(
         .map_err(query_error)?;
     let connection = &*transaction;
     connection
-        .batch_execute(showcase_functions::TEMP_FUNCTIONS_SQL)
+        .batch_execute(super::showcase_functions::TEMP_FUNCTIONS_SQL)
         .await
         .map_err(query_error)?;
     connection
@@ -454,6 +454,3 @@ pub async fn get_showcase(
     security(("HTTPBearer" = [])))]
 pub fn showcase_documentation() {}
 
-// Re-exports kept for the co-located test module.
-#[cfg(test)]
-pub(super) use showcase_sql::fold_pairs_for_test;
