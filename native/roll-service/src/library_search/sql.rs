@@ -21,7 +21,6 @@ use std::sync::LazyLock;
 // request and spilled its sort to disk (#7729). The typed `comicvine_issues`
 // row of that identity supplies the cover, cover date and volume (#7879).
 const CONFIRMED_METADATA_JOIN: &str = r#"
-  LEFT JOIN catalog_issues ci ON ci.id = base.catalog_issue_id
   LEFT JOIN LATERAL (
     SELECT ei.id AS identity_id
     FROM issue_external_identity_mappings iem
@@ -39,13 +38,14 @@ static OWNED_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
         r#"
 WITH owned AS (
-  SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
+  SELECT base.*, ci.catalog_issue_id, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
          cv.volume_comicvine_id
   FROM (
-    SELECT i.id, i.thread_id FROM issues i
+    SELECT i.id, i.thread_id, i.catalog_issue_id FROM issues i
     JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
   ) base
-{CONFIRMED_METADATA_JOIN}),
+  LEFT JOIN catalog_issues ci ON ci.id = base.catalog_issue_id
+  {CONFIRMED_METADATA_JOIN}),
 "#
     )
 });
@@ -67,12 +67,12 @@ WITH requested_facets AS (
 ),
 requested_tags AS (SELECT unnest($5::int[]) AS tag_id),
 owned AS (
-  SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
+  SELECT base.*, ci.catalog_issue_id, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
          cv.volume_comicvine_id
   FROM (
     SELECT *
     FROM (
-      SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
+      SELECT i.id, i.thread_id, i.catalog_issue_id, t.title AS thread_title, t.queue_position,
              t.status AS thread_status, i.issue_number, i.status, i.position
       FROM issues i
       JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
@@ -80,7 +80,7 @@ owned AS (
         AND ($2::text IS NULL
                OR {{title_search}}
                OR i.issue_number ILIKE $2 ESCAPE '\')
-        AND ($4::text <> 'queue' OR (t.status = 'active' AND i.status = 'unread'
+         AND ($4::text <> 'queue' OR (t.status = 'active' AND i.status = 'unread'
                                     AND t.queue_position >= 1))
     ) scoped
     ORDER BY scoped.id
@@ -91,7 +91,8 @@ owned AS (
       ELSE $9::bigint
     END
   ) base
-{CONFIRMED_METADATA_JOIN}),
+  LEFT JOIN catalog_issues ci ON ci.id = base.catalog_issue_id
+  {CONFIRMED_METADATA_JOIN}),
 "#
     )
 });
@@ -111,7 +112,7 @@ const FACET_REF_COLUMNS: &str = r#"
          esi.comicvine_entity_id::text AS value,
          e.display_name AS name"#;
 const FACET_REF_KINDS: &str = "f.fact_kind IN ('credit', 'character', 'team', 'story_arc', 'location')
-    AND (f.fact_kind <> 'credit' OR f.role IS NOT NULL)"
+    AND (f.fact_kind <> 'credit' OR f.role IS NOT NULL)";
 
 static FACETS_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
@@ -119,8 +120,7 @@ static FACETS_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
 facet_refs AS (
   SELECT DISTINCT o.id AS issue_id,{FACET_REF_COLUMNS}
   FROM owned o
-  JOIN catalog_issues ci ON ci.id = o.catalog_issue_id
-  JOIN facts f ON f.subject_catalog_issue_id = ci.id AND {FACET_REF_KINDS}
+  JOIN facts f ON f.subject_catalog_issue_id = o.catalog_issue_id AND {FACET_REF_KINDS}
   JOIN entity_source_ids esi ON esi.entity_id = f.entity_id AND esi.source_kind = 'comicvine'
   JOIN entities e ON e.id = f.entity_id
 ),
@@ -136,11 +136,10 @@ facet_refs AS (
   FROM owned o
   CROSS JOIN LATERAL (
     SELECT DISTINCT{FACET_REF_COLUMNS}
-    FROM catalog_issues ci
-    JOIN facts f ON f.subject_catalog_issue_id = ci.id AND {FACET_REF_KINDS}
+    FROM facts f
     JOIN entity_source_ids esi ON esi.entity_id = f.entity_id AND esi.source_kind = 'comicvine'
     JOIN entities e ON e.id = f.entity_id
-    WHERE ci.id = o.catalog_issue_id
+    WHERE f.subject_catalog_issue_id = o.catalog_issue_id AND {FACET_REF_KINDS}
   ) ref
 ),
 "#
@@ -321,8 +320,8 @@ mod tests {
                 "library search must not read the archive JSON (#7879)"
             );
             assert!(
-                sql.contains("comicvine_issue_entities"),
-                "facets must come from typed credit rows"
+                sql.contains("entity_source_ids"),
+                "facets must come from shared facts with entity_source_ids"
             );
         }
         assert!(
