@@ -11,17 +11,34 @@ fn day(raw: &str) -> NaiveDate {
 #[test]
 fn release_gap_uses_the_series_own_cadence() {
     let days = [day("2024-01-01"), day("2024-02-01"), day("2024-03-01")];
-    let active = release_gap(&days, day("2024-03-25"));
+    let active = release_gap(&days, None, day("2024-03-25"));
     assert_eq!(active.activity, "active");
-    // 2024 is a leap year: gaps are 31 and 29 days, so the upper median is 31.
-    assert_eq!(active.gap_days, Some(31));
-    let ended = release_gap(&days, day("2024-04-15"));
-    assert_eq!(ended.activity, "inactive");
+    // 2024 is a leap year: gaps are 31 and 29 days, so the median is 30.
+    assert_eq!(active.gap_days, Some(30));
+    // A missed monthly release is not evidence of cancellation.
+    assert_eq!(release_gap(&days, None, day("2024-06-16")).activity, "active");
+    assert_eq!(release_gap(&days, None, day("2025-03-25")).activity, "unknown");
+    let singleton = [day("2026-12-16")];
+    let today = day("2027-01-01");
+    assert_eq!(release_gap(&singleton, None, today).activity, "unknown");
+    assert_eq!(release_gap(&singleton, Some(singleton[0]), today).activity, "active");
     assert_eq!(
-        release_gap(&days[..1], day("2024-03-25")).activity,
+        release_gap(&singleton, Some(singleton[0]), day("2027-03-01")).activity,
         "unknown"
     );
-    assert_eq!(release_gap(&[], day("2024-03-25")).activity, "unknown");
+    assert_eq!(release_gap(&[], None, day("2024-03-25")).activity, "unknown");
+    let long_run: Vec<_> = (0..12)
+        .map(|i| day("2025-01-01") + chrono::Duration::days(i * 28))
+        .collect();
+    let last = *long_run.last().expect("12 release dates");
+    assert_eq!(
+        release_gap(&long_run, None, last + chrono::Duration::days(163)).activity,
+        "active"
+    );
+    assert_eq!(
+        release_gap(&long_run, None, last + chrono::Duration::days(181)).activity,
+        "unknown"
+    );
 }
 
 #[test]
@@ -73,7 +90,7 @@ fn display_carries_solicited_dates_independently() {
     assert_eq!(next.foc_date.as_deref(), Some("2027-01-18"));
 }
 
-/// Persists the mapping (including a no-match), then re-syncs idempotently:
+/// Persists the mapping across an empty lookup and re-syncs idempotently:
 /// the unchanged Metron `modified` stamp skips the issue call entirely.
 #[tokio::test]
 async fn refresh_persists_mapping_and_skips_unchanged_modified() {
@@ -105,6 +122,17 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES (740414, 'comicvine', 'series', '4050-160294',
                      '{\"name\":\"Absolute Batman\",\"start_year\":2024}'::json, NOW(), NOW());
+             INSERT INTO external_identities
+               (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES (740415, 'comicvine', 'issue', '4000-740415',
+                     '{\"volume_id\":160294,\"issue_number\":\"26\",\"store_date\":\"2026-12-09\"}'::json,
+                     NOW(), NOW()),
+                    (740416, 'comicvine', 'issue', '4000-740416',
+                     '{\"volume_id\":160294,\"issue_number\":\"25\",\"store_date\":\"2026-10-28\"}'::json,
+                     NOW(), NOW()),
+                    (740417, 'comicvine', 'issue', '4000-740417',
+                     '{\"volume_id\":160295,\"issue_number\":\"26\",\"store_date\":\"2026-12-19\"}'::json,
+                     NOW(), NOW());
              INSERT INTO thread_external_series_mappings
                (thread_id, external_identity_id, status, created_at, updated_at)
              VALUES (740411, 740414, 'confirmed', NOW(), NOW());",
@@ -141,7 +169,8 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
         .query_one(
             "SELECT match_state, provider_status, next_issue_number,
                     to_char(next_store_date, 'YYYY-MM-DD'),
-                    to_char(next_foc_date, 'YYYY-MM-DD'), fallback_activity
+                    to_char(next_foc_date, 'YYYY-MM-DD'), fallback_activity,
+                    to_char(fallback_newest_store_date, 'YYYY-MM-DD')
              FROM series_publication_status WHERE thread_id = 740411",
             &[],
         )
@@ -152,7 +181,8 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
     assert_eq!(stored.get::<_, String>(2), "26");
     assert_eq!(stored.get::<_, String>(3), "2027-01-13");
     assert_eq!(stored.get::<_, String>(4), "2027-01-18");
-    assert_eq!(stored.get::<_, String>(5), "inactive");
+    assert_eq!(stored.get::<_, String>(5), "active");
+    assert_eq!(stored.get::<_, String>(6), "2026-12-09");
     drop(connection);
 
     for body in [
@@ -183,22 +213,41 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
     let third = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
         .await
         .expect("third refresh");
-    assert_eq!(third.missing, 1);
-    let fourth = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
-        .await
-        .expect("fourth refresh");
-    assert_eq!(fourth.skipped, 1, "a fresh no-match is not re-queried");
+    assert_eq!(third.skipped, 1);
     assert_eq!(fake.calls().len(), 6);
-    let connection = crate::db::checkout(&state).await.expect("verify no-match");
-    let match_state: String = connection
+    let connection = crate::db::checkout(&state).await.expect("verify retained match");
+    let row = connection
         .query_one(
-            "SELECT match_state FROM series_publication_status WHERE thread_id = 740411",
+            "SELECT match_state, provider_status, next_issue_number
+             FROM series_publication_status WHERE thread_id = 740411",
             &[],
         )
         .await
-        .expect("stored no-match")
-        .get(0);
-    assert_eq!(match_state, "none");
+        .expect("retained match");
+    assert_eq!(row.get::<_, String>(0), "matched");
+    assert_eq!(row.get::<_, String>(1), "Ongoing");
+    assert_eq!(row.get::<_, String>(2), "26");
+
+    // An actually unmatched identity still gets its weekly retry window.
+    connection
+        .execute("DELETE FROM series_publication_status WHERE thread_id = 740411", &[])
+        .await
+        .expect("reset fixture mapping");
+    drop(connection);
+    fake.push_ok(
+        StatusCode::OK,
+        HeaderMap::new(),
+        Bytes::from(json!({"count": 0, "results": []}).to_string()),
+    );
+    let absent = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+        .await
+        .expect("first no-match");
+    assert_eq!(absent.missing, 1);
+    let retry = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+        .await
+        .expect("cached no-match");
+    assert_eq!(retry.skipped, 1);
+    assert_eq!(fake.calls().len(), 7);
 }
 
 #[test]
