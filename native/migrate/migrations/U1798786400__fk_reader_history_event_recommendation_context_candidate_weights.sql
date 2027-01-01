@@ -35,7 +35,7 @@ BEGIN
     -- Add new foreign key with ON DELETE SET NULL
     ALTER TABLE public.reader_history_event_recommendation_context_candidate_weights
     ADD CONSTRAINT reader_history_event_rec_ctx_cw_candidate_fkey
-        FOREIGN KEY (candidate_id) REFERENCES public.threads(id)
+        FOREIGN KEY (candidate_id)
         ON DELETE SET NULL;
     
     -- Add leading-column index on candidate_id
