@@ -28,6 +28,7 @@ use crate::{
     threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
+use crate::db::transfer::measure as transfer_measure;
 use axum::{
     extract::{Query, State},
     Json,
@@ -466,25 +467,32 @@ pub async fn list_threads(
 
             // Grouping, availability and frontier require the evaluated graph before
             // the page can be ordered or sliced.
-            let user = crate::auth::authenticate_claims(&state, &claims).await?;
-            let validated = option_inputs::compact::load_contained(&state, user).await?;
-            let projection = ReadingProjection::build(&validated)?;
-            let preauthenticated = Some(user.id());
-
-            let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
+            let (user, auth_bytes) = transfer_measure(crate::auth::authenticate_claims(
                 &state,
                 &claims,
-                preauthenticated,
-                Some(&projection),
-                search.as_str(),
-                sort,
-                page_size,
-                cursor.as_ref(),
-                "active",
-                browse,
-                &tags,
-            )
-            .await?;
+            ))
+            .await;
+            let user_id = user.id();
+            let (validated, snapshot_bytes) =
+                transfer_measure(option_inputs::compact::load_contained(&state, user)).await;
+            let projection = ReadingProjection::build(&validated)?;
+            let preauthenticated = Some(user_id);
+
+            let ((_auth, active_count, filtered_count, removed, list_names, rows), page_bytes) =
+                crate::db::transfer::measure(query_page(
+                    &state,
+                    &claims,
+                    preauthenticated,
+                    Some(&projection),
+                    search.as_str(),
+                    sort,
+                    page_size,
+                    cursor.as_ref(),
+                    "active",
+                    browse,
+                    &tags,
+                ))
+                .await;
             let mut rows = rows;
             let next_page_token = if rows.len() > page_size as usize {
                 rows.truncate(page_size as usize);
@@ -523,7 +531,14 @@ pub async fn list_threads(
             };
 
             let page = rows.iter().map(|row| row.id).collect();
-            let facts = projection.page_facts(&state, user.id(), page).await?;
+            let (facts, facts_bytes) = crate::db::transfer::measure(
+                projection.page_facts(&state, user.id(), page),
+            )
+            .await;
+            eprintln!(
+                "THREAD_PHASES sort={sort} auth={auth_bytes}B snapshot={snapshot_bytes}B page={page_bytes}B facts={facts_bytes}B total={}B",
+                auth_bytes + snapshot_bytes + page_bytes + facts_bytes
+            );
             let threads: Vec<ThreadListItem> = rows
                 .into_iter()
                 .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
