@@ -437,8 +437,8 @@ scoped_payload AS (
                 FROM sub_entries WHERE gate <> 'none'), '[]'::jsonb),
             'dangling_entries', '[]'::jsonb,
             'prerequisites', COALESCE((SELECT string_agg(concat_ws(',', id, source_issue_id,
-                    target_issue_id, (origin IS NOT NULL)::int), '|' ORDER BY id), '')
-                FROM sub_prerequisites),
+                    target_issue_id, (origin IS NOT NULL)::int), '|' ORDER BY id)
+                FROM sub_prerequisites), ''),
             'evidence', '[]'::jsonb,
             'overlaps', '[]'::jsonb,
             'exclusions', '[]'::jsonb,
