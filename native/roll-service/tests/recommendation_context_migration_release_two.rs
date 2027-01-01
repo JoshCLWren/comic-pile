@@ -469,7 +469,7 @@ async fn release_two_guard_refuses_untyped_non_null_context() {
 
     let tx = client.transaction().await.expect("tx");
 
-    // Apply release 1 first
+    // Apply release 1 first (keeps both JSON columns).
     tx.batch_execute(
         include_str!("../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql")
     )
@@ -477,18 +477,9 @@ async fn release_two_guard_refuses_untyped_non_null_context() {
     .unwrap();
 
     // Simulate the pre-drop shape: a non-null JSON value with no typed row.
-    tx.execute(
-        "ALTER TABLE public.events ADD COLUMN recommendation_context json",
-        &[],
-    )
-    .await
-    .unwrap();
-    tx.execute(
-        "ALTER TABLE public.reader_history_events_archive ADD COLUMN recommendation_context json",
-        &[],
-    )
-    .await
-    .unwrap();
+    tx.execute("GRANT ALL ON SCHEMA public TO comicpile", &[])
+        .await
+        .unwrap();
 
     let user_id: i32 = tx
         .query_one(
