@@ -475,7 +475,6 @@ async fn create_process_database(base_url: &str) -> String {
     let template = template_database_name(&base);
     let (admin, _connection) = connect_admin(base_url).await;
     ensure_template(&admin, base_url, &template).await;
-
     let epoch_secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("system clock after 1970")
