@@ -326,7 +326,7 @@ use std::collections::HashMap;
 #                     l.thread_id AS thread_id, l.thread_title AS thread_title, \
 #                     btrim(mapping.cover_url, E' \\t\\n\\r\\f' || chr(11)) AS cover_url, \
 #                     substring(sha256(convert_to(($3::bigint)::text || ':issue:' || \
-#                                c.canonical_id::text, 'UTF8')) FROM 1 FOR 8) AS tie_key \
+#                               c.canonical_id::text, 'UTF8')) FROM 1 FOR 8) AS tie_key \
 #             FROM qualifying_pairs p \
 #             JOIN group_rating gr ON gr.grp = p.grp \
 #             JOIN canonical c ON c.grp = p.grp \
