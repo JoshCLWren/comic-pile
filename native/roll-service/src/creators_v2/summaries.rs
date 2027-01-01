@@ -21,7 +21,7 @@ use super::*;
 /// proportional to the requested creators, not the library size.
 pub(super) const SUMMARY_SQL: &str = r#"
 WITH live AS (
-    SELECT i.id::bigint AS id, i.status
+    SELECT i.id::bigint AS id, i.status, i.catalog_issue_id
     FROM issues i
     JOIN threads t ON t.id = i.thread_id
     WHERE t.user_id = $2 AND i.merged_into_issue_id IS NULL
