@@ -5,6 +5,7 @@ import { QueueTagFilterControl } from '../pages/QueuePage/QueueTagFilterControl'
 import {
   MAX_QUEUE_TAG_FILTERS,
   QUEUE_TAG_LIMIT_MESSAGE,
+  useQueueBrowseState,
 } from '../pages/QueuePage/useQueueBrowseState'
 import { queryClient } from '../query/queryClient'
 import { rollTagFiltersApi } from '../services/api-roll'
