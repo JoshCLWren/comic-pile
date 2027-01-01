@@ -249,12 +249,13 @@ impl ReadingProjection {
         }
         let labelled: Vec<i32> = labelled.into_iter().collect();
         let as_of = self.as_of_date.map(|day| day.to_string());
-        let (facts, facts_inner_bytes) = crate::db::transfer::measure(read_json(
+        let (facts_result, facts_inner_bytes) = crate::db::transfer::measure(read_json(
             state,
             facts_statement(),
             &[&user_id, &Some(thread_ids), &as_of, &excluded, &labelled],
         ))
-        .await?;
+        .await;
+        let facts = facts_result?;
         let _ = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
