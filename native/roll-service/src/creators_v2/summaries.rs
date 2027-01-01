@@ -66,7 +66,7 @@ canonical_read AS (
     GROUP BY c.canonical_id
 ),
 -- Person credits for the requested creators on any owned (live) issue, then
-/// folded onto the canonical issue of its identity group.
+-- folded onto the canonical issue of its identity group.
 person_credits AS (
     SELECT ce.comicvine_id AS creator_id,
            ic.canonical_id AS issue_id,
