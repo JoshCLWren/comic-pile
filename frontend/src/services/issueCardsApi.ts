@@ -46,7 +46,8 @@ export interface DirectIssueMutation {
  * carry issue identity, read status, stored rating, confirmed mapping state
  * and the exact provider CDN URL string — never image bytes. Writes are the
  * native direct command (`PATCH /api/v2/issues/{issue_id}`) with
- * `source: 'direct'`, so a manual read never steps the die or repositions the
+ * `source: 'direct'`: a committed rating steps the die under the same rating
+ * rule as a Roll completion (#8338), but a manual read never repositions the
  * queue.
  *
  * @param client - HTTP transport used for every issue-card request.
