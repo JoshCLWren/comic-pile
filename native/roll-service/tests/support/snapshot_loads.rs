@@ -286,7 +286,7 @@ impl Library {
                       status, created_at, total_issues, reading_progress)
                  SELECT $1, 'Snapshot Series ' || n, 'Comic', $2, n, 'active',
                         TIMESTAMPTZ '2026-01-01 00:00:00+00', $2, '0%'
-                 FROM generate_series($3, $4) AS n",
+                 FROM generate_series($3::int, $4::int) AS n",
                 &[&self.user_id, &ISSUES_PER_SERIES, &first_new_series, &last],
             )
             .await
