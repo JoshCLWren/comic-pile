@@ -1,0 +1,13 @@
+A1: Evidence - 6/55 requests returning 503 from 2026-12-20 to 2026-12-29 were "database recovery exhausted" (cold/unreachable database), hitting six different endpoints: auth/me, auth/refresh, issues/{id}, issues/{id}/affinity, releases/sourceIdentities, roll/die-state. First request after database sleeps takes the hit, so no single endpoint is the cause.
+
+A2: Work - In native/roll-service/src/db.rs, let each connection probe use the time left in the existing request deadline instead of the fixed MAX_PROBE_TIMEOUT of 2s. On Dec 28 the request used about 6s of its 10s deadline and gave up. Derived the limit from the existing request timeout setting; added no new constant. Verified in probe_budget.rs that probe_timeout uses remaining request deadline minus checkout_attempt_timeout reserve and is capped by request timeout.
+
+A3: Work - The 503 already carries Retry-After: 30 (api_error.rs). Replaced the fixed 30 with a value derived from the remaining recovery budget (retry_after_seconds in ApiError::DatabaseUnavailable), so a client does not wait longer than needed. Verified in api_error.rs tests that Retry-After is derived from remaining request deadline (e.g., 3s when 2.5s left in deadline).
+
+A4: Work - comic-ripper (comic_ripper/reconcile/auth.py, retry added in 14dd752) does not read Retry-After. Read it there, capped, instead of the fixed 1s/2s sleeps. Not actionable in this repository as comic-ripper lives in a separate repo per PR description.
+
+A5: Done when - A test shows a cold-start probe uses the remaining request deadline rather than a fixed 2s. Verified with cargo test probe_timeout -- --test probe_timeout_uses_the_remaining_request_deadline (passed).
+
+A6: Done when - The 503 Retry-After value is derived, with a test. Verified with cargo test retry_after_is_derived -- --nocapture (passed).
+
+A7: Done when - The ripper honors Retry-After, with a test. Not actionable in this repository (comic-ripper in separate repo).
