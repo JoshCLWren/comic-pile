@@ -380,14 +380,21 @@ struct RollOfferEffects<'a> {
 /// only consulted to decide where a below-threshold rating seats the series; it
 /// never gates the rating itself (#4453).
 ///
+/// The queue moves capture the pre-action position of every row they change
+/// (#8382), so the undo delta never re-reads the whole queue. The below-threshold
+/// placement reads the compact snapshot (#7785) instead of the whole-library
+/// snapshot: it carries the same evaluator inputs in delta form.
+///
 /// Returns the die after the step, the id of the roll event that offered this
 /// exact issue when one is recorded, and the dice step's event id.
+#[allow(clippy::too_many_arguments)]
 async fn apply_roll_offer_effects(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     effects: &RollOfferEffects<'_>,
     placement_is_manual: bool,
-    placement: &mut Option<option_inputs::OptionInputs>,
+    placement: &mut Option<crate::reading_constraints::ValidatedReadingInputs>,
+    undo_queue_changes: &mut Vec<(i32, i32)>,
 ) -> Result<(i32, Option<i32>, i32), ApiError> {
     // Step the die first: this is the durable dice command, and its returned
     // `die_after` is the die the queue placement below must bound against.
@@ -420,22 +427,33 @@ async fn apply_roll_offer_effects(
     queue::lock_queue(tx, user.id()).await?;
     if effects.remaining == 0 {
         // A finished series leaves the pool behind the rest of the queue.
-        queue::move_to_back(tx, user.id(), effects.thread_id).await?;
+        undo_queue_changes
+            .extend(crate::rating_frontier::move_to_back_capturing(
+                tx,
+                user.id(),
+                effects.thread_id,
+            )
+            .await?);
     } else if effects.rating >= crate::preferences::liked_threshold(tx, user.id()).await? {
         // A rating at or above the reader's liked threshold (#7504) moves the
         // series to the front. The die step above used the same threshold.
-        queue::move_to_rank(tx, user.id(), effects.thread_id, 1).await?;
+        undo_queue_changes
+            .extend(crate::rating_frontier::move_to_rank_capturing(
+                tx,
+                user.id(),
+                effects.thread_id,
+                1,
+            )
+            .await?);
     } else if !placement_is_manual {
         // A below-threshold rating seats the series just beyond the die-sized
         // roll pool, so the next roll does not immediately repeat it. A reader
         // who placed this series by hand keeps that placement (#3638).
         let excluded = effective_roll_exclusions(tx, user).await?;
-        let snapshot = option_inputs::load_inputs_in_transaction(tx, user);
-        let inputs = timed(Phase::Snapshot, snapshot).await?;
-        let eligible = evaluated(|| {
-            eligible_thread_ids(&option_inputs::validated_contained(inputs.clone())?)
-        })?;
-        *placement = Some(inputs);
+        let snapshot = crate::option_inputs::compact::load_contained_in_transaction(tx, user);
+        let validated = timed(Phase::Snapshot, snapshot).await?;
+        let eligible = evaluated(|| eligible_thread_ids(&validated))?;
+        *placement = Some(validated);
         if let Some(rank) = queue::safe_position_rank(
             tx,
             user.id(),
@@ -446,7 +464,14 @@ async fn apply_roll_offer_effects(
         )
         .await?
         {
-            queue::move_to_rank(tx, user.id(), effects.thread_id, rank).await?;
+            undo_queue_changes
+                .extend(crate::rating_frontier::move_to_rank_capturing(
+                    tx,
+                    user.id(),
+                    effects.thread_id,
+                    rank,
+                )
+                .await?);
         }
     }
 
@@ -478,50 +503,20 @@ fn eligible_thread_ids(
     Ok(ids)
 }
 
-/// One owned thread's queue position and derived blocked flag before an action.
-#[derive(Clone, Copy)]
-struct ThreadPreState {
-    queue_position: i32,
-    is_blocked: bool,
-}
-
-/// Capture every owned thread's queue position and derived blocked flag.
-///
-/// Undo restores the queue and blocking changes a rating caused, so the delta
-/// snapshot records only the pre-action values that actually differ afterwards.
-async fn thread_pre_states(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<HashMap<i32, ThreadPreState>, ApiError> {
-    let rows = tx
-        .query(
-            "SELECT id, queue_position, is_blocked FROM threads WHERE user_id=$1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(rows
-        .into_iter()
-        .map(|row| {
-            (
-                row.get(0),
-                ThreadPreState {
-                    queue_position: row.get(1),
-                    is_blocked: row.get(2),
-                },
-            )
-        })
-        .collect())
-}
-
 /// One rating's bounded pre-action undo payload. Keyed by the rating event and
 /// its owner (#3230); no reading-session identity is captured or consulted.
+///
+/// The queue and blocked deltas are the rows the action's own statements
+/// changed (#8382): the capturing queue moves return each shifted row's
+/// pre-action position, and the blocked refresh returns each flipped row's
+/// stored pre-action flag. Neither delta re-reads the whole library.
 struct RatingSnapshot<'a> {
     event_id: i32,
     thread_id: i32,
     thread_state: Value,
     issue_state: Value,
-    pre_positions: &'a HashMap<i32, ThreadPreState>,
+    queue_changes: &'a [(i32, i32)],
+    blocked_changes: &'a [(i32, bool)],
     pre_die: i32,
 }
 
