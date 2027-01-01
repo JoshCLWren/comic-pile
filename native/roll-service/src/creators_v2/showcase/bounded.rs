@@ -1,4 +1,3 @@
-#!/usr/bin/env -S bash -c 'cat > /home/runner/work/comic-pile/comic-pile/native/roll-service/src/creators_v2/showcase/bounded.rs << 'EOF'
 ! Set-based bounded reads for the creator showcase (#8355).
 # The exhibition used to load the reader's whole library (every issue,
 # credit and rating) and rank it in Rust. These statements mirror the
@@ -270,7 +269,7 @@ use std::collections::HashMap;
 #              JOIN group_rating gr ON gr.grp = p.grp \
 #              GROUP BY p.creator_id), \
 #          creator_names AS (\
-#              SELECT p.creator_id, \
+!              SELECT p.creator_id, \
 #                     (array_agg(cr.name ORDER BY c.canonical_id, cr.name))[1] AS display_name, \
 #                     coalesce(array_agg(DISTINCT cr.role) \
 #                              FILTER (WHERE cr.role IS NOT NULL), \
@@ -388,9 +387,9 @@ use std::collections::HashMap;
 !             C: tokio_postgres::GenericClient + Sync,
 #             {
 #             let rows = connection
-#                 .query(eligible_ids_sql().as_str(), &[&user_id])
+!                 .query(eligible_ids_sql().as_str(), &[&user_id])
 #                 .await
-#                 .map_err(query_error)?;
+!                 .map_err(query_error)?;
 #             Ok(rows.iter().map(|row| row.get::<_, i64>(0)).collect())
 #         }
 ! 
