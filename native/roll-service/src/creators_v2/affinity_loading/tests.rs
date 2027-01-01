@@ -409,10 +409,11 @@ async fn affinity_population_queries_use_index_paths() {
     .await
     .expect("affinity population index path");
 
+    let population: Vec<i64> = (0..1000).map(|n| 11 + n * 10).collect();
     assert_index_path(
         &mut conn,
         RELATED_POPULATION_SQL,
-        &[&user_id, &target_issue_id],
+        &[&user_id, &target_issue_id, &population],
         &[
             "comicvine_issue_entities",
             "issue_external_identity_mappings",
@@ -423,7 +424,6 @@ async fn affinity_population_queries_use_index_paths() {
     .await
     .expect("affinity related population index path");
 
-    let population: Vec<i64> = (0..1000).map(|n| 11 + n * 10).collect();
     let tag_names = vec!["tag-1".to_string()];
     assert_index_path(
         &mut conn,

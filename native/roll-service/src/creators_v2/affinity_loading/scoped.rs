@@ -9,9 +9,9 @@
 //! population query (bounded by `AFFINITY_POPULATION_LIMIT`, checked
 //! before any per-row work) returns only the columns the core consumes
 //! — issue id, thread id, a read-status code, and the latest
-//! authoritative rating with its timestamp folded in by a lateral
-//! lookup — then the same `load_dedupe` + `apply` folding the full
-//! library loader uses.
+//! authoritative rating with its timestamp folded in set-wise by
+//! `DISTINCT ON` — then the same `load_dedupe` + `apply` folding the
+//! full library loader uses.
 //!
 //! Feature metadata (provider/semantic credits, manual credits and
 //! effective tags) is loaded set-wise only for issues that can share
@@ -57,29 +57,47 @@ pub(crate) const POPULATION_SQL: &str = "WITH target_identity AS (
         FROM issue_external_identity_mappings m
         JOIN external_identities e ON e.id = m.external_identity_id
         WHERE m.issue_id::bigint = $2::bigint AND m.status = 'confirmed'
-              AND e.provider = 'comicvine' AND e.entity_type = 'issue')
-    SELECT i.id::bigint, i.thread_id::bigint,
-           (CASE WHEN btrim(lower(i.status)) = 'read' THEN 1
-                 WHEN btrim(lower(i.status)) = 'unread' THEN 2
-                 ELSE 0 END)::smallint,
-           r.rating, r.rated_at
-    FROM issues i JOIN threads t ON t.id = i.thread_id
-    LEFT JOIN LATERAL (
-        SELECT ev.rating AS rating,
-               floor(extract(epoch from ev.\"timestamp\"))::bigint AS rated_at
+              AND e.provider = 'comicvine' AND e.entity_type = 'issue'),
+    latest_rating AS (
+        SELECT DISTINCT ON (ev.issue_id)
+               ev.issue_id, ev.rating,
+               floor(extract(epoch from ev.\"timestamp\"))::bigint AS rated_at,
+               i.thread_id, i.status
         FROM events ev
-        WHERE ev.issue_id = i.id AND ev.type = 'rate' AND ev.rating IS NOT NULL
+        JOIN issues i ON i.id = ev.issue_id
+        JOIN threads t ON t.id = i.thread_id
+        WHERE t.user_id = $1 AND ev.user_id = $1
+              AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
+              AND i.merged_into_issue_id IS NULL
+              AND ev.rating IS NOT NULL
               AND ev.undone_by_snapshot_id IS NULL
-        ORDER BY ev.\"timestamp\" DESC, ev.id DESC
-        LIMIT 1) r ON true
-    WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
-          AND (i.id::bigint = $2::bigint OR r.rating IS NOT NULL
-               OR EXISTS (SELECT 1 FROM issue_external_identity_mappings m
-                          JOIN target_identity ti
-                            ON ti.identity_id IS NOT NULL
-                               AND m.external_identity_id::bigint = ti.identity_id
-                          WHERE m.issue_id = i.id AND m.status = 'confirmed'))
-    ORDER BY i.id::bigint
+        ORDER BY ev.issue_id, ev.\"timestamp\" DESC, ev.id DESC),
+    candidates AS (
+        SELECT i.id, i.thread_id, i.status
+        FROM issues i JOIN threads t ON t.id = i.thread_id
+        WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+              AND i.id::bigint = $2::bigint
+        UNION
+        SELECT i.id, i.thread_id, i.status
+        FROM target_identity ti
+        JOIN issue_external_identity_mappings m
+          ON m.external_identity_id::bigint = ti.identity_id
+         AND m.status = 'confirmed'
+        JOIN issues i ON i.id = m.issue_id
+        JOIN threads t ON t.id = i.thread_id
+        WHERE ti.identity_id IS NOT NULL AND t.user_id = $1
+              AND i.merged_into_issue_id IS NULL
+        UNION
+        SELECT lr.issue_id, lr.thread_id, lr.status
+        FROM latest_rating lr)
+    SELECT c.id::bigint, c.thread_id::bigint,
+           (CASE WHEN btrim(lower(c.status)) = 'read' THEN 1
+                 WHEN btrim(lower(c.status)) = 'unread' THEN 2
+                 ELSE 0 END)::smallint,
+           lr.rating, lr.rated_at
+    FROM candidates c
+    LEFT JOIN latest_rating lr ON lr.issue_id = c.id
+    ORDER BY c.id::bigint
     LIMIT $3";
 
 /// Rated-population issues carrying an effective tag that can classify
@@ -130,30 +148,26 @@ pub(crate) const RELATED_POPULATION_SQL: &str = "WITH target_identity AS (
     target_entities AS (
         SELECT ce.kind, ce.comicvine_id
         FROM target_identity ti
-        JOIN comicvine_issue_entities ce
-          ON ce.issue_external_identity_id = ti.identity_id
+        JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = ti.identity_id
         WHERE ti.identity_id IS NOT NULL)
     SELECT DISTINCT issue_id FROM (
         SELECT i.id::bigint AS issue_id
-        FROM target_entities te
-        JOIN comicvine_issue_entities ce
-          ON ce.kind = te.kind AND ce.comicvine_id = te.comicvine_id
-        JOIN issue_external_identity_mappings m
-          ON m.external_identity_id = ce.issue_external_identity_id
-         AND m.status = 'confirmed'
-        JOIN issues i ON i.id = m.issue_id
+        FROM issues i
         JOIN threads t ON t.id = i.thread_id
+        JOIN issue_external_identity_mappings m ON m.issue_id = i.id AND m.status = 'confirmed'
+        JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = m.external_identity_id
+        JOIN target_entities te ON te.kind = ce.kind AND te.comicvine_id = ce.comicvine_id
         WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+          AND i.id = ANY($3::bigint[])
         UNION
         SELECT i.id::bigint AS issue_id
         FROM target_identity ti
         JOIN issue_external_identity_mappings m
-          ON m.external_identity_id::bigint = ti.identity_id
-         AND m.status = 'confirmed'
+          ON m.external_identity_id::bigint = ti.identity_id AND m.status = 'confirmed'
         JOIN issues i ON i.id = m.issue_id
         JOIN threads t ON t.id = i.thread_id
         WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
-          AND ti.identity_id IS NOT NULL
+          AND ti.identity_id IS NOT NULL AND i.id = ANY($3::bigint[])
     ) related
     ORDER BY issue_id";
 
@@ -245,7 +259,10 @@ where
     // issues relevant to the target through a typed entity, a shared
     // effective-tag name, or a shared manual-credit name (#8357).
     let related_rows = connection
-        .query(RELATED_POPULATION_SQL, &[&user_id, &target_issue_id])
+        .query(
+            RELATED_POPULATION_SQL,
+            &[&user_id, &target_issue_id, &population],
+        )
         .await
         .map_err(query_error)?;
     let typed_related: HashSet<i64> = related_rows.iter().map(|row| row.get(0)).collect();

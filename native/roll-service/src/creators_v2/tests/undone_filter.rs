@@ -44,7 +44,9 @@ fn coverage_rows(rows: &[Row]) -> Vec<(i64, i64, i64, i64, i64, i64)> {
         .collect()
 }
 
-fn population_rows(rows: &[Row]) -> Vec<(i64, i64, i16, Option<f64>, Option<i64>)> {
+type PopulationRow = (i64, i64, i16, Option<f64>, Option<i64>);
+
+fn population_rows(rows: &[Row]) -> Vec<PopulationRow> {
     rows.iter()
         .map(|row| {
             (
