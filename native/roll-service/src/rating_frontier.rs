@@ -331,6 +331,12 @@ affected_threads AS MATERIALIZED (
            OR (d.origin IS NULL AND (d.note IS NULL
                OR (d.note NOT LIKE 'cbl-order:%' AND d.note NOT LIKE 'canonical:rule:%'))))
 ),
+affected_lists AS MATERIALIZED (
+    SELECT DISTINCT e.list_id
+    FROM custom_cbl_entries e
+    JOIN issues i ON i.id = e.issue_id
+    WHERE i.thread_id IN (SELECT id FROM affected_threads)
+),
 seed_issues AS MATERIALIZED (
     SELECT i.id AS issue_id FROM issues i
     WHERE i.thread_id IN (SELECT id FROM affected_threads)
@@ -397,6 +403,7 @@ sub_entries AS MATERIALIZED (
     SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
     FROM custom_cbl_entries e
     WHERE e.list_id IN (SELECT list_id FROM affected_lists)
+      AND e.issue_id IN (SELECT id FROM kept_issues)
 ),
 sub_prerequisites AS MATERIALIZED (
     SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin
@@ -466,6 +473,9 @@ SELECT CASE WHEN (SELECT fallback FROM fallback_probe)
              OR (SELECT count(*) FROM closure) > {issue_cap}
              OR (SELECT count(*) FROM sub_entries) > {entry_cap}
              OR (SELECT count(*) FROM sub_lists) > {list_cap}
+             OR EXISTS (SELECT 1 FROM affected_lists al
+                        WHERE (SELECT count(*) FROM custom_cbl_entries e WHERE e.list_id = al.list_id)
+                              <> (SELECT count(*) FROM sub_entries se WHERE se.list_id = al.list_id))
         THEN '{{"mode":"fallback"}}'
         ELSE (SELECT payload::text FROM scoped_payload) END"#,
             thread_cap = SCOPED_THREAD_CAP,
