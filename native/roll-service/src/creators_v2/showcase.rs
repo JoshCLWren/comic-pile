@@ -61,8 +61,8 @@ use fallback::{scene_display_cover_urls, select_fallback_issues};
 use super::{
     showcase_functions,
     showcase_sql::{
-        COVERAGE_TOTAL_SQL, COVERS_CREATE_SQL, FALLBACK_CANDIDATES_SQL, FOLD_PAIRS_AS,
-        FOLD_PAIRS_SQL, SCENES_SQL, WINNERS_SQL, WINNER_STATS_SQL,
+        COVERAGE_TOTAL_SQL, COVERS_CREATE_SQL, FALLBACK_CANDIDATES_SQL, FOLD_PAIRS_DDL,
+        FOLD_PAIRS_INSERT, SCENES_SQL, WINNERS_SQL, WINNER_STATS_SQL,
     },
 };
 
