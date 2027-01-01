@@ -122,6 +122,21 @@ async fn release_two_guard_refuses_untyped_non_null_context() {
 
     let tx = client.transaction().await.expect("tx");
 
+    // The canonical schema already applied release 2 (dropped the JSON column),
+    // so add it back to simulate the pre-release-2 shape.
+    tx.execute(
+        "ALTER TABLE public.events ADD COLUMN recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+    tx.execute(
+        "ALTER TABLE public.reader_history_events_archive ADD COLUMN recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+
     // Apply release 1 first (keeps both JSON columns).
     tx.batch_execute(
         include_str!("../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql")
@@ -208,6 +223,21 @@ async fn release_two_archive_refuses_when_archive_has_orphan_json() {
     });
 
     let tx = client.transaction().await.expect("tx");
+
+    // The canonical schema already applied release 2 (dropped the JSON column),
+    // so add it back to simulate the pre-release-2 shape.
+    tx.execute(
+        "ALTER TABLE public.events ADD COLUMN recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+    tx.execute(
+        "ALTER TABLE public.reader_history_events_archive ADD COLUMN recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
 
     // Apply release 1 first (keeps both JSON columns).
     tx.batch_execute(
