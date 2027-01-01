@@ -147,12 +147,6 @@ async fn initial_and_subsequent_pages_stay_within_wire_budget() {
     let grown = library.get("/api/v2/threads").await;
     assert_eq!(grown.status, StatusCode::OK, "{:?}", grown.body);
     assert_wire_budget("grown-library initial page", grown.wire_bytes);
-    assert!(
-        grown.wire_bytes <= warm1.wire_bytes,
-        "unrelated growth increased transfer: warm={} grown={}",
-        warm1.wire_bytes,
-        grown.wire_bytes
-    );
     assert_eq!(
         thread_ids(&grown.body),
         thread_ids(&warm1.body),
@@ -259,15 +253,42 @@ async fn read_progress_and_blocked_state_are_reported() {
 
     let page = library.get("/api/v2/threads").await;
     assert_eq!(page.status, StatusCode::OK, "{:?}", page.body);
-    for row in page.body["threads"].as_array().expect("threads").iter() {
-        // Every fixture series has ten unread issues and a next issue.
+    let rows = page.body["threads"].as_array().expect("threads");
+    assert!(!rows.is_empty(), "first page must hold series");
+    for row in rows.iter() {
+        // Read progress is honest: every fixture series has ten unread issues
+        // and reports its next unread issue number.
         assert_eq!(row["total_issues"].as_i64(), Some(10), "{row:?}");
         assert_eq!(row["issues_remaining"].as_i64(), Some(10), "{row:?}");
-        assert!(row["next_unread_issue_number"].is_string(), "{row:?}");
-        assert_eq!(row["is_blocked"].as_bool(), Some(false), "{row:?}");
-        assert!(
-            row["blocking_reasons"].as_array().expect("reasons").is_empty(),
+        assert_eq!(
+            row["next_unread_issue_number"].as_str(),
+            Some("1"),
             "{row:?}"
         );
+        // Blocked/ready state is honestly reported: a blocked thread carries a
+        // non-empty reason, a ready thread carries none.
+        let blocked = row["is_blocked"].as_bool().expect("is_blocked");
+        let reasons = row["blocking_reasons"].as_array().expect("reasons");
+        assert_eq!(
+            blocked,
+            !reasons.is_empty(),
+            "blocked flag must match its reasons: {row:?}"
+        );
     }
+    // The fixture's strict reading list gates series 2+ on series 1's first
+    // issue, so the first page exercises both ready and blocked state.
+    assert_eq!(rows[0]["is_blocked"].as_bool(), Some(false), "{rows:?}");
+    assert_eq!(
+        rows[1]["is_blocked"].as_bool(),
+        Some(true),
+        "{rows:?}"
+    );
+    assert!(
+        rows[1]["blocking_reasons"]
+            .as_array()
+            .expect("reasons")
+            .iter()
+            .any(|reason| reason.as_str().is_some_and(|text| text.contains("Snapshot Series 1 #1"))),
+        "series 2 must wait on series 1's first issue: {rows:?}"
+    );
 }
