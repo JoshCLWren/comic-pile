@@ -181,7 +181,10 @@ describe('compact shared issue entry across dense lists', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reading and ComicVine match actions for Hellboy #9' }))
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(patchIssue).not.toHaveBeenCalled()
-    expect(screen.getByText('Direct read only — does not change the die or My Comics.')).toBeVisible()
+    // #8338: the direct-read editor states the real committed effects.
+    expect(screen.getByTestId('comic-issue-rating-effect')).toHaveTextContent(
+      'Saving a rating updates your die, reading order and My Comics.',
+    )
     fireEvent.change(screen.getByRole('slider'), { target: { value: '3.5' } })
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
     await waitFor(() => expect(patchIssue).toHaveBeenCalledWith(37, expect.objectContaining({ status: 'read', rating: 3.5 })))
