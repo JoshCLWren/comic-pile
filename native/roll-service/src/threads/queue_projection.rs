@@ -240,12 +240,16 @@ impl ReadingProjection {
         thread_ids: Vec<i32>,
     ) -> Result<PageFacts, ApiError> {
         let excluded: Vec<i32> = self.excluded_issue_ids.iter().copied().collect();
+        // Scope the labelled-issue set to the page threads' own frontier
+        // issue IDs. Gate (blocker) issue IDs can reference series far outside
+        // the visible page (for example every earlier entry in a strict
+        // Reading List), so loading their titles here can read far more rows
+        // than the page itself. Frontier titles come from the page statement's
+        // own `next_issue_number` column, and blocker reasons fall back to the
+        // generic "required issue" text when a title is not pre-loaded.
         let mut labelled = BTreeSet::new();
         for thread_id in &thread_ids {
             labelled.extend(self.frontiers.get(thread_id).copied().flatten());
-            for gate in self.gates.get(thread_id).into_iter().flatten() {
-                labelled.extend(gate.issue_ids.iter().copied());
-            }
         }
         let labelled: Vec<i32> = labelled.into_iter().collect();
         let as_of = self.as_of_date.map(|day| day.to_string());
