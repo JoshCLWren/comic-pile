@@ -270,9 +270,13 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     let ace_error = copy(&client, ace_review, admin_user, "gcd:character:2")
         .await
         .expect_err("ambiguous name");
+    let ace_message = ace_error
+        .as_db_error()
+        .map(|e| e.message().to_string())
+        .unwrap_or_default();
     assert!(
-        ace_error.to_string().contains("ambiguous_name"),
-        "the refusal names the reason: {ace_error}"
+        ace_message.contains("ambiguous_name"),
+        "the refusal names the reason: {ace_message}"
     );
     copy(&client, private_review, admin_user, "gcd:character:3")
         .await
