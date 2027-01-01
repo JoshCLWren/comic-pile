@@ -231,12 +231,11 @@ pub(super) async fn apply_manual_credits(
     wanted: &HashSet<i64>,
     agg: &mut HashMap<i64, CreatorSummaryAgg>,
 ) -> Result<(), ApiError> {
-    eprintln!("DEBUG MANUAL names");
+    // NULL thread filter => every owned thread.
     let rows = connection
-        .query(MANUAL_CREDIT_ROWS, &[&user_id])
+        .query(MANUAL_CREDIT_ROWS, &[&user_id, &None::<Vec<i64>>])
         .await
         .map_err(query_error)?;
-    eprintln!("DEBUG MANUAL names rows={}", rows.len());
     let mut by_thread: HashMap<i64, Vec<(String, Option<String>)>> = HashMap::new();
     for row in rows {
         by_thread
@@ -335,25 +334,6 @@ pub(super) async fn apply_manual_credits(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod repro {
-    use super::*;
-    use crate::test_support::test_state;
-
-    #[tokio::test]
-    async fn repro_manual_credits_params() {
-        let state = test_state(1).await.expect("db");
-        let _guard = crate::test_support::reset_for_test(&state).await;
-        let conn = crate::db::checkout(&state).await.expect("conn");
-        let user_id: i32 = 1;
-        let sql = super::MANUAL_CREDIT_ROWS;
-        match conn.query(sql, &[&user_id]).await {
-            Ok(rows) => println!("REPRO OK rows={}", rows.len()),
-            Err(e) => println!("REPRO ERR {:?}", e),
-        }
-    }
 }
 
 /// Assemble the wire response from the per-creator aggregates and coverage.
