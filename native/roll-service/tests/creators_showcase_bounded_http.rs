@@ -58,8 +58,9 @@ async fn seed_bulk_series(conn: &Conn, user_id: i32, prefix: &str, count: i64) {
 
 #[tokio::test]
 async fn showcase_pages_stay_within_wire_budget_on_thousand_series_fixture() {
-    let (state, meter) = counting_state().await;
-    let _guard = test_support::reset_for_test(&state).await;
+    let (state_arc, meter) = counting_state().await;
+    let _guard = test_support::reset_for_test(&state_arc).await;
+    let state = &state_arc;
     let username = format!(
         "showcase-bounded-{}-{}",
         std::process::id(),
