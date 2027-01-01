@@ -82,7 +82,7 @@ pub(crate) async fn refresh_blocked_for_rating(
     let encoded = db::snapshot_cost::read_projection(&row)?;
     let payload: ScopedPayload = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid rating frontier projection");
-        ApiError::Internal("Invalid rating frontier projection".to_string())
+        ApiError::Internal(format!("Invalid rating frontier projection: {error}"))
     })?;
     if payload.mode != "scoped" {
         // The proof rejected this reader's graph shape; the canonical
