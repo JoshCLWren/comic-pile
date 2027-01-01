@@ -439,16 +439,14 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
 
     // The reviewed copy: each ready row becomes one fact with one GCD source.
     let mut copied_facts = Vec::new();
-    for (review_id, reference, expected_entity, kind, is_series) in &refs {
-        let fact_id = copy(&client, *review_id, admin_user, reference)
+    for (review_id, reference, expected_entity, kind, is_series) in refs {
+        let fact_id = copy(&client, review_id, admin_user, reference)
             .await
             .unwrap_or_else(|e| panic!("copy {reference}: {e}"));
-        let subject_cond = if *is_series {
+        let subject_cond = if is_series {
             format!("subject_catalog_series_id = {series_id}")
-        } else if *kind == "team" || *kind == "story_arc" || *kind == "character" {
-            format!("subject_catalog_issue_id = {catalog_a}")
         } else {
-            unreachable!()
+            format!("subject_catalog_issue_id = {catalog_a}")
         };
         assert_eq!(
             n(
