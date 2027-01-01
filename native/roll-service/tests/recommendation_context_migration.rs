@@ -202,13 +202,12 @@ async fn recommendation_context_typed_storage_preserves_explanation_and_guards_d
     assert_eq!(row2.get("recommendation_context"), Some(&original));
 
     // Copy check: refuses the drop if any value is missing.
-    let pool_conn = db::checkout(&state).await.expect("connection");
-    let db_name: String = pool_conn
+    let db_name: String = conn
         .query_one("SELECT current_database()", &[])
         .await
         .unwrap()
         .get(0);
-    drop(pool_conn);
+    drop(conn);
 
     let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
