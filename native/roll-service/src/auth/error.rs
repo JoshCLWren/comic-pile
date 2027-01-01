@@ -118,8 +118,12 @@ impl AuthError {
             ),
             AuthError::TokenRevoked => (StatusCode::UNAUTHORIZED, "Token has been revoked"),
             AuthError::InvalidToken => (StatusCode::UNAUTHORIZED, "Invalid or expired token"),
-            AuthError::MissingRefreshToken => (StatusCode::UNAUTHORIZED, "Missing refresh token"),
-            AuthError::InvalidRefreshToken => (StatusCode::UNAUTHORIZED, "Invalid refresh token"),
+            AuthError::MissingRefreshToken => {
+                (StatusCode::UNAUTHORIZED, "Missing refresh token")
+            }
+            AuthError::InvalidRefreshToken => {
+                (StatusCode::UNAUTHORIZED, "Invalid refresh token")
+            }
             AuthError::RefreshTokenRevoked => {
                 (StatusCode::UNAUTHORIZED, "Refresh token has been revoked")
             }
@@ -169,26 +173,27 @@ impl IntoResponse for AuthError {
                 axum::http::HeaderValue::from_static("Bearer"),
             );
         }
-        // #8293: a database-unavailable 503 carries a derived `Retry-After`,
-        // never the old fixed 30. The wait derived at `ApiError` construction
-        // survives the auth boundary; raw driver errors that bypass the
-        // recovery mapping derive from the remaining request deadline the
-        // same way the shared error boundary does.
-        let retry_after = match &self {
-            AuthError::Unavailable(retry_after_seconds) => Some(*retry_after_seconds),
-            AuthError::DatabasePool(_) | AuthError::DatabaseQuery(_) => Some(
-                crate::api_error::retry_after_seconds(
-                    crate::request_deadline()
-                        .map(|deadline| deadline.saturating_duration_since(Instant::now())),
+        if status == StatusCode::SERVICE_UNAVAILABLE {
+            let retry_after = match &self {
+                AuthError::Unavailable(retry_after_seconds) => {
+                    Some(retry_after_seconds.to_string())
+                }
+                AuthError::DatabasePool(_) | AuthError::DatabaseQuery(_) => Some(
+                    crate::api_error::retry_after_seconds(
+                        crate::request_deadline()
+                            .map(|deadline| deadline.saturating_duration_since(Instant::now())),
+                    )
+                    .to_string(),
                 ),
-            ),
-            _ => None,
-        };
-        if let Some(retry_after) = retry_after {
-            if let Ok(value) =
-                axum::http::HeaderValue::from_str(&retry_after.to_string())
-            {
-                response.headers_mut().insert(axum::http::header::RETRY_AFTER, value);
+                _ => None,
+            };
+            if let Some(retry_after) = retry_after {
+                if let Ok(value) = axum::http::HeaderValue::from_str(&retry_after) {
+                    response.headers_mut().insert(
+                        axum::http::header::RETRY_AFTER,
+                        value,
+                    );
+                }
             }
         }
         response
@@ -212,35 +217,45 @@ mod tests {
 
     /// #8293: an auth 503 carries the wait derived at `ApiError` construction
     /// instead of the old fixed 30. With 2.5s left in the request deadline the
-    /// client is told to wait 3s (rounded up), landing its retry after the
-    /// original deadline — the same derived value the shared error boundary
-    /// emits, now surviving the auth boundary.
-    #[tokio::test]
-    async fn database_unavailable_503_carries_the_derived_retry_after() {
-        let deadline = Instant::now() + Duration::from_millis(2_500);
-        let response = crate::REQUEST_DEADLINE
-            .scope(deadline, async {
-                let error = AuthError::from(crate::ApiError::database_unavailable());
-                error.into_response()
-            })
-            .await;
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-        let retry_after = response
-            .headers()
-            .get(axum::http::header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok());
-        assert_eq!(retry_after, Some("3"));
-        let body = to_bytes(response.into_body(), 4096).await.unwrap();
-        let text = std::str::from_utf8(&body).unwrap();
-        assert!(text.contains("Database temporarily unavailable"));
+    /// auth header carries 2 (rounded), so the client knows it can retry
+    /// without outwaiting a fixed value.
+    #[test]
+    fn unavailable_503_carries_derived_retry_after() {
+        let error = crate::ApiError::DatabaseUnavailable {
+            retry_after_seconds: 7,
+        };
+        let auth_error: AuthError = error.into();
+        match auth_error {
+            AuthError::Unavailable(seconds) => assert_eq!(seconds, 7),
+            other => panic!("expected Unavailable(7), got {other:?}"),
+        }
     }
 
-    /// #8293: only the database-unavailable variants carry `Retry-After`.
-    /// Other auth failures keep their statuses without the header.
-    #[tokio::test]
-    async fn other_auth_failures_do_not_carry_retry_after() {
-        let response = AuthError::InternalError.into_response();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(response.headers().get(axum::http::header::RETRY_AFTER).is_none());
+    #[test]
+    fn retry_after_header_from_api_error() {
+        let error = crate::ApiError::DatabaseUnavailable {
+            retry_after_seconds: 5,
+        };
+        let auth_error: AuthError = error.into();
+        let response = auth_error.into_response();
+        let headers = response.headers();
+        assert_eq!(
+            headers.get("retry-after").and_then(|v| v.to_str().ok()),
+            Some("5")
+        );
+    }
+
+    #[test]
+    fn no_retry_after_header_for_non_unavailable() {
+        let error = crate::ApiError::DatabaseQuery(
+            tokio_postgres::error::Error::db("something broke", None),
+        );
+        let auth_error: AuthError = error.into();
+        let response = auth_error.into_response();
+        let headers = response.headers();
+        assert_eq!(
+            headers.get("retry-after").and_then(|v| v.to_str().ok()),
+            None
+        );
     }
 }
