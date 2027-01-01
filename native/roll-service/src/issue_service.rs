@@ -526,22 +526,19 @@ struct RatingSnapshot<'a> {
 /// `snapshot_thread_states` call. The payload is the version-two compact delta
 /// the undo service consumes: the rated thread's changed fields, the rated
 /// issue's preimage, and only the queue/blocked rows that actually changed.
+/// The changed rows are the ones the action's own statements captured (#8382).
 async fn insert_rating_snapshot(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     snapshot: RatingSnapshot<'_>,
 ) -> Result<i32, ApiError> {
-    let after = thread_pre_states(tx, user).await?;
     let mut queue_changes = serde_json::Map::new();
+    for (id, pre_position) in snapshot.queue_changes {
+        queue_changes.insert(id.to_string(), json!(pre_position));
+    }
     let mut blocked_changes = serde_json::Map::new();
-    for (id, before) in snapshot.pre_positions {
-        let Some(now) = after.get(id) else { continue };
-        if before.queue_position != now.queue_position {
-            queue_changes.insert(id.to_string(), json!(before.queue_position));
-        }
-        if before.is_blocked != now.is_blocked {
-            blocked_changes.insert(id.to_string(), json!(before.is_blocked));
-        }
+    for (id, pre_blocked) in snapshot.blocked_changes {
+        blocked_changes.insert(id.to_string(), json!(pre_blocked));
     }
 
     let mut states = serde_json::Map::new();
@@ -646,7 +643,7 @@ pub(crate) async fn persist(
             "SELECT t.id, t.queue_position_is_manual,
                     t.issues_remaining, t.last_rating, t.last_activity_at::text,
                     t.total_issues, t.next_unread_issue_id, t.reading_progress,
-                    t.status
+                    t.status, t.queue_position
              FROM threads t
              JOIN issues i ON i.thread_id=t.id
              WHERE i.id=$1 AND t.user_id=$2 FOR UPDATE OF t,i",
@@ -658,6 +655,8 @@ pub(crate) async fn persist(
     .ok_or_else(|| ApiError::NotFound("Issue not found".into()))?;
     let thread_id: i32 = owner.get(0);
     let placement_is_manual: bool = owner.get(1);
+    let owner_status: String = owner.get(8);
+    let owner_queue_position: i32 = owner.get(9);
     let thread_pre_state = json!({
         "issues_remaining": owner.get::<_, i32>(2),
         "last_rating": owner.get::<_, Option<f64>>(3),
