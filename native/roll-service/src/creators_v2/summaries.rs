@@ -153,9 +153,12 @@ pub(super) async fn load_summaries(
         .await
         .map_err(query_error)?;
     let connection = &*transaction;
+    eprintln!("DEBUG STEP coverage");
     let coverage = creators_v2_identity::load_coverage(connection, user_id).await?;
+    eprintln!("DEBUG STEP creator_agg");
     let wanted: HashSet<i64> = creator_ids.iter().copied().collect();
     let mut agg = load_creator_aggregates(connection, user_id, &creator_ids).await?;
+    eprintln!("DEBUG STEP manual");
     apply_manual_credits(connection, user_id, &wanted, &mut agg).await?;
     transaction.commit().await.map_err(query_error)?;
     Ok(assemble_summaries(keys, &agg, coverage))
