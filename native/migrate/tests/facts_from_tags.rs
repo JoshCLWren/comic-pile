@@ -93,11 +93,11 @@ async fn tag_state(client: &Client) -> String {
 }
 
 async fn user(client: &Client, username: &str, is_admin: bool) -> i32 {
-    q(client, &format!("INSERT INTO public.users (username, is_admin) VALUES ('{username}', {is_admin}) RETURNING id")).await as i32
+    q(client, &format!("INSERT INTO public.users (username, is_admin) VALUES ('{username}', {is_admin}) RETURNING id::bigint")).await as i32
 }
 
 async fn identity(client: &Client, entity_type: &str, external_id: &str) -> i32 {
-    q(client, &format!("INSERT INTO public.external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', '{entity_type}', '{external_id}', '{{}}'::json, now(), now()) RETURNING id")).await as i32
+    q(client, &format!("INSERT INTO public.external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', '{entity_type}', '{external_id}', '{{}}'::json, now(), now()) RETURNING id::bigint")).await as i32
 }
 
 async fn entity(client: &Client, kind: &str, name: &str) -> i64 {
@@ -106,7 +106,7 @@ async fn entity(client: &Client, kind: &str, name: &str) -> i64 {
 
 async fn tag(client: &Client, name: &str, scope: &str, owner: Option<i32>) -> i32 {
     let owner_sql = owner.map(|id| id.to_string()).unwrap_or("NULL".into());
-    q(client, &format!("INSERT INTO public.tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at) VALUES ('{name}', '{normalized}', '{scope}', {owner_sql}, '#0000ff', now(), now()) RETURNING id", normalized = name.to_lowercase())).await as i32
+    q(client, &format!("INSERT INTO public.tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at) VALUES ('{name}', '{normalized}', '{scope}', {owner_sql}, '#0000ff', now(), now()) RETURNING id::bigint", normalized = name.to_lowercase())).await as i32
 }
 
 async fn assign(client: &Client, tag_id: i32, issue: Option<i32>, thread: Option<i32>) {
@@ -169,7 +169,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     // A fact that already exists: its tag must stay 'already_in_facts'.
     exec(&client, format!("INSERT INTO public.facts (subject_catalog_issue_id, entity_id, fact_kind) VALUES ({catalog_b}, {veteran}, 'character')")).await;
 
-    let thread_id: i32 = q(&client, &format!("INSERT INTO public.threads (title, format, issues_remaining, queue_position, status, user_id, catalog_series_id, created_at) VALUES ('Facts Thread', 'ongoing', 0, 0, 'active', {reader_user}, {series_id}, now()) RETURNING id")).await as i32;
+    let thread_id: i32 = q(&client, &format!("INSERT INTO public.threads (title, format, issues_remaining, queue_position, status, user_id, catalog_series_id, created_at) VALUES ('Facts Thread', 'ongoing', 0, 0, 'active', {reader_user}, {series_id}, now()) RETURNING id::bigint")).await as i32;
     let mut issue_ids = Vec::new();
     for (number, position, catalog) in [
         ("1", 0, Some(catalog_a)),
@@ -177,7 +177,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
         ("3", 2, None),
     ] {
         let catalog_sql = catalog.map(|id| id.to_string()).unwrap_or("NULL".into());
-        issue_ids.push(q(&client, &format!("INSERT INTO public.issues (thread_id, issue_number, status, position, catalog_issue_id, created_at) VALUES ({thread_id}, '{number}', 'unread', {position}, {catalog_sql}, now()) RETURNING id")).await);
+        issue_ids.push(q(&client, &format!("INSERT INTO public.issues (thread_id, issue_number, status, position, catalog_issue_id, created_at) VALUES ({thread_id}, '{number}', 'unread', {position}, {catalog_sql}, now()) RETURNING id::bigint")).await);
     }
     let (issue_a, issue_b, issue_unmapped) = (
         issue_ids[0] as i32,
