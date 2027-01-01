@@ -337,6 +337,6 @@ async fn cursor_is_bound_to_blocked_or_ready() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{crossed:?}");
     assert_eq!(
         crossed["detail"].as_str(),
-        Some("Queue page token does not match current search, sort or browse filter")
+        Some("Queue page token does not match current search, sort, browse or tag filter")
     );
 }
