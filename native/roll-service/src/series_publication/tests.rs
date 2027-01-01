@@ -27,6 +27,15 @@ fn release_gap_uses_the_series_own_cadence() {
         "unknown"
     );
     assert_eq!(release_gap(&[], None, day("2024-03-25")).activity, "unknown");
+    let saga = [day("2025-03-19")];
+    assert_eq!(
+        release_gap(&saga, None, day("2026-12-31")).activity,
+        "unknown"
+    );
+    assert_eq!(
+        release_gap(&saga, None, day("2027-01-01")).activity,
+        "inactive"
+    );
     let long_run: Vec<_> = (0..12)
         .map(|i| day("2025-01-01") + chrono::Duration::days(i * 28))
         .collect();
@@ -156,7 +165,7 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
             Bytes::from(body.to_string()),
         );
     }
-    let first = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+    let first = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("first refresh");
     assert_eq!(first.matched, 1);
@@ -195,7 +204,7 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
             Bytes::from(body.to_string()),
         );
     }
-    let second = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+    let second = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("second refresh");
     assert_eq!(second.skipped, 1);
@@ -210,7 +219,7 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
         HeaderMap::new(),
         Bytes::from(json!({"count": 0, "results": []}).to_string()),
     );
-    let third = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+    let third = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("third refresh");
     assert_eq!(third.skipped, 1);
@@ -239,15 +248,45 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
         HeaderMap::new(),
         Bytes::from(json!({"count": 0, "results": []}).to_string()),
     );
-    let absent = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+    let absent = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("first no-match");
     assert_eq!(absent.missing, 1);
-    let retry = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+    let retry = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("cached no-match");
     assert_eq!(retry.skipped, 1);
     assert_eq!(fake.calls().len(), 7);
+
+    let connection = crate::db::checkout(&state).await.expect("verify old series gate");
+    // Once the known exact-volume history crosses the Saga cutoff, the
+    // scheduled batch excludes it but a manual run can still inspect it.
+    connection
+        .execute(
+            "UPDATE series_publication_status SET fallback_activity = 'inactive',
+             fallback_newest_store_date = '2026-12-09'
+             WHERE thread_id = 740411",
+            &[],
+        )
+        .await
+        .expect("seed ended fallback");
+    let as_of = day("2029-01-01");
+    let routine = connection
+        .query(
+            sql::SERIES_SQL,
+            &[&740410_i32, &MAX_SERIES_PER_REFRESH, &as_of, &false],
+        )
+        .await
+        .expect("routine batch");
+    let manual = connection
+        .query(
+            sql::SERIES_SQL,
+            &[&740410_i32, &MAX_SERIES_PER_REFRESH, &as_of, &true],
+        )
+        .await
+        .expect("manual batch");
+    assert!(routine.is_empty());
+    assert_eq!(manual.len(), 1);
 }
 
 #[test]
@@ -365,7 +404,7 @@ async fn refresh_rotation_rechecks_unchanged_series_beyond_the_first_batch() {
     for _ in 0..MAX_SERIES_PER_REFRESH as usize {
         push_metron_series(&fake, false);
     }
-    let first = refresh_for_user_at(&state, 740450, Some("TESTKEY"), day("2026-12-20"), None)
+    let first = refresh_for_user_at(&state, 740450, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("first rotation refresh");
     assert_eq!(first.checked, 5);
@@ -375,7 +414,7 @@ async fn refresh_rotation_rechecks_unchanged_series_beyond_the_first_batch() {
     for _ in 0..MAX_SERIES_PER_REFRESH as usize {
         push_metron_series(&fake, false);
     }
-    let second = refresh_for_user_at(&state, 740450, Some("TESTKEY"), day("2026-12-20"), None)
+    let second = refresh_for_user_at(&state, 740450, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("second rotation refresh");
     assert_eq!(second.checked, 5);
@@ -407,7 +446,7 @@ async fn refresh_rotation_fills_fallback_rows_for_every_series_without_metron() 
     seed_confirmed_series(&state, 740460, 740461, 6).await;
 
     for _ in 0..2 {
-        let report = refresh_for_user_at(&state, 740460, None, day("2026-12-20"), None)
+        let report = refresh_for_user_at(&state, 740460, None, day("2026-12-20"), None, false)
             .await
             .expect("fallback rotation refresh");
         assert_eq!(report.unavailable, 5);
