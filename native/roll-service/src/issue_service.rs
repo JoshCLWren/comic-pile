@@ -1033,7 +1033,8 @@ pub(crate) async fn persist(
             thread_id,
             thread_state: thread_pre_state,
             issue_state,
-            pre_positions: &pre_positions,
+            queue_changes: &undo_queue_changes,
+            blocked_changes: &undo_blocked_changes,
             pre_die,
         },
     )
