@@ -6,8 +6,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::{credit, library, pool_for};
+use super::reference_pools::build_pools;
 use crate::creators_v2::showcase::{
-    build_pools, display_cover_url, order, scene_issues, CreatorPool, MAX_ISSUES_PER_SCENE,
+    display_cover_url, order, scene_issues, CreatorPool, MAX_ISSUES_PER_SCENE,
 };
 use crate::creators_v2::CreatorCredit;
 use std::collections::{HashMap, HashSet};

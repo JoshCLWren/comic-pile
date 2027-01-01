@@ -23,6 +23,9 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 
+mod analyze;
+pub use analyze::analyze_showcase_fixture;
+
 /// `(state, bearer token, csrf token, user id, reset guard)`.
 pub type Session = (
     Arc<AppState>,
@@ -472,6 +475,7 @@ pub async fn showcase_pages(
     csrf: &str,
     seed: u32,
 ) -> Vec<Value> {
+    analyze_showcase_fixture().await;
     let mut pages: Vec<Value> = Vec::new();
     let mut path = format!("/api/v2/creators/showcase?seed={seed}");
     let deadline = std::time::Instant::now() + test_support::HANG_GUARD_TIMEOUT;

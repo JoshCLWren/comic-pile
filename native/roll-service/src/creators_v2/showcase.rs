@@ -21,17 +21,18 @@
 //! rated count, credited-role union and ranked covers. A creator below either
 //! floor never exhibits, and the traversal continues past them. The fallback
 //! still draws from issues and covers not shown in any ranked scene.
-//! Reuses the canonical creator library in `creators_v2.rs` (latest effective
-//! personal ratings, identity dedupe, stable creator keys, coverage
-//! semantics); exhibition statistics are showcase-specific and leave the
-//! canonical headline-only detail/analytics semantics untouched. Never
-//! computes averages from the sampled covers, makes no ComicVine calls, and
-//! does no image proxying. Cover URLs come from bounded set-based SQL queries
-//! over the stored provider metadata, one per batch of candidate creators.
+//! Eligibility, statistics, ranking and cover selection run as bounded
+//! set-based SQL over the canonical library semantics (latest effective
+//! personal ratings, identity dedupe, stable creator keys, coverage), so a
+//! page transfers only its own rows instead of the full library (#8355);
+//! exhibition statistics stay showcase-specific and leave the canonical
+//! headline-only detail/analytics semantics untouched. Never computes
+//! averages from the sampled covers, makes no ComicVine calls, and does no
+//! image proxying.
 
 use crate::{
     db::{checkout, query_error},
-    issue_cover, ApiError, AppState,
+    ApiError, AppState,
 };
 use axum::{
     extract::{rejection::QueryRejection, Query, State},
@@ -41,11 +42,12 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
 };
 use utoipa::{IntoParams, ToSchema};
 
+mod bounded;
 mod cache;
 mod covers;
 mod day;
@@ -149,56 +151,6 @@ struct CreatorPool {
     rated_issue_ids: Vec<i64>,
 }
 
-/// Load cover URLs for the given issue IDs in one bounded set-based query.
-async fn load_covers(
-    state: &AppState,
-    user_id: i32,
-    issue_ids: &[i64],
-) -> Result<HashMap<i64, Option<String>>, ApiError> {
-    if issue_ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let connection = checkout(state).await?;
-    // #7875: read the typed column filled at import (#7577), not the archive
-    // `metadata_json`. A LEFT JOIN keeps the elected mapping the same when its
-    // identity has no typed row.
-    let cover = issue_cover::typed_cover_sql("cv.cover_image_url");
-    let sql = format!(
-        "SELECT i.id::bigint, mapping.cover_url
-         FROM issues i
-         JOIN threads t ON t.id = i.thread_id
-         LEFT JOIN LATERAL (
-             SELECT {cover} AS cover_url
-             FROM issue_external_identity_mappings m
-             JOIN external_identities x ON x.id = m.external_identity_id
-             LEFT JOIN comicvine_issues cv ON cv.external_identity_id = x.id
-             WHERE m.issue_id = i.id
-               AND x.entity_type = 'issue'
-               AND m.status = 'confirmed'
-               AND x.provider = 'comicvine'
-             ORDER BY (m.status = 'confirmed') DESC, m.confidence DESC NULLS LAST,
-                      m.updated_at DESC, m.id DESC
-             LIMIT 1
-         ) mapping ON true
-         WHERE t.user_id = $1 AND i.id = ANY($2::bigint[])
-         ORDER BY i.id::bigint",
-    );
-    let rows = connection
-        .query(sql.as_str(), &[&user_id, &issue_ids])
-        .await
-        .map_err(query_error)?;
-    let mut covers: HashMap<i64, Option<String>> = HashMap::new();
-    for row in rows {
-        let id: i64 = row.get(0);
-        let cover_url: Option<String> = row.try_get(1).ok().flatten();
-        covers.insert(id, cover_url);
-    }
-    for id in issue_ids {
-        covers.entry(*id).or_insert(None);
-    }
-    Ok(covers)
-}
-
 /// Fill one creator's scene in rating order (#6864): skip issues with no
 /// usable stored cover and issues whose normalized display cover URL already
 /// appeared in this scene — two provider size aliases of one asset are one
@@ -240,100 +192,6 @@ fn scene_issues(
     issues
 }
 
-/// Credit roles that make a rated issue part of a creator's exhibition
-/// (#6866, #7223): the canonical headline roles plus cover artists. Cover
-/// authorship is never inferred from an interior credit; the `cover` role
-/// must be explicitly present in the stored credit.
-fn exhibits_issue(role: &str) -> bool {
-    role == "cover" || super::HEADLINE_ROLES.contains(&role)
-}
-
-/// Build the creator pools from the library (#7223). One creator's qualifying
-/// population is every distinct canonical personally rated issue on which the
-/// creator carries a verified exhibiting credit (writer, artist, penciler,
-/// inker, colorist, letterer or cover); multi-role credits count their issue
-/// once. A creator below [`MIN_EXHIBITION_RATED_ISSUES`] rated issues is
-/// rejected here, before any cover lookup, so an unrated or thinly credited
-/// creator never reaches cover resolution. Cover-only creators qualify on the
-/// same floors. The scene statistics describe this full population: the mean
-/// and count come from every qualifying rating (never the sampled covers),
-/// and `credited_roles` is the deduplicated stable union of the normalized
-/// roles on those credits. Exhibition statistics stay showcase-specific; the
-/// canonical headline-only detail/analytics semantics and their minimum
-/// reliability rules live in `creators_v2.rs` and are untouched.
-fn build_pools(library: &super::CreatorLibrary) -> Vec<CreatorPool> {
-    let mut pools: Vec<CreatorPool> = Vec::new();
-    for creator_id in super::all_creator_ids(library) {
-        let Some(attr) = super::attribution(library, creator_id) else {
-            continue;
-        };
-        let mut ratings: Vec<f64> = Vec::new();
-        let mut roles: BTreeSet<String> = BTreeSet::new();
-        let mut rated_ids: Vec<i64> = Vec::new();
-        for issue_id in &attr.issue_ids {
-            let Some(credits) = library.credits.get(issue_id) else {
-                continue;
-            };
-            // This creator's credits on the issue; a multi-role credit still
-            // qualifies the issue once.
-            let mine: Vec<&super::CreatorCredit> = credits
-                .iter()
-                .filter(|credit| credit.external_id == creator_id)
-                .collect();
-            if !mine
-                .iter()
-                .any(|credit| credit.roles.iter().any(|role| exhibits_issue(role)))
-            {
-                continue;
-            }
-            let Some(rating) = library.ratings.get(issue_id) else {
-                continue;
-            };
-            rated_ids.push(*issue_id);
-            ratings.push(*rating);
-            roles.extend(mine.iter().flat_map(|credit| credit.roles.iter().cloned()));
-        }
-        if rated_ids.len() < MIN_EXHIBITION_RATED_ISSUES {
-            continue;
-        }
-        rated_ids.sort_by(|a, b| {
-            library
-                .ratings
-                .get(b)
-                .copied()
-                .partial_cmp(&library.ratings.get(a).copied())
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.cmp(b))
-        });
-        pools.push(CreatorPool {
-            key: format!("creator:{creator_id}"),
-            display_name: attr.display_name.clone(),
-            average_rating: super::round2(super::mean(&ratings)),
-            ratings_count: rated_ids.len() as i64,
-            credited_roles: roles.into_iter().collect(),
-            rated_issue_ids: rated_ids,
-        });
-    }
-    pools
-}
-
-/// Order the pools for one seed (#6867): a stable hash of seed and creator
-/// key, ties broken by key, so one seed always walks creators the same way.
-fn shuffle_pools(pools: &mut [CreatorPool], seed: u32) {
-    pools.sort_by_cached_key(|pool| (order::shuffle_key(seed, &pool.key), pool.key.clone()));
-}
-
-/// All issue IDs attributed to any creator (for the mixed fallback), deduplicated.
-fn all_attributed_issue_ids(library: &super::CreatorLibrary) -> Vec<i64> {
-    let mut ids: BTreeSet<i64> = BTreeSet::new();
-    for issue_id in library.credits.keys() {
-        ids.insert(*issue_id);
-    }
-    let mut v: Vec<i64> = ids.into_iter().collect();
-    v.sort();
-    v
-}
-
 pub async fn get_showcase(
     State(state): State<Arc<AppState>>,
     claims: crate::auth::VerifiedAccessClaims,
@@ -358,37 +216,108 @@ pub async fn get_showcase(
     }
     #[cfg(test)]
     cache::FULL_LOADS.with(|count| count.set(count.get() + 1));
-    let library = super::load_library(&state, user_id, super::LibraryScope::Full, false).await?;
-    let mut pools = build_pools(&library);
-    order::order_pool_issues(&mut pools, &library.ratings, cursor.seed);
-    shuffle_pools(&mut pools, cursor.seed);
-    let start = cursor.offset.min(pools.len());
+    // Bounded set-based reads (#8355): eligible creator ids first, then
+    // per-batch statistics and cover-deduped scene candidates, all in one
+    // read transaction with JIT off (the unnamed-statement recompile the
+    // old full-library loader disabled for, #8294). The full library never
+    // crosses the wire; the seeded shuffle and page offset slicing happen
+    // over the compact eligible-id list.
+    let mut connection = checkout(&state).await?;
+    let transaction = connection.transaction().await.map_err(query_error)?;
+    transaction
+        .batch_execute("SET LOCAL jit = off")
+        .await
+        .map_err(query_error)?;
+    let connection = &*transaction;
+    let mut eligible = bounded::eligible_creator_ids(connection, user_id).await?;
+    eligible.sort_by_cached_key(|creator_id| {
+        let key = format!("creator:{creator_id}");
+        (order::shuffle_key(cursor.seed, &key), key)
+    });
+    let start = cursor.offset.min(eligible.len());
     let mut next_offset = start;
 
-    // Fill ranked scenes creator by creator (#6864). Covers load in one
-    // set-based query per batch of candidate creators, so the next eligible
-    // creator can take a slot when an earlier one has no usable art, and the
-    // usual case of two well-covered creators costs one query.
-    let mut covers: HashMap<i64, Option<String>> = HashMap::new();
+    // Fill ranked scenes creator by creator (#6864). Statistics and scene
+    // candidates load in set-based queries per batch of candidate creators,
+    // so the next eligible creator can take a slot when an earlier one has
+    // no usable art, and the usual case of two well-covered creators costs
+    // one batch.
     let mut scenes: Vec<CreatorShowcaseScene> = Vec::new();
-    for batch in pools[start..].chunks(COVER_BATCH_POOLS) {
+    let mut coverage: Option<super::CreatorSummaryCoverage> = None;
+    for batch in eligible[start..].chunks(COVER_BATCH_POOLS) {
         if scenes.len() >= MAX_SCENES {
             break;
         }
-        let missing: Vec<i64> = batch
+        let stats = bounded::creator_stats(connection, user_id, batch).await?;
+        let candidates =
+            bounded::scene_candidates(connection, user_id, batch, cursor.seed).await?;
+        let mut by_creator: HashMap<i64, Vec<bounded::SceneCandidate>> = HashMap::new();
+        let mut batch_issues: BTreeMap<i64, super::OwnedIssue> = BTreeMap::new();
+        let mut ratings: HashMap<i64, f64> = HashMap::new();
+        let mut covers: HashMap<i64, Option<String>> = HashMap::new();
+        for candidate in candidates {
+            ratings.insert(candidate.issue_id, candidate.rating);
+            covers.insert(candidate.issue_id, Some(candidate.cover_url.clone()));
+            batch_issues
+                .entry(candidate.issue_id)
+                .or_insert_with(|| super::OwnedIssue {
+                    id: candidate.issue_id,
+                    status: "read".to_string(),
+                    thread_id: candidate.thread_id,
+                    thread_title: candidate.thread_title.clone(),
+                    issue_number: candidate.issue_number.clone(),
+                    queue_position: 0,
+                    position: 0,
+                });
+            by_creator
+                .entry(candidate.creator_id)
+                .or_default()
+                .push(candidate);
+        }
+        let batch_issue_vec: Vec<super::OwnedIssue> = batch_issues.into_values().collect();
+        let issue_index: HashMap<i64, usize> = batch_issue_vec
             .iter()
-            .flat_map(|pool| pool.rated_issue_ids.iter().copied())
-            .filter(|id| !covers.contains_key(id))
-            .collect::<BTreeSet<i64>>()
-            .into_iter()
+            .enumerate()
+            .map(|(index, issue)| (issue.id, index))
             .collect();
-        covers.extend(load_covers(&state, user_id, &missing).await?);
-        for pool in batch {
+        let library = super::CreatorLibrary {
+            issues: batch_issue_vec,
+            issue_index,
+            credits: HashMap::new(),
+            ratings,
+            rating_timestamps: HashMap::new(),
+            metadata_issues: HashSet::new(),
+            missing_rating_causes: HashMap::new(),
+            coverage_override: None,
+        };
+        for creator_id in batch {
             if scenes.len() >= MAX_SCENES {
                 break;
             }
             next_offset += 1;
-            let issues = scene_issues(pool, &library, &covers);
+            let Some(stat) = stats.get(creator_id) else {
+                continue;
+            };
+            let mut credited_roles = stat.credited_roles.clone();
+            credited_roles.sort();
+            credited_roles.dedup();
+            let mut pool = CreatorPool {
+                key: format!("creator:{creator_id}"),
+                display_name: stat.display_name.clone(),
+                average_rating: super::round2(stat.rating_sum / stat.ratings_count.max(1) as f64),
+                ratings_count: stat.ratings_count,
+                credited_roles,
+                rated_issue_ids: by_creator
+                    .get(creator_id)
+                    .map(|rows| rows.iter().map(|row| row.issue_id).collect())
+                    .unwrap_or_default(),
+            };
+            order::order_pool_issues(
+                std::slice::from_mut(&mut pool),
+                &library.ratings,
+                cursor.seed,
+            );
+            let issues = scene_issues(&pool, &library, &covers);
             // The displayed-art floor (#7223): six issues with usable covers
             // resolving to six distinct normalized display URLs. A thinner
             // scene never exhibits; the traversal continues past this creator
@@ -396,13 +325,21 @@ pub async fn get_showcase(
             if issues.len() < MIN_EXHIBITION_COVERS {
                 continue;
             }
+            if coverage.is_none() {
+                coverage = Some(
+                    super::creators_v2_identity::load_coverage(connection, user_id).await?,
+                );
+            }
+            let Some(scene_coverage) = coverage.clone() else {
+                continue;
+            };
             scenes.push(CreatorShowcaseScene {
                 canonical_creator_key: pool.key.clone(),
                 display_name: pool.display_name.clone(),
                 average_rating: Some(pool.average_rating),
                 ratings_count: pool.ratings_count,
                 credited_roles: pool.credited_roles.clone(),
-                coverage: super::coverage(&library),
+                coverage: scene_coverage,
                 issues,
             });
         }
@@ -419,35 +356,28 @@ pub async fn get_showcase(
     let fallback_budget =
         MAX_FALLBACK_ISSUES.min(MAX_DISTINCT_ISSUES.saturating_sub(scene_issue_ids.len()));
 
-    // Fallback: unranked mixed-collection scene from remaining attributed issues.
-    // Collect a bounded candidate pool, load covers in one query, then exclude
-    // issues/covers already shown in a ranked scene and dedupe normalized cover
-    // URLs within the fallback itself. It may only use leftover distinct-issue
-    // budget.
+    // Fallback: unranked mixed-collection scene from remaining attributed
+    // issues, windowed in SQL to the same bounded candidate count the
+    // in-Rust selection always considered, then exclusion/dedupe by
+    // normalized display URL. It may only use leftover distinct-issue budget.
     let fallback_issues: Vec<CreatorShowcaseIssue> = if fallback_budget > 0 {
-        let mut fallback_candidates: Vec<CreatorShowcaseIssue> = Vec::new();
-        for issue_id in all_attributed_issue_ids(&library) {
-            if fallback_candidates.len() >= MAX_DISTINCT_ISSUES {
-                break;
-            }
-            if scene_issue_ids.contains(&issue_id) {
-                continue;
-            }
-            let Some(issue) = library.issue(issue_id) else {
-                continue;
-            };
-            let rating = library.ratings.get(&issue_id).copied();
-            fallback_candidates.push(CreatorShowcaseIssue {
-                issue_id: issue.id,
-                issue_number: issue.issue_number.clone(),
-                thread_id: issue.thread_id,
-                thread_title: issue.thread_title.clone(),
-                effective_rating: rating,
-                cover_url: None,
-            });
-        }
-        let fallback_ids: Vec<i64> = fallback_candidates.iter().map(|i| i.issue_id).collect();
-        let fallback_covers = load_covers(&state, user_id, &fallback_ids).await?;
+        let scene_ids: Vec<i64> = scene_issue_ids.iter().copied().collect();
+        let rows = bounded::fallback_candidates(connection, user_id, &scene_ids).await?;
+        let mut fallback_covers: HashMap<i64, Option<String>> = HashMap::new();
+        let fallback_candidates: Vec<CreatorShowcaseIssue> = rows
+            .iter()
+            .map(|row| {
+                fallback_covers.insert(row.issue_id, row.cover_url.clone());
+                CreatorShowcaseIssue {
+                    issue_id: row.issue_id,
+                    issue_number: row.issue_number.clone(),
+                    thread_id: row.thread_id,
+                    thread_title: row.thread_title.clone(),
+                    effective_rating: row.rating,
+                    cover_url: None,
+                }
+            })
+            .collect();
         select_fallback_issues(
             fallback_candidates,
             &fallback_covers,
@@ -457,8 +387,9 @@ pub async fn get_showcase(
     } else {
         Vec::new()
     };
+    transaction.commit().await.map_err(query_error)?;
 
-    let next_page_token = (next_offset < pools.len()).then(|| {
+    let next_page_token = (next_offset < eligible.len()).then(|| {
         order::encode(order::Cursor {
             seed: cursor.seed,
             offset: next_offset,
