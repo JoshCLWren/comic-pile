@@ -1,4 +1,4 @@
-//! Reusable database-transfer budget support for DB-backed HTTP tests
+#!/ Reusable database-transfer budget support for DB-backed HTTP tests
 //! (#8358, ADR R8/R9).
 //!
 //! [`counting_app_state`] builds the canonical test state on a pool whose
