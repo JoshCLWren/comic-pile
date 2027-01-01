@@ -196,16 +196,17 @@ async fn measured_affinity(
     (bytes, status, body)
 }
 
-/// Warm budget (#8357, R8): at most 100,000 database wire bytes
+/// Cold+warm budget (#8357, R8): at most 100,000 database wire bytes
 /// for the actual HTTP request on the 1,000-series fixture. The pool
-/// uses the counting connector so the plain disposable test database
-/// reports real wire bytes instead of the TLS-only counter's zero; a
-/// zero result is unmeasured and fails instead of passing silently.
-/// The first request on a fresh pool (cold connection/statement caches)
-/// is asserted separately with a handshake allowance and reported in
-/// every failure message.
+/// uses the counting connector (plain disposable test database, no TLS)
+/// so it reports real wire bytes; a zero result is unmeasured and fails
+/// instead of passing silently. The first request on a fresh pool
+/// (cold connection/statement caches) is asserted separately with
+/// assert_wire_budget and reported in every failure message; no
+/// handshake allowance is applied since the counting connector records
+/// actual bytes regardless of TLS.
 #[tokio::test]
-async fn thousand_series_affinity_within_db_bytes_budget_on_warm_tls() {
+async fn thousand_series_affinity_within_db_bytes_budget_on_counting_pool() {
     if std::env::var("RUST_ROLL_TEST_DATABASE_URL").is_err() {
         return;
     }
