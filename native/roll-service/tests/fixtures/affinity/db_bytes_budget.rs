@@ -258,7 +258,7 @@ async fn thousand_series_affinity_within_db_bytes_budget_on_warm_tls() {
         measured_affinity(&state, &token, &csrf, TARGET_ISSUE).await;
     assert_eq!(status, StatusCode::OK, "{grown_body:?}");
     assert_eq!(body, grown_body, "unrated growth must not change the result");
-        test_support::db_transfer::assert_wire_budget("affinity after unrelated growth", grown);
+    test_support::db_transfer::assert_wire_budget("affinity after unrelated growth", grown);
     assert!(
         grown <= warm + 1024,
         "unrated growth inflated transfer: warm={warm} grown={grown} cold={cold}"
