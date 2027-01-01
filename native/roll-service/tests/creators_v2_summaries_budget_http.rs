@@ -134,7 +134,10 @@ async fn summaries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow()
         baseline_bytes <= READ_ONCE_BYTE_BUDGET,
         "baseline payload {baseline_bytes} exceeds {READ_ONCE_BYTE_BUDGET}"
     );
-    test_support::db_transfer::assert_wire_budget("creator summaries baseline", baseline_wire);
+    comicpile_roll_service::test_support::db_transfer::assert_wire_budget(
+        "creator summaries baseline",
+        baseline_wire,
+    );
 
     // Grow the reader's unrelated library: 200 series x 5 issues, 100 credited
     // identities, ratings on every unrelated series, and 100 manual credits.
