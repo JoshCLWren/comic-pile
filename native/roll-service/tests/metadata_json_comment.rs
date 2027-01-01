@@ -1,5 +1,5 @@
 #[test]
-fn metadata_json_comment_required() {
+fn metadata_json_comment() {
     let src_dir = std::path::Path::new("native/roll-service/src");
     let mut violations = Vec::new();
 
