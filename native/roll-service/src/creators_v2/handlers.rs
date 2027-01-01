@@ -108,14 +108,7 @@ pub async fn get_summaries(
     let Query(query) = query.map_err(|_| validation_failed())?;
     let keys = validate_summary_keys(query.keys.as_deref())?;
     let user_id = resolve_user_id(&state, &claims).await?;
-    let library = load_library(
-        &state,
-        user_id,
-        LibraryScope::Creators(summary_ids(&keys)),
-        false,
-    )
-    .await?;
-    Ok(Json(build_summaries(&library, &keys)))
+    Ok(Json(summaries::load_summaries(&state, user_id, &keys).await?))
 }
 
 /// Read one creator's detail page.

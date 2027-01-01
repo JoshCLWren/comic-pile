@@ -33,6 +33,7 @@ mod library;
 mod library_load;
 mod list_compare;
 mod list_page;
+mod summaries;
 mod page_cursor;
 mod semantic_credits;
 pub mod showcase;
