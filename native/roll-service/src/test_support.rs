@@ -39,10 +39,12 @@ const SCHEMA_LOAD_LOCK: i64 = 4_535_000_001;
 /// the same schema. A loader that loses the race to a duplicate-object error
 /// (another process applied the fixture without our lock) rolls back and
 /// re-probes instead of failing the test.
-pub async fn ensure_schema(state: &AppState) {
+pub async fn ensure_schema() {
     assert_safe_test_database(&required_test_admin_url());
+    // Fixture setup waits on the server directly: the pooled request path's
+    // short acquisition budget expires during a parallel sweep checkpoint.
+    let (connection, _connection_task) = connect_admin(&process_admin_url()).await;
     for _ in 0..3 {
-        let connection = db::checkout(state).await.expect("schema connection");
         connection
             .batch_execute("BEGIN")
             .await
@@ -80,9 +82,6 @@ pub async fn ensure_schema(state: &AppState) {
             Err(error) => panic!("load Alembic schema fixture: {error:?}"),
         }
     }
-    let connection = db::checkout(state)
-        .await
-        .expect("schema recheck connection");
     let loaded: bool = connection
         .query_one("SELECT to_regclass('public.threads') IS NOT NULL", &[])
         .await
@@ -746,32 +745,19 @@ fn state_from_url(url: &str, pool_size: usize, register_budget: bool) -> AppStat
     test_app_state(config)
 }
 
-static ADMIN_STATE: tokio::sync::OnceCell<std::sync::Arc<AppState>> =
-    tokio::sync::OnceCell::const_new();
 static SCHEMA_READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 
-/// Connections the admin pool needs: one is enough because every admin
-/// operation runs exactly once per process, guarded by [`SCHEMA_READY`] and
-/// [`PROVISIONED`], rather than once per test.
-const ADMIN_POOL_SIZE: usize = 1;
-
-/// Admin pool: loads the fixture, provisions the test role and runs test DDL.
-pub(crate) async fn admin_state() -> Option<std::sync::Arc<AppState>> {
-    let url = admin_url()?;
-    let state = ADMIN_STATE
-        .get_or_init(
-            || async move { std::sync::Arc::new(state_from_url(&url, ADMIN_POOL_SIZE, false)) },
-        )
-        .await;
-    Some(state.clone())
-}
+#[cfg(test)]
+mod admin_pool;
+#[cfg(test)]
+pub(crate) use admin_pool::admin_state;
 
 /// Apply the Alembic fixture once per process, however many tests start at once.
 async fn ensure_canonical_schema() {
     SCHEMA_READY
         .get_or_init(|| async {
-            if let Some(admin) = admin_state().await {
-                ensure_schema(&admin).await;
+            if admin_url().is_some() {
+                ensure_schema().await;
             }
         })
         .await;
