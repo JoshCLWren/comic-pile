@@ -364,3 +364,50 @@ pub(super) fn assemble_summaries(
         coverage,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn assemble_summaries_maps_aggregates_to_wire_shape() {
+        let mut agg = HashMap::new();
+        agg.insert(
+            7,
+            CreatorSummaryAgg {
+                ratings: vec![4.0, 5.0, 3.0],
+                rated_issues: HashSet::from([1, 2, 3]),
+                read_unrated: HashSet::from([4]),
+                upcoming: HashSet::from([5]),
+                display_name: Some("Writer Seven".to_string()),
+                roles: BTreeSet::from(["writer".to_string(), "penciler".to_string()]),
+            },
+        );
+        let coverage = CreatorSummaryCoverage {
+            rated_issues_total: 3,
+            rated_issues_with_creator_metadata: 3,
+            ratings_complete: true,
+            read_unrated_issues_total: 1,
+            read_unrated_issues_with_creator_metadata: 1,
+            read_unrated_complete: true,
+            unread_issues_total: 1,
+            unread_issues_with_creator_metadata: 1,
+            upcoming_complete: true,
+        };
+        let response = assemble_summaries(
+            &["creator:7".to_string(), "creator:999".to_string()],
+            &agg,
+            coverage.clone(),
+        );
+        assert_eq!(response.summaries.len(), 1);
+        let item = &response.summaries["creator:7"];
+        assert_eq!(item.canonical_creator_key, "creator:7");
+        assert_eq!(item.display_name, "Writer Seven");
+        assert_eq!(item.normalized_roles, vec!["penciler", "writer"]);
+        assert_eq!(item.average_rating, Some(4.0));
+        assert_eq!(item.ratings_count, 3);
+        assert_eq!(item.read_unrated_count, 1);
+        assert_eq!(item.upcoming_count, 1);
+        assert_eq!(response.coverage, coverage);
+    }
+}
