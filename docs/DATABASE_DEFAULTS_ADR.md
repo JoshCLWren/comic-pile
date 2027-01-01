@@ -92,12 +92,20 @@ array or JSON type. No id lists in JSON or arrays; no `target_type` +
 exclusive arc: one nullable FK column per parent plus
 `CHECK (num_nonnulls(a_id, b_id, ...) = 1)`.
 
-Two exception classes exist, and only these:
+Three exception classes exist, and only these:
 
 - **External provider ids.** An id owned by ComicVine, Metron or another
   external system is not a local FK. Name it `<provider>_..._id` and mark it
   `COMMENT ON COLUMN ... IS 'external-id'`. It must never be joined to a local
   table.
+- **Retired local ids.** A local id whose owning table has been removed has no
+  live target (`sessions` was dropped by
+  `U1797800098__drop_obsolete_sessions_storage.sql`, #5886). Null the existing
+  values and mark the placeholder column `COMMENT ON COLUMN ... IS
+  'retired-id'`. Never join it or reuse it for a live local id; drop the column
+  in a separate drop migration when compatibility allows. This is not an
+  immutable-audit exemption: ids of deleted rows are not kept (owner audit,
+  #7598).
 - **Polymorphic references.** These are not exempt: convert them to an
   exclusive arc. Until converted they carry `legacy: #<open issue>`.
 
@@ -111,8 +119,11 @@ information. Id lists in JSON cannot be indexed or constrained at all.
 
 **Current violations (19 `*_id` columns without FK; Appendix C classifies
 each).** Nine need a real FK (#7598), two are polymorphic (#7597 and follow-on),
-three are the append-only reader-history archive (V24 documents the deliberate
-absence), four are snapshot ledgers (open decision), one is an external Metron id.
+the typed reader-history archive references are history-preserving
+`ON DELETE SET NULL` foreign keys that keep the archived row and drop only the
+deleted link, while `reader_history_events_archive.session_id` is a retired
+local id whose target was removed and is nulled and marked `'retired-id'`
+(#8312), four are snapshot ledgers (open decision), one is an external Metron id.
 
 Additionally, the surviving id-list columns are
 `custom_cbl_entries.checkpoint_target_issue_ids`,
@@ -300,9 +311,13 @@ not authorization to perform a production migration.
 ## Exceptions and amendments
 
 - An exemption lives next to the column it describes, never in a shared
-  allowlist: `COMMENT ON COLUMN t.c IS 'external-id'` or
+  allowlist: `COMMENT ON COLUMN t.c IS 'external-id'`, `'retired-id'`, or
   `'legacy: #<open issue>'`. This follows AGENTS.md "Design for parallel work":
   co-locate the declaration with the code it describes.
+- `retired-id` is the owner-audited #8312 classification for a local id whose
+  target table was removed and whose stored values were nulled. It is not an
+  immutable-audit exception: ids of deleted rows are not kept (owner audit,
+  #7598).
 - `legacy:` must point at an **open** issue. The guard also fails when that
   issue closes, so a fix cannot land without deleting its exemption.
 - A new exception class requires an amendment to this ADR approved by the
@@ -467,8 +482,12 @@ Totals: **6 Violation, 4 Borderline, 24 Payload.**
 
 The V24 archive comment is explicit: "The journal deliberately has no foreign
 keys: archived facts must survive deletion of the issue, thread, mapping or
-user they describe." That is a deliberate exception, not an accident, but it
-still needs the owner decision that R2 requires.
+user they describe." That is a deliberate exception, not an accident. The #7598
+owner audit resolved it: ids of deleted rows are not kept, so the typed archive
+link columns are real `ON DELETE SET NULL` foreign keys that keep the archived
+row and drop only the deleted link, and the retired `sessions` link in
+`reader_history_events_archive.session_id` is nulled and marked `retired-id`
+(#8312).
 
 ## Appendix D - FK constraints without a leading index (38; 37 columns)
 
