@@ -73,11 +73,22 @@ impl SnapshotLoads {
     }
 }
 
-/// One measured request: status, snapshot cost and decoded JSON body.
+/// One measured request: status, snapshot cost, actual database wire
+/// bytes read by its checked-out connections (#8358; zero on pools that
+/// do not count plain connections), and decoded JSON body.
 pub struct Measured {
     pub status: StatusCode,
     pub snapshot: SnapshotLoads,
+    pub wire_bytes: u64,
     pub body: Value,
+}
+
+impl Measured {
+    /// Assert the R8 wire-byte budget for this request (#8358). Fails on
+    /// an unmeasured (zero) result instead of passing silently.
+    pub fn assert_wire_budget(&self, scenario: &str) {
+        test_support::db_transfer::assert_wire_budget(scenario, self.wire_bytes);
+    }
 }
 
 /// The seeded library, an authenticated reader, and the serialized database.
@@ -95,21 +106,35 @@ pub struct Library {
 impl Library {
     /// Reset the canonical schema and seed the 1,000-series library.
     pub async fn start() -> Self {
+        Self::start_inner(false).await
+    }
+
+    /// [`Self::start`] on a pool that counts actual database wire bytes
+    /// on the plain disposable test database (#8358), so `wire_bytes`
+    /// is a real measurement rather than the TLS-only counter's zero.
+    pub async fn start_counted() -> Self {
+        Self::start_inner(true).await
+    }
+
+    async fn start_inner(counted: bool) -> Self {
         let url = test_support::database_url().await;
-        let state = Arc::new(test_support::test_app_state(
-            Config::from_lookup(|key| match key {
-                "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-                "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
-                "RUST_ROLL_POOL_SIZE" => Some("4".into()),
-                // Fixture-only budget (cf. #7068): a 1,000-series whole-library
-                // snapshot in a debug build is far slower than the production
-                // request timeout. Production defaults are untouched.
-                "RUST_ROLL_POOL_TIMEOUT_MS" => Some("30000".into()),
-                "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("60000".into()),
-                _ => None,
-            })
-            .expect("fixture config"),
-        ));
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            // Fixture-only budget (cf. #7068): a 1,000-series whole-library
+            // snapshot in a debug build is far slower than the production
+            // request timeout. Production defaults are untouched.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("30000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("60000".into()),
+            _ => None,
+        })
+        .expect("fixture config");
+        let state = Arc::new(if counted {
+            test_support::db_transfer::counting_app_state(config)
+        } else {
+            test_support::test_app_state(config)
+        });
         let database = test_support::reset_for_test(&state).await;
         let (token, csrf, user_id) =
             test_support::seeded_user::seed_user(&state, "snapshot-loads-reader").await;
@@ -247,10 +272,66 @@ impl Library {
         }
     }
 
-    /// Drive one request through the router and measure its snapshot cost.
+    /// Add `count` unrelated series (numbered from `first_new_series`)
+    /// to the same reader, for ADR R9 growth-invariance measurements:
+    /// actions bound to an existing series or die must not read more
+    /// database bytes after the library grows tenfold (#8358).
+    pub async fn grow_unrelated_series(&self, first_new_series: i32, count: i32) {
+        let connection = db::checkout(&self.state).await.expect("growth connection");
+        let last = first_new_series + count - 1;
+        let series = connection
+            .execute(
+                "INSERT INTO threads
+                     (user_id, title, format, issues_remaining, queue_position,
+                      status, created_at, total_issues, reading_progress)
+                 SELECT $1, 'Snapshot Series ' || n, 'Comic', $2, n, 'active',
+                        TIMESTAMPTZ '2026-01-01 00:00:00+00', $2, '0%'
+                 FROM generate_series($3::int, $4::int) AS n",
+                &[&self.user_id, &ISSUES_PER_SERIES, &first_new_series, &last],
+            )
+            .await
+            .expect("seed growth series");
+        assert_eq!(series, count as u64, "growth adds {count} series");
+        let issues = connection
+            .execute(
+                "INSERT INTO issues (thread_id, issue_number, status, created_at, position)
+                 SELECT t.id, p::text, 'unread',
+                        TIMESTAMPTZ '2026-01-01 00:00:00+00', p
+                 FROM threads t CROSS JOIN generate_series(1, $2) AS p
+                 WHERE t.user_id = $1 AND t.queue_position >= $3",
+                &[&self.user_id, &ISSUES_PER_SERIES, &first_new_series],
+            )
+            .await
+            .expect("seed growth issues");
+        assert_eq!(
+            issues,
+            (count * ISSUES_PER_SERIES) as u64,
+            "every growth series has {ISSUES_PER_SERIES} issues"
+        );
+        let pointers = connection
+            .execute(
+                "UPDATE threads t
+                 SET next_unread_issue_id = (
+                     SELECT i.id FROM issues i
+                     WHERE i.thread_id = t.id AND i.status = 'unread'
+                     ORDER BY i.position, i.id LIMIT 1)
+                 WHERE t.user_id = $1 AND t.queue_position >= $2",
+                &[&self.user_id, &first_new_series],
+            )
+            .await
+            .expect("seed growth pointers");
+        assert_eq!(pointers, count as u64, "every growth series gets a pointer");
+        drop(connection);
+    }
+
+    /// Drive one request through the router and measure its snapshot
+    /// cost plus the database wire bytes its connections read (#8358).
     pub async fn send(&self, request: Request<Body>) -> Measured {
-        let (response, cost) =
-            snapshot_cost::measure(router(self.state.clone()).oneshot(request)).await;
+        let measured = db::transfer::measure(
+            snapshot_cost::measure(router(self.state.clone()).oneshot(request)),
+        )
+        .await;
+        let ((response, cost), wire_bytes) = measured;
         let response = response.expect("the application router is infallible");
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 16 * 1024 * 1024)
@@ -259,6 +340,7 @@ impl Library {
         Measured {
             status,
             snapshot: SnapshotLoads::from_cost(cost),
+            wire_bytes,
             body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         }
     }

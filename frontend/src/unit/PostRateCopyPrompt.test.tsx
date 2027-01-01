@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PostRateCopyPrompt, type PostRateReference } from '../pages/RollPage/components/PostRateCopyPrompt'
+import type { RollReadNextDestination } from '../services/rollResourcesApi'
 
 const reference: PostRateReference = {
   title: 'B.P.R.D.: War on Frogs',
@@ -16,6 +17,8 @@ function renderPrompt(
     onUndo?: () => void
     undoPending?: boolean
     canUndo?: boolean
+    readNext?: RollReadNextDestination | null
+    onReadNext?: (destination: RollReadNextDestination) => void
     embedded?: boolean
   },
 ) {
@@ -171,5 +174,59 @@ describe('PostRateCopyPrompt', () => {
 
     await user.click(undoButton)
     expect(props.onUndo).not.toHaveBeenCalled()
+  })
+
+  it('offers Read Next naming the destination and opens it on click (#8337)', async () => {
+    const user = userEvent.setup()
+    const destination: RollReadNextDestination = {
+      thread_id: 1,
+      issue_id: 11,
+      thread_title: 'Supergirl: Woman of Tomorrow',
+      issue_number: '8',
+      kind: 'same_series',
+    }
+    const props = renderPrompt({
+      canUndo: true,
+      onUndo: vi.fn(),
+      readNext: destination,
+      onReadNext: vi.fn(),
+    })
+
+    const button = screen.getByRole('button', {
+      name: 'Read next: Supergirl: Woman of Tomorrow #8',
+    })
+    expect(button).toHaveClass('w-full', 'min-h-11')
+    // Copy, undo and dismiss survive beside the new action.
+    expect(screen.getByRole('button', { name: /Copy/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo this rating' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Dismiss rating saved notice' }),
+    ).toBeInTheDocument()
+
+    await user.click(button)
+    expect(props.onReadNext).toHaveBeenCalledWith(destination)
+  })
+
+  it('identifies a cross-series prerequisite as the actual destination (#8337)', () => {
+    renderPrompt({
+      readNext: {
+        thread_id: 2,
+        issue_id: 20,
+        thread_title: 'Other Series',
+        issue_number: '#1',
+        kind: 'prerequisite',
+      },
+      onReadNext: vi.fn(),
+    })
+
+    expect(
+      screen.getByRole('button', { name: 'Read next: Other Series #1' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Read this first in your reading order.')).toBeInTheDocument()
+  })
+
+  it('omits Read Next when no eligible continuation exists (#8337)', () => {
+    renderPrompt({ readNext: null, onReadNext: vi.fn() })
+    expect(screen.queryByTestId('post-rate-read-next')).not.toBeInTheDocument()
   })
 })
