@@ -3,6 +3,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline'
 import OverflowMenu, { type OverflowMenuItem } from '../../components/OverflowMenu'
 import type { QueueBrowseFilter } from '../../types'
 import type { QueueSortBy } from './useQueueFilters'
+import { QueueTagFilterControl } from './QueueTagFilterControl'
 
 const SEARCH_DEBOUNCE_MS = 400
 
@@ -34,6 +35,12 @@ interface QueueControlsProps {
   onSortChange: (next: QueueSortBy) => void
   browseFilter: QueueBrowseFilter
   onBrowseFilterChange: (next: QueueBrowseFilter) => void
+  /** Selected effective-tag ids for the queue tag filter (#8277). */
+  tagIds: readonly number[]
+  /** Reader-facing message when the 20-tag selection bound is hit. */
+  tagLimitMessage?: string | null
+  onToggleTag: (tagId: number) => void
+  onClearTags: () => void
   searchQuery: string
   onSearchChange: (next: string) => void
   /** Removed series count from the active Queue response; the jump hides at 0 (#7726). */
@@ -45,8 +52,9 @@ interface QueueControlsProps {
 /**
  * Header, sort selector, search input and the two header actions for the
  * Queue page. Receives only presentational props and renders the well-known
- * selectors (`Add series`, the `More` menu, sort buttons, search box, etc.)
- * without owning any of the underlying query or mutation state.
+ * selectors (`Add series`, the `More` menu, sort buttons, the effective-tag
+ * filter trigger (#8277), search box, etc.) without owning any of the
+ * underlying query or mutation state.
  *
  * There is exactly one add control per viewport: the header `Add series`
  * button on md+ and the page's floating action button on phones. Both open the
@@ -70,6 +78,10 @@ function QueueControlsInner({
   onSortChange,
   browseFilter,
   onBrowseFilterChange,
+  tagIds,
+  tagLimitMessage,
+  onToggleTag,
+  onClearTags,
   searchQuery,
   onSearchChange,
   removedCount = 0,
@@ -215,6 +227,12 @@ function QueueControlsInner({
               {filter.label}
             </button>
           ))}
+          <QueueTagFilterControl
+            tagIds={tagIds}
+            tagLimitMessage={tagLimitMessage}
+            onToggleTag={onToggleTag}
+            onClearTags={onClearTags}
+          />
         </div>
         <div className="relative w-full md:w-auto">
           <input
