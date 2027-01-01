@@ -32,11 +32,13 @@
 //!   they never compile into the production binary, so they are not hot
 //!   paths, and their `metadata_json` strings are fixture seeds and
 //!   assertions over them.
-//! - This module's own file is excluded: its fixtures must contain the
-//!   unmarked reads the guard exists to catch.
+//! - This module's own file and its `fixtures` submodule are excluded:
+//!   their fixtures must contain the unmarked reads the guard exists to
+//!   catch.
 //!
 //! The marker lives next to the code it describes, so parallel PRs never
 //! edit a shared allowlist (AGENTS.md "Design for parallel work").
+//! Fixture sources and the rule's negative controls live in [`fixtures`].
 
 use std::{
     fs,
@@ -45,6 +47,9 @@ use std::{
 };
 
 use regex::Regex;
+
+#[cfg(test)]
+mod fixtures;
 
 /// The token every archive-read marker must carry.
 const MARKER: &str = "metadata-json-archive-read:";
@@ -232,7 +237,9 @@ fn cfg_test_module_ranges(masked: &[String]) -> Vec<(usize, usize)> {
             .get(j)
             .map(|l| {
                 let t = l.trim();
-                t.starts_with("mod ") || t.starts_with("pub mod ") || t.starts_with("pub(crate) mod ")
+                t.starts_with("mod ")
+                    || t.starts_with("pub mod ")
+                    || t.starts_with("pub(crate) mod ")
             })
             .unwrap_or(false);
         i += 1;
@@ -399,11 +406,21 @@ fn scan_source(text: &str) -> Vec<Hit> {
     hits
 }
 
+/// The guard module's own sources: fixtures inside them must contain the
+/// unmarked reads the guard exists to catch.
+fn is_guard_source(path: &Path) -> bool {
+    let src_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let guard_dir = src_root.join("metadata_json_archive_read_guard");
+    let Some(canon) = path.canonicalize().ok() else {
+        return false;
+    };
+    canon == guard_dir.with_extension("rs").canonicalize().unwrap_or(guard_dir.clone())
+        || canon.starts_with(guard_dir.canonicalize().ok().as_deref().unwrap_or(&guard_dir))
+}
+
 /// Scan every production `.rs` file under the crate's `src/` directory.
 fn scan_tree() -> Vec<(String, Hit)> {
     let src_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let self_path = src_root.join("metadata_json_archive_read_guard.rs");
-    let self_canonical = self_path.canonicalize().ok();
     let mut stack = vec![src_root];
     let mut files: Vec<PathBuf> = Vec::new();
     while let Some(dir) = stack.pop() {
@@ -420,13 +437,7 @@ fn scan_tree() -> Vec<(String, Hit)> {
     files.sort();
     let mut out = Vec::new();
     for path in &files {
-        if self_canonical
-            .as_ref()
-            .is_some_and(|c| path.canonicalize().ok().as_ref() == Some(c))
-        {
-            continue;
-        }
-        if is_test_file(path) {
+        if is_guard_source(path) || is_test_file(path) {
             continue;
         }
         let Ok(text) = fs::read_to_string(path) else { continue };
@@ -460,156 +471,4 @@ fn every_production_sql_read_of_metadata_json_is_marked() {
             .collect::<Vec<_>>()
             .join("\n")
     );
-}
-
-const UNMARKED_FIXTURE: &str = r#"
-async fn load(conn: &deadpool_postgres::Object) {
-    let row = conn
-        .query_opt(
-            "SELECT ei.metadata_json->>'store_date' FROM external_identities ei WHERE ei.id = $1",
-            &[&1],
-        )
-        .await;
-}
-"#;
-
-const MARKED_IN_STRING_FIXTURE: &str = r#"
-async fn load(conn: &deadpool_postgres::Object) {
-    let row = conn
-        .query_opt(
-            "-- metadata-json-archive-read: fixture documents the archive read
-             SELECT ei.metadata_json->>'store_date' FROM external_identities ei WHERE ei.id = $1",
-            &[&1],
-        )
-        .await;
-}
-"#;
-
-const MARKED_ZONE_FIXTURE: &str = r#"
-async fn load(conn: &deadpool_postgres::Object) {
-    // metadata-json-archive-read: fixture documents the archive read above the query
-    let row = conn
-        .query_opt(
-            "SELECT ei.metadata_json->>'store_date' FROM external_identities ei WHERE ei.id = $1",
-            &[&1],
-        )
-        .await;
-}
-"#;
-
-const EMPTY_REASON_FIXTURE: &str = r#"
-async fn load(conn: &deadpool_postgres::Object) {
-    // metadata-json-archive-read:
-    let row = conn
-        .query_opt(
-            "SELECT ei.metadata_json->>'store_date' FROM external_identities ei WHERE ei.id = $1",
-            &[&1],
-        )
-        .await;
-}
-"#;
-
-const DISTANT_MARKER_FIXTURE: &str = r#"
-async fn load(conn: &deadpool_postgres::Object) {
-    // metadata-json-archive-read: fixture marker separated from the read by code
-    let unrelated = compute();
-    let row = conn
-        .query_opt(
-            "SELECT ei.metadata_json->>'store_date' FROM external_identities ei WHERE ei.id = $1",
-            &[&1],
-        )
-        .await;
-}
-"#;
-
-const WRITE_FIXTURE: &str = r#"
-async fn seed(conn: &deadpool_postgres::Object) {
-    conn.execute(
-        "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json) VALUES ('comicvine', 'issue', '1', '{}'::jsonb)",
-        &[],
-    ).await;
-    conn.execute(
-        "UPDATE external_identities SET metadata_json = '{}'::jsonb WHERE id = 1",
-        &[],
-    ).await;
-}
-"#;
-
-const TEST_MODULE_FIXTURE: &str = r#"
-pub fn production() {}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn fixture_read() {
-        let sql = "SELECT ei.metadata_json->>'x' FROM external_identities ei";
-        assert!(sql.contains("metadata_json"));
-    }
-}
-"#;
-
-const NON_SQL_FIXTURE: &str = r#"
-fn f() -> String {
-    let s = String::from("metadata_json");
-    assert!(!s.contains("metadata_json"));
-    s
-}
-"#;
-
-#[test]
-fn fixture_with_an_unmarked_archive_read_is_flagged() {
-    let hits = scan_source(UNMARKED_FIXTURE);
-    assert_eq!(hits.len(), 1, "fixture read: {hits:?}");
-    assert_eq!(hits[0].0, 5, "violation must point at the SQL read line");
-}
-
-#[test]
-fn marker_inside_the_sql_string_satisfies_the_guard() {
-    assert!(scan_source(MARKED_IN_STRING_FIXTURE).is_empty());
-}
-
-#[test]
-fn marker_above_the_query_statement_satisfies_the_guard() {
-    assert!(scan_source(MARKED_ZONE_FIXTURE).is_empty());
-}
-
-#[test]
-fn marker_without_a_reason_does_not_satisfy_the_guard() {
-    assert_eq!(scan_source(EMPTY_REASON_FIXTURE).len(), 1);
-}
-
-#[test]
-fn a_marker_separated_from_the_read_by_code_does_not_reach_it() {
-    assert_eq!(scan_source(DISTANT_MARKER_FIXTURE).len(), 1);
-}
-
-#[test]
-fn archive_writes_are_not_reads() {
-    assert!(scan_source(WRITE_FIXTURE).is_empty());
-}
-
-#[test]
-fn test_module_bodies_are_out_of_scope() {
-    assert!(scan_source(TEST_MODULE_FIXTURE).is_empty());
-}
-
-#[test]
-fn test_files_are_out_of_scope_by_convention() {
-    for name in [
-        "src/foo_tests.rs",
-        "src/foo/tests.rs",
-        "src/tests.rs",
-        "src/test_helper.rs",
-        "src/foo/test_x.rs",
-    ] {
-        assert!(is_test_file(Path::new(name)), "{name}");
-    }
-    for name in ["src/foo.rs", "src/roll_offer.rs", "src/latest.rs"] {
-        assert!(!is_test_file(Path::new(name)), "{name}");
-    }
-}
-
-#[test]
-fn non_sql_strings_mentioning_metadata_json_are_ignored() {
-    assert!(scan_source(NON_SQL_FIXTURE).is_empty());
 }
