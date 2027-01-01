@@ -10,7 +10,7 @@ use crate::{
     auth::AuthenticatedUser,
     db,
     dice_mutation::{self, DiceCommand},
-    dice_state, option_inputs, queue,
+    dice_state, queue,
     request_phase::{evaluated, timed, Phase},
     roll_exclusions, ApiError,
 };
@@ -742,7 +742,7 @@ pub(crate) async fn persist(
     // moves return each shifted row's pre-action position, and the blocked
     // refresh returns each flipped row's stored flag.
     let mut undo_queue_changes: Vec<(i32, i32)> = Vec::new();
-    let mut undo_blocked_changes: Vec<(i32, bool)> = Vec::new();
+    let undo_blocked_changes: Vec<(i32, bool)>;
     // The undo event records the die the reader saw: the event-derived die
     // (#4352). The legacy session manual die is never consulted; a stale one
     // made undoing a d10 rating restore d12 (#6026).

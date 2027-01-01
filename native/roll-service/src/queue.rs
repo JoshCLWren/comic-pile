@@ -79,40 +79,18 @@ pub(crate) async fn lock_queue(tx: &Transaction<'_>, user_id: i32) -> Result<(),
 /// automatic rating- or completion-time placement is not a reader placement
 /// (#3638). A thread outside the active queue is not matched, so the move is a
 /// no-op for it.
+///
+/// The statement lives in [`crate::rating_frontier::move_to_rank_capturing`],
+/// which also returns the pre-action position of every row it changed so a
+/// rating undo delta never re-reads the whole queue (#8382).
 pub(crate) async fn move_to_rank(
     tx: &Transaction<'_>,
     user_id: i32,
     thread_id: i32,
     raw_rank: i32,
 ) -> Result<(), ApiError> {
-    tx.execute(
-        "WITH ranked AS ( \
-             SELECT id, row_number() OVER (ORDER BY queue_position, id) AS seq \
-             FROM threads \
-             WHERE user_id = $1::int AND status = 'active' AND queue_position >= 1 \
-         ), \
-         target AS (SELECT seq FROM ranked WHERE id = $2::int), \
-         moved AS ( \
-             SELECT ranked.id, \
-                    CASE \
-                        WHEN ranked.id = $2::int THEN $3::int \
-                        WHEN target.seq < $3::int THEN \
-                            CASE WHEN ranked.seq > target.seq AND ranked.seq <= $3::int \
-                                 THEN ranked.seq - 1 ELSE ranked.seq END \
-                        ELSE \
-                            CASE WHEN ranked.seq >= $3::int AND ranked.seq < target.seq \
-                                 THEN ranked.seq + 1 ELSE ranked.seq END \
-                    END AS new_position \
-             FROM ranked CROSS JOIN target \
-         ) \
-         UPDATE threads AS t \
-         SET queue_position = moved.new_position \
-         FROM moved \
-         WHERE t.id = moved.id",
-        &[&user_id, &thread_id, &raw_rank],
-    )
-    .await
-    .map_err(db::query_error)?;
+    let _ =
+        crate::rating_frontier::move_to_rank_capturing(tx, user_id, thread_id, raw_rank).await?;
     Ok(())
 }
 
@@ -123,31 +101,15 @@ pub(crate) async fn move_to_rank(
 /// row that ranked behind it moves up one so the stored positions stay dense.
 /// The reader-visible manual-placement flag is left untouched here; completing
 /// a series clears it in the caller's progress update (#3638).
+///
+/// The statement lives in [`crate::rating_frontier::move_to_back_capturing`],
+/// with the same pre-position capture (#8382).
 pub(crate) async fn move_to_back(
     tx: &Transaction<'_>,
     user_id: i32,
     thread_id: i32,
 ) -> Result<(), ApiError> {
-    tx.execute(
-        "WITH ranked AS ( \
-             SELECT id, row_number() OVER (ORDER BY queue_position, id) AS seq \
-             FROM threads \
-             WHERE user_id = $1::int AND queue_position >= 1 \
-               AND (status = 'active' OR id = $2::int) \
-         ), \
-         target AS (SELECT seq FROM ranked WHERE id = $2::int), \
-         bounds AS (SELECT count(*)::int AS total FROM ranked) \
-         UPDATE threads AS t \
-         SET queue_position = CASE \
-             WHEN t.id = $2::int THEN bounds.total \
-             WHEN ranked.seq > target.seq THEN ranked.seq - 1 \
-             ELSE ranked.seq END \
-         FROM ranked, target, bounds \
-         WHERE t.id = ranked.id",
-        &[&user_id, &thread_id],
-    )
-    .await
-    .map_err(db::query_error)?;
+    let _ = crate::rating_frontier::move_to_back_capturing(tx, user_id, thread_id).await?;
     Ok(())
 }
 
