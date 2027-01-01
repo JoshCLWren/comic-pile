@@ -20,6 +20,7 @@
 
 use crate::{db, AppState};
 pub mod canonical_schema;
+pub mod db_transfer;
 #[cfg(test)]
 pub(crate) mod index_path;
 mod migration_order;

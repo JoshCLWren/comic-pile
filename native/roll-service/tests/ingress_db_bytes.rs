@@ -5,6 +5,12 @@
 //!
 //! - `RUST_ROLL_TEST_TLS_DATABASE_URL`: that server, with `sslmode=require`.
 //! - `SSL_CERT_FILE`: its certificate, so the production TLS settings trust it.
+//!
+//! Without that topology this test returns early; that skip is *not* a
+//! passing budget measurement (#8358). R8/R9 enforcement for ordinary
+//! reader actions runs on the plain disposable test database through
+//! `tests/db_transfer_budget_8358.rs`, whose counting connector measures
+//! non-TLS wire bytes and fails on a zero result.
 
 use axum::{body::Body, extract::Request, http::StatusCode, response::IntoResponse};
 use comicpile_roll_service::{
