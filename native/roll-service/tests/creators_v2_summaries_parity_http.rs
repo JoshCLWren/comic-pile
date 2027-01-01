@@ -203,7 +203,7 @@ async fn seed_owner_a(conn: &Conn, user_id: i32) -> i32 {
     rate_day(conn, user_id, dup1_thread, dup1, 4.0, 10).await;
     let dup2_thread = thread(conn, user_id, "Duplicate Two", json!([])).await;
     let dup2 = issue(conn, dup2_thread, "10", 1, "unread").await;
-    credit_identity(conn, dup2, "4000-810010", shared).await;
+    map_identity(conn, dup2, "4000-810010").await;
     rate_day(conn, user_id, dup2_thread, dup2, 5.0, 20).await;
 
     let manual_thread = thread(

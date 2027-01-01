@@ -57,13 +57,14 @@ pub(super) fn summary_aggregate_sql() -> String {
         SELECT DISTINCT ci.id AS issue_id
         FROM candidate_issues ci
         JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
+        JOIN external_identities e ON e.id = m.external_identity_id
         JOIN comicvine_issue_entities ce
           ON ce.issue_external_identity_id = m.external_identity_id
          AND ce.kind = 'person'
         JOIN comicvine_entities entity
           ON entity.kind = ce.kind
          AND entity.comicvine_id = ce.comicvine_id
-        WHERE m.status = 'confirmed'),
+        WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
     identity_evidence AS (
         SELECT ci.id AS issue_id, m.external_identity_id::bigint AS identity_id
         FROM candidate_issues ci
@@ -82,23 +83,19 @@ pub(super) fn summary_aggregate_sql() -> String {
         SELECT issue_id, MIN(identity_id) AS identity_id
         FROM identity_evidence
         GROUP BY issue_id),
-    grouped AS (
+    grouped AS MATERIALIZED (
         SELECT ci.id, ci.status, ci.thread_id,
                COALESCE(identity.identity_id, -ci.id) AS grp
         FROM candidate_issues ci
         LEFT JOIN identity ON identity.issue_id = ci.id),
-    canonical AS (
-        SELECT grp, MIN(id) AS canonical_id FROM grouped GROUP BY grp),
-    issue_group AS (
-        SELECT g.id AS issue_id, c.canonical_id
-        FROM grouped g JOIN canonical c ON c.grp = g.grp),
+    issue_group AS MATERIALIZED (
+        SELECT g.id AS issue_id, g.thread_id, g.grp,
+               MIN(g.id) OVER (PARTITION BY g.grp) AS canonical_id,
+               CASE WHEN bool_or(g.status = 'read') OVER (PARTITION BY g.grp)
+                    THEN 'read' ELSE g.status END AS status
+        FROM grouped g),
     canonical_state AS (
-        SELECT c.canonical_id,
-               CASE WHEN bool_or(g.status = 'read') THEN 'read'
-                    ELSE max(g.status) FILTER (WHERE g.id = c.canonical_id)
-               END AS status
-        FROM canonical c JOIN grouped g ON g.grp = c.grp
-        GROUP BY c.canonical_id),
+        SELECT canonical_id, status FROM issue_group WHERE issue_id = canonical_id),
     raw_ratings AS (
         SELECT DISTINCT ON (ev.issue_id)
                ev.issue_id::bigint AS issue_id, ev.rating
@@ -125,13 +122,15 @@ pub(super) fn summary_aggregate_sql() -> String {
                ce.role AS role
         FROM candidate_issues ci
         JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
+        JOIN external_identities e ON e.id = m.external_identity_id
         JOIN comicvine_issue_entities ce
           ON ce.issue_external_identity_id = m.external_identity_id
          AND ce.kind = 'person'
         JOIN comicvine_entities entity
           ON entity.kind = ce.kind
          AND entity.comicvine_id = ce.comicvine_id
-        WHERE m.status = 'confirmed' AND ce.comicvine_id = ANY($3::bigint[])),
+        WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
+              AND ce.comicvine_id = ANY($3::bigint[])),
     manual_input AS (
         SELECT creator_id, thread_id, display_name, role
         FROM unnest($4::bigint[], $5::bigint[], $6::text[], $7::text[])

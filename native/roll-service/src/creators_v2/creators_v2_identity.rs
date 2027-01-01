@@ -231,17 +231,20 @@ pub(super) fn coverage_sql() -> String {
               SELECT issue_id, MIN(identity_id) AS identity_id
               FROM identity_evidence
               GROUP BY issue_id),
-          groups AS (
+          groups AS MATERIALIZED (
               SELECT l.id, l.status, l.thread_id, COALESCE(i.identity_id, -l.id) AS grp
               FROM live l LEFT JOIN identity i ON i.issue_id = l.id),
-          canonical AS (
-              SELECT grp, MIN(id) AS canonical_id FROM groups GROUP BY grp),
+          -- One pass elects the canonical row and folds read state across the
+          -- group, avoiding a library-wide self join of two derived CTEs.
+          grouped AS MATERIALIZED (
+              SELECT g.id, g.thread_id, g.grp,
+                     MIN(g.id) OVER (PARTITION BY g.grp) AS canonical_id,
+                     CASE WHEN bool_or(g.status = 'read') OVER (PARTITION BY g.grp)
+                          THEN 'read' ELSE g.status END AS status
+              FROM groups g),
           deduped AS (
-              SELECT g.* FROM groups g JOIN canonical c
-                ON c.grp = g.grp AND c.canonical_id = g.id),
-          -- Mirrors `apply`: read state is folded across the identity group.
-          group_read AS (
-              SELECT grp, bool_or(status = 'read') AS is_read FROM groups GROUP BY grp),
+              SELECT g.id, g.status, g.thread_id, g.grp
+              FROM grouped g WHERE g.id = g.canonical_id),
           rated_groups AS (
               SELECT DISTINCT g.grp
               FROM events ev JOIN groups g ON g.id = ev.issue_id
@@ -262,11 +265,10 @@ pub(super) fn coverage_sql() -> String {
               SELECT DISTINCT g.grp FROM groups g
               JOIN public.thread_manual_credits mc ON mc.thread_id = g.thread_id),
           classified AS (
-              SELECT CASE WHEN gr.is_read THEN 'read' ELSE d.status END AS status,
+              SELECT d.status,
                      (r.grp IS NOT NULL) AS rated,
                      (cv.grp IS NOT NULL OR m.grp IS NOT NULL) AS has_meta
               FROM deduped d
-              JOIN group_read gr ON gr.grp = d.grp
               LEFT JOIN rated_groups r ON r.grp = d.grp
               LEFT JOIN cv_groups cv ON cv.grp = d.grp
               LEFT JOIN manual_groups m ON m.grp = d.grp)
