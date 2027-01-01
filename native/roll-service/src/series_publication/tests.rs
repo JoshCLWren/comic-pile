@@ -4,6 +4,15 @@ use axum::http::{HeaderMap, StatusCode};
 use bytes::Bytes;
 use serde_json::json;
 
+fn release_gap(days: &[NaiveDate], latest_store: Option<NaiveDate>, today: NaiveDate) -> ReleaseGap {
+    super::release_gap(
+        days,
+        latest_store,
+        today,
+        &crate::config::PublicationPolicy::default(),
+    )
+}
+
 fn day(raw: &str) -> NaiveDate {
     NaiveDate::parse_from_str(raw, "%Y-%m-%d").expect("fixture day")
 }
@@ -13,9 +22,7 @@ fn release_gap_uses_the_series_own_cadence() {
     let days = [day("2024-01-01"), day("2024-02-01"), day("2024-03-01")];
     let active = release_gap(&days, None, day("2024-03-25"));
     assert_eq!(active.activity, "active");
-    // 2024 is a leap year: gaps are 31 and 29 days, so the median is 30.
     assert_eq!(active.gap_days, Some(30));
-    // A missed monthly release is not evidence of cancellation.
     assert_eq!(release_gap(&days, None, day("2024-06-16")).activity, "active");
     assert_eq!(release_gap(&days, None, day("2025-03-25")).activity, "unknown");
     let singleton = [day("2026-12-16")];
@@ -28,12 +35,27 @@ fn release_gap_uses_the_series_own_cadence() {
     );
     assert_eq!(release_gap(&[], None, day("2024-03-25")).activity, "unknown");
     let saga = [day("2025-03-19")];
+    let cutoff = i64::from(crate::config::PublicationPolicy::default().inactive_after_days);
     assert_eq!(
-        release_gap(&saga, None, day("2026-12-31")).activity,
+        release_gap(&saga, None, saga[0] + chrono::Duration::days(cutoff - 1)).activity,
         "unknown"
     );
     assert_eq!(
-        release_gap(&saga, None, day("2027-01-01")).activity,
+        release_gap(&saga, None, saga[0] + chrono::Duration::days(cutoff)).activity,
+        "inactive"
+    );
+    let custom = crate::config::PublicationPolicy {
+        inactive_after_days: 400,
+        ..Default::default()
+    };
+    assert_eq!(
+        super::release_gap(
+            &saga,
+            None,
+            saga[0] + chrono::Duration::days(400),
+            &custom
+        )
+        .activity,
         "inactive"
     );
     let long_run: Vec<_> = (0..12)
@@ -67,7 +89,6 @@ fn display_maps_provider_status_then_fallback() {
     assert_eq!(ended.year_end, Some(2011));
     assert_eq!(ended.source, "metron");
     assert_eq!(ended.next_issue, None);
-
     let fallback = PublicationRow {
         provider_status: None,
         year_end: None,
@@ -170,7 +191,6 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
         .expect("first refresh");
     assert_eq!(first.matched, 1);
     assert_eq!(first.failed, 0);
-
     let connection = crate::db::checkout(&state)
         .await
         .expect("verify connection");
@@ -213,7 +233,6 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
         5,
         "unchanged modified makes no issue call"
     );
-
     fake.push_ok(
         StatusCode::OK,
         HeaderMap::new(),
@@ -236,8 +255,6 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
     assert_eq!(row.get::<_, String>(0), "matched");
     assert_eq!(row.get::<_, String>(1), "Ongoing");
     assert_eq!(row.get::<_, String>(2), "26");
-
-    // An actually unmatched identity still gets its weekly retry window.
     connection
         .execute("DELETE FROM series_publication_status WHERE thread_id = 740411", &[])
         .await
@@ -257,10 +274,7 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
         .expect("cached no-match");
     assert_eq!(retry.skipped, 1);
     assert_eq!(fake.calls().len(), 7);
-
     let connection = crate::db::checkout(&state).await.expect("verify old series gate");
-    // Once the known exact-volume history crosses the Saga cutoff, the
-    // scheduled batch excludes it but a manual run can still inspect it.
     connection
         .execute(
             "UPDATE series_publication_status SET fallback_activity = 'inactive',
@@ -274,14 +288,26 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
     let routine = connection
         .query(
             sql::SERIES_SQL,
-            &[&740410_i32, &MAX_SERIES_PER_REFRESH, &as_of, &false],
+            &[
+                &740410_i32,
+                &MAX_SERIES_PER_REFRESH,
+                &as_of,
+                &false,
+                &state.publication_policy.inactive_after_days,
+            ],
         )
         .await
         .expect("routine batch");
     let manual = connection
         .query(
             sql::SERIES_SQL,
-            &[&740410_i32, &MAX_SERIES_PER_REFRESH, &as_of, &true],
+            &[
+                &740410_i32,
+                &MAX_SERIES_PER_REFRESH,
+                &as_of,
+                &true,
+                &state.publication_policy.inactive_after_days,
+            ],
         )
         .await
         .expect("manual batch");
@@ -372,14 +398,11 @@ async fn refresh_rotation_rechecks_unchanged_series_beyond_the_first_batch() {
         Arc::new(AppState::with_outbound(config, fake.clone()).expect("publication test state"));
     crate::test_support::reset(&state).await;
     seed_confirmed_series(&state, 740450, 740451, 6).await;
-
     let connection = crate::db::checkout(&state)
         .await
         .expect("rotation seed connection");
     let mut statements = String::new();
     for offset in 0..6 {
-        // The sixth series was checked most recently, so only a cursor that
-        // advances on unchanged skips can bring it back into the batch.
         let checked_at = if offset == 5 {
             "2026-12-10T00:00:00Z"
         } else {
@@ -409,7 +432,6 @@ async fn refresh_rotation_rechecks_unchanged_series_beyond_the_first_batch() {
         .expect("first rotation refresh");
     assert_eq!(first.checked, 5);
     assert_eq!(first.skipped, 5);
-
     fake.clear();
     for _ in 0..MAX_SERIES_PER_REFRESH as usize {
         push_metron_series(&fake, false);
