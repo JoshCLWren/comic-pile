@@ -146,25 +146,16 @@ async fn seed_library(conn: &tokio_postgres::Client) {
         VALUES
             ('person', 1, 'Creator One'),
             ('character', 2, 'Character One');
-        INSERT INTO entities (kind, display_name, normalized_name, created_at, updated_at)
-        VALUES
-            (1, 'Creator One', 'creator one', NOW(), NOW()),
-            (2, 'Character One', 'character one', NOW(), NOW());
-        INSERT INTO entity_source_ids (entity_id, source_kind, comicvine_entity_kind, comicvine_entity_id, last_seen_at)
-        VALUES
-            (1, 'comicvine', 'person', 1, NOW()),
-            (2, 'comicvine', 'character', 2, NOW());
-        INSERT INTO facts (subject_catalog_issue_id, entity_id, fact_kind, role, created_at)
-        SELECT ci.id, e.id, CASE WHEN e.kind = 'person' THEN 'credit' ELSE e.kind::text END,
-               CASE WHEN e.kind = 'person' THEN 'writer' END, NOW()
+        INSERT INTO comicvine_issue_entities
+            (issue_external_identity_id, kind, comicvine_id, role, ordinal)
+        SELECT ei.id, 'person', 1, 'writer', 1
         FROM external_identities ei
-        JOIN catalog_issues ci ON ci.id = (SELECT catalog_issue_id FROM issues i WHERE i.id = (ei.id - 200000))
-        JOIN entities e ON e.kind::text = CASE WHEN e.comicvine_entity_kind = 'person' THEN 'credit' ELSE e.comicvine_entity_kind::text END
         WHERE ei.entity_type = 'issue' AND ei.id % 10 = 0;
-        INSERT INTO fact_sources (fact_id, source_kind, comicvine_issue_external_identity_id, source_record_ref, last_seen_at)
-        SELECT f.id, 'comicvine', ei.id, 'cv-' || (ei.id - 200000 + 1), NOW()
-        FROM facts f
-        JOIN external_identities ei ON ei.entity_type = 'issue' AND ei.id % 10 = 0;
+        INSERT INTO comicvine_issue_entities
+            (issue_external_identity_id, kind, comicvine_id, role, ordinal)
+        SELECT ei.id, 'character', 2, NULL, 2
+        FROM external_identities ei
+        WHERE ei.entity_type = 'issue' AND ei.id % 10 = 0;
         "#,
         last = ISSUES_PER_SERIES - 1,
     ))
