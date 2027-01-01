@@ -14130,6 +14130,67 @@
         ],
         "type": "object"
       },
+      "RollReadNextDestination": {
+        "description": "The one eligible comic the Just Rated popup may offer as Read Next.",
+        "properties": {
+          "issue_id": {
+            "description": "Destination issue, opened through the normal Read Now flow.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "issue_number": {
+            "description": "Destination issue number as stored, for the action label.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RollReadNextKind",
+            "description": "Why this comic is the continuation."
+          },
+          "thread_id": {
+            "description": "Owning series of the destination issue.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "thread_title": {
+            "description": "Destination series title, for the action label.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "issue_id",
+          "thread_title",
+          "issue_number",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "RollReadNextKind": {
+        "description": "Why the destination is the continuation, so the popup can say when a\nprerequisite must be read before the series the reader just rated.",
+        "enum": [
+          "same_series",
+          "prerequisite",
+          "reading_list"
+        ],
+        "type": "string"
+      },
+      "RollReadNextResponse": {
+        "description": "Read Next answer for one rated issue. A null destination means the\npopup omits the action: the series is finished with no reading-order\ncontinuation, no eligible prerequisite exists, or the rated issue is\nno longer read (for example after Undo), so no stale continuation is\noffered.",
+        "properties": {
+          "destination": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RollReadNextDestination",
+                "description": "The eligible continuation, when one exists."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "RollResultCredit": {
         "description": "One credited creator for one shown role.",
         "properties": {
@@ -25953,6 +26014,98 @@
             "HTTPBearer": []
           }
         ],
+        "tags": [
+          "roll"
+        ]
+      }
+    },
+    "/api/v2/roll/read-next": {
+      "get": {
+        "description": "The eligible comic that continues the reader's reading order after the named issue was rated, resolved by the canonical Reading List evaluator: the next unread issue in the same series when eligible, otherwise the earliest eligible prerequisite blocking it, otherwise the next unread entry in the applicable reading order. A null destination omits the action rather than offering an unrelated comic.",
+        "operationId": "read_next",
+        "parameters": [
+          {
+            "description": "The exact issue the reader just rated.",
+            "in": "query",
+            "name": "rated_issue_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollReadNextResponse"
+                }
+              }
+            },
+            "description": "Eligible Read Next destination, or null when no eligible continuation exists"
+          },
+          "400": {
+            "description": "Query string cannot be parsed (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rated issue was not found for this reader"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rated issue identifier is not positive"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid reading constraints"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read the eligible Read Next continuation for one rated issue.",
         "tags": [
           "roll"
         ]
