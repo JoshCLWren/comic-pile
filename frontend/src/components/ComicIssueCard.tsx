@@ -12,6 +12,7 @@ import { buildIdentity } from './issueCardMappingIdentity'
 import { getApiErrorDetail } from '../utils/apiError'
 import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 import { comicVineIssueUrl } from '../utils/comicVineIssueLink'
+import { ComicIssueRatingEffect } from './ComicIssueRatingEffect'
 import { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 import StopReadingSeriesAction from './StopReadingSeriesAction'
 
@@ -237,11 +238,7 @@ export function ComicIssueAvailability({ advisory }: { advisory: string | null |
   )
 }
 
-/**
- * Shared 0.5–5.0 rating slider. DecisionCard (Roll) and the manual editor both
- * render this control; each surface states its own committed effects — a Roll
- * completion also repositions the queue, a direct save never does (#8338).
- */
+/** Shared 0.5–5.0 rating slider; each surface states its own committed effects (#8338). */
 export interface ComicIssueCardProps {
   /** Canonical owned issue id — every surface of this card refers to it. */
   issueId: number
@@ -550,9 +547,7 @@ export function ComicIssueCard({
               Cancel
             </button>
           </div>
-          <p className="text-xs text-[var(--theme-text-dim)]" data-testid="comic-issue-rating-effect">
-            Saving a rating updates your die, reading order and My Comics.
-          </p>
+          <ComicIssueRatingEffect />
           {editor.draftRating === null && (
             <p id={ratingReasonId} className="text-xs font-bold text-[var(--theme-text-muted)]">Pick a rating first.</p>
           )}

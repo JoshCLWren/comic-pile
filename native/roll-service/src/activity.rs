@@ -1376,8 +1376,6 @@ mod tests {
         .expect("direct read of a snoozed comic");
         assert!(direct_rating.read_event_created);
         assert!(direct_rating.rating_event_created);
-        // #8338: the direct rating is a committed rating from any source, so
-        // it steps the die down (4.0 at the threshold: d10 -> d8).
         assert_eq!(direct_rating.die_after, Some(8));
 
         let Json(reset_receipt) = reset(
@@ -1412,9 +1410,6 @@ mod tests {
                 types,
                 ["reset_dice", "rate", "rate", "snooze", "roll", "roll"]
             );
-            // The reset records the die the reader saw at reset time: the
-            // direct rating's committed step (#8338) moved it 10 -> 8 before
-            // the reset.
             assert_eq!(items[0].die_before, Some(8));
             assert_eq!(items[0].die_after, Some(6));
             assert_eq!(items[1].issue_id, Some(direct_issue_id));
