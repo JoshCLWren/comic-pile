@@ -229,7 +229,7 @@ pub(super) async fn apply_manual_credits(
     agg: &mut HashMap<i64, CreatorSummaryAgg>,
 ) -> Result<(), ApiError> {
     let rows = connection
-        .query(MANUAL_CREDIT_NAMES, &[&user_id])
+        .query(MANUAL_CREDIT_ROWS, &[&user_id])
         .await
         .map_err(query_error)?;
     let mut by_thread: HashMap<i64, Vec<(String, Option<String>)>> = HashMap::new();
@@ -300,6 +300,7 @@ pub(super) async fn apply_manual_credits(
         let status: String = row.get(1);
         let thread_id: i64 = row.get(2);
         let is_read = status == "read";
+        let is_unread = status == "unread";
         let rating = ratings.get(&issue_id).copied();
         let Some(credits) = thread_credits.get(&thread_id) else {
             continue;
@@ -319,9 +320,10 @@ pub(super) async fn apply_manual_credits(
                 None if is_read => {
                     a.read_unrated.insert(issue_id);
                 }
-                None => {
+                None if is_unread => {
                     a.upcoming.insert(issue_id);
                 }
+                None => {}
                 _ => {}
             }
         }
