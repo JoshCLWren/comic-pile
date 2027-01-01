@@ -76,7 +76,10 @@ async fn load_validated(
     Ok(Some(evaluated(|| validate_blocking_inputs(inputs))?))
 }
 
-fn validate_blocking_inputs(
+/// The same strict-then-contained validation every `is_blocked` refresh uses,
+/// exposed for the rating path's scoped walk (#8382) so the scoped subgraph is
+/// validated by the one canonical authority, never a second copy of the rules.
+pub(crate) fn validate_blocking_inputs(
     inputs: option_inputs::OptionInputs,
 ) -> Result<ValidatedReadingInputs, ApiError> {
     let names: BTreeMap<i32, String> = inputs
@@ -433,8 +436,19 @@ pub(crate) async fn refresh_blocked_threads(
     tx: &Transaction<'_>,
     user_id: i32,
 ) -> Result<(), ApiError> {
+    let _ = refresh_blocked_threads_tracking(tx, user_id).await?;
+    Ok(())
+}
+
+/// [`refresh_blocked_threads`] returning the flipped rows for an undo delta
+/// (#8382). The rating path uses it when its scoped walk falls back to the
+/// canonical whole-graph blocking statement.
+pub(crate) async fn refresh_blocked_threads_tracking(
+    tx: &Transaction<'_>,
+    user_id: i32,
+) -> Result<Vec<BlockedFlagFlip>, ApiError> {
     let blocked = canonical_blocked_thread_ids(tx, user_id).await?;
-    write_blocked_threads(tx, user_id, &blocked).await
+    write_blocked_threads_tracking(tx, user_id, &blocked).await
 }
 
 /// Refresh the flags and return the eligible Thread ids from the same load.
