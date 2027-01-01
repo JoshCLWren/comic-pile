@@ -1,9 +1,9 @@
-utc: 2027-01-01T17:11:52Z
-uptime: 6056.33s load: 0.22 0.40 0.74
+utc: 2027-01-01T17:12:08Z
+uptime: 6072.70s load: 0.15 0.37 0.72
 processes: 180
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1234        5204         199       10087       14747
+Mem:           15982        1237        5202         199       10087       14744
 Swap:           3071           2        3069
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
@@ -11,8 +11,8 @@ Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   70G   75G  49% /
 --- top rss (KiB, name only)
 181368 postgres
-140412 Runner.Worker
-104056 provjobd1977531
+140404 Runner.Worker
+103168 provjobd1977531
 103104 Runner.Listener
 74188 dockerd
 53384 postgres
