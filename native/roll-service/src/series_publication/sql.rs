@@ -25,8 +25,8 @@ WITH batch AS (
       AND ei.provider = 'comicvine' AND ei.entity_type = 'series'
       AND ($4::bool OR NOT COALESCE((
           (s.match_state <> 'matched' AND s.fallback_activity = 'inactive'
-           AND (s.fallback_source = 'owner_confirmed'
-                OR s.fallback_newest_store_date <= $3::date - 653))
+           AND (s.fallback_source IN ('owner_confirmed', 'publisher_verified')
+                OR s.fallback_newest_store_date <= $3::date - $5::int))
           OR (s.match_state = 'matched'
               AND lower(btrim(s.provider_status)) IN ('cancelled', 'canceled', 'complete', 'completed'))
       ) AND NOT EXISTS (
@@ -34,10 +34,10 @@ WITH batch AS (
           JOIN comicvine_issues ci ON ci.volume_comicvine_id = cv.comicvine_id
           WHERE cv.external_identity_id = ei.id
             AND COALESCE(ci.store_date,
-                         CASE WHEN ci.cover_date <= $3::date THEN ci.cover_date END) > $3::date - 653
+                         CASE WHEN ci.cover_date <= $3::date THEN ci.cover_date END) > $3::date - $5::int
             AND COALESCE(ci.store_date,
                          CASE WHEN ci.cover_date <= $3::date THEN ci.cover_date END)
-                 > COALESCE(s.fallback_newest_store_date, $3::date - 653)
+                 > COALESCE(s.fallback_newest_store_date, $3::date - $5::int)
       ), false))
     ORDER BY s.checked_at ASC NULLS FIRST, ei.id, m.thread_id
     LIMIT $2
@@ -107,7 +107,8 @@ ON CONFLICT (thread_id, external_identity_id) DO UPDATE SET
   updated_at = NOW()
 WHERE EXCLUDED.match_state = 'matched'
    OR (series_publication_status.match_state <> 'matched'
-       AND (series_publication_status.fallback_source IS DISTINCT FROM 'owner_confirmed'
+       AND (series_publication_status.fallback_source NOT IN ('owner_confirmed', 'publisher_verified')
+            OR series_publication_status.fallback_source IS NULL
             OR (EXCLUDED.fallback_activity = 'active'
                 AND EXCLUDED.fallback_newest_store_date > series_publication_status.fallback_newest_store_date)))
 "#;
