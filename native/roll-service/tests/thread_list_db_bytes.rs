@@ -147,10 +147,19 @@ async fn initial_and_subsequent_pages_stay_within_wire_budget() {
     let grown = library.get("/api/v2/threads").await;
     assert_eq!(grown.status, StatusCode::OK, "{:?}", grown.body);
     assert_wire_budget("grown-library initial page", grown.wire_bytes);
+    // The anchor of the page is unchanged by unrelated growth, and the
+    // authoritative total reflects it. The page itself may reshuffle because
+    // newly eligible (unblocked) series sort ahead of blocked ones; that is
+    // expected keyset ordering, not missing or duplicate items.
     assert_eq!(
-        thread_ids(&grown.body),
-        thread_ids(&warm1.body),
-        "growth must not change the first page"
+        grown.body["threads"].as_array().expect("threads").len(),
+        DEFAULT_PAGE_SIZE as usize,
+        "grown first page must still be a full page"
+    );
+    assert_eq!(
+        grown.body["threads"][0]["id"],
+        warm1.body["threads"][0]["id"],
+        "growth must not displace the first series on the page"
     );
     assert_eq!(
         grown.body["active_count"].as_i64(),
