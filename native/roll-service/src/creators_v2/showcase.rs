@@ -223,7 +223,7 @@ async fn stage_showcase(
     connection
         .batch_execute(showcase_functions::TEMP_FUNCTIONS_SQL)
         .await
-        .map_err(query_error)?;
+        .map_err(|error| ApiError::Internal(format!("temp functions: {error}")))?;
     connection
         .batch_execute(FOLD_PAIRS_DDL)
         .await
