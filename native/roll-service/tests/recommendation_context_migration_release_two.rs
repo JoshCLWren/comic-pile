@@ -311,17 +311,39 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
-    let conn = db::checkout(&state).await.expect("connection");
+    let pool_conn = db::checkout(&state).await.expect("connection");
+    let db_name: String = pool_conn
+        .query_one("SELECT current_database()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    drop(pool_conn);
+
+    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix.to_string())
+        .unwrap_or(base_url);
+    let admin_url = format!("{base}/{db_name}");
+    let (mut client, connection) = tokio_postgres::connect(&admin_url, tokio_postgres::NoTls)
+        .await
+        .expect("connect admin");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+
+    let tx = client.transaction().await.expect("tx");
 
     // The canonical schema already applied release 2 (dropped the JSON column),
     // so add it back to simulate the pre-release-2 shape.
-    conn.execute(
+    tx.execute(
         "ALTER TABLE public.events ADD COLUMN recommendation_context json",
         &[],
     )
     .await
     .unwrap();
-    conn.execute(
+    tx.execute(
         "ALTER TABLE public.reader_history_events_archive ADD COLUMN recommendation_context json",
         &[],
     )
@@ -329,7 +351,7 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
     .unwrap();
 
     // Apply release 1 first (which keeps JSON columns)
-    conn.batch_execute(
+    tx.batch_execute(
         include_str!("../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql")
     )
     .await
@@ -345,13 +367,13 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         let end = rest.find(end_marker).expect("backfill DO block end");
         rest[..end + end_marker.len()].to_string()
     };
-    conn.batch_execute(&backfill_sql).await.unwrap();
+    tx.batch_execute(&backfill_sql).await.unwrap();
 
     // Now apply release 2
-    conn.batch_execute(&release_two_do_block()).await.unwrap();
+    tx.batch_execute(&release_two_do_block()).await.unwrap();
 
     // Release 2 dropped both legacy JSON columns; only the typed tables remain.
-    let json_columns: i64 = conn
+    let json_columns: i64 = tx
         .query_one(
             "SELECT count(*) FROM information_schema.columns \
              WHERE table_schema = 'public' \
@@ -364,7 +386,7 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .get(0);
     assert_eq!(json_columns, 0, "release 2 drops both recommendation_context JSON columns");
 
-    let typed_tables: i64 = conn
+    let typed_tables: i64 = tx
         .query_one(
             "SELECT count(*) FROM information_schema.tables \
              WHERE table_schema = 'public' \
@@ -380,7 +402,8 @@ async fn release_two_drops_json_columns_and_serves_typed_context() {
         .get(0);
     assert_eq!(typed_tables, 4, "typed recommendation_context tables must exist");
 
-    let (user_id, thread_ids) = seed_reader(&conn, "rec-ctx-user-r2").await;
+    // Now use the DML pool for inserts and verification
+    let conn = db::checkout(&state).await.expect("connection");
     let original = context_json(&thread_ids);
     let before = project_recommendation_context(Some(&original), Some("bandwidth"));
 
