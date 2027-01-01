@@ -241,6 +241,8 @@ fn caller_classes_are_coarse() {
 
 /// Real TLS against PostgreSQL. Set `RUST_ROLL_TEST_TLS_DATABASE_URL` to a
 /// local server with `ssl = on`; the test accepts its self-signed certificate.
+/// Returning early without that topology is not budget evidence (#8358):
+/// plain-database wire bytes are enforced by `tests/db_transfer_budget_8358.rs`.
 #[tokio::test]
 async fn tls_reads_are_counted_and_repeat_exactly() {
     let Ok(url) = std::env::var("RUST_ROLL_TEST_TLS_DATABASE_URL") else {
