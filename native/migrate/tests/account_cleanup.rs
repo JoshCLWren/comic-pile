@@ -52,6 +52,14 @@ async fn purge_removes_linked_snapshots_events_and_order_items() {
                 victim integer;
                 survivor integer;
             BEGIN
+                IF to_regclass('public.recommendation_contexts') IS NOT NULL
+                   OR to_regclass('public.recommendation_candidates') IS NOT NULL
+                   OR to_regclass('public.recommendation_candidate_factors') IS NOT NULL
+                   OR to_regclass('public.event_recommendation_contexts') IS NULL
+                   OR to_regclass('public.event_recommendation_context_candidate_weights') IS NULL THEN
+                    RAISE EXCEPTION 'unexpected recommendation schema after retirement';
+                END IF;
+
                 FOREACH owner_id IN ARRAY ARRAY[51001, 51002] LOOP
                     INSERT INTO users (id, username, created_at)
                     VALUES (owner_id, 'purge-test-' || owner_id, now());
