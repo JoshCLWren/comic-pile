@@ -59,10 +59,13 @@ struct AffectedFlagRow(i32, bool, String);
 
 /// The scoped statement's payload. `snapshot` reuses the compact wire so the
 /// canonical assembler decodes it; the extra keys are ignored by that decoder.
+/// The fallback mode carries only `mode`, so both payload fields are optional.
 #[derive(Debug, Deserialize)]
 struct ScopedPayload {
     mode: String,
-    snapshot: compact::CompactSnapshot,
+    #[serde(default)]
+    snapshot: Option<compact::CompactSnapshot>,
+    #[serde(default)]
     affected_flags: Vec<AffectedFlagRow>,
 }
 
@@ -84,13 +87,17 @@ pub(crate) async fn refresh_blocked_for_rating(
         tracing::error!(%error, "Invalid rating frontier projection");
         ApiError::Internal(format!("Invalid rating frontier projection: {error}"))
     })?;
-    if payload.mode != "scoped" {
-        // The proof rejected this reader's graph shape; the canonical
-        // whole-graph statement keeps its exact (and current) behavior.
-        let blocked_flips = blocked_state::refresh_blocked_threads_tracking(tx, user.id()).await?;
-        return Ok(RatingBlockedRefresh { blocked_flips });
-    }
-    let inputs = compact::assemble_compact(payload.snapshot)?;
+    // The proof rejected this reader's graph shape (or emitted an incomplete
+    // scoped payload): the canonical whole-graph statement keeps its exact
+    // (and current) behavior.
+    let snapshot = match (payload.mode.as_str(), payload.snapshot) {
+        ("scoped", Some(snapshot)) => snapshot,
+        _ => {
+            let blocked_flips = blocked_state::refresh_blocked_threads_tracking(tx, user.id()).await?;
+            return Ok(RatingBlockedRefresh { blocked_flips });
+        }
+    };
+    let inputs = compact::assemble_compact(snapshot)?;
     let validated = blocked_state::validate_blocking_inputs(inputs)?;
     let blocked = blocked_state::blocked_thread_ids(&validated)?;
     let blocked: std::collections::HashSet<i32> = blocked.into_iter().collect();
