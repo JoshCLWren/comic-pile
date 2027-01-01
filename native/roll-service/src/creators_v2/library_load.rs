@@ -32,6 +32,331 @@ pub(super) const LIBRARY_THREAD_RATINGS: &str = "SELECT ev.id::bigint, ev.thread
                    AND ev.thread_id = ANY($2::bigint[])
              ORDER BY ev.thread_id, ev.timestamp ASC, ev.id ASC";
 
+/// Issues with credits for specific creators (set-based, indexed).
+const SUMMARIES_ISSUES: &str = "SELECT DISTINCT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title,
+                    t.queue_position::bigint, i.position::bigint
+             FROM issues i
+             JOIN threads t ON t.id = i.thread_id
+             JOIN issue_external_identity_mappings m ON m.issue_id = i.id
+             JOIN external_identities e ON e.id = m.external_identity_id
+             JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = e.id
+             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+                   AND m.status = 'confirmed' AND e.provider = 'comicvine'
+                   AND e.entity_type = 'issue' AND ce.kind = 'person'
+                   AND ce.comicvine_id = ANY($2::bigint[])
+             ORDER BY i.id";
+
+/// Credits for specific issues and creators (set-based, indexed).
+const SUMMARIES_CREDITS: &str = "SELECT r.issue_id, ce.kind::text, ce.comicvine_id, entity.name,
+                    array_remove(array_agg(ce.role), NULL) AS roles
+             FROM (
+               SELECT i.id::bigint AS issue_id, m.external_identity_id
+               FROM issues i
+               JOIN threads t ON t.id = i.thread_id
+               JOIN issue_external_identity_mappings m ON m.issue_id = i.id
+               JOIN external_identities e ON e.id = m.external_identity_id
+               WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+                     AND m.status = 'confirmed' AND e.provider = 'comicvine'
+                     AND e.entity_type = 'issue'
+                     AND i.id = ANY($2::bigint[])
+             ) r
+             JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = r.external_identity_id
+             JOIN comicvine_entities entity USING (kind, comicvine_id)
+             WHERE ce.kind = 'person' AND ce.comicvine_id = ANY($3::bigint[])
+             GROUP BY r.issue_id, ce.kind, ce.comicvine_id, entity.name
+             ORDER BY r.issue_id, ce.kind, ce.comicvine_id";
+
+/// Coverage for specific issues (scoped, set-based).
+const SUMMARIES_COVERAGE: &str = "WITH scoped AS (
+                SELECT i.id::bigint AS id, i.status, i.thread_id, i.catalog_issue_id::bigint AS catalog_issue_id
+                FROM issues i JOIN threads t ON t.id = i.thread_id
+                WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL AND i.id = ANY($2::bigint[])),
+            identity_evidence AS (
+                SELECT m.issue_id::bigint AS issue_id,
+                       m.external_identity_id::bigint AS identity_id
+                FROM issue_external_identity_mappings m
+                JOIN external_identities e ON e.id = m.external_identity_id
+                WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
+                      AND e.entity_type = 'issue'
+                      AND m.issue_id IN (SELECT id::integer FROM scoped)
+                UNION ALL
+                SELECT l.id, ci.canonical_external_identity_id::bigint
+                FROM scoped l
+                JOIN catalog_issues ci ON ci.id = l.catalog_issue_id
+                JOIN external_identities e ON e.id = ci.canonical_external_identity_id
+                WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'),
+            identity AS (
+                SELECT issue_id, MIN(identity_id) AS identity_id
+                FROM identity_evidence GROUP BY issue_id),
+            groups AS (
+                SELECT l.id, l.status, l.thread_id, COALESCE(i.identity_id, -l.id) AS grp
+                FROM scoped l LEFT JOIN identity i ON i.issue_id = l.id),
+            canonical AS (
+                SELECT grp, MIN(id) AS canonical_id FROM groups GROUP BY grp),
+            deduped AS (
+                SELECT g.* FROM groups g JOIN canonical c
+                  ON c.grp = g.grp AND c.canonical_id = g.id),
+            group_read AS (
+                SELECT grp, bool_or(status = 'read') AS is_read FROM groups GROUP BY grp),
+            rated_groups AS (
+                SELECT DISTINCT g.grp
+                FROM events ev JOIN groups g ON g.id = ev.issue_id
+                WHERE ev.type = 'rate' AND ev.rating IS NOT NULL
+                      AND ev.undone_by_snapshot_id IS NULL),
+            reader_identities AS MATERIALIZED (
+                SELECT DISTINCT g.grp, m.external_identity_id
+                FROM groups g
+                JOIN issue_external_identity_mappings m ON m.issue_id = g.id::integer
+                WHERE m.status = 'confirmed'),
+            cv_groups AS (
+                SELECT DISTINCT r.grp
+                FROM reader_identities r
+                JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = r.external_identity_id
+                WHERE ce.kind = 'person'),
+            manual_groups AS (
+                SELECT DISTINCT g.grp FROM groups g
+                JOIN public.thread_manual_credits mc ON mc.thread_id = g.thread_id),
+            classified AS (
+                SELECT CASE WHEN gr.is_read THEN 'read' ELSE d.status END AS status,
+                       (r.grp IS NOT NULL) AS rated,
+                       (cv.grp IS NOT NULL OR m.grp IS NOT NULL) AS has_meta
+                FROM deduped d
+                JOIN group_read gr ON gr.grp = d.grp
+                LEFT JOIN rated_groups r ON r.grp = d.grp
+                LEFT JOIN cv_groups cv ON cv.grp = d.grp
+                LEFT JOIN manual_groups m ON m.grp = d.grp)
+            SELECT count(*) FILTER (WHERE rated),
+                   count(*) FILTER (WHERE rated AND has_meta),
+                   count(*) FILTER (WHERE status = 'read' AND NOT rated),
+                   count(*) FILTER (WHERE status = 'read' AND NOT rated AND has_meta),
+                   count(*) FILTER (WHERE status = 'unread'),
+                   count(*) FILTER (WHERE status = 'unread' AND has_meta)
+            FROM classified";
+
+/// Loads the live reader library for creator summaries (optimized, scoped).
+/// Only loads issues, credits, ratings, and coverage for the requested creators.
+pub(super) async fn load_summaries_library(
+    state: &AppState,
+    user_id: i32,
+    creator_ids: &[i64],
+) -> Result<CreatorLibrary, ApiError> {
+    if creator_ids.is_empty() {
+        return Ok(CreatorLibrary {
+            issues: Vec::new(),
+            issue_index: HashMap::new(),
+            credits: HashMap::new(),
+            ratings: HashMap::new(),
+            rating_timestamps: HashMap::new(),
+            metadata_issues: HashSet::new(),
+            missing_rating_causes: HashMap::new(),
+            coverage_override: None,
+        });
+    }
+
+    let mut connection = checkout(state).await?;
+    let transaction = connection.transaction().await.map_err(query_error)?;
+    transaction
+        .batch_execute("SET LOCAL jit = off")
+        .await
+        .map_err(query_error)?;
+    let connection = &*transaction;
+
+    // Step 1: Find all issues that have credits for the requested creators
+    let issue_ids: Vec<i64> = connection
+        .query(
+            SUMMARIES_ISSUES,
+            &[&user_id, &creator_ids],
+        )
+        .await
+        .map_err(query_error)?
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+
+    if issue_ids.is_empty() {
+        let coverage = load_summaries_coverage(connection, user_id, &issue_ids).await?;
+        transaction.commit().await.map_err(query_error)?;
+        return Ok(CreatorLibrary {
+            issues: Vec::new(),
+            issue_index: HashMap::new(),
+            credits: HashMap::new(),
+            ratings: HashMap::new(),
+            rating_timestamps: HashMap::new(),
+            metadata_issues: HashSet::new(),
+            missing_rating_causes: HashMap::new(),
+            coverage_override: Some(coverage),
+        });
+    }
+
+    // Step 2: Load issues for those specific issue IDs
+    let mut issues: Vec<OwnedIssue> = connection
+        .query(
+            "SELECT i.id::bigint, i.status, i.thread_id::bigint, i.issue_number, t.title,
+                    t.queue_position::bigint, i.position::bigint
+             FROM issues i JOIN threads t ON t.id = i.thread_id
+             WHERE i.id = ANY($1::bigint[])",
+            &[&issue_ids],
+        )
+        .await
+        .map_err(query_error)?
+        .iter()
+        .map(|row| OwnedIssue {
+            id: row.get(0),
+            status: row.get(1),
+            thread_id: row.get(2),
+            issue_number: row.get(3),
+            thread_title: row.get(4),
+            queue_position: row.get(5),
+            position: row.get(6),
+        })
+        .collect();
+    issues.sort_by_key(|issue| issue.id);
+    let mut issue_index: HashMap<i64, usize> = issues
+        .iter()
+        .enumerate()
+        .map(|(index, issue)| (issue.id, index))
+        .collect();
+
+    // Step 3: Load credits only for those issues and creators
+    let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
+    let mut metadata_issues: HashSet<i64> = HashSet::new();
+    for row in connection
+        .query(
+            SUMMARIES_CREDITS,
+            &[&user_id, &issue_ids, &creator_ids],
+        )
+        .await
+        .map_err(query_error)?
+    {
+        let issue_id: i64 = row.get(0);
+        metadata_issues.insert(issue_id);
+        credits.entry(issue_id).or_default().push(creator_credits::person(&row));
+    }
+    for values in credits.values_mut() {
+        values.sort_by(|a, b| {
+            a.external_id
+                .cmp(&b.external_id)
+                .then(a.roles.cmp(&b.roles))
+                .then(a.display_name.cmp(&b.display_name))
+        });
+        values.dedup_by(|a, b| a.external_id == b.external_id && a.roles == b.roles);
+    }
+
+    // Step 4: Load ratings only for those specific issues
+    let mut ratings: HashMap<i64, f64> = HashMap::new();
+    let mut rating_timestamps: HashMap<i64, DateTime<Utc>> = HashMap::new();
+    for row in connection
+        .query(
+            "SELECT DISTINCT ON (ev.issue_id) ev.issue_id::bigint, ev.rating, ev.timestamp
+             FROM events ev
+             JOIN issues i ON i.id = ev.issue_id
+             JOIN threads t ON t.id = i.thread_id
+             WHERE t.user_id = $1 AND ev.user_id = $1
+                   AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
+                   AND i.merged_into_issue_id IS NULL
+                   AND ev.rating IS NOT NULL
+                   AND ev.undone_by_snapshot_id IS NULL
+                   AND ev.issue_id = ANY($2::bigint[])
+             ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC",
+            &[&user_id, &issue_ids],
+        )
+        .await
+        .map_err(query_error)?
+    {
+        let issue_id: i64 = row.get(0);
+        let rating: f64 = row
+            .try_get::<_, f64>(1)
+            .or_else(|_| row.try_get::<_, f32>(1).map(f64::from))
+            .map_err(query_error)?;
+        ratings.insert(issue_id, rating);
+        if let Ok(timestamp) = row.try_get::<_, DateTime<Utc>>(2) {
+            rating_timestamps.insert(issue_id, timestamp);
+        }
+    }
+
+    // Step 5: Identity deduplication for the scoped issues
+    let dedupe =
+        creators_v2_identity::load_dedupe(connection, user_id, Some(&issue_ids)).await?;
+    creators_v2_identity::apply(
+        &dedupe,
+        &mut issues,
+        &mut issue_index,
+        &mut credits,
+        &mut ratings,
+        &mut rating_timestamps,
+        &mut metadata_issues,
+    );
+
+    // Step 6: Scoped coverage for the requested issues only
+    let coverage = load_summaries_coverage(connection, user_id, &issue_ids).await?;
+
+    transaction.commit().await.map_err(query_error)?;
+    Ok(CreatorLibrary {
+        issues,
+        issue_index,
+        credits,
+        ratings,
+        rating_timestamps,
+        metadata_issues,
+        missing_rating_causes: HashMap::new(), // Not needed for summaries
+        coverage_override: Some(coverage),
+    })
+}
+
+/// Load scoped coverage for the given issue IDs.
+async fn load_summaries_coverage<C>(
+    connection: &C,
+    user_id: i32,
+    issue_ids: &[i64],
+) -> Result<CreatorSummaryCoverage, ApiError>
+where
+    C: tokio_postgres::GenericClient + Sync,
+{
+    if issue_ids.is_empty() {
+        return Ok(CreatorSummaryCoverage {
+            rated_issues_total: 0,
+            rated_issues_with_creator_metadata: 0,
+            ratings_complete: true,
+            read_unrated_issues_total: 0,
+            read_unrated_issues_with_creator_metadata: 0,
+            read_unrated_complete: true,
+            unread_issues_total: 0,
+            unread_issues_with_creator_metadata: 0,
+            upcoming_complete: true,
+        });
+    }
+    let row = connection
+        .query_one(SUMMARIES_COVERAGE, &[&user_id, &issue_ids])
+        .await
+        .map_err(query_error)?;
+    let (rated_total, rated_with, read_total, read_with, unread_total, unread_with): (
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
+    ) = (
+        row.get(0),
+        row.get(1),
+        row.get(2),
+        row.get(3),
+        row.get(4),
+        row.get(5),
+    );
+    Ok(CreatorSummaryCoverage {
+        rated_issues_total: rated_total,
+        rated_issues_with_creator_metadata: rated_with,
+        ratings_complete: rated_with >= rated_total,
+        read_unrated_issues_total: read_total,
+        read_unrated_issues_with_creator_metadata: read_with,
+        read_unrated_complete: read_with >= read_total,
+        unread_issues_total: unread_total,
+        unread_issues_with_creator_metadata: unread_with,
+        upcoming_complete: unread_with >= unread_total,
+    })
+}
+
 /// Loads the live reader library for creator analytics. Reconciliation
 /// duplicates are suppressed: their rating and mapping evidence has moved to
 /// the canonical issue, so projecting them would duplicate creator rows.
@@ -141,6 +466,7 @@ pub(super) async fn load_library(
             a.external_id
                 .cmp(&b.external_id)
                 .then(a.roles.cmp(&b.roles))
+                .then(a.display_name.cmp(&b.display_name))
         });
         values.dedup_by(|a, b| a.external_id == b.external_id && a.roles == b.roles);
     }
