@@ -227,7 +227,7 @@ describe('series issue card hierarchy (#8278)', () => {
 
     // Secondary actions keep accessible labels: canonical tag editing and
     // shared reading-list discovery.
-    expect(within(details).getByRole('button', { name: 'Edit tags for issue #162' })).toHaveClass('min-h-9')
+    expect(within(details).getByRole('button', { name: 'Edit tags for issue #162' })).toHaveClass('min-h-11', 'sm:min-h-9')
     expect(within(details).getByTestId('cbl-comic-162-open')).toHaveTextContent('Find shared reading lists')
 
     // Closing the disclosure unmounts the region and drops the IDREF.
@@ -295,14 +295,92 @@ describe('series issue card hierarchy (#8278)', () => {
     unmount()
   })
 
-  it('keeps every collapsed control at an accessible touch target', () => {
+  it('keeps collapsed and disclosed controls at accessible touch targets', async () => {
+    const user = userEvent.setup()
     renderRow()
     const row = rowElement()
     const trigger = within(row).getByRole('button', {
       name: 'Reading and ComicVine match actions for Daredevil #162',
     })
     expect(trigger).toHaveClass('min-h-11')
-    expect(detailsToggle()).toHaveClass('min-h-9')
+    expect(detailsToggle()).toHaveClass('min-h-11', 'sm:min-h-9')
+    await user.click(detailsToggle())
+    const details = screen.getByTestId('issue-details-162')
+    expect(within(details).getByRole('button', { name: 'Edit tags for issue #162' }))
+      .toHaveClass('min-h-11', 'sm:min-h-9')
+    expect(within(details).getByTestId('cbl-comic-162-open'))
+      .toHaveClass('min-h-11', 'sm:min-h-9')
+  })
+
+  it.each([
+    { width: 320, label: 'unread/unrated', issue: unreadIssue, card: cardFor('unread', null), status: 'Unread · Read / Rate / Match' },
+    { width: 375, label: 'read/rated', issue: readIssue, card: cardFor('read', 4.5), status: 'Read · Rated 4.5 · Read / Rate / Match' },
+    { width: 390, label: 'unread/rated', issue: unreadIssue, card: cardFor('unread', 3.5), status: 'Unread · Rated 3.5 · Read / Rate / Match' },
+    { width: 430, label: 'read/unrated', issue: readIssue, card: cardFor('read', null), status: 'Read · Read / Rate / Match' },
+    { width: 1440, label: 'desktop', issue: readIssue, card: cardFor('read', 4.5), status: 'Read · Rated 4.5 · Read / Rate / Match' },
+  ])('keeps the wrapping card hierarchy at $width px for $label', async ({ width, issue, card, status }) => {
+    const user = userEvent.setup()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    renderRow({ cardsByIssue: new Map([[162, card]]), issue })
+    const row = rowElement()
+    expect(row).toHaveClass('min-w-0')
+
+    // SAFETY: the row renders exactly one primary flex child as its first element.
+    const primaryRow = row.firstElementChild as HTMLElement
+    expect(primaryRow).toHaveClass('flex', 'min-w-0', 'items-start', 'gap-2')
+    const trigger = within(row).getByRole('button', {
+      name: 'Reading and ComicVine match actions for Daredevil #162',
+    })
+    expect(trigger).toHaveClass('min-h-11', 'max-w-full')
+    expect(trigger).toHaveClass('focus-visible:outline-none', 'focus-visible:ring-2', 'focus-visible:ring-[var(--theme-focus-ring)]')
+    expect(trigger).toHaveTextContent(status)
+    expect(within(row).queryByText('Read', { exact: true })).not.toBeInTheDocument()
+    expect(within(row).queryByText('Unread', { exact: true })).not.toBeInTheDocument()
+    expect(within(row).queryByText('#162')).not.toBeInTheDocument()
+    expect(within(row).getAllByText('Daredevil #162')).toHaveLength(1)
+    expect(within(row).getByText('Daredevil #162')).toHaveClass('break-words')
+
+    const toggle = detailsToggle()
+    expect(toggle).toHaveClass('min-h-11', 'shrink-0', 'sm:min-h-9')
+    await user.click(toggle)
+    const details = screen.getByTestId('issue-details-162')
+    expect(details).toHaveClass('min-w-0')
+    expect(within(details).getByText(/Mark Waid/)).toHaveClass('block', 'break-words')
+    expect(within(details).getByText(/Frank Miller/)).toBeInTheDocument()
+    expect(within(details).getByText('Born again').closest('ul')).toHaveClass('flex', 'max-w-full', 'flex-wrap')
+    // SAFETY: the Edit tags button is rendered inside the details action row.
+    const actionRow = within(details).getByRole('button', { name: 'Edit tags for issue #162' }).parentElement as HTMLElement
+    expect(actionRow).toHaveClass('flex', 'min-w-0', 'flex-wrap', 'items-center', 'gap-2')
+  })
+
+  it.each(['{Enter}', '[Space]'])('toggles Details with %s and keeps focus-visible affordances', async (key) => {
+    const user = userEvent.setup()
+    renderRow()
+    const row = rowElement()
+    const trigger = within(row).getByRole('button', {
+      name: 'Reading and ComicVine match actions for Daredevil #162',
+    })
+    expect(trigger).toHaveClass('focus-visible:ring-[var(--theme-focus-ring)]')
+
+    const toggle = detailsToggle()
+    toggle.focus()
+    expect(toggle).toHaveFocus()
+    await user.keyboard(key)
+    const openToggle = within(row).getByRole('button', { name: 'Hide details for issue #162' })
+    expect(openToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(openToggle).toHaveFocus()
+    const details = screen.getByTestId('issue-details-162')
+    expect(openToggle).toHaveAttribute('aria-controls', details.id)
+    expect(within(details).getByRole('button', { name: 'Edit tags for issue #162' })).toHaveClass('action-quiet')
+    expect(within(details).getByTestId('cbl-comic-162-open'))
+      .toHaveClass('focus-visible:ring-[var(--theme-focus-ring)]')
+
+    await user.keyboard(key)
+    const closedToggle = within(row).getByRole('button', { name: 'Show details for issue #162' })
+    expect(closedToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(closedToggle).not.toHaveAttribute('aria-controls')
+    expect(closedToggle).toHaveFocus()
+    expect(screen.queryByTestId('issue-details-162')).not.toBeInTheDocument()
   })
 
   it('renders the same compact structure for an issue without credits or tags', async () => {

@@ -40,13 +40,13 @@ export function ThreadIssueRow({
           ? () => setDeepLinkedIssueId(null)
           : undefined
       }
-      className={`rounded-lg border p-2 ${
+      className={`min-w-0 rounded-lg border p-2 ${
         issue.status === 'read'
           ? 'bg-[var(--theme-success)]/10 border-[var(--theme-success)]/20'
           : 'bg-[var(--theme-bg-hover)] border-[var(--theme-border)]'
       }${deepLinkedIssueId === issue.id ? ' issue-deep-link-target' : ''}`}
     >
-      <div className="flex items-start gap-2">
+      <div className="flex min-w-0 items-start gap-2">
         {bulkSelectMode && (
           <input
             type="checkbox"
@@ -74,7 +74,7 @@ export function ThreadIssueRow({
           // row must not dangle an aria-controls IDREF at it (#8166).
           aria-controls={detailsOpen ? detailsId : undefined}
           aria-label={`${detailsOpen ? 'Hide' : 'Show'} details for issue #${issue.issue_number}`}
-          className="action-quiet min-h-9 shrink-0 rounded-lg px-3 text-xs font-bold"
+          className="action-quiet min-h-11 shrink-0 rounded-lg px-3 text-xs font-bold sm:min-h-9"
         >
           {detailsOpen ? 'Hide details' : 'Details'}
         </button>
@@ -83,7 +83,7 @@ export function ThreadIssueRow({
         <div
           id={detailsId}
           data-testid={`issue-details-${issue.id}`}
-          className="mt-2 space-y-2 border-t border-[var(--theme-border)] pt-2"
+          className="mt-2 min-w-0 space-y-2 border-t border-[var(--theme-border)] pt-2"
         >
           <IssueCreator
             creators={issueCreatorsByIssueId.get(issue.id) ?? []}
@@ -95,7 +95,7 @@ export function ThreadIssueRow({
               issueNumber={issue.issue_number}
             />
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() =>
@@ -106,7 +106,7 @@ export function ThreadIssueRow({
               }
               aria-label={`Edit tags for issue #${issue.issue_number}`}
               title={`Edit tags for issue #${issue.issue_number}`}
-              className="action-quiet min-h-9 rounded-lg px-3 text-xs font-bold"
+              className="action-quiet min-h-11 rounded-lg px-3 text-xs font-bold sm:min-h-9"
             >
               Edit tags
             </button>
