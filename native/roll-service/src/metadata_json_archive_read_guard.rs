@@ -364,7 +364,7 @@ fn is_write_statement(content: &str) -> bool {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| {
         Regex::new(
-            r"(?i)(INSERT\s+INTO|DELETE\s+FROM|DO\s+UPDATE\s+SET|ON\s+CONFLICT|UPDATE\s+[\w.\"]+(?:\s+\w+)?\s+SET)",
+            r#"(?i)(INSERT\s+INTO|DELETE\s+FROM|DO\s+UPDATE\s+SET|ON\s+CONFLICT|UPDATE\s+[\w."]+(?:\s+\w+)?\s+SET)"#,
         )
         .expect("valid regex")
     });
