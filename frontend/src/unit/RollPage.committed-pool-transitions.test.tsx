@@ -130,6 +130,7 @@ function fakeServer() {
       })),
     })),
     switchPrerequisite: vi.fn(),
+    readNext: vi.fn(),
   }
   return { state, post, rollApi, resources, eligibleIssueIds }
 }
