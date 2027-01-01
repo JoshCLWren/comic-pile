@@ -246,7 +246,7 @@ pub async fn get_discoveries(
     claims: VerifiedAccessClaims,
 ) -> Result<Json<CreatorDiscoveryResponse>, ApiError> {
     let user_id = resolve_user_id(&state, &claims).await?;
-    Ok(Json(load_discoveries(&state, user_id).await?))
+    Ok(Json(discovery_loader::load_discoveries(&state, user_id).await?))
 }
 
 /// List creator pairings and how the reader rated them.
