@@ -348,9 +348,13 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     // An independent reader's library is untouched: their own NULL-origin
     // edge is enforced for that reader. The source is read, so the frontier
     // is eligible (not protected by an unsatisfied constraint, not a gap).
-    let Json(other) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9102))
-        .await
-        .expect("reading graph for reader B");
+    let (other, bytes) = test_support::measure_wire(reading_graph(
+        State(state.clone()),
+        AuthenticatedUser::for_test(9102),
+    ))
+    .await;
+    let Json(other) = other.expect("reading graph for reader B");
+    test_support::db_transfer::assert_wire_budget("reading_graph reader B", bytes);
     assert_eq!(other.status, ReadingGraphStatus::Ok);
     let other_audit = other.frontier_audit.as_ref().expect("audit present");
     assert_eq!(other_audit.frontiers_examined, 1);
