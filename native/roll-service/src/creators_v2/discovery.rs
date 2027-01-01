@@ -27,6 +27,7 @@ pub(super) struct DiscoveryProfile {
     pub(super) trend_recent_average: Option<f64>,
 }
 
+#[allow(dead_code)]
 pub(super) fn discovery_profile(library: &CreatorLibrary, creator_id: i64) -> Option<DiscoveryProfile> {
     let attribution = attribution(library, creator_id)?;
     let ratings = creator_headline_ratings(library, creator_id, &attribution.issue_ids);
@@ -189,6 +190,7 @@ pub(super) fn discovery_view(
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn build_discoveries(library: &CreatorLibrary) -> CreatorDiscoveryResponse {
     let profiles: Vec<DiscoveryProfile> = all_creator_ids(library)
         .into_iter()
