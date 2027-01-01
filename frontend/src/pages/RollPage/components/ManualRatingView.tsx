@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
 import { useComicIssueActions } from '../../../hooks/useComicIssueActions'
+import { useLikedThreshold } from '../../../hooks/useLikedThreshold'
 import { useConnectedThreads, useReaderContext, useReadingOrdersForThread } from '../../../hooks/useReaderContext'
 import { useReadingBoundaries } from '../../../hooks/useReadingBoundaries'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { Issue } from '../../../types'
 import { ratingSaveError } from '../ratingSaveError'
 import type { RatingThread } from '../types'
+import { computePredictedDie } from '../utils'
 import { RatingView } from './RatingView'
 
 interface ManualRatingViewProps {
@@ -37,6 +39,10 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
   // A saved rating still loads and displays; an unrated issue starts empty and
   // the reader must pick a value before saving (#7506).
   const [rating, setRating] = useState<number | null>(card?.rating ?? null)
+  // #8338: a manual save is a real rating, so the workspace shows the same die
+  // prediction a rolled result shows. The threshold read is shared with the
+  // decision card's liked-line cache (#4276).
+  const likedThreshold = useLikedThreshold()
   const [readingContextRequested, setReadingContextRequested] = useState(false)
   const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
   const saving = useRef(false)
@@ -86,7 +92,7 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
         currentDie,
         rolledResult: null,
         rating,
-        predictedDie: currentDie,
+        predictedDie: computePredictedDie(currentDie, rating, likedThreshold),
         predictionIsPending: false,
         predictionIsError: false,
         errorMessage: actions.isError ? ratingSaveError(actions.error) : '',

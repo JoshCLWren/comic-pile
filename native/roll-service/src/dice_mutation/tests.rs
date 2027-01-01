@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 use tokio_postgres::NoTls;
 
 #[test]
-fn validate_ladder_inputs_and_no_direct_read_transition() {
+fn validate_ladder_inputs_and_committed_rating_transitions() {
     assert!(validate("valid-client-001", &DiceCommand::ManualSelect { die: 2 }).is_ok());
     assert!(validate("valid-client-001", &DiceCommand::ManualSelect { die: 30 }).is_err());
     assert!(validate("short", &DiceCommand::Reset).is_err());
@@ -16,10 +16,8 @@ fn validate_ladder_inputs_and_no_direct_read_transition() {
         },
     )
     .is_err());
-    assert_eq!(
-        dice_state::apply_action(12, DiceAction::DirectMarkRead),
-        Ok(12)
-    );
+    // #8338: every committed rating steps the ladder through one rule, from
+    // any source: at or above the liked threshold steps down, below steps up.
     assert_eq!(
         dice_state::apply_action(
             6,
@@ -29,6 +27,16 @@ fn validate_ladder_inputs_and_no_direct_read_transition() {
             },
         ),
         Ok(4)
+    );
+    assert_eq!(
+        dice_state::apply_action(
+            6,
+            DiceAction::RollRating {
+                rating: 3.5,
+                liked_threshold: crate::preferences::DEFAULT_LIKED_THRESHOLD,
+            },
+        ),
+        Ok(8)
     );
 }
 

@@ -87,7 +87,12 @@ describe('manual Rate workspace', () => {
     const { onClose } = setup()
     expect(screen.getByTestId('rating-pillars-grid')).toBeVisible()
     expect(screen.getByTestId('rating-region-comic')).toHaveTextContent('Saga #3')
-    expect(screen.getByTestId('rating-region-decision')).toHaveTextContent('d12 stays unchanged')
+    // #8338: a manual save is a real rating, so the empty workspace promises no
+    // die move and picking a value shows the same prediction a rolled result
+    // shows (4.5 is at the default liked threshold: d12 steps down to d10).
+    expect(screen.getByTestId('rating-region-decision')).toHaveTextContent('d12 → d12')
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '4.5' } })
+    expect(screen.getByTestId('rating-region-decision')).toHaveTextContent('d12 → d10')
     expect(screen.queryByRole('button', { name: /roll again/i })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(onClose).toHaveBeenCalledOnce()
