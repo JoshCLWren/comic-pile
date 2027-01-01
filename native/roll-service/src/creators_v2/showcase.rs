@@ -227,15 +227,15 @@ async fn stage_showcase(
     connection
         .batch_execute(FOLD_PAIRS_DDL)
         .await
-        .map_err(query_error)?;
+        .map_err(|error| ApiError::Internal(format!("fold ddl: {error}")))?;
     connection
         .execute(FOLD_PAIRS_INSERT, &[&user_id])
         .await
-        .map_err(query_error)?;
+        .map_err(|error| ApiError::Internal(format!("fold insert: {error}")))?;
     connection
         .batch_execute(COVERS_CREATE_SQL)
         .await
-        .map_err(query_error)?;
+        .map_err(|error| ApiError::Internal(format!("covers: {error}")))?;
 
     let coverage_row = connection
         .query_one(COVERAGE_TOTAL_SQL, &[])
