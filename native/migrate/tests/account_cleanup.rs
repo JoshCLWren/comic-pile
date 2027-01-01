@@ -1,0 +1,100 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use comicpile_migrate::{connect, run};
+
+fn admin_url() -> String {
+    std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .or_else(|_| std::env::var("MIGRATE_DATABASE_URL"))
+        .or_else(|_| std::env::var("DATABASE_URL"))
+        .expect("RUST_ROLL_TEST_DATABASE_URL, MIGRATE_DATABASE_URL, or DATABASE_URL is required")
+}
+
+fn with_db(url: &str, db: &str) -> String {
+    let (base, query) = match url.split_once('?') {
+        Some((base, query)) => (base, Some(query)),
+        None => (url, None),
+    };
+    let prefix = base.rsplit_once('/').map(|(p, _)| p).expect("url path");
+    match query {
+        Some(query) => format!("{prefix}/{db}?{query}"),
+        None => format!("{prefix}/{db}"),
+    }
+}
+
+#[tokio::test]
+async fn purge_removes_linked_snapshots_events_and_order_items() {
+    let admin = admin_url();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let temp_db = format!("comicpile_purge_{}_{}", std::process::id(), nanos);
+    let admin_client = connect(&admin).await.expect("connect admin db");
+    admin_client
+        .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
+        .await
+        .expect("create temp db");
+    let temp_url = with_db(&admin, &temp_db);
+    let mut client = connect(&temp_url).await.expect("connect temp db");
+    run(&mut client).await.expect("run migrations");
+
+    let result = client
+        .batch_execute(
+            r#"
+            DO $test$
+            DECLARE
+                owner_id integer;
+                tid integer;
+                eid integer;
+                oid_value integer;
+                victim integer;
+                survivor integer;
+            BEGIN
+                FOREACH owner_id IN ARRAY ARRAY[51001, 51002] LOOP
+                    INSERT INTO users (id, username, created_at)
+                    VALUES (owner_id, 'purge-test-' || owner_id, now());
+                    INSERT INTO threads (title, status, queue_position, created_at, user_id, issues_remaining)
+                    VALUES ('Purge fixture', 'active', 1, now(), owner_id, 1) RETURNING id INTO tid;
+                    INSERT INTO events (type, "timestamp", user_id, thread_id)
+                    VALUES ('roll', now(), owner_id, tid) RETURNING id INTO eid;
+                    INSERT INTO snapshots (user_id, created_at, event_id, snapshot_kind)
+                    VALUES (owner_id, now(), eid, 'delta');
+                    INSERT INTO reading_orders (name, user_id)
+                    VALUES ('Order ' || owner_id, owner_id) RETURNING id INTO oid_value;
+                    INSERT INTO reading_order_items (reading_order_id, thread_id, position)
+                    VALUES (oid_value, tid, 1);
+                END LOOP;
+
+                victim := 51001;
+                survivor := 51002;
+                PERFORM public.purge_account(victim, 'purge regression test');
+                IF EXISTS (SELECT FROM users WHERE id = victim)
+                   OR EXISTS (SELECT FROM threads WHERE user_id = victim)
+                   OR EXISTS (SELECT FROM snapshots WHERE user_id = victim)
+                   OR EXISTS (SELECT FROM events WHERE user_id = victim)
+                   OR EXISTS (SELECT FROM reading_orders WHERE user_id = victim)
+                   OR NOT EXISTS (
+                       SELECT FROM users u JOIN threads t ON t.user_id = u.id
+                       JOIN events e ON e.thread_id = t.id
+                       JOIN snapshots s ON s.event_id = e.id
+                       JOIN reading_order_items i ON i.thread_id = t.id
+                       JOIN reading_orders o ON o.id = i.reading_order_id
+                       WHERE u.id = survivor AND o.user_id = survivor
+                   ) THEN
+                    RAISE EXCEPTION 'purge failed to isolate account data';
+                END IF;
+            END;
+            $test$;
+            "#,
+        )
+        .await;
+
+    drop(client);
+    admin_client
+        .batch_execute(&format!("DROP DATABASE \"{temp_db}\" WITH (FORCE)"))
+        .await
+        .expect("drop temp db");
+    result.expect("purge linked account data");
+}

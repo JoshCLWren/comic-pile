@@ -5,7 +5,7 @@
 -- interactive tests start with a clean QA session. Muse remains disabled.
 -- Clone IDs use a fixed +10000000 offset, allowing deterministic source-to-QA test mappings.
 -- NEXT_STATEMENT
-LOCK TABLE threads, issues, dependencies, custom_cbl_lists, custom_cbl_entries, custom_cbl_overlap_decisions, custom_cbl_source_links, thread_release_follows, events, snapshots, thread_external_series_mappings, issue_external_identity_mappings, mapping_evidence, mapping_evidence_repairs, mapping_evidence_confirmations, mapping_evidence_series_confirmations, dependency_groups, dependency_group_memberships, collection_exclusions, reading_orders, reading_order_items, tags, tag_assignments, cbl_adoption_receipts, catalog_commit_receipts, taste_signals IN SHARE ROW EXCLUSIVE MODE
+LOCK TABLE threads, issues, dependencies, custom_cbl_lists, custom_cbl_entries, custom_cbl_overlap_decisions, custom_cbl_source_links, thread_release_follows, events, snapshots, thread_external_series_mappings, issue_external_identity_mappings, mapping_evidence, mapping_evidence_repairs, mapping_evidence_confirmations, mapping_evidence_series_confirmations, dependency_groups, dependency_group_memberships, collection_exclusions, reading_orders, reading_order_items, tags, tag_assignments, cbl_adoption_receipts, catalog_commit_receipts IN SHARE ROW EXCLUSIVE MODE
 -- NEXT_STATEMENT
 SELECT pg_advisory_xact_lock(23199)
 -- NEXT_STATEMENT
@@ -32,8 +32,6 @@ DELETE FROM snapshots WHERE user_id=23199
 DELETE FROM events WHERE user_id=23199 OR thread_id IN (SELECT id FROM threads WHERE user_id=23199) OR selected_thread_id IN (SELECT id FROM threads WHERE user_id=23199) OR issue_id IN (SELECT i.id FROM issues i JOIN threads t ON t.id=i.thread_id WHERE t.user_id=23199)
 -- NEXT_STATEMENT
 DELETE FROM catalog_commit_receipts WHERE user_id=23199
--- NEXT_STATEMENT
-DELETE FROM taste_signals WHERE user_id=23199
 -- NEXT_STATEMENT
 DELETE FROM reading_order_items WHERE reading_order_id IN (SELECT id FROM reading_orders WHERE user_id=23199)
 -- NEXT_STATEMENT
