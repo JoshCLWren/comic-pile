@@ -117,11 +117,14 @@ async fn fk_sc_thread_id_sc_issue_id_migration_test() {
     assert!(has_thread_idx, "index for sc_thread_id should exist");
     assert!(has_issue_idx, "index for sc_issue_id should exist");
 
-    // Verify legacy comments are removed (check column-specific comments)
+    // Verify legacy comments are removed (check column-specific comments using attnum)
+    // sc_thread_id is at attnum 3 (after event_id=1, context_version=2)
+    // sc_issue_id is at attnum 4
     let has_thread_comment: i64 = conn
         .query_one(
             "SELECT COUNT(*) FROM pg_description \
-             WHERE objoid = 'event_recommendation_contexts.sc_thread_id'::regclass::oid",
+             WHERE objoid = 'event_recommendation_contexts'::regclass \
+               AND objsubid = 3",
             &[],
         )
         .await
@@ -131,7 +134,8 @@ async fn fk_sc_thread_id_sc_issue_id_migration_test() {
     let has_issue_comment: i64 = conn
         .query_one(
             "SELECT COUNT(*) FROM pg_description \
-             WHERE objoid = 'event_recommendation_contexts.sc_issue_id'::regclass::oid",
+             WHERE objoid = 'event_recommendation_contexts'::regclass \
+               AND objsubid = 4",
             &[],
         )
         .await
