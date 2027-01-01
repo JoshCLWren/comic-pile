@@ -362,8 +362,19 @@ pub(crate) async fn refresh_blocked_from(
     user_id: i32,
     validated: &ValidatedReadingInputs,
 ) -> Result<(), ApiError> {
+    let _ = refresh_blocked_from_tracking(tx, user_id, validated).await?;
+    Ok(())
+}
+
+/// [`refresh_blocked_from`] returning the flipped rows for an undo delta
+/// (#8382). Callers that do not record the delta keep [`refresh_blocked_from`].
+pub(crate) async fn refresh_blocked_from_tracking(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    validated: &ValidatedReadingInputs,
+) -> Result<Vec<BlockedFlagFlip>, ApiError> {
     let blocked = evaluated(|| blocked_thread_ids(validated))?;
-    write_blocked_threads(tx, user_id, &blocked).await
+    write_blocked_threads_tracking(tx, user_id, &blocked).await
 }
 
 async fn write_blocked_threads(
@@ -371,21 +382,46 @@ async fn write_blocked_threads(
     user_id: i32,
     blocked: &[i32],
 ) -> Result<(), ApiError> {
+    let _ = write_blocked_threads_tracking(tx, user_id, blocked).await?;
+    Ok(())
+}
+
+/// One flipped `is_blocked` row: thread id and the stored pre-action value.
+/// The write only touches rows whose flag differs from the canonical answer,
+/// so the pre value is exactly the negation of the returned post value; it is
+/// resolved here so a rating undo delta never re-reads the whole queue.
+pub(crate) type BlockedFlagFlip = (i32, bool);
+
+/// Like [`write_blocked_threads`], but returns every row whose derived flag
+/// actually changed, with its stored pre-action value (#8382).
+async fn write_blocked_threads_tracking(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    blocked: &[i32],
+) -> Result<Vec<BlockedFlagFlip>, ApiError> {
     let mut blocked = blocked.to_vec();
     blocked.sort_unstable();
     blocked.dedup();
     // `id = ANY($2)` is false for an empty array, so this blocks exactly the
     // canonical set and clears every other stale flag in one owner-scoped write.
-    tx.execute(
-        "UPDATE threads t
-         SET is_blocked = (t.status = 'active' AND t.id = ANY($2::int[]))
-         WHERE t.user_id = $1
-           AND t.is_blocked IS DISTINCT FROM (t.status = 'active' AND t.id = ANY($2::int[]))",
-        &[&user_id, &blocked],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
+    let rows = tx
+        .query(
+            "UPDATE threads t
+             SET is_blocked = (t.status = 'active' AND t.id = ANY($2::int[]))
+             WHERE t.user_id = $1
+               AND t.is_blocked IS DISTINCT FROM (t.status = 'active' AND t.id = ANY($2::int[]))
+             RETURNING t.id, t.is_blocked",
+            &[&user_id, &blocked],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let post: bool = row.get(1);
+            (row.get(0), !post)
+        })
+        .collect())
 }
 
 /// Refresh the persisted derived `threads.is_blocked` flag for one owner.
