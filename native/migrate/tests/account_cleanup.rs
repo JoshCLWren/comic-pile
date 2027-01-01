@@ -171,3 +171,61 @@ async fn events_user_id_must_not_be_null() {
         .await
         .expect("drop temp db");
 }
+
+#[tokio::test]
+async fn events_unknown_status_must_fail() {
+    let admin = admin_url();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let temp_db = format!("comicpile_unknown_status_{}_{}", std::process::id(), nanos);
+    let admin_client = connect(&admin).await.expect("connect admin db");
+    admin_client
+        .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
+        .await
+        .expect("create temp db");
+    let temp_url = with_db(&admin, &temp_db);
+    let mut client = connect(&temp_url).await.expect("connect temp db");
+    run(&mut client).await.expect("run migrations");
+
+    // Create a user and thread so we have valid foreign keys
+    client
+        .batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES (99002, 'unknown-status-test', now())",
+        )
+        .await
+        .expect("insert user");
+    let tid: i32 = client
+        .query_one(
+            "INSERT INTO threads (title, status, queue_position, created_at, user_id, issues_remaining) \
+             VALUES ('Unknown status test', 'active', 1, now(), 99002, 0) RETURNING id",
+            &[],
+        )
+        .await
+        .expect("insert thread")
+        .get(0);
+
+    // Attempting to insert an event with an unknown status should fail with a constraint violation
+    let err = client
+        .execute(
+            "INSERT INTO events (type, \"timestamp\", user_id, thread_id) \
+             VALUES ('unknown_status', now(), 99002, $1)",
+            &[&tid],
+        )
+        .await
+        .expect_err("inserting unknown status should fail");
+
+    let err_code = err.as_db_error().map(|e| e.code().code()).unwrap_or("");
+    assert_eq!(
+        err_code, "23514",
+        "unknown status should violate ck_events_type check: {}",
+        err
+    );
+
+    drop(client);
+    admin_client
+        .batch_execute(&format!("DROP DATABASE \"{temp_db}\" WITH (FORCE)"))
+        .await
+        .expect("drop temp db");
+}
