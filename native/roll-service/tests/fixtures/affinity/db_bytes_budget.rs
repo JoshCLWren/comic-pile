@@ -196,31 +196,30 @@ async fn measured_affinity(
     (bytes, status, body)
 }
 
-/// Warm-TLS budget (#8357, R8): at most 100,000 database wire bytes
-/// for the actual HTTP request on the 1,000-series fixture. The first
-/// request on a fresh pool (cold connection/statement caches) is
-/// asserted separately with a handshake allowance and reported in
-/// every failure message. Gated on the TLS test topology like
-/// `tests/ingress_db_bytes.rs`; zero bytes (unmeasured) fails.
+/// Warm budget (#8357, R8): at most 100,000 database wire bytes
+/// for the actual HTTP request on the 1,000-series fixture. The pool
+/// uses the counting connector so the plain disposable test database
+/// reports real wire bytes instead of the TLS-only counter's zero; a
+/// zero result is unmeasured and fails instead of passing silently.
+/// The first request on a fresh pool (cold connection/statement caches)
+/// is asserted separately with a handshake allowance and reported in
+/// every failure message.
 #[tokio::test]
 async fn thousand_series_affinity_within_db_bytes_budget_on_warm_tls() {
-    let Ok(tls_url) = std::env::var("RUST_ROLL_TEST_TLS_DATABASE_URL") else {
-        return;
-    };
     if std::env::var("RUST_ROLL_TEST_DATABASE_URL").is_err() {
         return;
     }
-    let state = Arc::new(test_support::test_app_state(
-        Config::from_lookup(|key| match key {
-            "RUST_ROLL_DATABASE_URL" => Some(tls_url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-affinity-budget-secret".into()),
-            "RUST_ROLL_POOL_SIZE" => Some("1".into()),
-            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
-            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
-            _ => None,
-        })
-        .unwrap(),
-    ));
+    let url = test_support::database_url().await;
+    let config = Config::from_lookup(|key| match key {
+        "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+        "RUST_ROLL_JWT_SECRET" => Some("synthetic-affinity-budget-secret".into()),
+        "RUST_ROLL_POOL_SIZE" => Some("1".into()),
+        "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+        "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
+        _ => None,
+    })
+    .unwrap();
+    let state = Arc::new(test_support::db_transfer::counting_app_state(config));
     let _guard = test_support::reset_for_test(&state).await;
     let username = format!(
         "affinity-tls-{}-{}",
@@ -239,18 +238,11 @@ async fn thousand_series_affinity_within_db_bytes_budget_on_warm_tls() {
     assert_eq!(status, StatusCode::OK, "{warm_body:?}");
     let (warm_again, status, _) = measured_affinity(&state, &token, &csrf, TARGET_ISSUE).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(
-        cold > 0 && warm > 0,
-        "unmeasured (non-TLS) bytes are not proof: cold={cold} warm={warm}"
-    );
-    assert!(
-        warm <= 100_000,
-        "warm db_bytes {warm} exceeds the 100_000 budget (cold {cold})"
-    );
+    test_support::db_transfer::assert_wire_budget("affinity baseline (cold)", cold);
+    test_support::db_transfer::assert_wire_budget("affinity baseline (warm)", warm);
     assert_eq!(warm, warm_again, "warm reads repeat exactly: cold={cold}");
-    assert!(
-        cold <= 150_000,
-        "cold db_bytes {cold} exceeds the cold allowance (warm {warm})"
+    eprintln!(
+        "#8357 affinity fixture=1000 series: cold={cold} warm={warm} budget=100000"
     );
 
     let conn = state.pool.get().await.unwrap();
@@ -260,8 +252,9 @@ async fn thousand_series_affinity_within_db_bytes_budget_on_warm_tls() {
         measured_affinity(&state, &token, &csrf, TARGET_ISSUE).await;
     assert_eq!(status, StatusCode::OK, "{grown_body:?}");
     assert_eq!(body, grown_body, "unrated growth must not change the result");
+    test_support::db_transfer::assert_wire_budget("affinity after unrelated growth", grown);
     assert!(
-        grown <= 100_000 && grown <= warm + 1024,
+        grown <= warm + 1024,
         "unrated growth inflated transfer: warm={warm} grown={grown} cold={cold}"
     );
 }
