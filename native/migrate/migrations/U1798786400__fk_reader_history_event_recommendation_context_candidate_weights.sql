@@ -29,8 +29,11 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = cw.candidate_id);
     GET DIAGNOSTICS v_dead_candidate = ROW_COUNT;
 
-    -- 2. Remove legacy comment on candidate_id.
-    EXECUTE $$COMMENT ON COLUMN public.reader_history_event_recommendation_context_candidate_weights.candidate_id IS NULL$$;
+    -- 2. Remove legacy comment on candidate_id (unquoted string form: the
+    --    outer block already uses $$ as its dollar-quote tag, so a nested $$...$$
+    --    literal would terminate the block early and the runner would fail with
+    --    "syntax error at or near COMMENT").
+    EXECUTE 'COMMENT ON COLUMN public.reader_history_event_recommendation_context_candidate_weights.candidate_id IS NULL';
 
     -- 3. Relax NOT NULL so ON DELETE SET NULL can clear the dead link.
     ALTER TABLE public.reader_history_event_recommendation_context_candidate_weights
