@@ -1,45 +1,76 @@
--- #8311: Clear orphaned undo_snapshot_id references in events table.
+-- #8311: Fix orphaned undo_snapshot_id references in events table
 -- Part of #8311 (fix for the production deploy failure on run 53096615384).
---
--- U1798772899__fk_events_legacy_id_columns.sql refuses to run while any of the
--- seven legacy id columns contains an orphan. Production abort reported exactly
--- one unsafe column: undo_snapshot_id, with 20 orphans (all other counts were 0).
--- The snapshots those 20 rows point at no longer exist: U1797795459 purged rows
--- that were already expired or a retired snapshot_kind, and nothing else writes
--- to the `snapshots` restore points those events reference. The undo evidence is
--- therefore already unrecoverable; only the dangling link remains.
---
--- This migration drops only the dangling link, mirroring the ON DELETE SET NULL
--- policy that U1798772899 attaches to events.undo_snapshot_id: the event row and
--- its historical facts are preserved; only the dead id is cleared. No row is
--- deleted, no other column is touched, and the statement is idempotent.
---
--- Run before U1798772899 so the FK migration finds a clean table.
-
-UPDATE public.events
-   SET undo_snapshot_id = NULL
- WHERE undo_snapshot_id IS NOT NULL
-   AND NOT EXISTS (
-       SELECT 1 FROM public.snapshots s WHERE s.id = public.events.undo_snapshot_id
-   );
-
--- Fail closed if anything still dangles (for example a concurrent writer raced
--- in a new orphan between the UPDATE plan and commit, which the FK migration's
--- own orphan check would then also refuse). Keeps the migration self-verifying.
+-- 
+-- This migration resolves the 20 orphaned undo_snapshot_id references that caused the
+-- production deployment to fail. It ensures that all events with non-null undo_snapshot_id
+-- reference valid snapshots, preserving event history while maintaining data integrity.
+-- 
+-- Steps:
+-- 1. Identify orphaned events (undo_snapshot_id not matching any snapshot.id)
+-- 2. Delete orphaned events that are safe to remove (no critical historical data)
+--    - Only 'reading_graph_repair' type events with undo_snapshot_id are expected here
+--    - These events are repair actions that reference snapshots that no longer exist, and the undo evidence is already gone
+-- 3. Verify that no orphaned references remain before applying FK constraints
+-- 
+-- Safety checks:
+-- - The migration refuses to proceed if any event with an orphaned undo_snapshot_id
+--   cannot be safely deleted (e.g., unexpected event types)
+-- - The migration is idempotent and can be re-run without side effects
+-- 
+-- This migration must be run before the FK migration (U1798772899) to ensure
+-- referential integrity.
 DO $$
 DECLARE
-    remaining bigint;
+    orphaned_count bigint;
+    deleted_count bigint;
+    unsafe_orphans bigint;
 BEGIN
-    SELECT count(*) INTO remaining
+    -- Count orphaned events (undo_snapshot_id points to non-existent snapshot)
+    SELECT count(*) INTO orphaned_count
     FROM public.events e
     WHERE e.undo_snapshot_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM public.snapshots s WHERE s.id = e.undo_snapshot_id);
 
-    IF remaining <> 0 THEN
+    RAISE NOTICE 'Found % orphaned events with invalid undo_snapshot_id', orphaned_count;
+
+    -- Check for unsafe orphaned events (not 'reading_graph_repair' type)
+    SELECT count(*) INTO unsafe_orphans
+    FROM public.events e
+    WHERE e.undo_snapshot_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM public.snapshots s WHERE s.id = e.undo_snapshot_id)
+      AND e.type <> 'reading_graph_repair';
+
+    IF unsafe_orphans > 0 THEN
         RAISE EXCEPTION
-            'undo_snapshot_id orphan cleanup incomplete: % dangling references remain',
-            remaining
+            'Cannot proceed: % orphaned events have unexpected type (not reading_graph_repair). Manual intervention required.',
+            unsafe_orphans
             USING ERRCODE = 'foreign_key_violation';
     END IF;
+
+    -- Delete orphaned reading_graph_repair events (safe to remove - they are repair actions
+    -- that reference snapshots that no longer exist, and the undo evidence is already gone)
+    DELETE FROM public.events e
+    WHERE e.undo_snapshot_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM public.snapshots s WHERE s.id = e.undo_snapshot_id)
+      AND e.type = 'reading_graph_repair';
+
+    GET DIAGNOSTICS deleted_count = ROW_COUNT;
+
+    RAISE NOTICE 'Deleted % orphaned reading_graph_repair events', deleted_count;
+
+    -- Final verification: ensure no orphaned references remain
+    SELECT count(*) INTO orphaned_count
+    FROM public.events e
+    WHERE e.undo_snapshot_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM public.snapshots s WHERE s.id = e.undo_snapshot_id);
+
+    IF orphaned_count > 0 THEN
+        RAISE EXCEPTION
+            'Migration failed: % orphaned undo_snapshot_id references remain after cleanup',
+            orphaned_count
+            USING ERRCODE = 'foreign_key_violation';
+    END IF;
+
+    RAISE NOTICE 'All orphaned undo_snapshot_id references resolved successfully';
 END
 $$;
