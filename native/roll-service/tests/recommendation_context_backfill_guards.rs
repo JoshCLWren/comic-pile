@@ -195,7 +195,7 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
     conn.execute(
         "INSERT INTO reader_history_events_archive \
              (history_record_id, reason, archived_at, id, type, timestamp, recommendation_context) \
-         VALUES ($1, 'rec-ctx-bad-archive', now(), 900001, 'roll', now(), $2)",
+         VALUES ($1, 'rec-ctx-bad-archive', now(), NULL, 'roll', now(), $2)",
         &[&bad_history_id, &bad],
     )
     .await
