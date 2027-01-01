@@ -13,13 +13,11 @@
 //! per request; statements distributed over the page reference only temp
 //! tables and parameters, never re-scan the base tables.
 
-/// The fold: one temp table with every (canonical issue, credit) pair plus
-/// one uncredited row per canonical issue. Live issues only
-/// (`merged_into_issue_id IS NULL`), ownership via `threads.user_id`,
-/// confirmed ComicVine mappings plus shared-catalog evidence, identity
-/// groups folded to their oldest live copy — the exact dedupe rule the
-/// library loader applies (#6241, #7630).
-pub(super) const FOLD_PAIRS_SQL: &str = r#"
+/// The fold's storage: one temp table with every (canonical issue, credit)
+/// pair plus one uncredited row per canonical issue. Created empty per
+/// request, filled by [`FOLD_PAIRS_INSERT`]; `ON COMMIT DROP` keeps nothing
+/// past the request's transaction.
+pub(super) const FOLD_PAIRS_DDL: &str = r#"
 CREATE TEMP TABLE showcase_pairs (
     issue_id     bigint,
     thread_id    bigint,
@@ -33,9 +31,13 @@ CREATE TEMP TABLE showcase_pairs (
 ) ON COMMIT DROP
 "#;
 
-/// The body of the pairs creation, appended to [`FOLD_PAIRS_SQL`]. `$1` is
-/// the reader's `users.id`.
-pub(super) const FOLD_PAIRS_AS: &str = r#"
+/// The fold fill: live issues only (`merged_into_issue_id IS NULL`),
+/// ownership via `threads.user_id`, confirmed ComicVine mappings plus
+/// shared-catalog evidence, identity groups folded to their oldest live
+/// copy — the exact dedupe rule the library loader applies (#6241, #7630).
+/// `$1` is the reader's `users.id`.
+pub(super) const FOLD_PAIRS_INSERT: &str = r#"
+INSERT INTO showcase_pairs
 WITH live AS (
   SELECT i.id::bigint AS id, i.issue_number, t.title AS thread_title, t.id::bigint AS thread_id,
          i.status, i.catalog_issue_id::bigint

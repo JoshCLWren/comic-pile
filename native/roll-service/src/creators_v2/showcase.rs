@@ -56,7 +56,6 @@ mod order;
 #[cfg(test)]
 mod tests;
 
-use covers::{display_cover_url, usable_cover};
 use day::{local_day_clock, reader_timezone};
 use fallback::{scene_display_cover_urls, select_fallback_issues};
 use super::{
@@ -130,7 +129,6 @@ pub struct CreatorShowcaseResponse {
 }
 
 const MAX_SCENES: usize = 2;
-const MAX_ISSUES_PER_SCENE: usize = 64;
 const MAX_DISTINCT_ISSUES: usize = 128;
 /// The unranked fallback keeps its original six-issue cap.
 const MAX_FALLBACK_ISSUES: usize = 6;
@@ -189,7 +187,6 @@ async fn load_covers(
 /// transaction. Every query after the fold reads only the temp tables, so
 /// the wire carries the requested page, nothing more.
 struct ShowcaseStage {
-    coverage: super::CreatorSummaryCoverage,
     total_qualifying: usize,
     winners: Vec<Winner>,
     scenes: Vec<CreatorShowcaseScene>,
@@ -224,11 +221,15 @@ async fn stage_showcase(
         .map_err(query_error)?;
     let connection = &*transaction;
     connection
-        .batch_execute(super::showcase_functions::TEMP_FUNCTIONS_SQL)
+        .batch_execute(showcase_functions::TEMP_FUNCTIONS_SQL)
         .await
         .map_err(query_error)?;
     connection
-        .batch_execute(&format!("{FOLD_PAIRS_SQL} AS\n{FOLD_PAIRS_AS}"))
+        .batch_execute(FOLD_PAIRS_DDL)
+        .await
+        .map_err(query_error)?;
+    connection
+        .execute(FOLD_PAIRS_INSERT, &[&user_id])
         .await
         .map_err(query_error)?;
     connection
@@ -344,7 +345,6 @@ async fn stage_showcase(
 
     transaction.commit().await.map_err(query_error)?;
     Ok(ShowcaseStage {
-        coverage,
         total_qualifying: total_qualifying.max(0) as usize,
         winners,
         scenes,
