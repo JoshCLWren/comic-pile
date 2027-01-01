@@ -21,6 +21,7 @@ use std::sync::LazyLock;
 // request and spilled its sort to disk (#7729). The typed `comicvine_issues`
 // row of that identity supplies the cover, cover date and volume (#7879).
 const CONFIRMED_METADATA_JOIN: &str = r#"
+  LEFT JOIN catalog_issues ci ON ci.id = base.catalog_issue_id
   LEFT JOIN LATERAL (
     SELECT ei.id AS identity_id
     FROM issue_external_identity_mappings iem
@@ -95,19 +96,22 @@ owned AS (
     )
 });
 
-// Facet references are the typed credit rows of the confirmed identity. The
-// import reads every current and legacy credit key, keeps only numeric ids
-// with a name, and stores one row per creator role, so `DISTINCT` counts a
-// creator once per issue. Locations are not a library facet.
+// Facet references come from shared facts with ComicVine source attribution.
+// Each row is a fact with its entity's shared identity (via entity_source_ids)
+// and name from entities.display_name. Locations are not a library facet.
 //
-// Facets read the whole library, so a hash join over the credit rows is
-// cheapest there. A search page holds few rows, but the planner cannot see
+// Facets read the whole library, so the query joins facts through the
+// catalog_issue link (via owned catalog issues) and looks up the ComicVine
+// entity identity via entity_source_ids. A hash join over the credit rows is
+// cheapest there; a search page holds few rows, but the planner cannot see
 // that, so search probes each row's credits by index instead.
 const FACET_REF_COLUMNS: &str = r#"
-         CASE ie.kind WHEN 'person' THEN 'creator' ELSE ie.kind::text END AS kind,
-         ie.comicvine_id::text AS value,
-         ce.name"#;
-const FACET_REF_KINDS: &str = "ie.kind IN ('person', 'character', 'team', 'story_arc')";
+         CASE f.fact_kind WHEN 'credit' AND f.role IS NOT NULL THEN 'creator'
+            ELSE f.fact_kind::text END AS kind,
+         esi.comicvine_entity_id::text AS value,
+         e.display_name AS name"#;
+const FACET_REF_KINDS: &str = "f.fact_kind IN ('credit', 'character', 'team', 'story_arc', 'location')
+    AND (f.fact_kind <> 'credit' OR f.role IS NOT NULL)"
 
 static FACETS_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
@@ -115,9 +119,10 @@ static FACETS_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
 facet_refs AS (
   SELECT DISTINCT o.id AS issue_id,{FACET_REF_COLUMNS}
   FROM owned o
-  JOIN comicvine_issue_entities ie
-    ON ie.issue_external_identity_id = o.identity_id AND {FACET_REF_KINDS}
-  JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+  JOIN catalog_issues ci ON ci.id = o.catalog_issue_id
+  JOIN facts f ON f.subject_catalog_issue_id = ci.id AND {FACET_REF_KINDS}
+  JOIN entity_source_ids esi ON esi.entity_id = f.entity_id AND esi.source_kind = 'comicvine'
+  JOIN entities e ON e.id = f.entity_id
 ),
 "#
     )
@@ -131,9 +136,11 @@ facet_refs AS (
   FROM owned o
   CROSS JOIN LATERAL (
     SELECT DISTINCT{FACET_REF_COLUMNS}
-    FROM comicvine_issue_entities ie
-    JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
-    WHERE ie.issue_external_identity_id = o.identity_id AND {FACET_REF_KINDS}
+    FROM catalog_issues ci
+    JOIN facts f ON f.subject_catalog_issue_id = ci.id AND {FACET_REF_KINDS}
+    JOIN entity_source_ids esi ON esi.entity_id = f.entity_id AND esi.source_kind = 'comicvine'
+    JOIN entities e ON e.id = f.entity_id
+    WHERE ci.id = o.catalog_issue_id
   ) ref
 ),
 "#
