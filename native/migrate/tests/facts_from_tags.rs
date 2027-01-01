@@ -6,6 +6,7 @@
 //! reported with its candidate entities and never merged, a copy needs an
 //! admin reviewer and an established GCD record key, replay is idempotent,
 //! and every tag row and tag assignment stays byte-identical throughout.
+//! SQL below is built only from test-owned integer ids and literals.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -31,13 +32,9 @@ fn with_db(url: &str, db: &str) -> String {
     }
 }
 
-/// Count rows; `sql` is built only from test-owned integer ids and literals.
-async fn n(client: &Client, sql: String) -> i64 {
-    client.query_one(&sql, &[]).await.expect("count").get(0)
-}
-
-async fn id_of(client: &Client, sql: String) -> i64 {
-    client.query_one(&sql, &[]).await.expect("id query").get(0)
+/// First column of the single row `sql` must return; counts and ids alike.
+async fn q(client: &Client, sql: &str) -> i64 {
+    client.query_one(sql, &[]).await.expect("query").get(0)
 }
 
 async fn exec(client: &Client, sql: String) {
@@ -52,9 +49,7 @@ async fn review(client: &Client) {
 async fn report(client: &Client) -> String {
     client
         .query_one(
-            "SELECT string_agg(tag_name || '=' || reason, '|' \
-             ORDER BY tag_name COLLATE \"C\", reason COLLATE \"C\") \
-             FROM public.fact_tag_copy_reviews",
+            "SELECT string_agg(tag_name || '=' || reason, '|' ORDER BY tag_name COLLATE \"C\", reason COLLATE \"C\") FROM public.fact_tag_copy_reviews",
             &[],
         )
         .await
@@ -63,9 +58,9 @@ async fn report(client: &Client) -> String {
 }
 
 async fn rid(client: &Client, cond: String) -> i64 {
-    id_of(
+    q(
         client,
-        format!("SELECT id FROM public.fact_tag_copy_reviews WHERE {cond}"),
+        &format!("SELECT id FROM public.fact_tag_copy_reviews WHERE {cond}"),
     )
     .await
 }
@@ -87,89 +82,37 @@ async fn copy(
 
 /// Byte-level snapshot of every tag row and every tag assignment.
 async fn tag_state(client: &Client) -> String {
-    let tags: String = client
+    client
         .query_one(
-            "SELECT count(*) || ':' || coalesce(md5(string_agg(row_to_json(t)::text, \
-             ',' ORDER BY t.id)), '') FROM public.tags t",
+            "SELECT (SELECT count(*) || ':' || coalesce(md5(string_agg(row_to_json(t)::text, ',' ORDER BY t.id)), '') FROM public.tags t) || ' ' || (SELECT count(*) || ':' || coalesce(md5(string_agg(row_to_json(a)::text, ',' ORDER BY a.id)), '') FROM public.tag_assignments_arc a)",
             &[],
         )
         .await
-        .expect("tags state")
-        .get(0);
-    let assignments: String = client
-        .query_one(
-            "SELECT count(*) || ':' || coalesce(md5(string_agg(row_to_json(a)::text, \
-             ',' ORDER BY a.id)), '') FROM public.tag_assignments_arc a",
-            &[],
-        )
-        .await
-        .expect("assignments state")
-        .get(0);
-    format!("{tags} {assignments}")
+        .expect("tag state")
+        .get(0)
 }
 
 async fn user(client: &Client, username: &str, is_admin: bool) -> i32 {
-    id_of(
-        client,
-        format!(
-            "INSERT INTO public.users (username, is_admin) \
-             VALUES ('{username}', {is_admin}) RETURNING id"
-        ),
-    )
-    .await as i32
+    q(client, &format!("INSERT INTO public.users (username, is_admin) VALUES ('{username}', {is_admin}) RETURNING id")).await as i32
 }
 
 async fn identity(client: &Client, entity_type: &str, external_id: &str) -> i32 {
-    id_of(
-        client,
-        format!(
-            "INSERT INTO public.external_identities \
-             (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', '{entity_type}', '{external_id}', '{{}}'::json, \
-                     now(), now()) RETURNING id"
-        ),
-    )
-    .await as i32
+    q(client, &format!("INSERT INTO public.external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', '{entity_type}', '{external_id}', '{{}}'::json, now(), now()) RETURNING id")).await as i32
 }
 
 async fn entity(client: &Client, kind: &str, name: &str) -> i64 {
-    id_of(
-        client,
-        format!(
-            "INSERT INTO public.entities (kind, display_name, normalized_name) \
-             VALUES ('{kind}', '{name}', '{normalized}') RETURNING id",
-            normalized = name.to_lowercase()
-        ),
-    )
-    .await
+    q(client, &format!("INSERT INTO public.entities (kind, display_name, normalized_name) VALUES ('{kind}', '{name}', '{}') RETURNING id", name.to_lowercase())).await
 }
 
 async fn tag(client: &Client, name: &str, scope: &str, owner: Option<i32>) -> i32 {
     let owner_sql = owner.map(|id| id.to_string()).unwrap_or("NULL".into());
-    id_of(
-        client,
-        format!(
-            "INSERT INTO public.tags (name, normalized_name, scope, owner_user_id, color, \
-             created_at, updated_at) \
-             VALUES ('{name}', '{normalized}', '{scope}', {owner_sql}, '#0000ff', now(), now()) \
-             RETURNING id",
-            normalized = name.to_lowercase()
-        ),
-    )
-    .await as i32
+    q(client, &format!("INSERT INTO public.tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at) VALUES ('{name}', '{normalized}', '{scope}', {owner_sql}, '#0000ff', now(), now()) RETURNING id", normalized = name.to_lowercase())).await as i32
 }
 
 async fn assign(client: &Client, tag_id: i32, issue: Option<i32>, thread: Option<i32>) {
     let issue_sql = issue.map(|id| id.to_string()).unwrap_or("NULL".into());
     let thread_sql = thread.map(|id| id.to_string()).unwrap_or("NULL".into());
-    exec(
-        client,
-        format!(
-            "INSERT INTO public.tag_assignments_arc (tag_id, created_at, issue_id, thread_id) \
-             VALUES ({tag_id}, now(), {issue_sql}, {thread_sql})"
-        ),
-    )
-    .await;
+    exec(client, format!("INSERT INTO public.tag_assignments_arc (tag_id, created_at, issue_id, thread_id) VALUES ({tag_id}, now(), {issue_sql}, {thread_sql})")).await;
 }
 
 #[tokio::test]
@@ -192,14 +135,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     // Applying the migration copies nothing: report, candidates and GCD
     // fact sources all start empty.
     assert_eq!(
-        n(
-            &client,
-            "SELECT (SELECT COUNT(*) FROM public.fact_tag_copy_reviews) \
-         + (SELECT COUNT(*) FROM public.fact_tag_copy_review_candidates) \
-         + (SELECT COUNT(*) FROM public.fact_sources WHERE source_kind = 'gcd')"
-                .into()
-        )
-        .await,
+        q(&client, "SELECT (SELECT COUNT(*) FROM public.fact_tag_copy_reviews) + (SELECT COUNT(*) FROM public.fact_tag_copy_review_candidates) + (SELECT COUNT(*) FROM public.fact_sources WHERE source_kind = 'gcd')").await,
         0,
         "applying the migration copies no data"
     );
@@ -208,29 +144,11 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     let reader_user = user(&client, "facts_reader", false).await;
 
     let series_identity = identity(&client, "series", "4050-800").await;
-    let series_id = id_of(
-        &client,
-        format!(
-            "INSERT INTO public.catalog_series \
-             (canonical_external_identity_id, created_at, updated_at) \
-             VALUES ({series_identity}, now(), now()) RETURNING id"
-        ),
-    )
-    .await;
+    let series_id = q(&client, &format!("INSERT INTO public.catalog_series (canonical_external_identity_id, created_at, updated_at) VALUES ({series_identity}, now(), now()) RETURNING id")).await;
     let mut catalog_issue_ids = Vec::new();
     for external in ["4000-801", "4000-802"] {
-        let identity = identity(&client, "issue", external).await;
-        catalog_issue_ids.push(
-            id_of(
-                &client,
-                format!(
-                    "INSERT INTO public.catalog_issues \
-                 (canonical_external_identity_id, catalog_series_id, created_at, updated_at) \
-                 VALUES ({identity}, {series_id}, now(), now()) RETURNING id"
-                ),
-            )
-            .await,
-        );
+        let issue_identity = identity(&client, "issue", external).await;
+        catalog_issue_ids.push(q(&client, &format!("INSERT INTO public.catalog_issues (canonical_external_identity_id, catalog_series_id, created_at, updated_at) VALUES ({issue_identity}, {series_id}, now(), now()) RETURNING id")).await);
     }
     // The two id sequences are independent, so catalog series and catalog
     // issue ids can share a number; never compare them for equality.
@@ -249,26 +167,9 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     let _ace_two = entity(&client, "character", "Ace").await;
 
     // A fact that already exists: its tag must stay 'already_in_facts'.
-    exec(
-        &client,
-        format!(
-            "INSERT INTO public.facts (subject_catalog_issue_id, entity_id, fact_kind) \
-             VALUES ({catalog_b}, {veteran}, 'character')"
-        ),
-    )
-    .await;
+    exec(&client, format!("INSERT INTO public.facts (subject_catalog_issue_id, entity_id, fact_kind) VALUES ({catalog_b}, {veteran}, 'character')")).await;
 
-    let thread_id: i32 = id_of(
-        &client,
-        format!(
-            "INSERT INTO public.threads \
-             (title, format, issues_remaining, queue_position, status, user_id, \
-              catalog_series_id, created_at) \
-             VALUES ('Facts Thread', 'ongoing', 0, 0, 'active', {reader_user}, \
-                     {series_id}, now()) RETURNING id"
-        ),
-    )
-    .await as i32;
+    let thread_id: i32 = q(&client, &format!("INSERT INTO public.threads (title, format, issues_remaining, queue_position, status, user_id, catalog_series_id, created_at) VALUES ('Facts Thread', 'ongoing', 0, 0, 'active', {reader_user}, {series_id}, now()) RETURNING id")).await as i32;
     let mut issue_ids = Vec::new();
     for (number, position, catalog) in [
         ("1", 0, Some(catalog_a)),
@@ -276,18 +177,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
         ("3", 2, None),
     ] {
         let catalog_sql = catalog.map(|id| id.to_string()).unwrap_or("NULL".into());
-        issue_ids.push(
-            id_of(
-                &client,
-                format!(
-                    "INSERT INTO public.issues \
-                 (thread_id, issue_number, status, position, catalog_issue_id, created_at) \
-                 VALUES ({thread_id}, '{number}', 'unread', {position}, {catalog_sql}, now()) \
-                 RETURNING id"
-                ),
-            )
-            .await,
-        );
+        issue_ids.push(q(&client, &format!("INSERT INTO public.issues (thread_id, issue_number, status, position, catalog_issue_id, created_at) VALUES ({thread_id}, '{number}', 'unread', {position}, {catalog_sql}, now()) RETURNING id")).await);
     }
     let (issue_a, issue_b, issue_unmapped) = (
         issue_ids[0] as i32,
@@ -325,7 +215,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     assign(&client, empty_tag, Some(issue_b), None).await;
 
     let tags_before = tag_state(&client).await;
-    let entities_before = n(&client, "SELECT COUNT(*) FROM public.entities".into()).await;
+    let entities_before = q(&client, "SELECT COUNT(*) FROM public.entities").await;
 
     // First review: every namespaced assignment is listed with its reason.
     review(&client).await;
@@ -338,12 +228,12 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     // The ambiguous name lists both candidate entities and merges nothing.
     let ace_review = rid(&client, "tag_name = 'character:Ace'".into()).await;
     assert_eq!(
-        n(&client, format!("SELECT COUNT(*) FROM public.fact_tag_copy_review_candidates WHERE review_id = {ace_review}")).await,
+        q(&client, &format!("SELECT COUNT(*) FROM public.fact_tag_copy_review_candidates WHERE review_id = {ace_review}")).await,
         2,
         "both same-name entities are reported as candidates"
     );
     assert_eq!(
-        n(&client, "SELECT COUNT(*) FROM public.entities WHERE kind = 'character' AND normalized_name = 'ace'".into()).await,
+        q(&client, "SELECT COUNT(*) FROM public.entities WHERE kind = 'character' AND normalized_name = 'ace'").await,
         2,
         "an ambiguous name never merges two entities"
     );
@@ -445,21 +335,21 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
             format!("subject_catalog_issue_id = {catalog_a}")
         };
         assert_eq!(
-            n(&client, format!("SELECT COUNT(*) FROM public.facts WHERE id = {fact_id} AND fact_kind = '{kind}' AND role IS NULL AND entity_id = {expected_entity} AND {subject_cond}")).await,
+            q(&client, &format!("SELECT COUNT(*) FROM public.facts WHERE id = {fact_id} AND fact_kind = '{kind}' AND role IS NULL AND entity_id = {expected_entity} AND {subject_cond}")).await,
             1,
             "fact {fact_id} is the reviewed role-less {kind} fact on its catalog subject"
         );
         assert_eq!(
-            n(&client, format!("SELECT COUNT(*) FROM public.fact_sources WHERE fact_id = {fact_id} AND source_kind = 'gcd' AND gcd_source_ref = '{reference}' AND source_record_ref = '{reference}'")).await,
+            q(&client, &format!("SELECT COUNT(*) FROM public.fact_sources WHERE fact_id = {fact_id} AND source_kind = 'gcd' AND gcd_source_ref = '{reference}' AND source_record_ref = '{reference}'")).await,
             1,
             "fact {fact_id} keeps the established GCD provenance"
         );
         copied_facts.push(fact_id);
     }
     assert_eq!(
-        n(
+        q(
             &client,
-            format!(
+            &format!(
                 "SELECT COUNT(*) FROM public.facts WHERE subject_catalog_issue_id = {catalog_a}"
             )
         )
@@ -485,7 +375,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     );
     review(&client).await;
     assert_eq!(
-        n(&client, "SELECT COUNT(*) FROM public.facts".into()).await,
+        q(&client, "SELECT COUNT(*) FROM public.facts").await,
         5,
         "re-run creates no duplicate facts"
     );
@@ -502,7 +392,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
         "replay returns the same fact"
     );
     assert_eq!(
-        n(&client, "SELECT COUNT(*) FROM public.fact_sources".into()).await,
+        q(&client, "SELECT COUNT(*) FROM public.fact_sources").await,
         4,
         "replay creates no duplicate source rows"
     );
@@ -518,13 +408,10 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     // Nothing was ever created from a tag name: entity count unchanged, no
     // entity for the unmatchable or private names.
     assert_eq!(
-        n(&client, "SELECT COUNT(*) FROM public.entities".into()).await,
+        q(&client, "SELECT COUNT(*) FROM public.entities").await,
         entities_before
     );
-    assert_eq!(
-        n(&client, "SELECT COUNT(*) FROM public.entities WHERE normalized_name IN ('nobody', 'private sidekick')".into()).await,
-        0
-    );
+    assert_eq!(q(&client, "SELECT COUNT(*) FROM public.entities WHERE normalized_name IN ('nobody', 'private sidekick')").await, 0);
 
     drop(client);
     admin_client
