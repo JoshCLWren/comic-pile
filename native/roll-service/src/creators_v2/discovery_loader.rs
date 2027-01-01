@@ -368,5 +368,3 @@ pub(super) async fn load_discoveries(
         },
     ))
 }
-RUST
-echo written
