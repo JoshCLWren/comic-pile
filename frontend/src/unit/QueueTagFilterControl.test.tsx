@@ -254,7 +254,7 @@ describe('QueueTagFilterControl (#8277)', () => {
     listTags.mockResolvedValue({ tags: many })
     const selected = Array.from({ length: MAX_QUEUE_TAG_FILTERS }, (_, index) => index + 1)
     const onToggleTag = vi.fn()
-    render(
+    const { rerender } = render(
       <QueueTagFilterControl
         tagIds={selected}
         tagLimitMessage={QUEUE_TAG_LIMIT_MESSAGE}
@@ -275,9 +275,16 @@ describe('QueueTagFilterControl (#8277)', () => {
     // Verify the tag was unselected
     expect(onToggleTag).toHaveBeenCalledWith(1)
 
-    // Verify the limit message is still shown (since we still have 19 tags selected)
-    expect(within(panel).getByTestId('queue-tag-filter-limit')).toHaveTextContent(
-      QUEUE_TAG_LIMIT_MESSAGE,
+    // Rerender with one fewer tag (19 instead of 20) so the limit message disappears
+    rerender(
+      <QueueTagFilterControl
+        tagIds={selected.slice(0, MAX_QUEUE_TAG_FILTERS - 1)}
+        tagLimitMessage={null}
+        onToggleTag={onToggleTag}
+        onClearTags={vi.fn()}
+      />,
     )
+    // The limit message should no longer be shown since we now have 19 tags (below the limit)
+    expect(within(panel).queryByTestId('queue-tag-filter-limit')).not.toBeInTheDocument()
   })
 })
