@@ -3,7 +3,8 @@
 //! The guard enforces three rules from `docs/DATABASE_DEFAULTS_ADR.md`:
 //! R1 no `json`/`jsonb` data columns, R2 every `*_id`/`*_ids` column is a real
 //! FK, and R3 every FK has an index whose leading columns match. Exemptions
-//! live in the schema as column comments: `external-id` for provider ids and
+//! live in the schema as column comments: `external-id` for provider ids,
+//! `retired-id` for a local id whose target table was removed, and
 //! `legacy: #<issue>` for debt owned by an open issue.
 //!
 //! Test scaffolding only: unwraps may panic loudly in tests, never in handlers.
@@ -121,6 +122,7 @@ pub async fn load_catalog(
 enum Marker {
     None,
     ExternalId,
+    RetiredId,
     Legacy(i64),
     InvalidLegacy,
 }
@@ -129,6 +131,9 @@ fn marker(comment: &str) -> Marker {
     let trimmed = comment.trim();
     if trimmed.starts_with("external-id") {
         return Marker::ExternalId;
+    }
+    if trimmed.starts_with("retired-id") {
+        return Marker::RetiredId;
     }
     if let Some(rest) = trimmed.strip_prefix("legacy:") {
         if let Some(digits) = rest.trim_start().strip_prefix('#') {
@@ -199,7 +204,7 @@ pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> 
                     "{name}: legacy: #{issue} points at a closed issue; remove the exemption"
                 )),
             },
-            Marker::None | Marker::ExternalId => {}
+            Marker::None | Marker::ExternalId | Marker::RetiredId => {}
         }
 
         if is_json(column) && !matches!(column_marker, Marker::Legacy(_)) {
@@ -213,10 +218,13 @@ pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> 
             && !catalog
                 .fk_columns
                 .contains(&(column.table.clone(), column.name.clone()))
-            && !matches!(column_marker, Marker::Legacy(_) | Marker::ExternalId)
+            && !matches!(
+                column_marker,
+                Marker::Legacy(_) | Marker::ExternalId | Marker::RetiredId
+            )
         {
             violations.push(format!(
-                "{name} ({}): id column has no FK, no 'external-id' comment, and no \
+                "{name} ({}): id column has no FK, no 'external-id', 'retired-id', or \
                  'legacy: #<open issue>' comment (R2)",
                 column.type_name
             ));
