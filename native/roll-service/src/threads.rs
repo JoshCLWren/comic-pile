@@ -467,32 +467,35 @@ pub async fn list_threads(
 
             // Grouping, availability and frontier require the evaluated graph before
             // the page can be ordered or sliced.
-            let (user, auth_bytes) = transfer_measure(crate::auth::authenticate_claims(
+            let (user_result, auth_bytes) = transfer_measure(crate::auth::authenticate_claims(
                 &state,
                 &claims,
             ))
             .await;
+            let user = user_result?;
             let user_id = user.id();
-            let (validated, snapshot_bytes) =
+            let (validated_result, snapshot_bytes) =
                 transfer_measure(option_inputs::compact::load_contained(&state, user)).await;
+            let validated = validated_result?;
             let projection = ReadingProjection::build(&validated)?;
             let preauthenticated = Some(user_id);
 
-            let ((_auth, active_count, filtered_count, removed, list_names, rows), page_bytes) =
-                crate::db::transfer::measure(query_page(
-                    &state,
-                    &claims,
-                    preauthenticated,
-                    Some(&projection),
-                    search.as_str(),
-                    sort,
-                    page_size,
-                    cursor.as_ref(),
-                    "active",
-                    browse,
-                    &tags,
-                ))
-                .await;
+            let (query_result, page_bytes) = transfer_measure(query_page(
+                &state,
+                &claims,
+                preauthenticated,
+                Some(&projection),
+                search.as_str(),
+                sort,
+                page_size,
+                cursor.as_ref(),
+                "active",
+                browse,
+                &tags,
+            ))
+            .await;
+            let (_auth, active_count, filtered_count, removed, list_names, rows) =
+                query_result?;
             let mut rows = rows;
             let next_page_token = if rows.len() > page_size as usize {
                 rows.truncate(page_size as usize);
@@ -531,10 +534,11 @@ pub async fn list_threads(
             };
 
             let page = rows.iter().map(|row| row.id).collect();
-            let (facts, facts_bytes) = transfer_measure(
+            let (facts_result, facts_bytes) = transfer_measure(
                 projection.page_facts(&state, user_id, page),
             )
             .await;
+            let facts = facts_result?;
             eprintln!(
                 "THREAD_PHASES sort={sort} auth={auth_bytes}B snapshot={snapshot_bytes}B page={page_bytes}B facts={facts_bytes}B total={}B",
                 auth_bytes + snapshot_bytes + page_bytes + facts_bytes
