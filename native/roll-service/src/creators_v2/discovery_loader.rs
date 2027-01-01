@@ -44,104 +44,32 @@ fn discovery_manual_columns(
 pub(super) fn discovery_aggregate_sql() -> String {
     let normalized_role = normalized_sql_field("role");
     format!(
-        "WITH candidate_issues AS MATERIALIZED (
+        "WITH candidate_issues AS (
             SELECT i.id::bigint AS id, i.status::text AS status,
                    i.thread_id::bigint AS thread_id
             FROM threads t JOIN issues i ON i.thread_id = t.id
             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
                   AND i.thread_id = ANY($2::bigint[])),
-        provider_flag AS MATERIALIZED (
-            SELECT DISTINCT ci.id AS issue_id
-            FROM candidate_issues ci
-            JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
-            JOIN external_identities e ON e.id = m.external_identity_id
-            JOIN comicvine_issue_entities ce
-              ON ce.issue_external_identity_id = m.external_identity_id
-             AND ce.kind = 'person'
-            JOIN comicvine_entities entity
-              ON entity.kind = ce.kind
-             AND entity.comicvine_id = ce.comicvine_id
-            WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
-        identity_evidence AS (
-            SELECT ci.id AS issue_id, m.external_identity_id::bigint AS identity_id
+        provider_credits AS (
+            SELECT ci.id AS issue_id, ce.comicvine_id AS creator_id,
+                   entity.name AS display_name, ce.role AS role
             FROM candidate_issues ci
             JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
             JOIN external_identities e ON e.id = m.external_identity_id
             WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
                   AND e.entity_type = 'issue'
-            UNION ALL
-            SELECT ci.id, catalog.canonical_external_identity_id::bigint
-            FROM candidate_issues ci
-            JOIN issues i ON i.id = ci.id::integer
-            JOIN catalog_issues catalog ON catalog.id = i.catalog_issue_id
-            JOIN external_identities e ON e.id = catalog.canonical_external_identity_id
-            WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'),
-        identity AS (
-            SELECT issue_id, MIN(identity_id) AS identity_id
-            FROM identity_evidence
-            GROUP BY issue_id),
-        grouped AS MATERIALIZED (
-            SELECT ci.id, ci.status, ci.thread_id,
-                   COALESCE(identity.identity_id, -ci.id) AS grp
-            FROM candidate_issues ci
-            LEFT JOIN identity ON identity.issue_id = ci.id),
-        issue_group AS MATERIALIZED (
-            SELECT g.id AS issue_id, g.thread_id, g.grp,
-                   MIN(g.id) OVER (PARTITION BY g.grp) AS canonical_id,
-                   CASE WHEN bool_or(g.status = 'read') OVER (PARTITION BY g.grp)
-                        THEN 'read' ELSE g.status END AS status
-            FROM grouped g),
-        canonical_state AS (
-            SELECT canonical_id, status FROM issue_group WHERE issue_id = canonical_id),
-        raw_ratings AS (
-            SELECT DISTINCT ON (ev.issue_id)
-                   ev.issue_id::bigint AS issue_id, ev.rating, ev.timestamp
-            FROM events ev
-            JOIN candidate_issues ci ON ci.id = ev.issue_id::bigint
-            WHERE ev.user_id = $1 AND ev.type = 'rate'
-                  AND ev.rating IS NOT NULL
-                  AND ev.undone_by_snapshot_id IS NULL
-            ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC),
-        ranked_ratings AS (
-            SELECT ig.canonical_id, r.rating, r.timestamp,
-                   ROW_NUMBER() OVER (
-                       PARTITION BY ig.canonical_id
-                       ORDER BY (r.issue_id <> ig.canonical_id), r.issue_id
-                   ) AS position
-            FROM raw_ratings r
-            JOIN issue_group ig ON ig.issue_id = r.issue_id),
-        effective_rating AS (
-            SELECT canonical_id, rating, timestamp FROM ranked_ratings WHERE position = 1),
-        provider_credits AS (
-            SELECT m.issue_id::bigint AS issue_id,
-                   ce.comicvine_id AS creator_id,
-                   entity.name AS display_name,
-                   ce.role AS role
-            FROM candidate_issues ci
-            JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
-            JOIN external_identities e ON e.id = m.external_identity_id
             JOIN comicvine_issue_entities ce
               ON ce.issue_external_identity_id = m.external_identity_id
              AND ce.kind = 'person'
             JOIN comicvine_entities entity
               ON entity.kind = ce.kind
-             AND entity.comicvine_id = ce.comicvine_id
-            WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
-        manual_input AS (
-            SELECT creator_id, thread_id, display_name, role
-            FROM unnest($3::bigint[], $4::bigint[], $5::text[], $6::text[])
-              AS manual(creator_id, thread_id, display_name, role)),
+             AND entity.comicvine_id = ce.comicvine_id),
         manual_credits AS (
             SELECT ci.id AS issue_id, manual.creator_id,
                    manual.display_name, manual.role
-            FROM manual_input manual
-            JOIN candidate_issues ci ON ci.thread_id = manual.thread_id
-            WHERE NOT EXISTS (
-                SELECT 1 FROM provider_flag flag WHERE flag.issue_id = ci.id)),
-        raw_credits AS (
-            SELECT issue_id, creator_id, display_name, role FROM provider_credits
-            UNION ALL
-            SELECT issue_id, creator_id, display_name, role FROM manual_credits),
+            FROM unnest($3::bigint[], $4::bigint[], $5::text[], $6::text[])
+              AS manual(creator_id, thread_id, display_name, role)
+            JOIN candidate_issues ci ON ci.thread_id = manual.thread_id),
         all_credits AS (
             SELECT issue_id, creator_id, display_name,
                    CASE lower({normalized_role})
@@ -149,13 +77,28 @@ pub(super) fn discovery_aggregate_sql() -> String {
                        WHEN 'penciller' THEN 'penciler'
                        ELSE nullif(lower({normalized_role}), '')
                    END AS normalized_role
-            FROM raw_credits),
-        canonical_credits AS MATERIALIZED (
+            FROM (
+                SELECT issue_id, creator_id, display_name, role FROM provider_credits
+                UNION ALL
+                SELECT issue_id, creator_id, display_name, role FROM manual_credits) sub),
+        canonical_credits AS (
             SELECT ig.canonical_id, ac.creator_id,
                    MIN(ac.display_name) AS display_name,
                    array_remove(array_agg(DISTINCT ac.normalized_role), NULL) AS roles
             FROM all_credits ac
-            JOIN issue_group ig ON ig.issue_id = ac.issue_id
+            JOIN (
+                SELECT ci.id AS issue_id, ci.thread_id,
+                       COALESCE(identity.identity_id, -ci.id) AS grp
+                FROM candidate_issues ci
+                LEFT JOIN (
+                    SELECT ci2.id AS issue_id, MIN(m2.external_identity_id) AS identity_id
+                    FROM candidate_issues ci2
+                    JOIN issue_external_identity_mappings m2 ON m2.issue_id = ci2.id::integer
+                    JOIN external_identities e2 ON e2.id = m2.external_identity_id
+                    WHERE m2.status = 'confirmed' AND e2.provider = 'comicvine'
+                          AND e2.entity_type = 'issue'
+                    GROUP BY ci2.id) identity ON identity.issue_id = ci.id
+            ) ig ON ig.issue_id = ac.issue_id
             GROUP BY ig.canonical_id, ac.creator_id),
         creator_names AS (
             SELECT DISTINCT ON (creator_id) creator_id, display_name
@@ -169,7 +112,7 @@ pub(super) fn discovery_aggregate_sql() -> String {
             GROUP BY cc.creator_id),
         credited_comics AS (
             SELECT cc.creator_id, cc.canonical_id, cc.roles,
-                   cs.status, er.rating, er.timestamp AS rating_timestamp,
+                   s.status, r.rating, r.timestamp AS rating_timestamp,
                    EXISTS (
                        SELECT 1 FROM unnest(cc.roles) AS r(role)
                        WHERE r.role = ANY(ARRAY[
@@ -177,8 +120,13 @@ pub(super) fn discovery_aggregate_sql() -> String {
                        ])
                    ) AS headline
             FROM canonical_credits cc
-            JOIN canonical_state cs ON cs.canonical_id = cc.canonical_id
-            LEFT JOIN effective_rating er ON er.canonical_id = cc.canonical_id),
+            JOIN (
+                SELECT ci.id, ci.status, ci.thread_id
+                FROM candidate_issues ci
+            ) s ON s.id = cc.canonical_id
+            LEFT JOIN events r ON r.issue_id = cc.canonical_id
+                AND r.type = 'rate' AND r.rating IS NOT NULL
+                AND r.undone_by_snapshot_id IS NULL),
         trend_points AS (
             SELECT cc.creator_id,
                    cc.canonical_id,
