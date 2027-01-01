@@ -220,7 +220,7 @@ where
             position: 0,
         });
         if let Ok(rating) = row
-            .try_get::<_, f64>(3)
+            .try_get::<_, f64>(2)
             .or_else(|_| row.try_get::<_, f32>(3).map(f64::from))
         {
             ratings.insert(id, rating);
