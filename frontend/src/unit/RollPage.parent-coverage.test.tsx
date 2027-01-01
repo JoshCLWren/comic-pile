@@ -254,7 +254,7 @@ beforeEach(() => {
     'GET /api/v2/reading-mode': () => ({ data: { bandwidth: null, intent: null, source: null, suggested: false } }),
     'GET /api/v2/tags': () => ({ data: { tags: [] } }),
     'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
-    'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'refresh failed' } }),
+    'POST /api/v2/auth/refresh': () => ({ status: 401, data: { detail: 'refresh failed' } }), 'GET /api/v2/roll/read-next': () => ({ data: { destination: null } }),
   }
   for (const id of [1, 2, 3, 9, 99]) {
     handlers[`PATCH /api/v2/queue-entries/${id}`] = () => (patchFail ? { status: 500, data: { detail: 'reorder failed' } } : { data: {} })
@@ -308,7 +308,6 @@ beforeEach(() => {
     })
     handlers[`POST /api/v2/issues/${issueId}/read-markers`] = () => ({ data: {} })
   }
-  handlers['GET /api/v2/roll/read-next'] = () => ({ data: { destination: null } })
   transport = installReadingListTransport(handlers)
 })
 

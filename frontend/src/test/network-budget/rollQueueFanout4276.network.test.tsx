@@ -461,10 +461,10 @@ describe('#4276 Roll and Queue request budget', () => {
     // freshness guarantee. Keep the row set pinned as-is rather than adding a
     // fetch just to satisfy a count.
     expect(rateRows).toEqual([
+      'GET /api/v2/roll/read-next?rated_issue_id=401 x1',
       'GET /api/v2/roll/tagFilters x1',
       'GET /api/v2/tags?search=physical x1',
       'PATCH /api/v2/issues/401 x1',
-      'GET /api/v2/roll/read-next?rated_issue_id=401 x1',
     ])
     expect(rateRows.some((row) => row.startsWith('GET /api/v2/threads'))).toBe(false)
     expect(rateRows.some((row) => row.includes('threads:batchGet'))).toBe(false)
