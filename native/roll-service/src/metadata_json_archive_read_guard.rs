@@ -262,7 +262,8 @@ fn cfg_test_module_ranges(masked: &[String]) -> Vec<(usize, usize)> {
         let mut depth = 0i32;
         let mut close = None;
         'outer: for m in open_line..masked.len() {
-            for (p, c) in masked[m].chars().enumerate() {
+            let from = if m == open_line { open_pos } else { 0 };
+            for c in masked[m].chars().skip(from) {
                 if c == '{' {
                     depth += 1;
                 } else if c == '}' {
@@ -410,12 +411,13 @@ fn scan_source(text: &str) -> Vec<Hit> {
 /// unmarked reads the guard exists to catch.
 fn is_guard_source(path: &Path) -> bool {
     let src_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let guard_file = src_root.join("metadata_json_archive_read_guard.rs");
     let guard_dir = src_root.join("metadata_json_archive_read_guard");
-    let Some(canon) = path.canonicalize().ok() else {
+    let Ok(canon) = path.canonicalize() else {
         return false;
     };
-    canon == guard_dir.with_extension("rs").canonicalize().unwrap_or(guard_dir.clone())
-        || canon.starts_with(guard_dir.canonicalize().ok().as_deref().unwrap_or(&guard_dir))
+    canon == guard_file.canonicalize().unwrap_or(guard_file)
+        || canon.starts_with(guard_dir.canonicalize().unwrap_or(guard_dir))
 }
 
 /// Scan every production `.rs` file under the crate's `src/` directory.
