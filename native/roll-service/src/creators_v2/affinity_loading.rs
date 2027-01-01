@@ -38,6 +38,8 @@ pub(crate) use scoped::POPULATION_SQL;
 
 #[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod relevance_tests;
 
 pub use super::tag_features::{AffinityTag, AffinityTagSource};
 
