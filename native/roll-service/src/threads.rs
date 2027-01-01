@@ -539,10 +539,18 @@ pub async fn list_threads(
             )
             .await;
             let facts = facts_result?;
-            eprintln!(
-                "THREAD_PHASES sort={sort} auth={auth_bytes}B snapshot={snapshot_bytes}B page={page_bytes}B facts={facts_bytes}B total={}B",
-                auth_bytes + snapshot_bytes + page_bytes + facts_bytes
-            );
+            let _ = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("/tmp/opencode/thread_phases.txt")
+                .and_then(|mut file| {
+                    use std::io::Write;
+                    writeln!(
+                        file,
+                        "THREAD_PHASES sort={sort} auth={auth_bytes}B snapshot={snapshot_bytes}B page={page_bytes}B facts={facts_bytes}B total={}B",
+                        auth_bytes + snapshot_bytes + page_bytes + facts_bytes
+                    )
+                });
             let threads: Vec<ThreadListItem> = rows
                 .into_iter()
                 .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
