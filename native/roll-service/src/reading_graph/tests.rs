@@ -321,7 +321,7 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     frontier_audit_fixture(&state).await;
     let before = dependency_count(&state).await;
 
-    let (response, bytes) = test_support::measure_wire(reading_graph(
+    let (response, bytes) = measure_wire(reading_graph(
         State(state.clone()),
         AuthenticatedUser::for_test(9101),
     ))
@@ -349,7 +349,7 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     // An independent reader's library is untouched: their own NULL-origin
     // edge is enforced for that reader. The source is read, so the frontier
     // is eligible (not protected by an unsatisfied constraint, not a gap).
-    let (other, bytes) = test_support::measure_wire(reading_graph(
+    let (other, bytes) = measure_wire(reading_graph(
         State(state.clone()),
         AuthenticatedUser::for_test(9102),
     ))
