@@ -247,9 +247,10 @@ async fn filters_and_sort_variants_stay_within_wire_budget() {
         let page = library.get(path).await;
         assert_eq!(page.status, StatusCode::OK, "{path}: {:?}", page.body);
         eprintln!(
-            "#8386 DEBUG {path}: threads={} wire={}",
+            "#8386 DEBUG {path}: threads={} wire={} body_len={}",
             page.body["threads"].as_array().expect("threads").len(),
-            page.wire_bytes
+            page.wire_bytes,
+            serde_json::to_string(&page.body).unwrap().len()
         );
         assert_wire_budget(path, page.wire_bytes);
         assert!(
