@@ -402,8 +402,7 @@ async fn stored_issue_identity(
     external_url: Option<&str>,
     metadata: &Value,
 ) -> Result<Option<(i32, bool)>, ApiError> {
-    // metadata-json-archive-read: the roster sync compares the stored archive payload against the incoming roster patch before writing (#6660 merge decision)
-    let row = tx
+    let row = tx // metadata-json-archive-read: the roster sync compares the stored archive payload against the incoming roster patch before writing (#6660 merge decision)
         .query_opt(
             "SELECT id, \
                     old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2) \

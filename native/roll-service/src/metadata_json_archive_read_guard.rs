@@ -266,9 +266,9 @@ fn cfg_test_module_ranges(masked: &[String]) -> Vec<(usize, usize)> {
         };
         let mut depth = 0i32;
         let mut close = None;
-        'outer: for m in open_line..masked.len() {
+        'outer: for (m, line) in masked.iter().enumerate().skip(open_line) {
             let from = if m == open_line { open_pos } else { 0 };
-            for c in masked[m].chars().skip(from) {
+            for c in line.chars().skip(from) {
                 if c == '{' {
                     depth += 1;
                 } else if c == '}' {
