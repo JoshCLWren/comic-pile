@@ -63,7 +63,11 @@ async fn report(client: &Client) -> String {
 }
 
 async fn rid(client: &Client, cond: String) -> i64 {
-    id_of(client, format!("SELECT id FROM public.fact_tag_copy_reviews WHERE {cond}")).await
+    id_of(
+        client,
+        format!("SELECT id FROM public.fact_tag_copy_reviews WHERE {cond}"),
+    )
+    .await
 }
 
 async fn copy(
@@ -102,6 +106,30 @@ async fn tag_state(client: &Client) -> String {
         .expect("assignments state")
         .get(0);
     format!("{tags} {assignments}")
+}
+
+async fn user(client: &Client, username: &str, is_admin: bool) -> i32 {
+    id_of(
+        client,
+        format!(
+            "INSERT INTO public.users (username, is_admin) \
+             VALUES ('{username}', {is_admin}) RETURNING id"
+        ),
+    )
+    .await as i32
+}
+
+async fn identity(client: &Client, entity_type: &str, external_id: &str) -> i32 {
+    id_of(
+        client,
+        format!(
+            "INSERT INTO public.external_identities \
+             (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+             VALUES ('comicvine', '{entity_type}', '{external_id}', '{{}}'::json, \
+                     now(), now()) RETURNING id"
+        ),
+    )
+    .await as i32
 }
 
 async fn entity(client: &Client, kind: &str, name: &str) -> i64 {
@@ -161,46 +189,25 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     let mut client = connect(&temp_url).await.expect("connect temp db");
     run(&mut client).await.expect("run migrations");
 
-    // Applying the migration copies nothing: the report and its candidates
-    // start empty and no GCD fact source exists.
+    // Applying the migration copies nothing: report, candidates and GCD
+    // fact sources all start empty.
     assert_eq!(
-        n(&client, "SELECT COUNT(*) FROM public.fact_tag_copy_reviews".into()).await,
-        0
-    );
-    assert_eq!(
-        n(&client, "SELECT COUNT(*) FROM public.fact_tag_copy_review_candidates".into()).await,
-        0
-    );
-    assert_eq!(
-        n(&client, "SELECT COUNT(*) FROM public.fact_sources WHERE source_kind = 'gcd'".into())
-            .await,
-        0
+        n(
+            &client,
+            "SELECT (SELECT COUNT(*) FROM public.fact_tag_copy_reviews) \
+         + (SELECT COUNT(*) FROM public.fact_tag_copy_review_candidates) \
+         + (SELECT COUNT(*) FROM public.fact_sources WHERE source_kind = 'gcd')"
+                .into()
+        )
+        .await,
+        0,
+        "applying the migration copies no data"
     );
 
-    let admin_user: i32 = id_of(
-        &client,
-        "INSERT INTO public.users (username, is_admin) VALUES ('facts_admin', true) \
-         RETURNING id"
-            .into(),
-    )
-    .await as i32;
-    let reader_user: i32 = id_of(
-        &client,
-        "INSERT INTO public.users (username, is_admin) VALUES ('facts_reader', false) \
-         RETURNING id"
-            .into(),
-    )
-    .await as i32;
+    let admin_user = user(&client, "facts_admin", true).await;
+    let reader_user = user(&client, "facts_reader", false).await;
 
-    let series_identity: i32 = id_of(
-        &client,
-        "INSERT INTO public.external_identities \
-         (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-         VALUES ('comicvine', 'series', '4050-800', '{}'::json, now(), now()) \
-         RETURNING id"
-            .into(),
-    )
-    .await as i32;
+    let series_identity = identity(&client, "series", "4050-800").await;
     let series_id = id_of(
         &client,
         format!(
@@ -212,25 +219,18 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     .await;
     let mut catalog_issue_ids = Vec::new();
     for external in ["4000-801", "4000-802"] {
-        let identity: i32 = id_of(
-            &client,
-            format!(
-                "INSERT INTO public.external_identities \
-                 (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-                 VALUES ('comicvine', 'issue', '{external}', '{{}}'::json, now(), now()) \
-                 RETURNING id"
-            ),
-        )
-        .await as i32;
-        catalog_issue_ids.push(id_of(
-            &client,
-            format!(
-                "INSERT INTO public.catalog_issues \
+        let identity = identity(&client, "issue", external).await;
+        catalog_issue_ids.push(
+            id_of(
+                &client,
+                format!(
+                    "INSERT INTO public.catalog_issues \
                  (canonical_external_identity_id, catalog_series_id, created_at, updated_at) \
                  VALUES ({identity}, {series_id}, now(), now()) RETURNING id"
-            ),
-        )
-        .await);
+                ),
+            )
+            .await,
+        );
     }
     // The two id sequences are independent, so catalog series and catalog
     // issue ids can share a number; never compare them for equality.
@@ -270,21 +270,30 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     )
     .await as i32;
     let mut issue_ids = Vec::new();
-    for (number, position, catalog) in [("1", 0, Some(catalog_a)), ("2", 1, Some(catalog_b)), ("3", 2, None)] {
+    for (number, position, catalog) in [
+        ("1", 0, Some(catalog_a)),
+        ("2", 1, Some(catalog_b)),
+        ("3", 2, None),
+    ] {
         let catalog_sql = catalog.map(|id| id.to_string()).unwrap_or("NULL".into());
-        issue_ids.push(id_of(
-            &client,
-            format!(
-                "INSERT INTO public.issues \
+        issue_ids.push(
+            id_of(
+                &client,
+                format!(
+                    "INSERT INTO public.issues \
                  (thread_id, issue_number, status, position, catalog_issue_id, created_at) \
                  VALUES ({thread_id}, '{number}', 'unread', {position}, {catalog_sql}, now()) \
                  RETURNING id"
-            ),
-        )
-        .await);
+                ),
+            )
+            .await,
+        );
     }
-    let (issue_a, issue_b, issue_unmapped) =
-        (issue_ids[0] as i32, issue_ids[1] as i32, issue_ids[2] as i32);
+    let (issue_a, issue_b, issue_unmapped) = (
+        issue_ids[0] as i32,
+        issue_ids[1] as i32,
+        issue_ids[2] as i32,
+    );
 
     // Global tags on issue A: three copyable kinds, one ambiguous name.
     let hero_tag = tag(&client, "character:Unique Hero", "global", None).await;
@@ -296,8 +305,13 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     let nobody_tag = tag(&client, "character:Nobody", "global", None).await;
     let empty_tag = tag(&client, "character:", "global", None).await;
     // A private tag is reader organization, never catalog metadata.
-    let private_tag =
-        tag(&client, "character:Private Sidekick", "private", Some(reader_user)).await;
+    let private_tag = tag(
+        &client,
+        "character:Private Sidekick",
+        "private",
+        Some(reader_user),
+    )
+    .await;
 
     assign(&client, hero_tag, Some(issue_a), None).await;
     assign(&client, team_tag, Some(issue_a), None).await;
@@ -317,65 +331,41 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     review(&client).await;
     assert_eq!(
         report(&client).await,
-        "arc:Big Arc=missing_gcd_provenance|character:=empty_name|\
-         character:Ace=ambiguous_name|character:Nobody=no_catalog_subject|\
-         character:Nobody=no_entity_match|character:Private Sidekick=private_tag|\
-         character:Series Arc=missing_gcd_provenance|\
-         character:Unique Hero=missing_gcd_provenance|\
-         character:Veteran=already_in_facts|team:Defenders=missing_gcd_provenance",
+        "arc:Big Arc=missing_gcd_provenance|character:=empty_name|character:Ace=ambiguous_name|character:Nobody=no_catalog_subject|character:Nobody=no_entity_match|character:Private Sidekick=private_tag|character:Series Arc=missing_gcd_provenance|character:Unique Hero=missing_gcd_provenance|character:Veteran=already_in_facts|team:Defenders=missing_gcd_provenance",
         "every namespaced tag assignment is reported with its skip reason"
     );
 
     // The ambiguous name lists both candidate entities and merges nothing.
     let ace_review = rid(&client, "tag_name = 'character:Ace'".into()).await;
     assert_eq!(
-        n(
-            &client,
-            format!(
-                "SELECT COUNT(*) FROM public.fact_tag_copy_review_candidates \
-                 WHERE review_id = {ace_review}"
-            )
-        )
-        .await,
+        n(&client, format!("SELECT COUNT(*) FROM public.fact_tag_copy_review_candidates WHERE review_id = {ace_review}")).await,
         2,
         "both same-name entities are reported as candidates"
     );
     assert_eq!(
-        n(
-            &client,
-            "SELECT COUNT(*) FROM public.entities WHERE kind = 'character' \
-             AND normalized_name = 'ace'"
-                .into()
-        )
-        .await,
+        n(&client, "SELECT COUNT(*) FROM public.entities WHERE kind = 'character' AND normalized_name = 'ace'".into()).await,
         2,
         "an ambiguous name never merges two entities"
     );
 
     let hero_review = rid(
         &client,
-        format!(
-            "tag_name = 'character:Unique Hero' \
-             AND subject_catalog_issue_id = {catalog_a}"
-        ),
+        format!("tag_name = 'character:Unique Hero' AND subject_catalog_issue_id = {catalog_a}"),
     )
     .await;
     let team_review = rid(
         &client,
-        format!("tag_name = 'team:Defenders' AND subject_catalog_issue_id = {catalog_a}").into(),
+        format!("tag_name = 'team:Defenders' AND subject_catalog_issue_id = {catalog_a}"),
     )
     .await;
     let arc_review = rid(
         &client,
-        format!("tag_name = 'arc:Big Arc' AND subject_catalog_issue_id = {catalog_a}").into(),
+        format!("tag_name = 'arc:Big Arc' AND subject_catalog_issue_id = {catalog_a}"),
     )
     .await;
     let series_arc_review = rid(
         &client,
-        format!(
-            "tag_name = 'character:Series Arc' \
-             AND subject_catalog_series_id = {series_id}"
-        ),
+        format!("tag_name = 'character:Series Arc' AND subject_catalog_series_id = {series_id}"),
     )
     .await;
     let private_review = rid(&client, "tag_name = 'character:Private Sidekick'".into()).await;
@@ -401,39 +391,45 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     // The admin records established GCD keys, including on rows that must
     // stay uncopyable: an annotation never forces readiness.
     let refs = [
-        (hero_review, "gcd:character:unique-hero", unique_hero, "character", false),
-        (team_review, "gcd:team:defenders", defenders_team, "team", false),
-        (arc_review, "gcd:story-arc:big-arc", big_arc, "story_arc", false),
-        (series_arc_review, "gcd:character:series-arc", series_arc, "character", true),
+        (
+            hero_review,
+            "gcd:character:unique-hero",
+            unique_hero,
+            "character",
+            false,
+        ),
+        (
+            team_review,
+            "gcd:team:defenders",
+            defenders_team,
+            "team",
+            false,
+        ),
+        (
+            arc_review,
+            "gcd:story-arc:big-arc",
+            big_arc,
+            "story_arc",
+            false,
+        ),
+        (
+            series_arc_review,
+            "gcd:character:series-arc",
+            series_arc,
+            "character",
+            true,
+        ),
     ];
     for (review_id, reference, _, _, _) in &refs {
-        exec(
-            &client,
-            format!(
-                "UPDATE public.fact_tag_copy_reviews SET gcd_source_ref = '{reference}' \
-                 WHERE id = {review_id}"
-            ),
-        )
-        .await;
+        exec(&client, format!("UPDATE public.fact_tag_copy_reviews SET gcd_source_ref = '{reference}' WHERE id = {review_id}")).await;
     }
     for name in ["character:Veteran", "character:Nobody", "character:"] {
-        exec(
-            &client,
-            format!(
-                "UPDATE public.fact_tag_copy_reviews SET gcd_source_ref = 'gcd:unused' \
-                 WHERE tag_name = '{name}'"
-            ),
-        )
-        .await;
+        exec(&client, format!("UPDATE public.fact_tag_copy_reviews SET gcd_source_ref = 'gcd:unused' WHERE tag_name = '{name}'")).await;
     }
     review(&client).await;
     assert_eq!(
         report(&client).await,
-        "arc:Big Arc=ready|character:=empty_name|character:Ace=ambiguous_name|\
-         character:Nobody=no_catalog_subject|character:Nobody=no_entity_match|\
-         character:Private Sidekick=private_tag|character:Series Arc=ready|\
-         character:Unique Hero=ready|character:Veteran=already_in_facts|\
-         team:Defenders=ready",
+        "arc:Big Arc=ready|character:=empty_name|character:Ace=ambiguous_name|character:Nobody=no_catalog_subject|character:Nobody=no_entity_match|character:Private Sidekick=private_tag|character:Series Arc=ready|character:Unique Hero=ready|character:Veteran=already_in_facts|team:Defenders=ready",
         "only annotated, unambiguous, same-kind, global, subject-mapped rows are ready"
     );
 
@@ -449,28 +445,12 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
             format!("subject_catalog_issue_id = {catalog_a}")
         };
         assert_eq!(
-            n(
-                &client,
-                format!(
-                    "SELECT COUNT(*) FROM public.facts WHERE id = {fact_id} \
-                     AND fact_kind = '{kind}' AND role IS NULL AND entity_id = {expected_entity} \
-                     AND {subject_cond}"
-                )
-            )
-            .await,
+            n(&client, format!("SELECT COUNT(*) FROM public.facts WHERE id = {fact_id} AND fact_kind = '{kind}' AND role IS NULL AND entity_id = {expected_entity} AND {subject_cond}")).await,
             1,
             "fact {fact_id} is the reviewed role-less {kind} fact on its catalog subject"
         );
         assert_eq!(
-            n(
-                &client,
-                format!(
-                    "SELECT COUNT(*) FROM public.fact_sources WHERE fact_id = {fact_id} \
-                     AND source_kind = 'gcd' AND gcd_source_ref = '{reference}' \
-                     AND source_record_ref = '{reference}'"
-                )
-            )
-            .await,
+            n(&client, format!("SELECT COUNT(*) FROM public.fact_sources WHERE fact_id = {fact_id} AND source_kind = 'gcd' AND gcd_source_ref = '{reference}' AND source_record_ref = '{reference}'")).await,
             1,
             "fact {fact_id} keeps the established GCD provenance"
         );
@@ -480,8 +460,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
         n(
             &client,
             format!(
-                "SELECT COUNT(*) FROM public.facts WHERE subject_catalog_issue_id = \
-                 {catalog_a}"
+                "SELECT COUNT(*) FROM public.facts WHERE subject_catalog_issue_id = {catalog_a}"
             )
         )
         .await,
@@ -502,11 +481,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
     review(&client).await;
     assert_eq!(
         report(&client).await,
-        "arc:Big Arc=copied|character:=empty_name|character:Ace=ambiguous_name|\
-         character:Nobody=no_catalog_subject|character:Nobody=no_entity_match|\
-         character:Private Sidekick=private_tag|character:Series Arc=copied|\
-         character:Unique Hero=copied|character:Veteran=already_in_facts|\
-         team:Defenders=copied"
+        "arc:Big Arc=copied|character:=empty_name|character:Ace=ambiguous_name|character:Nobody=no_catalog_subject|character:Nobody=no_entity_match|character:Private Sidekick=private_tag|character:Series Arc=copied|character:Unique Hero=copied|character:Veteran=already_in_facts|team:Defenders=copied"
     );
     review(&client).await;
     assert_eq!(
@@ -515,9 +490,14 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
         "re-run creates no duplicate facts"
     );
     assert_eq!(
-        copy(&client, hero_review, admin_user, "gcd:character:unique-hero")
-            .await
-            .expect("replayed copy"),
+        copy(
+            &client,
+            hero_review,
+            admin_user,
+            "gcd:character:unique-hero"
+        )
+        .await
+        .expect("replayed copy"),
         copied_facts[0],
         "replay returns the same fact"
     );
@@ -542,13 +522,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
         entities_before
     );
     assert_eq!(
-        n(
-            &client,
-            "SELECT COUNT(*) FROM public.entities WHERE normalized_name IN \
-             ('nobody', 'private sidekick')"
-                .into()
-        )
-        .await,
+        n(&client, "SELECT COUNT(*) FROM public.entities WHERE normalized_name IN ('nobody', 'private sidekick')".into()).await,
         0
     );
 
