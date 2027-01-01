@@ -34,8 +34,6 @@ interface UseRollRatingParams {
    * retained in the post-rate notice instead of being fetched again (#6111).
    */
   coverUrl?: string | null
-  /** Canonical issue id paired with `coverUrl` for shared-cache publication. */
-  issueId?: number | null
 }
 /**
  * Owns the retained rating feature: entering the rating view from a roll,
@@ -50,7 +48,6 @@ export function useRollRating({
   pendingSelection,
   rollPool,
   coverUrl,
-  issueId,
 }: UseRollRatingParams) {
   // The liked line is only used while a rating is open, so the read starts with
   // the rating panel instead of on Roll's mount (#4276).
@@ -264,6 +261,7 @@ export function useRollRating({
             coverUrl,
             issueId,
             threadId: activeRatingThread!.id,
+            undoSnapshotId: rateResponse?.undo_snapshot_id ?? null,
           })
           suppressPendingAutoOpenRef.current = true
           setIsRolling(false)
@@ -381,7 +379,8 @@ export function useRollRating({
         title: activeRatingThread.title,
         issueNumber: activeRatingThread.next_issue_number ?? activeRatingThread.issue_number ?? '',
         rating: pickedRating,
-        coverUrl, issueId, threadId: activeRatingThread.id,
+        // Exact rated issue: Read Next (#8337) resolves from this id.
+        coverUrl, issueId: ratedIssueId, threadId: activeRatingThread.id,
         undoSnapshotId: rateResponse?.undo_snapshot_id ?? null,
       })
       setIsRolling(false)
