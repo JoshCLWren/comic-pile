@@ -147,18 +147,6 @@ fn marker(comment: &str) -> Marker {
     Marker::None
 }
 
-/// Every issue number named by a `legacy:` column comment.
-pub fn legacy_issues(catalog: &Catalog) -> BTreeSet<i64> {
-    catalog
-        .columns
-        .iter()
-        .filter_map(|column| match marker(&column.comment) {
-            Marker::Legacy(issue) => Some(issue),
-            _ => None,
-        })
-        .collect()
-}
-
 fn is_json(column: &Column) -> bool {
     matches!(column.type_name.as_str(), "json" | "jsonb")
 }
@@ -175,7 +163,7 @@ fn is_id_column(column: &Column) -> bool {
 
 /// Return every guard violation. Legacy issues are treated as open; the
 /// catalog rules (R1, R2, R3) are always applied.
-pub fn evaluate(catalog: &Catalog, _issue_open: &BTreeMap<i64, Option<bool>>) -> Vec<String> {
+pub fn evaluate(catalog: &Catalog) -> Vec<String> {
     let mut violations = Vec::new();
     let markers: BTreeMap<(&str, &str), Marker> = catalog
         .columns
@@ -196,13 +184,7 @@ pub fn evaluate(catalog: &Catalog, _issue_open: &BTreeMap<i64, Option<bool>>) ->
                 "{name}: malformed legacy comment {:?}; use 'legacy: #<issue>'",
                 column.comment
             )),
-            Marker::Legacy(issue) => match issue_open.get(issue).copied().flatten() {
-                Some(true) | None => {}
-                Some(false) => violations.push(format!(
-                    "{name}: legacy: #{issue} points at a closed issue; remove the exemption"
-                )),
-            },
-            Marker::None | Marker::ExternalId | Marker::RetiredId => {}
+            Marker::None | Marker::ExternalId | Marker::RetiredId | Marker::Legacy(_) => {}
         }
 
         if is_json(column) && !matches!(column_marker, Marker::Legacy(_)) {

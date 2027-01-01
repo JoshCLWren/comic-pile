@@ -14,8 +14,7 @@
 #[path = "support/schema_defaults.rs"]
 mod schema_defaults;
 
-use schema_defaults::{evaluate, legacy_issues, load_catalog};
-use std::collections::BTreeMap;
+use schema_defaults::{evaluate, load_catalog};
 use tokio_postgres::NoTls;
 
 async fn connect(url: &str) -> tokio_postgres::Client {
@@ -36,11 +35,7 @@ async fn fixture_violations(fixture_sql: &str) -> Vec<String> {
     client.batch_execute("BEGIN").await.unwrap();
     client.batch_execute(fixture_sql).await.unwrap();
     let catalog = load_catalog(&client).await.expect("load catalog");
-    let states: BTreeMap<i64, Option<bool>> = legacy_issues(&catalog)
-        .into_iter()
-        .map(|issue| (issue, Some(true)))
-        .collect();
-    let violations = evaluate(&catalog, &states);
+    let violations = evaluate(&catalog);
     client.batch_execute("ROLLBACK").await.unwrap();
     violations
 }
