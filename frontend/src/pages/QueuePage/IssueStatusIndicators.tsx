@@ -3,15 +3,19 @@ import type { Issue, IssueDependenciesResponse } from '../../types'
 import { getDependencyTooltip } from '../../utils/dependencyHelpers'
 import Tooltip from '../../components/Tooltip'
 
-/** Read/unread state as an icon plus text, never color or emoji alone. */
-export function IssueReadState({ issue }: { issue: Issue }) {
+/**
+ * Read/unread state as an icon plus text, never color or emoji alone.
+ * Control surfaces that already provide an accessible state name may request
+ * the icon alone so the same state is not repeated as visible text (#8278).
+ */
+export function IssueReadState({ issue, showLabel = true }: { issue: Issue; showLabel?: boolean }) {
   const isRead = issue.status === 'read'
   const Icon = isRead ? CheckCircleIcon : BookOpenIcon
 
   return (
     <span className="inline-flex items-center gap-1 text-[10px] text-[var(--theme-text-muted)]">
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {isRead ? 'Read' : 'Unread'}
+      {showLabel && (isRead ? 'Read' : 'Unread')}
     </span>
   )
 }
