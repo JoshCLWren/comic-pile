@@ -1,28 +1,47 @@
 -- #8401: Constrain archived recommendation-context candidate-weight ids with history-preserving FKs
-
--- Add a history-preserving foreign key from `candidate_id` to `public.threads(id)` following the existing archive pattern:
--- preserve the archive weight row when its thread is deleted, nulling only the dead link; relax `NOT NULL` only if required.
+--
+-- Add a history-preserving foreign key from `candidate_id` to `public.threads(id)`
+-- following the existing archive pattern: preserve the archive weight row when its
+-- thread is deleted, nulling only the dead link. Relax `NOT NULL` on `candidate_id`
+-- so ON DELETE SET NULL can actually clear dead links.
 
 -- Steps:
--- 1. Remove the legacy comment on candidate_id
--- 2. Drop existing foreign key constraint (if any)
--- 3. Add new foreign key with ON DELETE SET NULL
--- 4. Add leading-column index on candidate_id
--- 5. Document the change
+-- 1. Null existing archive rows whose `candidate_id` points at a deleted thread,
+--    documenting how many were nulled.
+-- 2. Remove the legacy comment on candidate_id.
+-- 3. Relax `NOT NULL` on candidate_id so SET NULL can clear dead links.
+-- 4. Drop any existing foreign key constraint (if any).
+-- 5. Add new foreign key with ON DELETE SET NULL.
+-- 6. Add leading-column index on candidate_id.
+-- 7. Document the change.
 
 -- This migration is idempotent and can be re-run safely.
 
 DO $$
+DECLARE
+    v_dead_candidate bigint;
 BEGIN
-    -- Remove legacy comment
+    -- 1. Null dangling links: archive rows whose referenced thread no longer exists.
+    --    The archive weight row is kept; only the dead link is dropped.
+    UPDATE public.reader_history_event_recommendation_context_candidate_weights cw
+       SET candidate_id = NULL
+     WHERE cw.candidate_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = cw.candidate_id);
+    GET DIAGNOSTICS v_dead_candidate = ROW_COUNT;
+
+    -- 2. Remove legacy comment on candidate_id.
     EXECUTE $$COMMENT ON COLUMN public.reader_history_event_recommendation_context_candidate_weights.candidate_id IS NULL$$;
 
-    -- Check if foreign key constraint exists and drop it
+    -- 3. Relax NOT NULL so ON DELETE SET NULL can clear the dead link.
+    ALTER TABLE public.reader_history_event_recommendation_context_candidate_weights
+        ALTER COLUMN candidate_id DROP NOT NULL;
+
+    -- 4. Drop existing foreign key constraint (if any).
     IF EXISTS (
-        SELECT 1 
+        SELECT 1
         FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu 
-          ON tc.constraint_name = kcu.constraint_name 
+        JOIN information_schema.key_column_usage kcu
+          ON tc.constraint_name = kcu.constraint_name
          AND tc.table_name = kcu.table_name
         WHERE tc.constraint_type = 'FOREIGN KEY'
           AND tc.table_name = 'reader_history_event_recommendation_context_candidate_weights'
@@ -32,15 +51,16 @@ BEGIN
         DROP CONSTRAINT reader_history_event_rec_ctx_cw_candidate_fkey;
     END IF;
 
-    -- Add new foreign key with ON DELETE SET NULL
+    -- 5. Add new foreign key with ON DELETE SET NULL.
     ALTER TABLE public.reader_history_event_recommendation_context_candidate_weights
     ADD CONSTRAINT reader_history_event_rec_ctx_cw_candidate_fkey
         FOREIGN KEY (candidate_id) REFERENCES public.threads(id)
         ON DELETE SET NULL;
 
-    -- Add leading-column index on candidate_id
+    -- 6. Add leading-column index on candidate_id.
     CREATE INDEX IF NOT EXISTS ix_reader_history_event_rec_ctx_cw_candidate
         ON public.reader_history_event_recommendation_context_candidate_weights USING btree (candidate_id);
 
-    RAISE NOTICE 'Added history-preserving FK on candidate_id with ON DELETE SET NULL and index';
+    RAISE NOTICE 'reader_history_event_recommendation_context_candidate_weights: nulled % dead candidate_id links; added ON DELETE SET NULL FK and leading index',
+        v_dead_candidate;
 END $$;
