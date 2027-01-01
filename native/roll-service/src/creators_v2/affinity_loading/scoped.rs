@@ -90,7 +90,7 @@ pub(crate) const POPULATION_SQL: &str = "WITH target_identity AS (
         UNION
         SELECT lr.issue_id, lr.thread_id, lr.status
         FROM latest_rating lr)
-    SELECT c.id::bigint, c.thread_id::bigint,
+    SELECT c.id::bigint,
            (CASE WHEN btrim(lower(c.status)) = 'read' THEN 1
                  WHEN btrim(lower(c.status)) = 'unread' THEN 2
                  ELSE 0 END)::smallint,
@@ -208,12 +208,12 @@ where
         let id: i64 = row.get(0);
         issues.push(OwnedIssue {
             id,
-            status: match row.get::<_, i16>(2) {
+            status: match row.get::<_, i16>(1) {
                 1 => "read".to_string(),
                 2 => "unread".to_string(),
                 _ => "unknown".to_string(),
             },
-            thread_id: row.get(1),
+            thread_id: 0,
             issue_number: String::new(),
             thread_title: String::new(),
             queue_position: 0,
