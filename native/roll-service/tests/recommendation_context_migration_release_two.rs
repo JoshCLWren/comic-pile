@@ -476,11 +476,6 @@ async fn release_two_guard_refuses_untyped_non_null_context() {
     .await
     .unwrap();
 
-    // Simulate the pre-drop shape: a non-null JSON value with no typed row.
-    tx.execute("GRANT ALL ON SCHEMA public TO comicpile", &[])
-        .await
-        .unwrap();
-
     let user_id: i32 = tx
         .query_one(
             "INSERT INTO users (username, email, password_hash) \
@@ -568,13 +563,7 @@ async fn release_two_archive_refuses_when_archive_has_orphan_json() {
 
     // Simulate the pre-drop shape in archive: a non-null JSON value with no typed row.
     tx.execute(
-        "ALTER TABLE public.events ADD COLUMN recommendation_context json",
-        &[],
-    )
-    .await
-    .unwrap();
-    tx.execute(
-        "ALTER TABLE public.reader_history_events_archive ADD COLUMN recommendation_context json",
+        "GRANT ALL ON SCHEMA public TO comicpile",
         &[],
     )
     .await
