@@ -380,15 +380,6 @@ pub(crate) async fn refresh_blocked_from_tracking(
     write_blocked_threads_tracking(tx, user_id, &blocked).await
 }
 
-async fn write_blocked_threads(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    blocked: &[i32],
-) -> Result<(), ApiError> {
-    let _ = write_blocked_threads_tracking(tx, user_id, blocked).await?;
-    Ok(())
-}
-
 /// One flipped `is_blocked` row: thread id and the stored pre-action value.
 /// The write only touches rows whose flag differs from the canonical answer,
 /// so the pre value is exactly the negation of the returned post value; it is
