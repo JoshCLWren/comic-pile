@@ -36,7 +36,7 @@ async fn reader_history_events_archive_columns_have_no_legacy_7598_marker() {
                  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
                  JOIN pg_attribute a ON a.attrelid = c.oid \
                  WHERE n.nspname = $1 AND c.relname = $2 AND a.attname = $3",
-                &["public", &table, &column],
+                &[&"public", table, column],
             )
             .await
             .unwrap()
