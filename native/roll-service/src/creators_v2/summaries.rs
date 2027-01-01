@@ -231,6 +231,7 @@ pub(super) async fn apply_manual_credits(
     wanted: &HashSet<i64>,
     agg: &mut HashMap<i64, CreatorSummaryAgg>,
 ) -> Result<(), ApiError> {
+    eprintln!("DEBUG MANUAL names");
     let rows = connection
         .query(MANUAL_CREDIT_ROWS, &[&user_id])
         .await
@@ -262,6 +263,7 @@ pub(super) async fn apply_manual_credits(
         return Ok(());
     }
     let wanted_threads: Vec<i64> = thread_credits.keys().copied().collect();
+    eprintln!("DEBUG MANUAL issues n={}", wanted_threads.len());
     // Issues in the manual-credited threads, with thread id and status.
     let issues = connection
         .query(
