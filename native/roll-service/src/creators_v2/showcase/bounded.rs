@@ -1,5 +1,4 @@
 #!/usr/bin/env -S bash -c 'cat > /home/runner/work/comic-pile/comic-pile/native/roll-service/src/creators_v2/showcase/bounded.rs << 'EOF'
-#!/usr/bin/env -S bash -c 'cat > /home/runner/work/comic-pile/comic-pile/native/roll-service/src/creators_v2/showcase/bounded.rs << 'EOF'
 ! Set-based bounded reads for the creator showcase (#8355).
 # The exhibition used to load the reader's whole library (every issue,
 # credit and rating) and rank it in Rust. These statements mirror the
@@ -176,7 +175,7 @@ use std::collections::HashMap;
 !              SELECT DISTINCT ON (ev.issue_id) ev.issue_id::bigint AS issue_id, \
 !                     ev.rating::float8 AS rating \
 !              FROM events ev JOIN groups g ON g.id = ev.issue_id \
-!              WHERE ev.user_id = $1 AND ev.type = 'rate' AND ev.issue_id IS NOT NULL \
+!              WHERE ev.user_id = $1 AND ev.type = 'rate' AND ev.issue_id IS not NULL \
 !                    AND ev.rating IS NOT NULL AND ev.undone_by_snapshot_id IS NULL \
 !              ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC), \
 !          group_rating AS (\
@@ -310,7 +309,7 @@ use std::collections::HashMap;
 #             qualifying_sql_prefix()
 #         )
 #     }
-! }
+# }
 ! 
 ! /// Scene candidates for one batch: qualifying rated canonical issues with
 ! /// a usable cover, deduped by normalized display URL within the creator
@@ -327,7 +326,7 @@ use std::collections::HashMap;
 #                     l.thread_id AS thread_id, l.thread_title AS thread_title, \
 #                     btrim(mapping.cover_url, E' \\t\\n\\r\\f' || chr(11)) AS cover_url, \
 #                     substring(sha256(convert_to(($3::bigint)::text || ':issue:' || \
-#                                c.canonical_id::text, 'UTF8')) FROM 1 FOR 8) AS tie_key \
+#                               c.canonical_id::text, 'UTF8')) FROM 1 FOR 8) AS tie_key \
 #             FROM qualifying_pairs p \
 #             JOIN group_rating gr ON gr.grp = p.grp \
 #             JOIN canonical c ON c.grp = p.grp \
@@ -385,7 +384,7 @@ use std::collections::HashMap;
 #             connection: &C,
 #             user_id: i32,
 #             ) -> Result<Vec<i64>, ApiError>
-!             where
+#             where
 #             C: tokio_postgres::GenericClient + Sync,
 #             {
 #             let rows = connection
