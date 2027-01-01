@@ -5,6 +5,7 @@ use crate::{
     },
     reading_inputs::{CoreReadingInputs, ReadingIssue, ReadingThread, StoredThreadEligibility},
     test_support,
+    db_transfer::measure_wire,
 };
 
 fn inputs() -> OptionInputs {
