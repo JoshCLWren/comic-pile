@@ -47,6 +47,9 @@ test('direct read surfaces state their real effects and a saved rating steps the
     if (route.request().method() !== 'PATCH') return route.fallback()
     // The committed direct-rating receipt carries the stepped die, exactly as
     // the server returns it after a direct save steps the ladder (#8338).
+    // SAFETY: this stub only answers the app's own rating-save PATCH, whose
+    // JSON serializer writes a numeric rating and the literal source 'direct';
+    // the handler reads only those two fields.
     const body = route.request().postDataJSON() as { rating?: number; source?: string }
     expect(body.source).toBe('direct')
     die.value = 4
