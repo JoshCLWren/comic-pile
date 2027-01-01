@@ -241,7 +241,7 @@ async fn summaries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow()
     );
     eprintln!(
         "#8356 1,000-series summaries: baseline_result_bytes={baseline_bytes} \
-         warm_tls_db_bytes={baseline_wire} grown_result_bytes={grown_bytes} \
-         grown_tls_db_bytes={grown_wire}"
+         warm_db_bytes={baseline_wire} grown_result_bytes={grown_bytes} \
+         grown_db_bytes={grown_wire}"
     );
 }

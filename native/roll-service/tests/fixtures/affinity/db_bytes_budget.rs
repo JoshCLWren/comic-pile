@@ -6,11 +6,11 @@
 //! asserts hand-computed baseline values (personal mean and history
 //! rows include every rated row; only the ten series sharing the
 //! target writer/character contribute matching evidence). The budget
-//! half measures actual wire bytes on a warm TLS connection, following
-//! the `RUST_ROLL_TEST_TLS_DATABASE_URL` pattern of
-//! `tests/ingress_db_bytes.rs`: a zero (unmeasured, non-TLS) result
-//! fails instead of passing, and the first (cold) request is reported
-//! separately from the warm budget.
+//! half measures actual wire bytes on the counting pool (plain
+//! disposable test database, no TLS server needed), like
+//! `tests/db_transfer_budget_8358.rs`: a zero (unmeasured) result
+//! fails instead of passing, and the first (cold) request is asserted
+//! and reported separately from the warm budget.
 
 use super::*;
 
