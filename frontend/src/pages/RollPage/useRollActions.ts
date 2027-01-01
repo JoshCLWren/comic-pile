@@ -47,7 +47,7 @@ export function useRollActions({
   onSeriesSnoozed,
   getFaceArt = () => null,
   getDieSides = () => 6,
-  getPoolSize: () => committedPool.pool.length,
+  getPoolSize,
   getSelectionAnimationPreference,
   getSelectionAnimationUnlock,
   reducedMotion = false,
