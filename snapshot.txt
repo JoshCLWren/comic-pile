@@ -1,9 +1,9 @@
-utc: 2027-01-01T04:23:36Z
-uptime: 6070.17s load: 0.17 0.13 0.10
+utc: 2027-01-01T04:23:53Z
+uptime: 6087.15s load: 0.12 0.12 0.09
 processes: 161
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1055       10927          54        4398       14926
+Mem:           15982        1058       10925          54        4398       14923
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
@@ -12,7 +12,7 @@ Filesystem      Size  Used Avail Use% Mounted on
 --- top rss (KiB, name only)
 224912 Runner.Worker
 130932 Runner.Listener
-116792 provjobd2723469
+116668 provjobd2723469
 82500 dockerd
 55952 php-fpm8.5
 49264 ExtHandler
