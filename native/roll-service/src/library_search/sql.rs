@@ -38,12 +38,13 @@ static OWNED_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
         r#"
 WITH owned AS (
-  SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
+  SELECT base.*, ci.catalog_issue_id, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
          cv.volume_comicvine_id
   FROM (
     SELECT i.id, i.thread_id, i.catalog_issue_id FROM issues i
     JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
   ) base
+  LEFT JOIN catalog_issues ci ON ci.id = base.catalog_issue_id
   {CONFIRMED_METADATA_JOIN}),
 "#
     )
@@ -66,7 +67,7 @@ WITH requested_facets AS (
 ),
 requested_tags AS (SELECT unnest($5::int[]) AS tag_id),
 owned AS (
-  SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
+  SELECT base.*, ci.catalog_issue_id, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
          cv.volume_comicvine_id
   FROM (
     SELECT *
@@ -90,6 +91,7 @@ owned AS (
       ELSE $9::bigint
     END
   ) base
+  LEFT JOIN catalog_issues ci ON ci.id = base.catalog_issue_id
   {CONFIRMED_METADATA_JOIN}),
 "#
     )
