@@ -40,7 +40,7 @@ impl<S: AsyncRead + Unpin> AsyncRead for CountedStream<S> {
         let before = buf.filled().len();
         let poll = Pin::new(&mut self.inner).poll_read(cx, buf);
         let read = buf.filled().len().saturating_sub(before);
-        self.counter.add(read as u64);
+        self.counter.fetch_add(read as u64, Ordering::Relaxed);
         poll
     }
 }
