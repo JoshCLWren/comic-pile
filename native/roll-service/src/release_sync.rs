@@ -1349,9 +1349,9 @@ async fn sync_released_issues_for_user_until(
                             let ext_url = external_url_from_row(row, &issue_id_str);
                             let metadata = issue_metadata_from_row(row);
                             let stored = stored_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
-                            // Roster metadata holds nothing reading order uses;
-                            // only a new identity mapping can change it.
-                            if existing_by_identity.is_none() {
+                            // A new identity mapping reaches reading order only
+                            // through volume exclusions (#7800, #7230).
+                            if existing_by_identity.is_none() && tx_exclusions.excludes_volumes() {
                                 remember_graph(&tx, user_id, &mut before_graph).await?;
                             }
                             let identity_id = match stored {
@@ -1448,8 +1448,6 @@ async fn sync_released_issues_for_user_until(
                     // Validate the actual before/after graph: a newly introduced
                     // cycle rejects and rolls back this source, while an unrelated
                     // historical cycle already present does not veto the sync.
-                    // Identity-mapping updates can change volume-exclusion
-                    // evidence even when no issue is created or appended.
                     match crate::reading_graph::write_guard::validate_transition_from(
                         &tx,
                         AuthenticatedUser::from_id(user_id),
