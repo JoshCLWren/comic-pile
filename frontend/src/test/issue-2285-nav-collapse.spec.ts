@@ -212,8 +212,12 @@ test.describe('Authenticated navigation collapse (#2285)', () => {
     await logout.focus()
     await expect(logout).toBeFocused()
 
-    // Desktop keeps the collapse control operable from the keyboard.
+    // Desktop keeps the collapse control operable from the keyboard. The rail
+    // stays collapsed after the resize, so expand it first.
     await page.setViewportSize(NARROW_DESKTOP)
+    await desktopNav.getByRole('button', { name: 'Expand navigation' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
     await desktopNav.getByRole('button', { name: 'Collapse navigation' }).focus()
     await page.keyboard.press('Enter')
     await expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')

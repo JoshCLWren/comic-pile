@@ -74,7 +74,7 @@ async function createThreadWithExactIssue(
 }
 
 test.describe.serial('#6666 Queue cover-repair neighbour restore run', () => {
-  test('seeds five missing-cover rows with a confirmed middle issue', async ({ request }) => {
+  test('seeds missing-cover rows with a confirmed middle issue', async ({ request }) => {
     const suffix = `${Date.now()}_${process.pid}`
     const username = `qs6666_${suffix}`
     const password = 'TestPass123!'
@@ -88,14 +88,18 @@ test.describe.serial('#6666 Queue cover-repair neighbour restore run', () => {
     const { access_token: token } = (await loggedIn.json()) as { access_token: string }
     const headers = await apiHeaders(request, token)
 
-    // Creation order is the filtered order: two rows above the repaired
-    // middle row keep the open below the fold, and the After row is the
-    // nearest surviving neighbour below it.
-    await createThreadWithExactIssue(request, headers, `${SEARCH_TERM} Before One`, 1)
-    await createThreadWithExactIssue(request, headers, `${SEARCH_TERM} Before Two`, 2)
+    // Creation order is the filtered order. Queue rows are short (#7827), so
+    // eight rows above the repaired middle row keep it below the fold, and the
+    // rows after it leave room to restore that offset. The After row is the
+    // nearest surviving neighbour.
+    for (let issueNumber = 1; issueNumber <= 8; issueNumber++) {
+      await createThreadWithExactIssue(request, headers, `${SEARCH_TERM} Before ${issueNumber}`, issueNumber)
+    }
     const middle = await createThreadWithExactIssue(request, headers, `${SEARCH_TERM} ${MIDDLE_TITLE}`, 7)
     const after = await createThreadWithExactIssue(request, headers, `${SEARCH_TERM} ${AFTER_TITLE}`, 44)
-    await createThreadWithExactIssue(request, headers, `${SEARCH_TERM} Tail Row`, 84)
+    for (let issueNumber = 84; issueNumber <= 89; issueNumber++) {
+      await createThreadWithExactIssue(request, headers, `${SEARCH_TERM} Tail ${issueNumber}`, issueNumber)
+    }
 
     // A confirmed identity with no persisted cover is the one state that
     // offers the exact-ID Refresh cover repair inside the sheet (#6203).
