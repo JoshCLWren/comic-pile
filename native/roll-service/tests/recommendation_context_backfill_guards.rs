@@ -267,6 +267,75 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
     .await
     .unwrap();
 
+    // Historical null and absent values: a JSON null context copies as nothing
+    // and is not an error; a v1 context (context_version + selected_candidate
+    // only) copies completely.
+    let null_event: i32 = conn
+        .query_one(
+            "INSERT INTO events (type, timestamp, user_id, thread_id, recommendation_context) \
+             VALUES ('roll', now(), $1, $2, 'null'::json) RETURNING id",
+            &[&user_id, &thread_ids[0]],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let v1_context = serde_json::json!({
+        "context_version": 1,
+        "selected_candidate": {
+            "thread_id": thread_ids[0],
+            "issue_id": null,
+            "issue_number": null,
+            "effort_minutes": null,
+            "effort_band": null,
+            "effort_source": null,
+            "effort_confidence": null,
+            "effort_sample_count": null
+        }
+    });
+    let v1_event: i32 = conn
+        .query_one(
+            "INSERT INTO events (type, timestamp, user_id, thread_id, recommendation_context) \
+             VALUES ('roll', now(), $1, $2, $3) RETURNING id",
+            &[&user_id, &thread_ids[0], &v1_context],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.batch_execute(&backfill_sql()).await.unwrap();
+    let null_copied: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.event_recommendation_contexts WHERE event_id = $1",
+            &[&null_event],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(null_copied, 0, "a JSON null context copies as nothing");
+    let v1_row = conn
+        .query_one(
+            "SELECT context_version, has_bandwidth, has_candidate_weights, \
+                    has_selected_weight, has_algorithm_version \
+             FROM public.event_recommendation_contexts WHERE event_id = $1",
+            &[&v1_event],
+        )
+        .await
+        .unwrap();
+    assert_eq!(v1_row.get::<_, i32>(0), 1);
+    assert!(!v1_row.get::<_, bool>(1));
+    assert!(!v1_row.get::<_, bool>(2));
+    assert!(!v1_row.get::<_, bool>(3));
+    assert!(!v1_row.get::<_, bool>(4));
+    let v1_weights: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM public.event_recommendation_context_candidate_weights \
+             WHERE event_id = $1",
+            &[&v1_event],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(v1_weights, 0, "a v1 context carries no candidate weights");
+
     // Duplicate preservation + idempotency: re-running the backfill never
     // overwrites or duplicates already-migrated typed rows.
     let original = context_json(&thread_ids);
