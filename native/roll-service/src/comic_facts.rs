@@ -15,7 +15,6 @@
 
 use crate::ApiError;
 use chrono::{DateTime, Utc};
-use tokio_postgres::GenericClient;
 
 /// Which catalog subject a fact is attached to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +76,7 @@ pub struct ComicFact {
 /// are both returned so callers can render provenance and "corrected by admin"
 /// state without a second reader.
 pub async fn comic_facts_for_issue(
-    client: &impl GenericClient,
+    client: &tokio_postgres::Client,
     catalog_issue_id: i64,
 ) -> Result<Vec<ComicFact>, ApiError> {
     let rows = client
