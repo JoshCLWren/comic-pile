@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
@@ -196,6 +197,7 @@ export function RollStage({
                   className="flex w-full min-h-11 items-center gap-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-left transition-colors hover:border-[var(--theme-comic-accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
                 >
                   <ComicIssueCover
+                    displaySize={ROLL_COVER_SIZE}
                     coverImageUrl={card?.cover_image_url ?? null}
                     threadTitle={card?.thread_title ?? thread.title}
                     issueNumber={`${card?.issue_number ?? thread.issue_number ?? ''}`}
