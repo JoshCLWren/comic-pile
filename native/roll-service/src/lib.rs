@@ -338,10 +338,17 @@ pub fn router(state: Arc<AppState>) -> Router {
             state.clone(),
             http_cache::library_revalidation,
         ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            http_cache::edge::accept_reader_credential,
+        ))
         .layer(middleware::from_fn_with_state(state.clone(), bound_request))
         .layer(axum::middleware::from_fn(csrf_middleware))
         .layer(axum::middleware::from_fn(catch_panic))
         .layer(axum::middleware::from_fn(http_cache::apply))
+        .layer(axum::middleware::from_fn(
+            http_cache::edge::publish_reader_tags,
+        ))
         .layer(axum::middleware::from_fn(runtime_identity))
         .with_state(state)
 }

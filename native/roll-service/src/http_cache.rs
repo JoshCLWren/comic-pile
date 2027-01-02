@@ -9,6 +9,7 @@ use axum::{
 };
 use sha2::{Digest, Sha256};
 
+pub(crate) mod edge;
 mod library_version;
 #[cfg(test)]
 mod public_tests;
