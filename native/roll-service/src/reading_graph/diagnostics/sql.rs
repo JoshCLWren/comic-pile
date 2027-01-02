@@ -291,12 +291,12 @@ pub(super) type ClassCount = (Option<String>, Option<String>, Option<String>, us
 
 #[derive(Deserialize)]
 pub(super) struct Detail {
-    strings: Vec<String>,
-    evidence: Vec<EncodedEvidenceGroup>,
-    issues: Vec<(i32, i32, String, String)>,
-    threads: Vec<(i32, String, String)>,
-    lists: Vec<(i32, String)>,
-    prerequisites: Vec<PrerequisiteHistory>,
+    pub(super) strings: Vec<String>,
+    pub(super) evidence: Vec<EncodedEvidenceGroup>,
+    pub(super) issues: Vec<(i32, i32, String, String)>,
+    pub(super) threads: Vec<(i32, String, String)>,
+    pub(super) lists: Vec<(i32, String)>,
+    pub(super) prerequisites: Vec<PrerequisiteHistory>,
 }
 
 #[cfg(test)]
