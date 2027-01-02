@@ -95,7 +95,15 @@ pub(super) async fn pool_in(
     let pool = crate::roll_pool::offer_frontiers(&candidates, snoozed, die);
     let mut phases = super::timing::Phases::default();
     let targets = super::special_faces::targets_in(tx.client(), user_id, &pool, die, &mut phases).await?;
-    Ok(eligible_from_snapshot(validated, &candidates, pool, die, targets, version))
+    Ok(eligible_from_snapshot(
+        validated,
+        &candidates,
+        pool,
+        snoozed,
+        die,
+        targets,
+        version,
+    ))
 }
 
 /// Attach the die state to the pool the write built in its transaction. Call
