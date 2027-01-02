@@ -14,6 +14,7 @@ fn project(owner: &str, predicate: &str) -> String {
     // `metadata_json`. A LEFT JOIN keeps the elected mapping the same when
     // its identity has no typed row.
     let cover = crate::issue_cover::typed_cover_sql("cv.cover_image_url");
+    let election = crate::mapping_election::order_by("m");
     format!(
         "SELECT i.id, i.thread_id, t.title, i.issue_number,
                 NULLIF(BTRIM(i.issue_number_alias), '') AS issue_number_alias,
@@ -45,8 +46,7 @@ fn project(owner: &str, predicate: &str) -> String {
              WHERE m.issue_id=i.id AND x.entity_type='issue'
                AND m.status<>'rejected'
                AND x.provider = 'comicvine'
-             ORDER BY (m.status='confirmed') DESC, m.confidence DESC NULLS LAST,
-                      m.updated_at DESC, m.id DESC
+             ORDER BY (m.status='confirmed') DESC, {election}
              LIMIT 1
          ) mapping ON true
          WHERE {predicate}"

@@ -5,6 +5,7 @@
 //! that does not credit them. Measured as database wire bytes (#8358).
 
 use axum::http::StatusCode;
+use comicpile_roll_service::test_support;
 use serde_json::json;
 
 #[path = "support/snapshot_loads.rs"]
@@ -88,6 +89,19 @@ async fn grow_uncredited(library: &Library) {
     .unwrap();
 }
 
+/// Refresh planner statistics after a bulk seed, as autovacuum does on a live
+/// database. Without this the test raced autovacuum: with no statistics the
+/// planner expects one row from each step and the detail read times out.
+async fn refresh_statistics() {
+    // The service role cannot analyze the tables, so use the owner connection.
+    let (owner, connection) =
+        tokio_postgres::connect(&test_support::process_admin_url(), tokio_postgres::NoTls)
+            .await
+            .unwrap();
+    tokio::spawn(connection);
+    owner.batch_execute("ANALYZE").await.unwrap();
+}
+
 async fn get_ok(library: &Library, path: &str) -> Measured {
     let measured = library.get(path).await;
     assert_eq!(measured.status, StatusCode::OK, "{path}: {}", measured.body);
@@ -99,6 +113,7 @@ async fn get_ok(library: &Library, path: &str) -> Measured {
 async fn detail_of_a_prolific_creator_stays_bounded_and_does_not_grow() {
     let library = Library::start_counted().await;
     seed_prolific_creator(&library).await;
+    refresh_statistics().await;
 
     let cold = get_ok(&library, CREATOR).await;
     let warm = get_ok(&library, CREATOR).await;
@@ -126,6 +141,7 @@ async fn detail_of_a_prolific_creator_stays_bounded_and_does_not_grow() {
     missing.assert_wire_budget("missing creator");
 
     grow_uncredited(&library).await;
+    refresh_statistics().await;
     get_ok(&library, CREATOR).await;
     let grown = get_ok(&library, CREATOR).await;
     assert_eq!(grown.body["summary"], warm.body["summary"]);
