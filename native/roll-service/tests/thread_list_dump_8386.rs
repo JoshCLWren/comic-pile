@@ -34,7 +34,7 @@ async fn thread_list_dump_8386() {
         let maintenance_affected = first
             .get("maintenance")
             .and_then(|m| m.get("affected_issues"))
-            .map(Value::to_string)
+            .map(|v| v.to_string())
             .unwrap_or_default();
         eprintln!(
             "#8386-dump {scenario}: first thread id={} upcoming={} maintenance_affected={} tags={}",
