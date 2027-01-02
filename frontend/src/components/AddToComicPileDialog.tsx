@@ -1,11 +1,13 @@
 import { useState, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import Modal from './Modal'
 import ImageWithLoading from './ImageWithLoading'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { comicVineApi, normalizeComicVineVolumeId } from '../services/api-comicvine'
 import { readingOrdersApi, type ReadingOrderSummary } from '../services/api-reading-orders'
 import { useToast } from '../contexts/useToast'
+import { invalidateComicVineDetails } from '../query/comicVineCacheEffects'
 import { formatImportConflictMessage, getImportConflictTarget } from '../utils/apiError'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 
@@ -37,6 +39,7 @@ export default function AddToComicPileDialog({
   onAdded,
 }: AddToComicPileDialogProps) {
   const { showToast } = useToast()
+  const queryClient = useQueryClient()
 
   const [title, setTitle] = useState('')
   const [readingOrders, setReadingOrders] = useState<ReadingOrderSummary[]>([])
@@ -97,6 +100,7 @@ export default function AddToComicPileDialog({
       })
 
       showToast(`Added "${title.trim()}" to ComicPile`, 'success')
+      void invalidateComicVineDetails(queryClient)
       onAdded(result.thread_id)
       onClose()
     } catch (err: unknown) {
@@ -105,7 +109,7 @@ export default function AddToComicPileDialog({
     } finally {
       setIsSubmitting(false)
     }
-  }, [title, comicvineIssueId, comicvineVolumeId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast, seriesName])
+  }, [title, comicvineIssueId, comicvineVolumeId, issueNumber, selectedOrderId, anchorBeforeThreadId, anchorAfterThreadId, onAdded, onClose, showToast, seriesName, queryClient])
 
   return (
     <Modal
