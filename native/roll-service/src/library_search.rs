@@ -1,11 +1,9 @@
-//! Owner-scoped ComicVine metadata facets and bounded owned-library search
-//! (#5959).
+//! Owner-scoped shared-fact facets and bounded owned-library search (#5959).
 //!
-//! The facet vocabulary is derived from the *shared* typed ComicVine credit
-//! rows (`comicvine_issue_entities` and `comicvine_entities`) reachable only
-//! through the viewer's confirmed issue mappings (#7879). Facets are therefore
-//! a read-only projection of durable provider metadata, kept deliberately
-//! separate from the editable tag vocabulary.
+//! Creator/character/team/story-arc facets come from shared comic facts
+//! (#7795, #8018) reachable through the viewer's owned issues/catalog links.
+//! Facets are a read-only projection of durable shared metadata, kept
+//! deliberately separate from the editable tag vocabulary.
 //!
 //! Both endpoints are read-only. Browsing filters never write an eligibility
 //! row, so filtering the library or the Queue can never change Roll output.
@@ -68,16 +66,16 @@ pub struct SearchQuery {
     /// Effective tag ids as a comma-separated list; values in this group are OR-ed.
     #[serde(default, rename = "tag")]
     pub tags: Option<String>,
-    /// Comma-separated ComicVine character identity ids.
+    /// Comma-separated shared character entity ids.
     #[serde(default)]
     pub character: Option<String>,
-    /// Comma-separated ComicVine team identity ids.
+    /// Comma-separated shared team entity ids.
     #[serde(default)]
     pub team: Option<String>,
-    /// Comma-separated ComicVine creator identity ids.
+    /// Comma-separated shared creator entity ids.
     #[serde(default)]
     pub creator: Option<String>,
-    /// Comma-separated ComicVine story arc identity ids.
+    /// Comma-separated shared story arc entity ids.
     #[serde(default, rename = "story_arc")]
     pub story_arc: Option<String>,
     /// Maximum rows per page, clamped to `1..=100`.
@@ -91,7 +89,7 @@ pub struct SearchQuery {
 pub struct FacetValue {
     /// `character`, `team`, `creator`, `story_arc`, or `tag`.
     pub kind: String,
-    /// Provider external id (or tag id as text) — the stable identity.
+    /// Shared entity id (or tag id as text) — the stable identity.
     pub value: String,
     /// Reader-facing label.
     pub name: String,

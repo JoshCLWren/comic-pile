@@ -1,25 +1,19 @@
 //! Single-statement SQL for the read-only library search resource.
 //!
 //! Both statements read at most one confirmed ComicVine identity per issue,
-//! its typed `comicvine_issues` row and credit rows, and the effective tag
+//! its typed `comicvine_issues` row and cover, and the effective tag
 //! inheritance set in one statement. The archive `metadata_json` is not read
-//! on this path (#7879). Facets expand the whole owned library.
-//! Search expands only the rows it can return: the requested page, or every
-//! candidate when a tag or facet filter needs them (#7729). There is no
-//! per-issue round trip and no provider call.
+//! on this path (#7879). Facets/filters for creators, characters, teams and
+//! story arcs come from shared comic facts (#7795), not from `comicvine_*`
+//! credit tables directly. Facets expand the whole owned library. Search
+//! expands only the rows it can return: the requested page, or every
+//! candidate when a tag or fact filter needs them (#7729).
 
 use crate::tags::effective_sources::EFFECTIVE_TAG_SOURCES_CTE;
 use std::sync::LazyLock;
 
 // `$1` is the viewer id. The owner join is the only route to another reader's
 // rows, so every projection is owner-scoped by construction.
-//
-// At most one confirmed ComicVine issue identity per owned issue: highest
-// confidence first, then the lowest identity id. The lookup is a per-issue
-// LATERAL probe of the mapping index, so it reads only the viewer's rows. A
-// window over every confirmed mapping read every reader's metadata on each
-// request and spilled its sort to disk (#7729). The typed `comicvine_issues`
-// row of that identity supplies the cover, cover date and volume (#7879).
 const CONFIRMED_METADATA_JOIN: &str = r#"
   LEFT JOIN LATERAL (
     SELECT ei.id AS identity_id
@@ -33,7 +27,6 @@ const CONFIRMED_METADATA_JOIN: &str = r#"
   LEFT JOIN comicvine_issues cv ON cv.external_identity_id = confirmed.identity_id
 "#;
 
-// Facets read the whole owned library.
 static OWNED_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
         r#"
@@ -41,7 +34,8 @@ WITH owned AS (
   SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
          cv.volume_comicvine_id
   FROM (
-    SELECT i.id, i.thread_id FROM issues i
+    SELECT i.id, i.thread_id, i.catalog_issue_id, t.catalog_series_id
+    FROM issues i
     JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
   ) base
 {CONFIRMED_METADATA_JOIN}),
@@ -49,14 +43,6 @@ WITH owned AS (
     )
 });
 
-// Search picks the rows it must enrich before any metadata, credit or tag
-// work (#7729). The scoped row set applies only the cheap owner, keyset, text
-// and Queue filters. Without a tag or facet filter it is limited to the
-// requested page before metadata joins, so enrichment costs one page and not
-// the whole library. With a tag or facet filter, every scoped row stays a
-// candidate because the filter needs each candidate's tags or credits.
-// The scoped rows are referenced once so PostgreSQL does not materialize the
-// whole library just to return one page (#8294).
 static SEARCH_OWNED_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
         r#"
@@ -71,7 +57,8 @@ owned AS (
   FROM (
     SELECT *
     FROM (
-      SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
+      SELECT i.id, i.thread_id, i.catalog_issue_id, t.catalog_series_id,
+             t.title AS thread_title, t.queue_position,
              t.status AS thread_status, i.issue_number, i.status, i.position
       FROM issues i
       JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
@@ -95,29 +82,41 @@ owned AS (
     )
 });
 
-// Facet references are the typed credit rows of the confirmed identity. The
-// import reads every current and legacy credit key, keeps only numeric ids
-// with a name, and stores one row per creator role, so `DISTINCT` counts a
-// creator once per issue. Locations are not a library facet.
-//
-// Facets read the whole library, so a hash join over the credit rows is
-// cheapest there. A search page holds few rows, but the planner cannot see
-// that, so search probes each row's credits by index instead.
-const FACET_REF_COLUMNS: &str = r#"
-         CASE ie.kind WHEN 'person' THEN 'creator' ELSE ie.kind::text END AS kind,
-         ie.comicvine_id::text AS value,
-         ce.name"#;
-const FACET_REF_KINDS: &str = "ie.kind IN ('person', 'character', 'team', 'story_arc')";
+const VISIBLE_FACTS_CTE: &str = r#"
+visible_fact_sources AS (
+  SELECT fs.fact_id
+  FROM fact_sources fs
+  WHERE fs.is_correction = false
+    AND NOT EXISTS (
+      SELECT 1 FROM fact_sources corr
+      WHERE corr.fact_id = fs.fact_id AND corr.is_correction = true
+        AND corr.target_source_kind = fs.source_kind
+        AND corr.target_record_ref = fs.source_record_ref
+    )
+),
+hidden_facts AS (
+  SELECT fact_id FROM fact_sources
+  WHERE is_correction = true AND target_source_kind IS NULL AND target_record_ref IS NULL
+),
+"#;
 
+// Facet references come from shared visible facts (#7795). The value is the
+// entity id (stable shared identity), not a provider id.
 static FACETS_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
         r#"
-facet_refs AS (
-  SELECT DISTINCT o.id AS issue_id,{FACET_REF_COLUMNS}
+fact_refs AS (
+  SELECT DISTINCT o.id AS issue_id,
+         CASE f.fact_kind::text WHEN 'credit' THEN 'creator' ELSE f.fact_kind::text END AS kind,
+         e.id::text AS value,
+         e.display_name AS name
   FROM owned o
-  JOIN comicvine_issue_entities ie
-    ON ie.issue_external_identity_id = o.identity_id AND {FACET_REF_KINDS}
-  JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+  JOIN facts f ON (f.subject_catalog_issue_id = o.catalog_issue_id
+                   OR (o.catalog_series_id IS NOT NULL AND f.subject_catalog_series_id = o.catalog_series_id))
+  JOIN entities e ON e.id = f.entity_id
+  WHERE NOT EXISTS (SELECT 1 FROM hidden_facts h WHERE h.fact_id = f.id)
+    AND EXISTS (SELECT 1 FROM visible_fact_sources vfs WHERE vfs.fact_id = f.id)
+    AND f.fact_kind::text IN ('credit', 'character', 'team', 'story_arc')
 ),
 "#
     )
@@ -126,22 +125,27 @@ facet_refs AS (
 static SEARCH_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
         r#"
-facet_refs AS (
+fact_refs AS (
   SELECT o.id AS issue_id, ref.kind, ref.value, ref.name
   FROM owned o
   CROSS JOIN LATERAL (
-    SELECT DISTINCT{FACET_REF_COLUMNS}
-    FROM comicvine_issue_entities ie
-    JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
-    WHERE ie.issue_external_identity_id = o.identity_id AND {FACET_REF_KINDS}
+    SELECT DISTINCT
+           CASE f.fact_kind::text WHEN 'credit' THEN 'creator' ELSE f.fact_kind::text END AS kind,
+           e.id::text AS value,
+           e.display_name AS name
+    FROM facts f
+    JOIN entities e ON e.id = f.entity_id
+    WHERE (f.subject_catalog_issue_id = o.catalog_issue_id
+           OR (o.catalog_series_id IS NOT NULL AND f.subject_catalog_series_id = o.catalog_series_id))
+      AND NOT EXISTS (SELECT 1 FROM hidden_facts h WHERE h.fact_id = f.id)
+      AND EXISTS (SELECT 1 FROM visible_fact_sources vfs WHERE vfs.fact_id = f.id)
+      AND f.fact_kind::text IN ('credit', 'character', 'team', 'story_arc')
   ) ref
 ),
 "#
     )
 });
 
-// Search and facets count each issue/tag pair once, independent of how
-// many canonical inheritance paths give the viewer the tag.
 const TAG_SOURCE_CTE: &str = r#"
 tag_source AS (
   SELECT DISTINCT issue_id, tag_id FROM effective_tag_sources
@@ -150,12 +154,13 @@ tag_source AS (
 
 pub(super) static FACETS_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{}{}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
+        "{}{}{}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
         *OWNED_CTE,
+        VISIBLE_FACTS_CTE,
         *FACETS_REFS_CTE,
         r#"
 all_refs AS (
-  SELECT issue_id, kind, value, name FROM facet_refs
+  SELECT issue_id, kind, value, name FROM fact_refs
   UNION ALL
   SELECT ts.issue_id, 'tag'::text AS kind, tg.id::text AS value, tg.name AS name
   FROM tag_source ts JOIN tags tg ON tg.id = ts.tag_id
@@ -181,14 +186,15 @@ ORDER BY kind, count DESC, name
 
 pub(super) static SEARCH_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{}{}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
+        "{}{}{}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
         *SEARCH_OWNED_CTE,
+        VISIBLE_FACTS_CTE,
         *SEARCH_REFS_CTE,
         r#"
 needed_kinds AS (SELECT COUNT(DISTINCT kind)::int AS n FROM requested_facets),
 facet_match AS (
   SELECT fr.issue_id
-  FROM facet_refs fr JOIN requested_facets rf ON rf.kind = fr.kind AND rf.value = fr.value
+  FROM fact_refs fr JOIN requested_facets rf ON rf.kind = fr.kind AND rf.value = fr.value
   GROUP BY fr.issue_id
   HAVING COUNT(DISTINCT fr.kind) = (SELECT n FROM needed_kinds)
 ),
@@ -196,12 +202,8 @@ tag_match AS (
   SELECT ts.issue_id FROM tag_source ts JOIN requested_tags rt ON rt.tag_id = ts.tag_id
   GROUP BY ts.issue_id
 ),
--- The page holds only the rows the reader gets back. Every later step
--- works on these rows alone, so its cost does not grow with the library
--- (#7729).
 page AS (
   SELECT o.* FROM owned o
-  -- Text, Queue and keyset filters already ran in `scoped`.
   WHERE (NOT EXISTS (SELECT 1 FROM requested_facets)
            OR EXISTS (SELECT 1 FROM facet_match fm WHERE fm.issue_id = o.id))
       AND (NOT EXISTS (SELECT 1 FROM requested_tags)
@@ -209,10 +211,6 @@ page AS (
   ORDER BY o.id
   LIMIT $9::bigint
 ),
--- Publishing display is a projection of already-persisted provider evidence:
--- the typed volume id of the confirmed issue identity, then the typed
--- ComicVine volume with that exact provider id (#7879). No thread label,
--- volume start year, or provider call can supply either value.
 volume_publisher AS (
   SELECT o.id AS issue_id, cvv.publisher_name AS publisher
   FROM page o
@@ -231,13 +229,12 @@ page_facets AS (
   SELECT fr.issue_id,
          jsonb_agg(jsonb_build_object('kind', fr.kind, 'value', fr.value, 'name', fr.name)
                    ORDER BY fr.kind, fr.value) AS facets_json
-  FROM facet_refs fr
+  FROM fact_refs fr
   JOIN page p ON p.id = fr.issue_id
   GROUP BY fr.issue_id
 )
 SELECT o.id, o.thread_id, o.thread_title, o.issue_number, o.status, o.position,
          {cover_url} AS image_url,
-         -- The typed cover date is already a valid calendar date.
          CASE WHEN o.cover_date >= DATE '1000-01-01'
               THEN EXTRACT(YEAR FROM o.cover_date)::int
          END AS cover_year,
@@ -314,8 +311,12 @@ mod tests {
                 "library search must not read the archive JSON (#7879)"
             );
             assert!(
-                sql.contains("comicvine_issue_entities"),
-                "facets must come from typed credit rows"
+                sql.contains("FROM facts f"),
+                "facets must come from shared facts (#7795)"
+            );
+            assert!(
+                !sql.contains("comicvine_issue_entities"),
+                "library search must not read comicvine credit tables directly (#7795)"
             );
         }
         assert!(
