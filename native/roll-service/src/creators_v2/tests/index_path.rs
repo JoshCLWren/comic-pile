@@ -127,3 +127,52 @@ async fn creator_summary_readers_have_index_paths() {
             .unwrap_or_else(|error| panic!("{name}: {error}"));
     }
 }
+
+#[tokio::test]
+async fn creator_detail_statement_has_index_paths() {
+    let state = test_state(1).await.expect("local test database");
+    let _guard = reset_for_test(&state).await;
+    let mut client = db::checkout(&state).await.expect("test connection");
+    let sql = super::super::detail_sql::detail_sql();
+    let (user, creators, creator) = (1i32, vec![117106i64], 117106i64);
+    let headline_roles = vec!["writer".to_string(), "artist".to_string()];
+    let (minimum_sample, individual_limit, fetch, offset) = (3i64, 6i64, 51i64, 0i64);
+    let open = true;
+    let none: Option<i64> = None;
+    let no_title: Option<String> = None;
+    assert_index_path(
+        &mut client,
+        &sql,
+        &[
+            &user,
+            &creators,
+            &creator,
+            &headline_roles,
+            &minimum_sample,
+            &individual_limit,
+            &fetch,
+            &offset,
+            &open,
+            &none,
+            &no_title,
+            &none,
+            &open,
+            &none,
+            &open,
+            &none,
+            &open,
+            &none,
+            &none,
+            &none,
+        ],
+        &[
+            "issues",
+            "threads",
+            "events",
+            "external_identities",
+            "issue_external_identity_mappings",
+        ],
+    )
+    .await
+    .unwrap_or_else(|error| panic!("creator detail: {error}"));
+}
