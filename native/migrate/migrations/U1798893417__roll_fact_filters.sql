@@ -26,3 +26,24 @@ CREATE TABLE public.roll_fact_filter_entities (
 );
 CREATE INDEX roll_fact_filter_entities_entity_id_idx
     ON public.roll_fact_filter_entities (entity_id);
+
+-- The Roll pool reads both tables, so every change bumps the reader's pool
+-- version exactly like roll_tag_filters (U1797829762), or eligible-ids and
+-- die-state responses would serve a stale pool.
+CREATE TRIGGER tr_roll_fact_filters_roll_pool_write
+AFTER INSERT OR DELETE ON public.roll_fact_filters
+FOR EACH ROW EXECUTE FUNCTION public.roll_pool_row_changed('user', 'user_id');
+
+CREATE TRIGGER tr_roll_fact_filters_roll_pool_update
+AFTER UPDATE ON public.roll_fact_filters
+FOR EACH ROW WHEN (OLD::text IS DISTINCT FROM NEW::text)
+EXECUTE FUNCTION public.roll_pool_row_changed('user', 'user_id');
+
+CREATE TRIGGER tr_roll_fact_filter_entities_roll_pool_write
+AFTER INSERT OR DELETE ON public.roll_fact_filter_entities
+FOR EACH ROW EXECUTE FUNCTION public.roll_pool_row_changed('user', 'user_id');
+
+CREATE TRIGGER tr_roll_fact_filter_entities_roll_pool_update
+AFTER UPDATE ON public.roll_fact_filter_entities
+FOR EACH ROW WHEN (OLD::text IS DISTINCT FROM NEW::text)
+EXECUTE FUNCTION public.roll_pool_row_changed('user', 'user_id');
