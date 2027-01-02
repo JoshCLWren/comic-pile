@@ -122,6 +122,7 @@ fn display_cover_sql(column: &str) -> String {
 /// typed column filled at import (#7875), never the archive JSON.
 fn cover_lateral(issue_expr: &str) -> String {
     let cover = issue_cover::typed_cover_sql("cv.cover_image_url");
+    let election = crate::mapping_election::order_by("m");
     format!(
         "LEFT JOIN LATERAL (SELECT {cover} AS cover_url \
          FROM issue_external_identity_mappings m \
@@ -129,8 +130,7 @@ fn cover_lateral(issue_expr: &str) -> String {
          LEFT JOIN comicvine_issues cv ON cv.external_identity_id = x.id \
          WHERE m.issue_id = {issue_expr} AND x.entity_type = 'issue' \
            AND m.status = 'confirmed' AND x.provider = 'comicvine' \
-         ORDER BY (m.status = 'confirmed') DESC, m.confidence DESC NULLS LAST, \
-                  m.updated_at DESC, m.id DESC LIMIT 1) mapping ON true"
+         ORDER BY (m.status = 'confirmed') DESC, {election} LIMIT 1) mapping ON true"
     )
 }
 
