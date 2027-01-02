@@ -145,6 +145,41 @@ async fn a_changed_release_date_and_volume_reach_eligibility_without_a_library_l
 }
 
 #[tokio::test]
+async fn a_mapping_only_change_does_not_load_the_library() {
+    let _guard = DB_LOCK.lock().await;
+    let state = settled_state().await;
+    let connection = crate::db::checkout(&state).await.expect("connection");
+    // The issue exists by number but its external identity mapping is absent
+    // and its roster metadata moved. That is mapping-only: no reading-order
+    // change, so the before/after graph must not load the library (#7800).
+    connection
+        .batch_execute(&format!(
+            "DELETE FROM issue_external_identity_mappings \
+             WHERE issue_id = {LIST_SYNC_FIRST_ISSUE_ID}; \
+             UPDATE external_identities SET metadata_json = '{{\"name\":\"Renamed\"}}'::jsonb \
+             WHERE id = 387411;"
+        ))
+        .await
+        .expect("detach issue mapping");
+    drop(connection);
+
+    let (_, cost) = run(&state, list_sync_rosters()).await;
+
+    assert_eq!(cost.queries, 0, "mapping-only changes are not reading-order changes");
+    let connection = crate::db::checkout(&state).await.expect("connection");
+    let mapped: bool = connection
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings \
+             WHERE issue_id = $1)",
+            &[&LIST_SYNC_FIRST_ISSUE_ID],
+        )
+        .await
+        .expect("mapping")
+        .get(0);
+    assert!(mapped, "the roster still re-maps the existing issue");
+}
+
+#[tokio::test]
 async fn a_new_issue_checks_reading_order() {
     let _guard = DB_LOCK.lock().await;
     let state = settled_state().await;
