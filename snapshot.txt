@@ -1,39 +1,39 @@
-utc: 2027-01-02T08:31:51Z
-uptime: 320.35s load: 0.74 0.36 0.14
-processes: 205
+utc: 2027-01-02T08:32:08Z
+uptime: 336.97s load: 0.80 0.39 0.15
+processes: 202
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700        1526       10256          49        4302       14173
+Mem:           15700        1826        9940          49        4319       13874
 Swap:           3071           0        3071
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
 /dev/mapper/cow-root  145G   58G   88G  40% /
 /dev/mapper/cow-root  145G   58G   88G  40% /
 --- top rss (KiB, name only)
-422604 hosted-compute-
-222028 Runner.Worker
-128868 provjobd4722967
-105088 Runner.Listener
-86440 dockerd
+460080 opencode.exe
+422620 hosted-compute-
+222012 Runner.Worker
+125624 provjobd4722967
+105100 Runner.Listener
+90564 opencode
+86500 dockerd
 55148 php-fpm8.5
 47668 containerd
-46460 gh
 44072 snapd
 29964 networkd-dispat
 21436 php-fpm8.5
 21436 php-fpm8.5
 17376 systemd-journal
 16096 systemd
-14732 udisksd
 --- top cpu (name only)
- 5.9 Runner.Worker
- 1.2 hosted-compute-
- 1.0 Runner.Listener
- 0.7 gh
- 0.5 provjobd4722967
+38.6 opencode.exe
+ 4.9 Runner.Worker
+ 2.3 provjobd4722967
+ 2.3 opencode
+ 1.1 hosted-compute-
+ 0.8 Runner.Listener
  0.4 systemd
- 0.4 bash
- 0.2 pr/ttyS0
+ 0.2 kworker/u16:2-ext4-rsv-conversion
 --- kernel oom/kill
 --- shutdown/session signals
 2027-01-02T08:26:48+00:00 ip-10-0-128-66 hosted-compute-agent[1835]: {"level":"INFO","ts":1798878408.6107733,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
