@@ -121,10 +121,13 @@ pub(super) fn discovery_aggregate_sql() -> String {
             SELECT ci.id AS issue_id, ce.comicvine_id AS creator_id,
                    entity.name AS display_name, ce.role AS role
             FROM candidate_issues ci
-            JOIN issue_external_identity_mappings m ON m.issue_id = ci.id::integer
-            JOIN external_identities e ON e.id = m.external_identity_id
-            WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
-                  AND e.entity_type = 'issue'
+            JOIN issue_external_identity_mappings m
+              ON m.issue_id = ci.id::integer
+             AND m.status = 'confirmed'
+            JOIN external_identities e
+              ON e.id = m.external_identity_id
+             AND e.provider = 'comicvine'
+             AND e.entity_type = 'issue'
             JOIN comicvine_issue_entities ce
               ON ce.issue_external_identity_id = m.external_identity_id
              AND ce.kind = 'person'
