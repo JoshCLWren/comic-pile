@@ -30,6 +30,8 @@ export interface FixtureOptions {
   mediumGate?: Promise<void>
   /** Fail the winning medium cover request. */
   mediumError?: boolean
+  /** Fail only the winner's hero (`scale_large`) die-face request (#7087). */
+  heroError?: boolean
   /** Make `decode()` reject for the full-size original image. */
   decodeRejectOriginal?: boolean
   /** Withhold the eligible Roll pool while the manual reader stays usable. */
@@ -105,6 +107,9 @@ export async function installFixtures(
       if (options.originalError) {
         return route.fulfill({ status: 500, contentType: 'text/plain', body: 'cover unavailable' })
       }
+    }
+    if (options.heroError && face === options.winner && url.pathname.includes('/scale_large/')) {
+      return route.fulfill({ status: 500, contentType: 'text/plain', body: 'hero unavailable' })
     }
     if (variant === 'scale_medium' && face === options.winner) {
       if (options.mediumGate) await options.mediumGate

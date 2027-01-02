@@ -67,7 +67,7 @@ async function createThreadWithExactIssue(
 }
 
 test.describe.serial('#6643 Queue phone sheet run', () => {
-  test('seeds six filtered series, including one exact issue for each cover', async ({ request }) => {
+  test('seeds fourteen filtered series, including one exact issue for each cover', async ({ request }) => {
     const suffix = `${Date.now()}_${process.pid}`
     const username = `qs6643_${suffix}`
     const password = 'TestPass123!'
@@ -82,8 +82,8 @@ test.describe.serial('#6643 Queue phone sheet run', () => {
     const headers = await apiHeaders(request, token)
 
     // Filler rows keep the target rows below the fold so "nonzero scroll" is a
-    // real browser position, not a synthetic one.
-    for (let index = 0; index < 4; index += 1) {
+    // real browser position, not a synthetic one. Queue rows are short (#7827).
+    for (let index = 0; index < 12; index += 1) {
       const filler = await request.post('/api/v2/threads', {
         headers,
         data: { title: `${SEARCH_TERM} ${index + 1}`, issues_remaining: 1 },

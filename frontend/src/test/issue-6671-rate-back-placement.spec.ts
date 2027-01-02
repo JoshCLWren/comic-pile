@@ -80,6 +80,9 @@ test.describe('Rate Back control placement (#6671)', () => {
     page,
   }) => {
     await rollIntoRate(page, PHONE)
+    // The winner is offered before its rating form (#7772).
+    await page.getByTestId('read-offer').click()
+    await expect(page.getByTestId('comic-cover')).toBeVisible()
 
     const headerBack = page.getByTestId('roll-back-to-queue')
     const coverBack = page.getByTestId('roll-rate-back-to-queue')

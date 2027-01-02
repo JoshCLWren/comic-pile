@@ -113,7 +113,7 @@ test.describe.serial('#6641 shared direct-read run', () => {
     // The Roll manual selection presents the same workspace as a rolled
     // result (#8285); the Queue keeps the cover-forward layout.
     await expect(rollPanel.getByTestId('rating-pillars-grid')).toBeVisible()
-    await expect(rollPanel.getByTestId('comic-header-title')).toHaveText('Saga #1')
+    await expect(rollPanel.getByTestId('comic-header-title')).toHaveText(`${THREAD_TITLE} #1`)
     // The same exact owned issue is opened from both entrypoints.
     expect(requests.at(-1)).toBe(queueIssueId)
   })

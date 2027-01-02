@@ -303,7 +303,7 @@ test.describe('Issue #6645: owned Library search layout', () => {
     state = 'empty'
     await searchAlert.getByRole('button', { name: 'Retry' }).click()
     await expect(page.getByTestId('library-search-empty-collection')).toContainText(
-      /No owned comics in your Queue yet/,
+      /No owned comics in My Comics yet/,
     )
 
     await facetChip(page, /Batman/).click()

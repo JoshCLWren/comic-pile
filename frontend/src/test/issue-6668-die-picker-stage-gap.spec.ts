@@ -13,12 +13,12 @@ import { openRollPage } from './rollStageFixtures'
 
 const PHONE = { width: 390, height: 844 }
 
-// Exact tightened gap at the mobile breakpoint (23px, down from 116px):
-// #6941 assembled die/Filters/overflow into the header toolbar row itself
-// and the graph-problem wrapper no longer reserves padding while neutral,
-// so the only space left below the header is the compact status line
-// (~15px of text) plus its mb-2 (8px).
-const EXPECTED_GAP_PX = 23
+// Exact tightened gap at the mobile breakpoint (32px, down from 116px):
+// #6941 assembled die/Filters/overflow into the header toolbar row itself,
+// so the only space left below the header is the compact status line plus its
+// mb-2 (8px). The line is one text-sm row (20px, #7560) on a cover-wall
+// backing (2px above and below, #7812).
+const EXPECTED_GAP_PX = 32
 
 async function measureStage(page: Page) {
   const header = page.getByTestId('roll-header')

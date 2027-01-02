@@ -204,7 +204,7 @@ test.describe('Issue #6725: cover consumer variants', () => {
     await context.close()
   })
 
-  test('Roll pool requests compact faces while Rate upgrades only the winner to featured then original', async ({ page }) => {
+  test('Roll die faces request hero covers while only the winner requests featured and original', async ({ page }) => {
     const requested: string[] = []
     page.on('request', (request) => {
       if (request.url().includes('/a/uploads/')) requested.push(request.url())
@@ -216,12 +216,12 @@ test.describe('Issue #6725: cover consumer variants', () => {
     await page.getByTestId('main-die-3d').click()
     await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
 
-    // Candidate thumbnails are compact: no pool face downloads medium/original.
+    // Die faces ask for the hero variant (#7087): no pool face downloads more.
     const poolRequests = requested.filter((url) => !url.includes('roll-4'))
     expect(poolRequests.length).toBeGreaterThan(0)
-    for (const url of poolRequests) expect(url).toContain('/scale_small/')
+    for (const url of poolRequests) expect(url).toContain('/scale_large/')
 
-    // The winning Rate surface upgrades its exact issue from warm medium to
+    // The winning offer shows its exact issue's featured cover and Rate loads
     // the provider original; no other issue receives the full-size request.
     await expect.poll(() => requested.some((url) => url.includes('/scale_medium/') && url.includes('roll-4'))).toBe(true)
     await expect.poll(
