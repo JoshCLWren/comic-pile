@@ -1,0 +1,48 @@
+//! Scratch measurement for #8386: current wire bytes of the threads page.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+#[path = "support/snapshot_loads.rs"]
+mod snapshot_loads;
+
+use axum::http::StatusCode;
+use snapshot_loads::{Library, SERIES};
+
+#[tokio::test]
+async fn measure_threads_page_wire_bytes() {
+    let library = Library::start_counted().await;
+    let warmup = library.get("/api/v2/threads").await;
+    assert_eq!(warmup.status, StatusCode::OK, "{:?}", warmup.body);
+
+    for path in [
+        "/api/v2/threads",
+        "/api/v2/threads?page_size=50&page_token=",
+        "/api/v2/threads?browse=blocked",
+        "/api/v2/threads?browse=ready",
+        "/api/v2/threads?search=snapshot",
+        "/api/v2/threads?sort=title",
+        "/api/v2/threads?collection=completed",
+    ] {
+        let measured = library.get(path).await;
+        eprintln!(
+            "#8386 measure {path}: status={} wire={}B snapshot_loads={} snapshot_bytes={}",
+            measured.status, measured.wire_bytes, measured.snapshot.loads, measured.snapshot.bytes
+        );
+    }
+
+    // Page 2 via cursor.
+    let first = library.get("/api/v2/threads").await;
+    eprintln!(
+        "#8386 first page: wire={}B next_token={}",
+        first.wire_bytes,
+        first.body.get("next_page_token").cloned().unwrap_or(serde_json::Value::Null)
+    );
+    if let Some(token) = first.body.get("next_page_token").and_then(|v| v.as_str()) {
+        let second = library.get(&format!("/api/v2/threads?page_token={token}")).await;
+        eprintln!(
+            "#8386 second page: wire={}B snapshot_loads={} snapshot_bytes={}",
+            second.wire_bytes, second.snapshot.loads, second.snapshot.bytes
+        );
+    }
+    eprintln!("#8386 fixture={SERIES} series");
+}
