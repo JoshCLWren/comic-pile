@@ -58,14 +58,10 @@ pub(crate) struct RatingBlockedRefresh {
 struct AffectedFlagRow(i32, bool, String);
 
 /// The scoped statement's payload. `snapshot` reuses the compact wire so the
-/// canonical assembler decodes it; the extra keys are ignored by that decoder.
-/// The fallback mode carries only `mode`, so both payload fields are optional.
+/// canonical assembler decodes it. A rejected shape returns SQL NULL instead.
 #[derive(Debug, Deserialize)]
 struct ScopedPayload {
-    mode: String,
-    #[serde(default)]
-    snapshot: Option<compact::CompactSnapshot>,
-    #[serde(default)]
+    snapshot: compact::CompactSnapshot,
     affected_flags: Vec<AffectedFlagRow>,
 }
 
@@ -82,22 +78,23 @@ pub(crate) async fn refresh_blocked_for_rating(
         .query_one(scoped_statement(), &[&changed_issue_id, &user.id()])
         .await
         .map_err(db::query_error)?;
+    // The proof rejected this reader's graph shape: the canonical whole-graph
+    // statement keeps its exact behavior. The NULL marker carries no snapshot,
+    // so it is not counted as a snapshot load; the fallback's own read is.
+    if row
+        .try_get::<_, Option<&str>>(0)
+        .map_err(db::query_error)?
+        .is_none()
+    {
+        let blocked_flips = blocked_state::refresh_blocked_threads_tracking(tx, user.id()).await?;
+        return Ok(RatingBlockedRefresh { blocked_flips });
+    }
     let encoded = db::snapshot_cost::read_projection(&row)?;
     let payload: ScopedPayload = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid rating frontier projection");
         ApiError::Internal(format!("Invalid rating frontier projection: {error}"))
     })?;
-    // The proof rejected this reader's graph shape (or emitted an incomplete
-    // scoped payload): the canonical whole-graph statement keeps its exact
-    // (and current) behavior.
-    let snapshot = match (payload.mode.as_str(), payload.snapshot) {
-        ("scoped", Some(snapshot)) => snapshot,
-        _ => {
-            let blocked_flips = blocked_state::refresh_blocked_threads_tracking(tx, user.id()).await?;
-            return Ok(RatingBlockedRefresh { blocked_flips });
-        }
-    };
-    let inputs = compact::assemble_compact(snapshot)?;
+    let inputs = compact::assemble_compact(payload.snapshot)?;
     let validated = blocked_state::validate_blocking_inputs(inputs)?;
     let blocked = blocked_state::blocked_thread_ids(&validated)?;
     let blocked: std::collections::HashSet<i32> = blocked.into_iter().collect();
@@ -114,7 +111,8 @@ pub(crate) async fn refresh_blocked_for_rating(
     Ok(RatingBlockedRefresh { blocked_flips: flips })
 }
 
-/// Write exactly the flips the scoped projection computed. Only affected
+/// Write exactly the flips the scoped projection computed. Each flip carries
+/// the stored pre-action flag, so the new value is its negation. Only affected
 /// threads are touched; every other stored flag is left as-is because the
 /// affected-set proof shows it cannot have changed.
 async fn write_blocked_flips(
@@ -126,7 +124,7 @@ async fn write_blocked_flips(
         return Ok(());
     }
     let ids: Vec<i32> = flips.iter().map(|(id, _)| *id).collect();
-    let flags: Vec<bool> = flips.iter().map(|(_, flag)| *flag).collect();
+    let flags: Vec<bool> = flips.iter().map(|(_, previous)| !previous).collect();
     tx.execute(
         "UPDATE threads t
          SET is_blocked = c.flag
@@ -416,7 +414,6 @@ sub_prerequisites AS MATERIALIZED (
 ),
 scoped_payload AS (
     SELECT jsonb_build_object(
-        'mode', 'scoped',
         'snapshot', jsonb_build_object(
             'threads', COALESCE((SELECT jsonb_object_agg(s.status, s.records) FROM (
                 SELECT status, string_agg(record, '|' ORDER BY id) AS records
@@ -476,7 +473,7 @@ SELECT CASE WHEN (SELECT fallback FROM fallback_probe)
              OR EXISTS (SELECT 1 FROM affected_lists al
                         WHERE (SELECT count(*) FROM custom_cbl_entries e WHERE e.list_id = al.list_id)
                               <> (SELECT count(*) FROM sub_entries se WHERE se.list_id = al.list_id))
-        THEN '{{"mode":"fallback"}}'
+        THEN NULL
         ELSE (SELECT payload::text FROM scoped_payload) END"#,
             thread_cap = SCOPED_THREAD_CAP,
             issue_cap = SCOPED_ISSUE_CAP,
