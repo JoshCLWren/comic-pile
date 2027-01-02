@@ -99,6 +99,19 @@ async fn confirm(state: &Arc<AppState>, issue_id: i32, identity_id: i32, age_day
         .unwrap();
 }
 
+async fn make_rollable(state: &Arc<AppState>, thread_id: i32, issue_id: i32) {
+    let connection = state.pool.get().await.unwrap();
+    connection
+        .execute(
+            "UPDATE threads SET issues_remaining = 1, total_issues = 1,
+                    next_unread_issue_id = $2, reading_progress = 'unread'
+             WHERE id = $1",
+            &[&thread_id, &issue_id],
+        )
+        .await
+        .unwrap();
+}
+
 /// The cover each view shows this reader for their copy, by view name.
 async fn covers(state: &Arc<AppState>, owner: &Reader, title: &str) -> Vec<(&'static str, Value)> {
     let issue = owner.issue_id;
@@ -147,6 +160,16 @@ async fn covers(state: &Arc<AppState>, owner: &Reader, title: &str) -> Vec<(&'st
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{candidates}");
+    let (status, roll) = send(
+        state,
+        owner,
+        "POST",
+        "/api/v2/roll/offer",
+        Some(json!({"snoozed_thread_ids": [], "idempotency_key": format!("elect-{}-{}", owner.thread_id, detail["image_url"].as_str().unwrap_or("none"))})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{roll}");
+    assert_eq!(roll["thread_id"], owner.thread_id, "roll picked the owned thread: {roll}");
     vec![
         ("detail", detail["image_url"].clone()),
         ("card", cards["items"][0]["cover_image_url"].clone()),
@@ -156,6 +179,7 @@ async fn covers(state: &Arc<AppState>, owner: &Reader, title: &str) -> Vec<(&'st
             summary["threads"][0]["series_cover_image_url"].clone(),
         ),
         ("candidates", candidates[0]["cover_image_url"].clone()),
+        ("roll_result", roll["result_view"]["cover_url"].clone()),
     ]
 }
 
