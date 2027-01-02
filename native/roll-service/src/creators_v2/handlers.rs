@@ -142,23 +142,10 @@ pub async fn get_detail(
         Some(token) => DetailPage::Seek(Some(page_cursor::DetailCursor::decode(token)?)),
     };
     let user_id = resolve_user_id(&state, &claims).await?;
-    let library = load_library(
-        &state,
-        user_id,
-        LibraryScope::Creators(vec![creator_id]),
-        false,
-    )
-    .await?;
-    let owner = attribution(&library, creator_id)
-        .ok_or_else(|| not_found(format!("Creator {creator_key} not found in your library")))?;
-    Ok(Json(build_detail(
-        &library,
-        &creator_key,
-        creator_id,
-        &owner,
-        limit,
-        page,
-    )))
+    load_detail(&state, user_id, &creator_key, creator_id, limit, page)
+        .await?
+        .map(Json)
+        .ok_or_else(|| not_found(format!("Creator {creator_key} not found in your library")))
 }
 
 /// List a creator's issues in one series.
