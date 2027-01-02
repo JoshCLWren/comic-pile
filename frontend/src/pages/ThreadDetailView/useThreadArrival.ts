@@ -4,6 +4,7 @@ import type { useIssueCards } from '../../hooks/useIssueCards'
 import type { useReadingBoundaries } from '../../hooks/useReadingBoundaries'
 import type { useThread } from '../../hooks/useThread'
 import type { useThreadIssuePages } from '../../hooks/useThreadIssues'
+import { requestSemanticScroll } from '../../scroll/scrollCoordinator'
 
 // Part of ThreadDetailView, split out for #7427. The page calls these three
 // hooks in this order, at the place the effects had in the page.
@@ -195,7 +196,9 @@ export function useDeepLinkArrival({
     }
     // `instant` skips smooth scrolling so a long issue list lands on the target
     // immediately; `preventScroll` stops the focus call from scrolling again.
-    row.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+    // The scroll waits for the route restore to end: a restore that is still
+    // settling puts the page back at the top.
+    requestSemanticScroll(() => row.scrollIntoView?.({ block: 'center', behavior: 'instant' }))
     row.focus({ preventScroll: true })
     focusedIssueRef.current = requestedIssueId
     setDeepLinkedIssueId(requestedIssueId)

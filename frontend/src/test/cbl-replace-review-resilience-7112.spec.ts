@@ -107,7 +107,8 @@ test.describe('CBL replacement review resilience (#7112)', () => {
     await expect(review).toBeVisible()
     await expect.poll(() => previewAttempts).toBe(failedAttempts + 1)
     await expect(review.getByTestId(`before-${fixture.keptIssueId}`)).toContainText(fixture.keptTitle)
-    await expect(review.getByTestId(`after-${fixture.removedIssueId}`)).toContainText(fixture.removedTitle)
+    // The after column names the issue as the shared list does, not as the reader's series does.
+    await expect(review.getByTestId(`after-${fixture.removedIssueId}`)).toContainText('E2E Basic Removed #1')
     await expect(review.getByTestId(`manual-${fixture.manualIssueId}`)).toBeVisible()
 
     expect(ledger.count('POST', `/api/v2/reading-lists/${listId}/replacements`)).toBe(0)

@@ -70,7 +70,7 @@ test.describe('Reader Stats (#5694)', () => {
         response.request().method() === 'PATCH' &&
         /\/api\/v2\/issues\/\d+$/.test(new URL(response.url()).pathname),
     )
-    await card.getByRole('button', { name: 'Mark read & save' }).click()
+    await card.getByRole('button', { name: 'Mark read and save' }).click()
     expect((await saved).ok()).toBeTruthy()
 
     const statsResponse = page.waitForResponse(

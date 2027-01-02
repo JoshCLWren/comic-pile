@@ -344,7 +344,8 @@ test.describe.serial('#6641 shared direct-read run', () => {
     await selectOwnedIssue(page, third.issue_number)
     const history = page.getByTestId('direct-read-issue-history')
     await expect(history.getByText('Read', { exact: true })).toBeVisible()
-    await expect(history.getByText('4', { exact: true })).toBeVisible()
+    // An unrated issue starts empty, so one arrow press from the seed of 3 saves 3.5 (#7506).
+    await expect(history.getByText('3.5', { exact: true })).toBeVisible()
 
     const threadsAfter = await page.request.get('/api/v2/threads?page_size=200', { headers })
     expect(threadsAfter.ok(), await threadsAfter.text()).toBeTruthy()
