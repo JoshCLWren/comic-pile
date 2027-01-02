@@ -1,38 +1,38 @@
-utc: 2027-01-02T14:06:17Z
-uptime: 5182.79s load: 11.98 9.57 6.24
-processes: 197
+utc: 2027-01-02T14:06:34Z
+uptime: 5200.00s load: 10.29 9.33 6.22
+processes: 183
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1847         235         264       14508       14134
+Mem:           15982        1900         297         264       14392       14081
 Swap:           3071         223        2848
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G  105G   41G  73% /
-/dev/root       145G  105G   41G  73% /
+/dev/root       145G  105G   40G  73% /
+/dev/root       145G  105G   40G  73% /
 --- top rss (KiB, name only)
-300412 opencode.exe
-179336 suite_6-4324d03
+301056 opencode.exe
+180892 suite_6-4324d03
 164708 postgres
 147192 postgres
-144028 postgres
-141796 postgres
+144056 postgres
+141808 postgres
 141056 postgres
+126032 postgres
 124816 Runner.Worker
-118088 postgres
-92512 provjobd1992819
-52884 opencode
-50604 suite_7-6d5b88e
-49772 postgres
-49528 Runner.Listener
-45288 postgres
+92636 provjobd1992819
+52908 opencode
+49560 Runner.Listener
+45840 postgres
+30164 ExtHandler
+24280 cargo-nextest
 --- top cpu (name only)
- 100 ps
-45.4 suite_7-6d5b88e
-39.1 suite_7-6d5b88e
-38.5 suite_6-4324d03
-30.1 suite_7-6d5b88e
-29.0 suite_7-6d5b88e
-25.0 suite_7-6d5b88e
-22.7 suite_7-6d5b88e
+44.3 suite_6-4324d03
+11.4 postgres
+ 2.3 opencode.exe
+ 1.8 provjobd1992819
+ 1.5 postgres
+ 1.4 postgres
+ 1.0 kworker/u16:1-events_power_efficient
+ 0.7 kswapd0
 --- kernel oom/kill
 --- shutdown/session signals
