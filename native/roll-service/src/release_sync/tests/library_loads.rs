@@ -145,6 +145,41 @@ async fn a_changed_release_date_and_volume_reach_eligibility_without_a_library_l
 }
 
 #[tokio::test]
+async fn a_mapping_only_change_does_not_load_the_library() {
+    let _guard = DB_LOCK.lock().await;
+    let state = settled_state().await;
+    let connection = crate::db::checkout(&state).await.expect("connection");
+    // The issue exists by number but its external identity mapping is absent
+    // and its roster metadata moved. That is mapping-only: no reading-order
+    // change, so the before/after graph must not load the library (#7800).
+    connection
+        .batch_execute(&format!(
+            "DELETE FROM issue_external_identity_mappings \
+             WHERE issue_id = {LIST_SYNC_FIRST_ISSUE_ID}; \
+             UPDATE external_identities SET metadata_json = '{{\"name\":\"Renamed\"}}'::jsonb \
+             WHERE id = 387411;"
+        ))
+        .await
+        .expect("detach issue mapping");
+    drop(connection);
+
+    let (_, cost) = run(&state, list_sync_rosters()).await;
+
+    assert_eq!(cost.queries, 0, "mapping-only changes are not reading-order changes");
+    let connection = crate::db::checkout(&state).await.expect("connection");
+    let mapped: bool = connection
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM issue_external_identity_mappings \
+             WHERE issue_id = $1)",
+            &[&LIST_SYNC_FIRST_ISSUE_ID],
+        )
+        .await
+        .expect("mapping")
+        .get(0);
+    assert!(mapped, "the roster still re-maps the existing issue");
+}
+
+#[tokio::test]
 async fn a_new_issue_checks_reading_order() {
     let _guard = DB_LOCK.lock().await;
     let state = settled_state().await;
@@ -236,6 +271,56 @@ async fn later_series_skip_the_before_load_while_reading_order_is_clean() {
     // First series: before and after. Second: after only, plus one flag
     // refresh because its finished series becomes active again. Was 5.
     assert_eq!(cost.queries, 4);
+}
+
+#[tokio::test]
+async fn an_unrelated_historical_cycle_does_not_reject_a_clean_change() {
+    let _guard = DB_LOCK.lock().await;
+    let state = test_state().await;
+    crate::test_support::reset(&state).await;
+    let connection = crate::db::checkout(&state).await.expect("seed connection");
+    seed_list_sync_fixture(&connection, false).await;
+    // The second followed series already contains a reader cycle between its
+    // #1 and #2. The change below touches only the first series, so the
+    // before/after comparison must see the same cycle edges and not reject.
+    let second = LIST_SYNC_THREAD_ID + 1;
+    connection
+        .batch_execute(&format!(
+            "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues)
+             VALUES ({second}, {LIST_SYNC_USER_ID}, 'Second series', 0, 2, 'completed', 1);
+             INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
+             VALUES (387901, {second}, '1', 'read', NOW(), NOW(), 1),
+                    (387902, {second}, '2', 'unread', NULL, NOW(), 2);
+             INSERT INTO external_identities
+               (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES (387901, 'comicvine', 'series', '4050-5001', '{{}}'::json, NOW(), NOW()),
+                    (387903, 'comicvine', 'issue', '9101', '{{}}'::json, NOW(), NOW()),
+                    (387904, 'comicvine', 'issue', '9102', '{{}}'::json, NOW(), NOW());
+             INSERT INTO thread_external_series_mappings
+               (thread_id, external_identity_id, status, created_at, updated_at)
+             VALUES ({second}, 387901, 'confirmed', NOW(), NOW());
+             INSERT INTO issue_external_identity_mappings
+               (issue_id, external_identity_id, status, created_at, updated_at)
+             VALUES (387901, 387903, 'confirmed', NOW(), NOW()),
+                    (387902, 387904, 'confirmed', NOW(), NOW());
+             INSERT INTO thread_release_follows
+               (id, thread_id, external_identity_id, enabled, created_at, updated_at, last_synced_at)
+             VALUES (387901, {second}, 387901, TRUE, NOW(), NOW(), NULL);
+             INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at)
+             VALUES (387902, 387901, 'reader', NOW());"
+        ))
+        .await
+        .expect("seed second-series cycle");
+    drop(connection);
+
+    // The roster adds #2 and #3 to the first series.
+    let (report, cost) = run(&state, list_sync_rosters()).await;
+
+    assert_eq!(report.failed_sources, 0, "{:?}", report.failures);
+    assert_eq!(report.created_issues, 2);
+    // First series: before and around the new issues. Second series is
+    // unchanged and, despite its historical cycle, loads nothing.
+    assert_eq!(cost.queries, 2);
 }
 
 #[tokio::test]
