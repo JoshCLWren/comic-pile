@@ -47,6 +47,7 @@ pub(crate) struct CatchupReport {
 /// identity per issue even if several mappings are confirmed; the second
 /// DISTINCT ON keeps a shared identity from consuming several batch slots or
 /// being fetched again in the same pass after a save or refusal.
+// metadata-json-archive-read: the catch-up queue selects identities whose raw-payload deep fetch is incomplete or stale; those fields exist only in the archive
 const CANDIDATE_SQL: &str = "SELECT user_id, issue_id, identity_id, external_id FROM (\
      SELECT DISTINCT ON (identity_id) user_id, issue_id, identity_id, external_id, updated_at FROM (\
      SELECT DISTINCT ON (i.id) t.user_id, i.id AS issue_id, e.id AS identity_id, \
