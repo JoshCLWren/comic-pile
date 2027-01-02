@@ -149,6 +149,12 @@ test.describe('Winning cover stays steady while the backdrop decodes (#6638)', (
       await page.getByRole('button', { name: 'Read it', exact: true }).click()
       await expect(page.locator('#rating-input')).toBeEnabled()
       await expect(page.getByTestId('save-and-continue')).toBeEnabled()
+      // Opening the rating panel changes the stage height, and the backdrop
+      // art fills the stage, so the size to hold is the one with it open.
+      await expect(warm).toBeVisible()
+      const openBox = rounded(await rateArt.boundingBox())
+      expect(openBox).not.toBeNull()
+      expect(openBox!.width).toBe(initialBox!.width)
       await page.locator('#rating-input').press('ArrowRight')
 
       // No spinner may replace the warm cover while the decode is held.
@@ -164,7 +170,7 @@ test.describe('Winning cover stays steady while the backdrop decodes (#6638)', (
       expect(artBox).not.toBeNull()
       expect(rounded(await warm.boundingBox())).toEqual(artBox)
       expect({ width: artBox!.width, height: artBox!.height })
-        .toEqual({ width: initialBox!.width, height: initialBox!.height })
+        .toEqual({ width: openBox!.width, height: openBox!.height })
 
       await releaseRateDecode(page)
 
