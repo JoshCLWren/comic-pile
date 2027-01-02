@@ -16,8 +16,13 @@ use axum::{
 use comicpile_roll_service::{router, test_support, AppState};
 use serde_json::{json, Value};
 use series_mapping_support as support;
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
 use tower::ServiceExt;
+
+static OFFER_KEY: AtomicUsize = AtomicUsize::new(0);
 
 struct Reader {
     token: String,
@@ -160,12 +165,17 @@ async fn covers(state: &Arc<AppState>, owner: &Reader, title: &str) -> Vec<(&'st
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{candidates}");
+    let offer_key = format!(
+        "elect-{}-{}",
+        owner.thread_id,
+        OFFER_KEY.fetch_add(1, Ordering::Relaxed)
+    );
     let (status, roll) = send(
         state,
         owner,
         "POST",
         "/api/v2/roll/offer",
-        Some(json!({"snoozed_thread_ids": [], "idempotency_key": format!("elect-{}-{}", owner.thread_id, detail["image_url"].as_str().unwrap_or("none"))})),
+        Some(json!({"snoozed_thread_ids": [], "idempotency_key": offer_key})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{roll}");
