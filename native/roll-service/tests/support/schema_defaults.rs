@@ -199,9 +199,14 @@ pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> 
                 column.comment
             )),
             Marker::Legacy(issue) => match issue_open.get(issue).copied().flatten() {
-                Some(true) | None => {}
+                Some(true) => {}
                 Some(false) => violations.push(format!(
                     "{name}: legacy: #{issue} points at a closed issue; remove the exemption"
+                )),
+                // An exemption nobody resolved is unverified debt, not an exemption.
+                None => violations.push(format!(
+                    "{name}: legacy: #{issue} has no recorded open/closed state; record it \
+                     before relying on the exemption"
                 )),
             },
             Marker::None | Marker::ExternalId | Marker::RetiredId => {}
