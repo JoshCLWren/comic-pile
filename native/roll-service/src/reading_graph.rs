@@ -15,6 +15,7 @@ use crate::{
     auth::AuthenticatedUser, db, option_inputs, option_inputs::OptionInputs,
     reading_constraints::ValidationError, ApiError, AppState,
 };
+use axum::extract::Query;
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -106,6 +107,9 @@ pub struct ReadingGraphResponse {
     /// records possible reader intent. `null` while the graph is invalid or in
     /// repair previews, which project in-memory states rather than stored data.
     pub frontier_audit: Option<crate::frontier_audit::FrontierAuditReport>,
+    /// Pass as `audit_cursor` to read the findings and evidence that follow.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_audit_cursor: Option<usize>,
 }
 
 /// One validated repair action.
@@ -614,6 +618,7 @@ pub(crate) fn project(
         unresolved_reference_count: inputs.unresolved.len(),
         frontier_audit: legacy
             .map(|rows| crate::frontier_audit::audit_frontiers(inputs, validated, rows)),
+        next_audit_cursor: None,
     }
 }
 
@@ -708,6 +713,7 @@ pub(crate) fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
         repairs: vec![],
         unresolved_reference_count: inputs.unresolved.len(),
         frontier_audit: None,
+        next_audit_cursor: None,
     }
 }
 
@@ -717,6 +723,7 @@ pub(crate) fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
     path = "/api/v2/reading-graph",
     tag = "reading-graph",
     operation_id = "reading_graph",
+    params(diagnostics::AuditPage),
     description = "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
     responses(
         (status = 200, description = "Graph status, cycles and safe repair options", body = ReadingGraphResponse),
@@ -729,8 +736,9 @@ pub(crate) fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
 pub async fn reading_graph(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
+    Query(page): Query<diagnostics::AuditPage>,
 ) -> Result<Json<ReadingGraphResponse>, crate::ApiError> {
-    let response = diagnostics::load(&state, user).await?;
+    let response = diagnostics::load(&state, user, page).await?;
     if response.status != ReadingGraphStatus::Ok {
         tracing::warn!(
             user_id = user.id(),

@@ -41,7 +41,7 @@ async fn offer_input_readers_have_index_paths() {
     assert_index_path(
         &mut client,
         detail_statement(),
-        &[&user, &none, &none, &none, &none, &none],
+        &[&user, &none, &none, &none, &none, &none, &0_i64],
         &["issues", "threads", "custom_cbl_entries", "dependencies"],
     )
     .await
