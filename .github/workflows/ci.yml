@@ -113,6 +113,22 @@ jobs:
   # including the factory-only fast path, and CI Summary requires it there.
   # Every folded guard command is preserved verbatim below, in guard order,
   # so any guard failure fails this job and therefore CI Summary.
+  fast-gate:
+    name: Fast Gate (format, lint, type checks)
+    needs: [factory-scope]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/test-determinism-guard
+      - uses: ./.github/actions/python-lint
+      - uses: ./.github/actions/python-typecheck
+
   workflow-guards:
     name: Workflow Guards
     runs-on: ubuntu-latest
