@@ -8,6 +8,11 @@
 //! provider ids, `retired-id` for a local id whose target table was removed, and
 //! `legacy: #<open issue>` for debt owned by an open issue.
 //!
+//! A `legacy:` comment that names a closed issue fails the guard so a fix
+//! cannot land while its exemption stays behind. Issue state is read only from
+//! the committed `LEGACY_ISSUE_STATES` table below: the guard never calls
+//! GitHub, so the check is deterministic and needs no network (#7592, #7404).
+//!
 //! The fixture tests prove each failure mode with a scratch table rolled back
 //! inside one transaction. Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
 
@@ -17,6 +22,23 @@ mod schema_defaults;
 use schema_defaults::{evaluate, legacy_issues, load_catalog};
 use std::collections::BTreeMap;
 use tokio_postgres::NoTls;
+
+/// Issue state for every `legacy:` number on the migrated schema, recorded
+/// when the exemption landed. `false` (closed) fails the guard. Update an
+/// entry only with evidence from the issue itself; never add an issue here
+/// without a migration that carries its marker.
+const LEGACY_ISSUE_STATES: &[(i64, bool)] = &[
+    (7590, true),
+    (7597, false),
+    (7598, false),
+    (7599, false),
+    (7602, false),
+    (7656, false),
+    (7658, false),
+    (7661, false),
+    (7662, false),
+    (8275, false),
+];
 
 async fn connect(url: &str) -> tokio_postgres::Client {
     let (client, connection) = tokio_postgres::connect(url, NoTls)
@@ -30,7 +52,7 @@ async fn connect(url: &str) -> tokio_postgres::Client {
 
 /// Apply `fixture_sql` and evaluate the catalog in a transaction that is always
 /// rolled back. Existing legacy markers are treated as open unless listed in
-/// `closed_issues`; the live GitHub state is checked by the positive test.
+/// `closed_issues`; the migrated schema checks the recorded states instead.
 async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<String> {
     fixture_violations_with(fixture_sql, |states| {
         for issue in closed_issues {
@@ -40,13 +62,40 @@ async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<Str
     .await
 }
 
+/// The migrated schema, resolved from [`LEGACY_ISSUE_STATES`]. Fails closed: a
+/// `legacy:` marker with no recorded state is reported as a violation, so a
+/// new exemption cannot land without its owner being checked.
+async fn migrated_violations() -> Vec<String> {
+    let url = comicpile_roll_service::test_support::database_url().await;
+    let client = connect(&url).await;
+    let catalog = load_catalog(&client).await.expect("load catalog");
+    let recorded: BTreeMap<i64, Option<bool>> = LEGACY_ISSUE_STATES
+        .iter()
+        .map(|(issue, open)| (*issue, Some(*open)))
+        .collect();
+    let mut states = BTreeMap::new();
+    for issue in legacy_issues(&catalog) {
+        states.insert(issue, recorded.get(&issue).copied().flatten());
+    }
+    evaluate(&catalog, &states)
+}
+
+#[tokio::test]
+async fn migrated_schema_passes_the_database_defaults_guard() {
+    let violations = migrated_violations().await;
+    assert!(
+        violations.is_empty(),
+        "schema defaults violations:\n{}",
+        violations.join("\n")
+    );
+}
+
 /// Like [`fixture_violations`], with a caller hook to change the resolved issue
 /// states without any network call.
 async fn fixture_violations_with(
     fixture_sql: &str,
     configure: impl FnOnce(&mut BTreeMap<i64, Option<bool>>),
-) -> Vec<String> {
-    let admin_url = comicpile_roll_service::test_support::process_admin_url();
+) -> Vec<String> {    let admin_url = comicpile_roll_service::test_support::process_admin_url();
     let client = connect(&admin_url).await;
     client.batch_execute("BEGIN").await.unwrap();
     client.batch_execute(fixture_sql).await.unwrap();
