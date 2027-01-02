@@ -293,8 +293,8 @@ async fn loader_reads_integer_columns_and_scoped_reads_match_full_library() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{compare:?}");
-    let (status, _) = send(&state, get("/api/v2/creators/discoveries", &token, &csrf)).await;
-    assert_eq!(status, StatusCode::OK);
+    let discoveries = send(&state, get("/api/v2/creators/discoveries", &token, &csrf)).await;
+    support::assert_discovery_response(discoveries, &list);
     let (status, _) = send(
         &state,
         get("/api/v2/creators/team-chemistry", &token, &csrf),

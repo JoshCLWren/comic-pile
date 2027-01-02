@@ -44,3 +44,32 @@ pub(super) async fn register_extra_user(
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
     register_user(state, &username).await
 }
+
+/// Discovery contract assertions for the loader test, kept here so the suite
+/// file stays at its size cap while the checks remain in the request path.
+/// Not every suite that includes this support module calls every helper
+/// (cf. `release_sync_graph_support`), so the unused-in-other-suites case is
+/// allowed here rather than splitting a second single-caller module.
+#[allow(dead_code)]
+pub(super) fn assert_discovery_response(response: (StatusCode, Value), list: &Value) {
+    let (status, discoveries) = response;
+    assert_eq!(status, StatusCode::OK, "{discoveries:?}");
+    // Validate discovery response structure
+    assert_eq!(discoveries["views"].as_array().unwrap().len(), 7, "expected 7 views");
+    assert_eq!(discoveries["minimum_reliable_sample"], 5);
+    assert_eq!(discoveries["max_entries_per_view"], 10);
+    // The shared coverage fields match the list endpoint; the list DTO adds
+    // read/unread/upcoming fields the discovery contract does not carry.
+    assert_eq!(
+        discoveries["coverage"]["rated_issues_total"],
+        list["coverage"]["rated_issues_total"]
+    );
+    assert_eq!(
+        discoveries["coverage"]["rated_issues_with_creator_metadata"],
+        list["coverage"]["rated_issues_with_creator_metadata"]
+    );
+    assert_eq!(
+        discoveries["coverage"]["ratings_complete"],
+        list["coverage"]["ratings_complete"]
+    );
+}
