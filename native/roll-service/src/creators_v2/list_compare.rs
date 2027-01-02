@@ -71,6 +71,7 @@ pub(super) fn summary_item(
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn all_creator_ids(library: &CreatorLibrary) -> BTreeSet<i64> {
     library
         .credits
