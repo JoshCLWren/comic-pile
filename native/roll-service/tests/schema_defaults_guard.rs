@@ -81,6 +81,30 @@ async fn migrated_violations() -> Vec<String> {
 }
 
 #[tokio::test]
+async fn unrecorded_legacy_marker_fails_the_guard() {
+    // A new exemption without a recorded state is unresolved, and the guard
+    // reports it like a closed issue instead of silently trusting it.
+    let violations = fixture_violations_with(
+        "CREATE TABLE public.schema_guard_unrecorded_fixture ( \
+             id integer PRIMARY KEY, \
+             owner_id integer\
+         ); \
+         COMMENT ON COLUMN public.schema_guard_unrecorded_fixture.owner_id \
+             IS 'legacy: #424242';",
+        |states| {
+            states.insert(424242, None);
+        },
+    )
+    .await;
+    assert_eq!(violations.len(), 1, "{violations:#?}");
+    assert!(
+        violations[0].contains("public.schema_guard_unrecorded_fixture.owner_id")
+            && violations[0].contains("#424242"),
+        "{violations:#?}"
+    );
+}
+
+#[tokio::test]
 async fn migrated_schema_passes_the_database_defaults_guard() {
     let violations = migrated_violations().await;
     assert!(
