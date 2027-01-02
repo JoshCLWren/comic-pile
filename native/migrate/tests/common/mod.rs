@@ -49,48 +49,24 @@ pub fn with_db(url: &str, db: &str) -> String {
     }
 }
 
-/// Create `database` as a copy of the fully migrated template.
-pub async fn create_migrated_database(admin: &Client, admin_url: &str, database: &str) {
-    admin
-        .execute("SELECT pg_advisory_lock($1)", &[&TEMPLATE_LOCK])
-        .await
-        .expect("template lock");
-    let template = ensure_template(admin, admin_url, None).await;
-    execute(
-        admin,
-        format!("CREATE DATABASE \"{database}\" TEMPLATE \"{template}\""),
-    )
-    .await;
-    admin
-        .execute("SELECT pg_advisory_unlock($1)", &[&TEMPLATE_LOCK])
-        .await
-        .expect("template unlock");
-
-    // A clone must leave the migration runner nothing to do.
-    let mut client = connect(&with_db(admin_url, database))
-        .await
-        .expect("connect cloned db");
-    let report = run(&mut client).await.expect("check cloned migrations");
-    assert!(
-        report.applied.is_empty() && report.adopted.is_empty(),
-        "the cloned database is behind the migration chain: {report:?}"
-    );
-}
-
-/// Create `database` as a copy of the template holding the schema immediately
-/// before `version`: every migration below `version` is recorded as applied
-/// and the migration at `version` onward is still pending for the caller.
-pub async fn create_database_before_migration(
+/// Create `database` as a copy of this role's template.
+///
+/// `before: None` clones the fully migrated template and verifies the clone
+/// leaves the migration runner nothing to do. `before: Some(version)` clones
+/// the template holding the schema immediately before `version`: every
+/// migration below `version` is recorded as applied and the migration at
+/// `version` onward is still pending, which the caller applies itself.
+pub async fn create_template_database(
     admin: &Client,
     admin_url: &str,
     database: &str,
-    version: i32,
+    before: Option<i32>,
 ) {
     admin
         .execute("SELECT pg_advisory_lock($1)", &[&TEMPLATE_LOCK])
         .await
         .expect("template lock");
-    let template = ensure_template(admin, admin_url, Some(version)).await;
+    let template = ensure_template(admin, admin_url, before).await;
     execute(
         admin,
         format!("CREATE DATABASE \"{database}\" TEMPLATE \"{template}\""),
@@ -100,6 +76,18 @@ pub async fn create_database_before_migration(
         .execute("SELECT pg_advisory_unlock($1)", &[&TEMPLATE_LOCK])
         .await
         .expect("template unlock");
+
+    if before.is_none() {
+        // A fully migrated clone must leave the migration runner nothing to do.
+        let mut client = connect(&with_db(admin_url, database))
+            .await
+            .expect("connect cloned db");
+        let report = run(&mut client).await.expect("check cloned migrations");
+        assert!(
+            report.applied.is_empty() && report.adopted.is_empty(),
+            "the cloned database is behind the migration chain: {report:?}"
+        );
+    }
 }
 
 /// Name of the template for the current migrations, runner and role; built on

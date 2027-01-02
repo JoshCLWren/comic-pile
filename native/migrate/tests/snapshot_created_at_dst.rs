@@ -22,7 +22,7 @@ use comicpile_migrate::{connect, run};
 use tokio_postgres::Client;
 
 mod common;
-use common::{admin_url, create_database_before_migration, with_db};
+use common::{admin_url, create_template_database, with_db};
 
 /// Unix-seconds version of `U1798816730__schema_says_what_data_is.sql`.
 const SNAPSHOT_CONVERSION_VERSION: i32 = 1_798_816_730;
@@ -150,11 +150,11 @@ async fn fresh_temp_db(prefix: &str) -> (tokio_postgres::Client, Client, String)
     let admin = admin_url();
     let temp_db = temp_db_name(prefix);
     let admin_client = connect(&admin).await.expect("connect admin db");
-    create_database_before_migration(
+    create_template_database(
         &admin_client,
         &admin,
         &temp_db,
-        SNAPSHOT_CONVERSION_VERSION,
+        Some(SNAPSHOT_CONVERSION_VERSION),
     )
     .await;
     let temp_url = with_db(&admin, &temp_db);
