@@ -113,6 +113,7 @@ pub(super) async fn persist_commit_series_mapping_handler(
     providers.dedup();
     external_ids.sort();
     external_ids.dedup();
+    // metadata-json-archive-read: catalog commit pre-reads the stored archive rows under row lock to decide insert versus merge
     let existing = tx
         .query(
             "SELECT provider, entity_type, external_id, metadata_json FROM external_identities
