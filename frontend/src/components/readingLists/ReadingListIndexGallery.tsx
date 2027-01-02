@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { customCBLApi } from '../../services/api-custom-cbl'
+import { areaStaleTime } from '../../query/libraryVersionFreshness'
 import { queryKeys } from '../../query/queryKeys'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import { ownedListTitle, readerDescription } from '../../utils/cblSourceDisplay'
@@ -37,7 +38,7 @@ export function ReadingListIndexGallery() {
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: () => customCBLApi.list(),
-    staleTime: 30_000,
+    staleTime: areaStaleTime(30_000),
   })
   const allLists = useMemo(() => listsQuery.data ?? [], [listsQuery.data])
   const normalizedSearch = search.trim().toLowerCase()
