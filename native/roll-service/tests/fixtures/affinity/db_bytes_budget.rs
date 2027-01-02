@@ -207,9 +207,6 @@ async fn measured_affinity(
 /// actual bytes regardless of TLS.
 #[tokio::test]
 async fn thousand_series_affinity_within_db_bytes_budget_on_counting_pool() {
-    if std::env::var("RUST_ROLL_TEST_DATABASE_URL").is_err() {
-        return;
-    }
     let url = test_support::database_url().await;
     let config = Config::from_lookup(|key| match key {
         "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
