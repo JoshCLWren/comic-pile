@@ -51,6 +51,12 @@ export interface RollCommittedPool {
    * read never contributes a plan.
    */
   facePlan: RollFacePlan | null
+  /**
+   * Eligible, non-snoozed frontiers before the die-sized face cap. Selection
+   * animation choosing needs the real pool size so a library larger than the
+   * die still picks a non-die animation instead of treating it as a die pool.
+   */
+  eligiblePoolSize: number
 }
 
 interface EligibleRead {
@@ -102,7 +108,12 @@ export function useRollCommittedPool({
   // pool unchanged: holding its faces avoids replacing the board with a status
   // screen. The marker is only published by that write, so a snooze, die step or
   // reset cannot show faces the committed state no longer maps (#6029).
-  const lastReady = useRef<{ die: number; pool: RollPoolThread[]; facePlan: RollFacePlan | null } | null>(null)
+  const lastReady = useRef<{
+    die: number
+    pool: RollPoolThread[]
+    facePlan: RollFacePlan | null
+    eligiblePoolSize: number
+  } | null>(null)
   const silentRefresh = silentRefreshAt > 0 && silentRefreshAt >= committedWriteAt
   // Callers rebuild their wrapper objects (and sometimes the empty card
   // fallback array) on every render. Depending on the stable source values
@@ -130,6 +141,7 @@ export function useRollCommittedPool({
             // the moved issue withholds the count with the window (#6029).
             knownCount: cardsPending ? eligibleData.thread_ids.length : null,
             facePlan: null,
+            eligiblePoolSize: eligibleData.eligible_pool_size ?? 0,
           }
         }
         pool.push({
@@ -140,12 +152,21 @@ export function useRollCommittedPool({
         })
       }
       const facePlan = eligibleData.face_plan ?? null
-      lastReady.current = { die: committedDie, pool, facePlan }
-      return { status: 'ready', pool, knownCount: pool.length, facePlan }
+      const eligiblePoolSize = eligibleData.eligible_pool_size ?? pool.length
+      lastReady.current = { die: committedDie, pool, facePlan, eligiblePoolSize }
+      return { status: 'ready', pool, knownCount: pool.length, facePlan, eligiblePoolSize }
     }
 
     const failed = eligibleIsError === true && eligibleIsFetching !== true
-    if (failed) return { status: 'unavailable', pool: [], knownCount: null, facePlan: null }
+    if (failed) {
+      return {
+        status: 'unavailable',
+        pool: [],
+        knownCount: null,
+        facePlan: null,
+        eligiblePoolSize: 0,
+      }
+    }
     const snapshot = lastReady.current
     return {
       status: 'updating',
@@ -155,6 +176,9 @@ export function useRollCommittedPool({
       // mark it as updating. Only a real ready read may report zero.
       knownCount: eligibleData?.thread_ids.length ?? snapshot?.pool.length ?? null,
       facePlan: silentRefresh && snapshot?.die === committedDie ? snapshot.facePlan : null,
+      eligiblePoolSize: silentRefresh && snapshot?.die === committedDie
+        ? snapshot.eligiblePoolSize
+        : (eligibleData?.eligible_pool_size ?? 0),
     }
   }, [
     committedWriteAt,
