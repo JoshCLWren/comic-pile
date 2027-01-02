@@ -146,7 +146,7 @@ async fn assert_instants_and_undo_order(client: &Client) {
 
 /// Create the temp database as a clone of the schema immediately before the
 /// snapshot conversion migration, and connect to it.
-async fn fresh_temp_db(prefix: &str) -> (tokio_postgres::Client, Client, String) {
+async fn fresh_temp_db(prefix: &str) -> (Client, Client, String) {
     let admin = admin_url();
     let temp_db = temp_db_name(prefix);
     let admin_client = connect(&admin).await.expect("connect admin db");
