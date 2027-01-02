@@ -3,7 +3,7 @@ import { DICE_LADDER } from '../../components/diceLadder'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useIssueCover } from '../../hooks/useIssueCover'
-import { coverUrlForDisplay } from '../../utils/coverImageSource'
+import { ROLL_COVER_SIZE, coverUrlForDisplay, coverUrlForHeroFallback } from '../../utils/coverImageSource'
 import {
   useRollDieState,
   useRollEligibleIssueIds,
@@ -155,9 +155,9 @@ export default function RollPage() {
   const poolRatingCard = scopedIssueCards?.items.find((card) => card.issue_id === ratingIssueId)
   const cachedRatingCover = useIssueCover(ratingIssueId)
   const ratingArtUrl = poolRatingCard?.cover_image_url ?? cachedRatingCover
-  // The Rate background upgrades to the provider's original only after it has
-  // decoded; the already-loaded medium cover stays visible until then (#6638).
-  const ratingFullArtUrl = coverUrlForDisplay(ratingArtUrl, 'full')
+  // The Rate background upgrades to the shared Roll rendition only after it has
+  // decoded; the already-loaded cover stays visible until then (#6638, #8407).
+  const ratingBackdropUrl = coverUrlForDisplay(ratingArtUrl, ROLL_COVER_SIZE)
   // The committed pool is the single projection the board, gallery, header
   // count and pending-session hydration read (#6029). It never mixes a read
   // fetched before the latest committed write with a newer one.
@@ -534,7 +534,8 @@ export default function RollPage() {
         >
           {state.isRatingView && !manualReadOpen && !rerollStageOpen ? (
             <RateCoverBackdrop
-              originalUrl={ratingFullArtUrl}
+              originalUrl={ratingBackdropUrl}
+              fallbackUrl={coverUrlForHeroFallback(ratingArtUrl)}
               warmUrl={transition.warmCover}
               originalReady={transition.originalReady}
               showSpinner={transition.warmCover == null && transition.flight == null}
