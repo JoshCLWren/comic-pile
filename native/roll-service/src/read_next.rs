@@ -32,7 +32,7 @@
 
 use crate::{
     auth::AuthenticatedUser,
-    option_inputs,
+    db, option_inputs,
     reading_constraints::ValidatedReadingInputs,
     ApiError, AppState,
 };
@@ -372,6 +372,29 @@ fn destination(
     })
 }
 
+/// Fill in the series title and issue number of the chosen destination. The
+/// compact snapshot carries neither, so this is the one extra read, for one row.
+async fn name_destination(
+    state: &AppState,
+    user: AuthenticatedUser,
+    destination: RollReadNextDestination,
+) -> Result<Option<RollReadNextDestination>, ApiError> {
+    let connection = db::checkout(state).await?;
+    let row = db::query_one_optional(
+        state,
+        connection,
+        "SELECT t.title, i.issue_number FROM issues i JOIN threads t ON t.id = i.thread_id
+         WHERE i.id = $1 AND t.user_id = $2",
+        &[&destination.issue_id, &user.id()],
+    )
+    .await?;
+    Ok(row.map(|row| RollReadNextDestination {
+        thread_title: row.get(0),
+        issue_number: row.get(1),
+        ..destination
+    }))
+}
+
 /// Read the eligible Read Next continuation for one rated issue.
 #[utoipa::path(
     get,
@@ -401,10 +424,18 @@ pub async fn read_next(
             "Rated issue identifier must be positive".to_string(),
         ));
     }
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-    Ok(Json(RollReadNextResponse {
-        destination: resolve_read_next(&validated, query.rated_issue_id)?,
-    }))
+    // Only the rated series' reading graph, without labels (#8383).
+    let validated = option_inputs::compact::load_contained_around_issue(
+        &state,
+        user,
+        query.rated_issue_id,
+    )
+    .await?;
+    let destination = match resolve_read_next(&validated, query.rated_issue_id)? {
+        Some(destination) => name_destination(&state, user, destination).await?,
+        None => None,
+    };
+    Ok(Json(RollReadNextResponse { destination }))
 }
 
 /// The documented operation in this module, registered from its handler

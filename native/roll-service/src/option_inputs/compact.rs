@@ -61,6 +61,26 @@ pub(crate) async fn load_contained(
     decode_contained(&row)
 }
 
+/// [`load_contained`] for only the series that can bear on `issue_id`, keeping
+/// that issue even once read (#8383). An issue the reader does not own is
+/// simply absent from the result.
+pub(crate) async fn load_contained_around_issue(
+    state: &AppState,
+    user: AuthenticatedUser,
+    issue_id: i32,
+) -> Result<ValidatedReadingInputs, ApiError> {
+    static SQL: OnceLock<String> = OnceLock::new();
+    // The component walk is recursive, so the whole `WITH` list is declared so.
+    let sql = SQL.get_or_init(|| {
+        statement("RECURSIVE ", &sql::compact_snapshot_ctes_around_issue())
+    });
+    let connection = db::checkout(state).await?;
+    let row = db::query_one_optional(state, connection, sql, &[&user.id(), &issue_id])
+        .await?
+        .ok_or_else(invalid)?;
+    decode_contained(&row)
+}
+
 /// [`load_contained`] on the caller's transaction, for a writer that already
 /// holds the reader's lock.
 pub(crate) async fn load_contained_in_transaction(
@@ -77,12 +97,13 @@ pub(crate) async fn load_contained_in_transaction(
 
 fn snapshot_sql() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
-    SQL.get_or_init(|| {
-        format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{}\nSELECT value::text FROM snapshot",
-            compact_snapshot_ctes()
-        )
-    })
+    SQL.get_or_init(|| statement("", &compact_snapshot_ctes()))
+}
+
+fn statement(recursive: &str, ctes: &str) -> String {
+    format!(
+        "WITH {recursive}me AS (SELECT $1::int AS user_id),\n{ctes}\nSELECT value::text FROM snapshot"
+    )
 }
 
 fn decode_contained(row: &tokio_postgres::Row) -> Result<ValidatedReadingInputs, ApiError> {

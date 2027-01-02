@@ -50,6 +50,7 @@ Reads (the browser calls these again after each action):
 | Reading List reader | `reading_list::read_reading_list` | 1 (contained) |
 | Reading boundary | `reading_boundary::get_reading_boundary_explanations` | 1 (compact, plus names for only the issues it mentions, #7864) |
 | Reading graph | `reading_graph::reading_graph` | 1 (frontier diagnostics) |
+| Read Next | `read_next::read_next` | 1 (compact, only the series connected to the rated one, plus one row of names, #8383) |
 
 Roll die state (`roll_resources::die_state`) does not load the snapshot.
 

@@ -32,32 +32,118 @@ fn loose_volume_key(column: &str) -> String {
 
 /// The compact snapshot CTEs, ending in `snapshot(value jsonb)`.
 pub(crate) fn compact_snapshot_ctes() -> String {
+    compact_ctes(&Scope::LIBRARY)
+}
+
+/// [`compact_snapshot_ctes`] narrowed to the series that can bear on issue
+/// `$2` (#8383): its own series, and every series joined to it through any
+/// chain of shared Reading Lists and prerequisites. No rule reaches outside
+/// that connected set, so the evaluator answers as it does on the whole
+/// library, and unrelated series add no bytes. The caps still count the whole
+/// library. An issue the reader does not own selects nothing.
+pub(super) fn compact_snapshot_ctes_around_issue() -> String {
+    compact_ctes(&Scope::AROUND_ISSUE)
+}
+
+/// Which owned rows the snapshot returns.
+struct Scope {
+    /// Name prefix of the CTEs that read everything the reader owns.
+    base: &'static str,
+    /// Name of the CTE that reads every enforced prerequisite.
+    prerequisites: &'static str,
+    /// CTEs that narrow the base rows to the `owned_*` names used below.
+    narrowing: &'static str,
+    /// Extra filter on the reader's exclusions.
+    exclusions: &'static str,
+    /// One more `UNION SELECT` of issue ids for `linked_issues`.
+    also_linked: &'static str,
+}
+
+impl Scope {
+    const LIBRARY: Self = Self {
+        base: "owned",
+        prerequisites: "enforced_prerequisites",
+        narrowing: "",
+        exclusions: "",
+        also_linked: "",
+    };
+
+    /// `graph_links` joins each series to the lists it appears in (negative
+    /// ids) and to the series at the other end of its prerequisites, in both
+    /// directions, so `scope` is the connected component of the rated series.
+    const AROUND_ISSUE: Self = Self {
+        base: "library",
+        prerequisites: "library_prerequisites",
+        narrowing: r#"graph_edges AS MATERIALIZED (
+    SELECT i.thread_id AS a, -e.list_id AS b
+    FROM library_entries e JOIN library_issues i ON i.id = e.issue_id
+    UNION
+    SELECT s.thread_id, t.thread_id
+    FROM library_prerequisites d
+    JOIN library_issues s ON s.id = d.source_issue_id
+    JOIN library_issues t ON t.id = d.target_issue_id
+),
+graph_links AS MATERIALIZED (
+    SELECT a, b FROM graph_edges UNION ALL SELECT b, a FROM graph_edges
+),
+scope(node) AS (
+    SELECT thread_id FROM library_issues WHERE id = $2
+    UNION
+    SELECT l.b FROM scope s JOIN graph_links l ON l.a = s.node
+),
+owned_threads AS MATERIALIZED (
+    SELECT * FROM library_threads WHERE id IN (SELECT node FROM scope)
+),
+owned_issues AS MATERIALIZED (
+    SELECT * FROM library_issues WHERE thread_id IN (SELECT node FROM scope)
+),
+owned_lists AS MATERIALIZED (
+    SELECT * FROM library_lists WHERE -id IN (SELECT node FROM scope)
+),
+owned_entries AS MATERIALIZED (
+    SELECT * FROM library_entries WHERE list_id IN (SELECT id FROM owned_lists)
+),
+enforced_prerequisites AS MATERIALIZED (
+    SELECT * FROM library_prerequisites
+    WHERE source_issue_id IN (SELECT id FROM owned_issues)
+       OR target_issue_id IN (SELECT id FROM owned_issues)
+),
+"#,
+        exclusions: r#"
+      AND (external_volume_id IS NOT NULL
+           OR issue_id IN (SELECT id FROM owned_issues)
+           OR thread_id IN (SELECT id FROM owned_threads))"#,
+        also_linked: "UNION SELECT $2::int",
+    };
+}
+
+fn compact_ctes(scope: &Scope) -> String {
     format!(
         r#"release_day AS (
     SELECT (now() AT TIME ZONE 'America/Chicago')::date AS today
 ),
-owned_threads AS MATERIALIZED (
+{base}_threads AS MATERIALIZED (
     SELECT id, status, queue_position
     FROM threads WHERE user_id = (SELECT user_id FROM me)
     LIMIT {threads_probe}
 ),
-owned_issues AS MATERIALIZED (
+{base}_issues AS MATERIALIZED (
     SELECT i.id, i.thread_id, i.position, i.status, i.on_sale_date
-    FROM issues i JOIN owned_threads t ON t.id = i.thread_id
+    FROM issues i JOIN {base}_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
 ),
-owned_lists AS MATERIALIZED (
+{base}_lists AS MATERIALIZED (
     SELECT id, mode FROM custom_cbl_lists
     WHERE user_id = (SELECT user_id FROM me)
     LIMIT {lists_probe}
 ),
-owned_entries AS MATERIALIZED (
+{base}_entries AS MATERIALIZED (
     SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
-    FROM custom_cbl_entries e JOIN owned_lists l ON l.id = e.list_id
+    FROM custom_cbl_entries e JOIN {base}_lists l ON l.id = e.list_id
     LIMIT {entries_probe}
 ),
-enforced_prerequisites AS MATERIALIZED (
+{prerequisites} AS MATERIALIZED (
     SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin
     FROM dependencies d
     WHERE (d.origin = 'reader'
@@ -67,15 +153,15 @@ enforced_prerequisites AS MATERIALIZED (
                         AND d.note NOT LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%'))))
       -- #7887: one indexed lookup per edge end, never a scan of every reader's rows.
       AND d.id IN (
-          SELECT ds.id FROM owned_issues i
+          SELECT ds.id FROM {base}_issues i
           JOIN dependencies ds ON ds.source_issue_id = i.id
           UNION
-          SELECT dt.id FROM owned_issues i
+          SELECT dt.id FROM {base}_issues i
           JOIN dependencies dt ON dt.target_issue_id = i.id
       )
     LIMIT {prerequisites_probe}
 ),
-overlap_rows AS MATERIALIZED (
+{narrowing}overlap_rows AS MATERIALIZED (
     SELECT d.list_id, c.provider AS continuing_provider,
            c.external_id AS continuing_external_id,
            w.provider AS waiting_provider, w.external_id AS waiting_external_id
@@ -88,7 +174,7 @@ overlap_rows AS MATERIALIZED (
 ),
 exclusion_rows AS MATERIALIZED (
     SELECT issue_id, thread_id, provider, external_volume_id
-    FROM collection_exclusions WHERE user_id = (SELECT user_id FROM me)
+    FROM collection_exclusions WHERE user_id = (SELECT user_id FROM me){exclusions}
     LIMIT {exclusions_probe}
 ),
 excluded_volume_keys AS MATERIALIZED (
@@ -147,6 +233,7 @@ linked_issues AS (
     UNION SELECT target_issue_id FROM enforced_prerequisites
     UNION SELECT issue_id FROM exclusion_rows WHERE issue_id IS NOT NULL
     UNION SELECT issue_id FROM issue_volume_rows
+    {also_linked}
 ),
 -- An issue that is neither read nor unread blocks its series without being
 -- its next issue, so that series keeps its whole chain too.
@@ -304,11 +391,11 @@ snapshot AS (
         'tag_hits', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 target_type, target_id, tag_id)) FROM tag_hits), '[]'::jsonb),
         'snapshot_counts', jsonb_build_object(
-            'threads', (SELECT count(*) FROM owned_threads),
-            'issues', (SELECT count(*) FROM owned_issues),
-            'lists', (SELECT count(*) FROM owned_lists),
-            'entries', (SELECT count(*) FROM owned_entries),
-            'prerequisites', (SELECT count(*) FROM enforced_prerequisites),
+            'threads', (SELECT count(*) FROM {base}_threads),
+            'issues', (SELECT count(*) FROM {base}_issues),
+            'lists', (SELECT count(*) FROM {base}_lists),
+            'entries', (SELECT count(*) FROM {base}_entries),
+            'prerequisites', (SELECT count(*) FROM {prerequisites}),
             'evidence', (SELECT count(*) FROM volume_evidence),
             'overlaps', (SELECT count(*) FROM overlap_rows),
             'exclusions', (SELECT count(*) FROM exclusion_rows),
@@ -320,6 +407,11 @@ snapshot AS (
             'timezone', 'America/Chicago') FROM release_day)
     ) AS value
 )"#,
+        base = scope.base,
+        prerequisites = scope.prerequisites,
+        narrowing = scope.narrowing,
+        exclusions = scope.exclusions,
+        also_linked = scope.also_linked,
         excluded_key = loose_volume_key("external_volume_id"),
         evidence_key = loose_volume_key("v.external_id"),
         // One row past each cap, as in the full snapshot: a count of cap + 1
