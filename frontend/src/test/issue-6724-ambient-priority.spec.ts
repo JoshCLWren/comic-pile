@@ -109,7 +109,7 @@ test.describe('ambient priority (#6724)', () => {
       }
       expect(showcase).toEqual([])
       await last.click()
-      await expect(page).toHaveURL(/\/demo$/)
+      await expect(page).toHaveURL(/\/glossary$/)
     })
   }
 

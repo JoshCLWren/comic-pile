@@ -75,6 +75,7 @@ test.describe('CBL replacement review resilience (#7112)', () => {
     await openReplacementReview(page, listName)
 
     let previewAttempts = 0
+    let previewDown = true
     const previewPattern = new RegExp(`/api/v2/reading-lists/${listId}/replacements:preview$`)
     await page.route(previewPattern, async (route) => {
       if (route.request().method() !== 'POST') {
@@ -82,7 +83,8 @@ test.describe('CBL replacement review resilience (#7112)', () => {
         return
       }
       previewAttempts += 1
-      if (previewAttempts === 1) {
+      // Stays down through the automatic retries, so only Retry can recover.
+      if (previewDown) {
         await route.fulfill({
           status: 503,
           json: { detail: 'Preview temporarily unavailable' },
@@ -95,14 +97,15 @@ test.describe('CBL replacement review resilience (#7112)', () => {
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await page.getByRole('button', { name: /E2E Replace Review Basic/ }).click()
     await expect(builder.getByText('Preview temporarily unavailable')).toBeVisible()
-    expect(previewAttempts).toBe(1)
+    const failedAttempts = previewAttempts
     await expect(page.getByTestId('cbl-replace-review')).toHaveCount(0)
     await expect(page.getByLabel('Search shared reading lists')).toHaveValue('E2E Replace Review Basic')
 
+    previewDown = false
     await builder.getByRole('button', { name: 'Retry preview' }).click()
     const review = page.getByTestId('cbl-replace-review')
     await expect(review).toBeVisible()
-    await expect.poll(() => previewAttempts).toBe(2)
+    await expect.poll(() => previewAttempts).toBe(failedAttempts + 1)
     await expect(review.getByTestId(`before-${fixture.keptIssueId}`)).toContainText(fixture.keptTitle)
     await expect(review.getByTestId(`after-${fixture.removedIssueId}`)).toContainText(fixture.removedTitle)
     await expect(review.getByTestId(`manual-${fixture.manualIssueId}`)).toBeVisible()

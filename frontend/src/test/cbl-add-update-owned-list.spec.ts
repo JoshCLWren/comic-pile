@@ -324,16 +324,13 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await expect(page.getByTestId('cbl-owned-list')).toBeVisible()
     await expect(page.getByTestId('reading-graph-summary')).toHaveCount(0)
 
-    // A changed source fingerprint must explain why the preview is stale.
-    // The first round trip refetches the detail; the restore effect still sees
-    // the cached matching fingerprint, so a second round trip surfaces the
-    // stale review from the refreshed cache.
+    // A changed source fingerprint must explain why the preview is stale. The
+    // restore waits for the linked list's refetch, so the first reopen shows it
+    // and forgets the link; a further reopen has nothing stale left to report.
     staleDetail = true
-    for (let roundTrip = 0; roundTrip < 2; roundTrip += 1) {
-      await page.goForward()
-      await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
-      await reopenSource(page)
-    }
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
+    await reopenSource(page)
     await expect(
       page.getByText(
         'This source or its Reading List changed after you reviewed it. Refresh the preview before adding it again.',

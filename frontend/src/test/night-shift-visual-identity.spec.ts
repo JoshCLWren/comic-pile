@@ -166,7 +166,9 @@ async function renderedDiePixels(
       const angle = (ray / 72) * 2 * Math.PI
       let lastBright = 0
       let lastCoin = 0
-      for (let radius = 1; radius < 100; radius++) {
+      // Walk to the canvas edge. The hero coin is wider than 200 pixels (#7747),
+      // so a fixed cap stops on the lit face and never reaches the rim.
+      for (let radius = 1; radius < Math.max(surface.width, surface.height); radius++) {
         const x = Math.round(centerX + radius * Math.cos(angle))
         const y = Math.round(centerY + radius * Math.sin(angle))
         if (x < 0 || y < 0 || x >= surface.width || y >= surface.height) break

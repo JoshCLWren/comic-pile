@@ -62,8 +62,7 @@ test.describe('Reader Stats (#5694)', () => {
     const beforeBody = (await before.json()) as { total_reads: number; today_read: boolean }
     const initialReads = beforeBody.total_reads
 
-    // The panel opens the rating form only after its own Read now.
-    await card.getByRole('button', { name: 'Read now', exact: true }).click()
+    // An unrated issue starts empty and needs a rating before Save (#7506).
     await card.getByRole('slider').press('ArrowRight')
 
     const saved = page.waitForResponse(

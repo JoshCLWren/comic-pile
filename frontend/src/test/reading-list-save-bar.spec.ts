@@ -109,6 +109,8 @@ async function installMockApi(page: Page) {
       [`GET /api/v2/reading-lists/${LIST_ID}/abandonments`, { operations: [] }],
       ['POST /api/v2/issues/cards', { items: [] }],
       ['GET /api/v2/ambientCovers', { items: [], next_page_token: null }],
+      // Moves with each write, as the server's library version does (#8409).
+      ['GET /api/v2/libraryVersion', { version: writes.length, as_of: '2026-09-14' }],
       ['GET /api/v2/users/me/preferences', { default_reading_list_mode: 'strict' }],
       ['POST /api/v2/queue-exclusions/status:check', { excluded_thread_ids: [], active_thread_ids: [] }],
       // The editor mounts the New releases section, which reads both of these:

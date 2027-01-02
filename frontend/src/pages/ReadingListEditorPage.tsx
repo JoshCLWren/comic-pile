@@ -47,7 +47,8 @@ function ReadingListEditorPageContent() {
   const abandonmentsQuery = useQuery({
     queryKey: queryKeys.customCBLs.abandonments(listId),
     queryFn: () => customCBLApi.listAbandonments(listId),
-    enabled: valid,
+    // Only a list that loaded has abandonments to read; a deleted one answers 404.
+    enabled: valid && listQuery.isSuccess,
   })
   const restoreAbandonment = useMutation({
     mutationFn: (operationId: number) =>

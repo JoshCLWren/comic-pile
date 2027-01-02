@@ -1,5 +1,5 @@
 import { refreshIssueAffinity } from './affinityCacheEffects'
-import { hashKey, type Query, type QueryClient } from '@tanstack/react-query'
+import { hashKey, type InfiniteData, type Query, type QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
 
 /**
@@ -41,10 +41,10 @@ interface ReadingEligibilityInvalidationOptions {
 /**
  * Reconcile the Queue after a reader-progress write.
  *
- * A write that can reorder the Queue resets the loader instead of refetching
- * its loaded pages through pre-mutation cursors (#933). `resetQueue` drops
- * every Queue query; `resetQueuePages` drops only the paginated loader so a
- * mounted whole-queue count keeps its settled data.
+ * A write that can reorder the Queue must not refetch loaded pages through
+ * pre-mutation cursors (#933). `resetQueue` drops every Queue query;
+ * `resetQueuePages` restarts only the paginated loader so a mounted
+ * whole-queue count keeps its settled data.
  */
 async function refreshQueueAfterProgress(
   client: QueryClient,
@@ -56,12 +56,27 @@ async function refreshQueueAfterProgress(
   }
   if (resetQueuePages) {
     await Promise.all([
-      client.resetQueries({ queryKey: queryKeys.queue.pages() }),
+      restartQueuePages(client),
       client.invalidateQueries({ queryKey: queryKeys.queue.activeCount(), exact: true }),
     ])
     return
   }
   await client.invalidateQueries({ queryKey: queryKeys.queue.all })
+}
+
+/**
+ * Restart paging from page one without blanking the rows on screen. Later pages
+ * carry pre-mutation cursors, so they are dropped before the refetch. Page one
+ * stays rendered until the fresh one lands, which keeps an open Queue drawer
+ * mounted on the comic that was just rated.
+ */
+async function restartQueuePages(client: QueryClient): Promise<void> {
+  const queryKey = queryKeys.queue.pages()
+  // Cancel first: a cancelled page fetch reverts to the data it started from.
+  await client.cancelQueries({ queryKey })
+  client.setQueriesData<InfiniteData<unknown>>({ queryKey }, (data) =>
+    data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) })
+  await client.invalidateQueries({ queryKey })
 }
 
 /** Keeps the reader of a deleted Reading List out of a refetch. */

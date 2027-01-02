@@ -98,8 +98,8 @@ test.describe.serial('#6643 Queue phone sheet run', () => {
 
   test('opens each exact issue in the phone sheet and returns to filter, scroll and row focus', async ({ page }) => {
     const shared = seededRun()
-    // A short phone: fourteen short rows (#7827) fit in 844 px without scrolling.
-    await page.setViewportSize({ width: 390, height: 540 })
+    // A very short phone: two filtered short rows (#7827) otherwise need no scrolling.
+    await page.setViewportSize({ width: 390, height: 420 })
     await signIn(page, shared.token)
     await installProviderRoutes(page, new Map<number, { metadata: ComicVineIssueIntelligence }>([
       [shared.alphaIssue.id, {
@@ -138,7 +138,7 @@ test.describe.serial('#6643 Queue phone sheet run', () => {
 
     // ── Close control path ──
     const alphaOpen = alphaRow.getByRole('button', { name: 'Read & Rate', exact: true })
-    await alphaOpen.scrollIntoViewIfNeeded()
+    await alphaOpen.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const alphaScroll = await scrollTop()
     expect(alphaScroll).toBeGreaterThan(0)
     await alphaOpen.click()
@@ -156,7 +156,7 @@ test.describe.serial('#6643 Queue phone sheet run', () => {
 
     // ── Browser Back path ──
     const fantasticOpen = fantasticRow.getByRole('button', { name: 'Read & Rate', exact: true })
-    await fantasticOpen.scrollIntoViewIfNeeded()
+    await fantasticOpen.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const fantasticScroll = await scrollTop()
     expect(fantasticScroll).toBeGreaterThan(0)
     await fantasticOpen.click()
