@@ -106,13 +106,14 @@ export async function getReadingList(page: Page, listId: number): Promise<Readin
 export async function grantComicVineEdit(
   request: APIRequestContext,
   headers: Record<string, string>,
-): Promise<void> {
+): Promise<number> {
   const response = await request.get('/api/v2/auth/me', { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
   // SAFETY: the test reads only id from the response body
   const { id } = (await response.json()) as { id: number }
   expect(Number.isSafeInteger(id)).toBe(true)
   fixtureSql(`UPDATE users SET is_admin = true, can_edit_comicvine = true WHERE id = ${id};`)
+  return id
 }
 
 /**
@@ -126,12 +127,29 @@ export async function confirmComicVineIssue(
   comicvineIssueId: number,
 ): Promise<void> {
   const headers = await authHeaders(page)
-  await grantComicVineEdit(page.request, headers)
+  const readerId = await grantComicVineEdit(page.request, headers)
+  takeOverIssueDecision(comicvineIssueId, readerId)
   const response = await page.request.post(
     `/api/v2/comicvine/issues/${issueId}/identity:confirm`,
     { headers, data: { comicvine_issue_id: comicvineIssueId } },
   )
   expect(response.ok(), await response.text()).toBeTruthy()
+}
+
+/**
+ * Hand an earlier test's global decision for this exact issue to the current
+ * reader. The tests share one database and fixed fixture ids, and a decision
+ * belongs to the lowest user id that made it (#6518).
+ */
+function takeOverIssueDecision(comicvineIssueId: number, readerId: number): void {
+  expect(Number.isSafeInteger(comicvineIssueId)).toBe(true)
+  fixtureSql(
+    `UPDATE global_comicvine_issue_mappings SET decided_by_user_id = ${readerId}
+     WHERE external_identity_id IN (
+       SELECT id FROM external_identities
+       WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = '${comicvineIssueId}'
+     );`,
+  )
 }
 
 /** The thread detail's latest rating, or null when nothing was rated yet. */

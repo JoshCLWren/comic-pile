@@ -147,6 +147,9 @@ test.describe('Roll pointer target sizes (#1885)', () => {
     expect(focusIsSuppressed, 'keyboard focus indicator must stay visible').toBe(false)
 
     await page.keyboard.press('ArrowDown')
+    // The menu mounts in a portal, so focus reaches the checked size a commit
+    // later. End must not be pressed before that.
+    await expect(page.getByRole('menuitemradio', { name: 'd6', exact: true })).toBeFocused()
     await page.keyboard.press('End')
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('roll-die-size-trigger')).toHaveAttribute(

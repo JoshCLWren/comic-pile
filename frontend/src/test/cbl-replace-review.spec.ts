@@ -34,8 +34,14 @@ test.describe('CBL replacement review', () => {
 
   test('replaces one owned Reading List and undoes list membership only', async ({
     authenticatedPage,
+    allowExpectedBrowserFailures,
   }) => {
     const page = authenticatedPage
+    // The first save answers 409 so the reader can confirm the new waits.
+    allowExpectedBrowserFailures.allow(
+      { category: 'console', message: 'status of 409 (Conflict)' },
+      { category: 'console', message: 'AxiosError: Request failed with status code 409' },
+    )
     const suffix = Date.now()
     const firstTitle = `Replace First ${suffix}`
     const removedTitle = `Replace Removed ${suffix}`
@@ -73,6 +79,10 @@ test.describe('CBL replacement review', () => {
       manualTitle,
     )
     await page.getByTestId('reading-list-save-bar').getByRole('button', { name: 'Save changes' }).click()
+    await page
+      .getByRole('dialog', { name: 'Confirm waiting changes' })
+      .getByRole('button', { name: 'Confirm and save' })
+      .click()
     await expect(builder.getByRole('status')).toContainText('Custom list saved.')
 
     // The ingested fixture source (fixtures/cbl-mirror) names these issues by
@@ -441,8 +451,9 @@ test.describe('CBL replacement review', () => {
 
     // Undo restores the reviewed list membership and order only.
     await builder.getByRole('button', { name: 'Undo last save' }).click()
+    // The replace message also mentions read history, so wait for the restore's own words.
     await expect(builder.getByRole('status')).toContainText(
-      'Read history and ratings were not changed',
+      'Restored the previous list membership and order',
     )
     const restored = await getReadingList(page, listId)
     expect(restored.entries.map((entry) => entry.issue_id)).toEqual([firstIssueId, secondIssueId])

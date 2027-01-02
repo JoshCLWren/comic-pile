@@ -178,12 +178,6 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
   expect(ledger.count('POST', '/api/v2/roll/offer') - offersBefore).toBe(1)
   expect(ledger.count('POST', '/api/v2/roll') - rollPostsBefore).toBe(1)
 
-  // The commanded Roll Again face was announced on the lower third before the
-  // sequence settled. Check the captions recorded during the final activation.
-  const announced = await page.evaluate(() => window.rollAgainCaptions ?? [])
-  const finalCaptions = announced.slice(finalCaptionsBefore)
-  expect(finalCaptions.some((text) => text.includes(`Face ${rollAgainLanding} of 6`))).toBe(true)
-
   // The exact comic the offer named is the one revealed in Rate: its direct
   // comic face on the plan, its issue, and the settled-face identity.
   const directFace = faces.find(
@@ -195,6 +189,14 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
   await expect(workspace).toHaveAttribute('data-roll-settled-face', String(payload.resolving_face))
   await expect(workspace).toHaveAttribute('data-roll-settled-issue-id', String(payload.issue_id))
   await expect(workspace).toHaveAttribute('data-roll-settled-thread-id', String(payload.thread_id))
+
+  // The commanded Roll Again face was announced on the lower third on the way.
+  // The announcement waits for the die to land, so read the captions recorded
+  // during the final activation only after the pick is revealed.
+  const announced = await page.evaluate(() => window.rollAgainCaptions ?? [])
+  const finalCaptions = announced.slice(finalCaptionsBefore)
+  expect(finalCaptions.some((text) => text.includes(`Face ${rollAgainLanding} of 6`))).toBe(true)
+
   // SAFETY: titleByThreadId is a Map<number, string> seeded only with ALPHA_TITLE
   // and BETA_TITLE, and the assertion above proves the lookup is present; the
   // cast drops only Map.get's undefined for this expectation.

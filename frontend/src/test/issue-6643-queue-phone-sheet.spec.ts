@@ -98,7 +98,8 @@ test.describe.serial('#6643 Queue phone sheet run', () => {
 
   test('opens each exact issue in the phone sheet and returns to filter, scroll and row focus', async ({ page }) => {
     const shared = seededRun()
-    await page.setViewportSize({ width: 390, height: 844 })
+    // A short phone: fourteen short rows (#7827) fit in 844 px without scrolling.
+    await page.setViewportSize({ width: 390, height: 540 })
     await signIn(page, shared.token)
     await installProviderRoutes(page, new Map<number, { metadata: ComicVineIssueIntelligence }>([
       [shared.alphaIssue.id, {

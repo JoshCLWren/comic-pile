@@ -274,7 +274,8 @@ test.describe('CBL add/update into an owned Reading List', () => {
           selections: last
             ? { entry_decisions: last.entry_decisions, series_overrides: {} }
             : null,
-          overlap_decisions: last?.overlap_decisions ?? [],
+          // A linked update sends none, and the server keeps the saved answers (#7276).
+          overlap_decisions: commits[0]?.overlap_decisions ?? [],
         }),
       })
     })
@@ -312,13 +313,13 @@ test.describe('CBL add/update into an owned Reading List', () => {
       'Previously added. Linked to your Reading List.',
     )
     // A saved list keeps its overlap answers on the list itself, so this page no
-    // longer offers to re-answer them (#7276). The restored answer still
-    // travels with the update.
+    // longer offers to re-answer them (#7276). The update sends none, and the
+    // server keeps the saved ones.
     await page.getByRole('button', { name: 'Update this Reading List' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Update Reading List' }).click()
     await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
     expect(commits).toHaveLength(2)
-    expect(commits[1].overlap_decisions).toEqual(commits[0].overlap_decisions)
+    expect(commits[1].overlap_decisions).toEqual([])
     await reopenSource(page)
     await expect(page.getByTestId('cbl-owned-list')).toBeVisible()
     await expect(page.getByTestId('reading-graph-summary')).toHaveCount(0)

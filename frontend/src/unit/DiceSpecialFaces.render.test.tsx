@@ -158,6 +158,20 @@ describe('typed special faces on the real dice atlas', () => {
     }
   })
 
+  it.each([
+    ['a missing cover', null],
+    ['a special action', { kind: 'roll-again' as const }],
+  ])('keeps the coin rim dark when face one has %s', (_label, action) => {
+    const config = getDiceRenderConfigForSides(2)
+    createComicTextureAtlas(2, config, [{ face: 1, issueId: 1, coverUrl: null, action }])
+
+    // The rim samples this corner, so it must be the last colour painted there.
+    const margin = config.tileSize * Math.max(config.uvInset, 0.01)
+    const inCorner = fills.filter((paint) => paint.x === 0 && paint.y === 0)
+    expect(inCorner.at(-1)).toEqual({ color: config.edgeColor, x: 0, y: 0, width: margin, height: margin })
+    expect(config.edgeColor).not.toBe(config.backgroundColor)
+  })
+
   it('keeps action, cover, missing-cover and unused faces separate on one die', () => {
     const sides: DiceSide = 6
     const art: DiceFaceArt[] = [

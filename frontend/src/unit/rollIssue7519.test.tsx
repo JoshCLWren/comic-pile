@@ -269,7 +269,13 @@ describe('Roll Again result screen issue binding (#7519)', () => {
     expect(offers).toBe(1)
 
     // Pick a rating on A so Save would be live if the old result stayed usable.
+    // Read it replaces the offer in place, so the view returns to its start (#2286).
+    const ratingTop = screen.getByTestId('rating-view-top')
+    const scrollToStart = vi.fn()
+    ratingTop.scrollIntoView = scrollToStart
     fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
+    expect(scrollToStart).toHaveBeenCalledWith({ block: 'start' })
+    expect(ratingTop).toHaveFocus()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeEnabled())
 

@@ -34,6 +34,7 @@ export function createComicTextureAtlas(
     textColor,
     borderColor,
     backgroundColor,
+    edgeColor,
     triangleUvRadius,
     d12UvRadius,
     d10UvPadding,
@@ -140,6 +141,14 @@ export function createComicTextureAtlas(
     ctx.fillStyle = textColor;
 
     paintFaceText(ctx, frame, String(i), tileSize * fontScale, renderConfig, canvas.width, canvas.height)
+  }
+
+  // The coin's rim samples the corner margin of tile 1 (see createD2Geometry).
+  // Comic tiles paint that corner as part of the face, so restore the edge.
+  if (maxNumber === 2) {
+    const margin = tileSize * Math.max(uvInset, 0.01)
+    ctx.fillStyle = edgeColor
+    ctx.fillRect(0, 0, margin, margin)
   }
 
   /**

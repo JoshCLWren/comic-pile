@@ -25,6 +25,8 @@ function fixtureSql(sql: string) {
 }
 
 test('two readers adopt one order, keep personal choices through edits and leave independently', async ({ browser, page, baseURL }) => {
+  // Two readers and two waits for the catalog's own refresh.
+  test.slow()
   const context = await browser.newContext({ baseURL })
   try {
     const other = await context.newPage()
@@ -74,7 +76,9 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await expect(page.getByLabel('Include my lists')).toBeChecked()
     await page.getByRole('button', { name: 'Browse shared orders' }).click()
     const followedAuthorCard = page.getByRole('article', { name })
-    await expect(followedAuthorCard).toContainText('Following')
+    // The adoption was made outside the app, so the saved catalog (#8406) can
+    // show the old card until its 30 second refresh.
+    await expect(followedAuthorCard).toContainText('Following', { timeout: 45_000 })
     await followedAuthorCard.getByRole('link', { name: 'Open my list' }).click()
     await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
     const second = await adoptDefinition(other, name)
@@ -129,7 +133,8 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await expect(other.getByLabel('Include my lists')).toBeChecked()
     await other.getByRole('button', { name: 'Browse shared orders' }).click()
     const card = other.getByRole('article', { name: `${name} revised` })
-    await expect(card.getByRole('button', { name: 'Preview' })).toBeVisible()
+    // The new name can also wait for the catalog refresh.
+    await expect(card.getByRole('button', { name: 'Preview' })).toBeVisible({ timeout: 45_000 })
     await expect(card.getByRole('link', { name: 'Open my list' })).toHaveCount(0)
     expect(await (await page.request.get(path, { headers })).json()).toMatchObject({ adopter_count: 1, my_custom_cbl_list_id: first, name: `${name} revised` })
     await page.reload()

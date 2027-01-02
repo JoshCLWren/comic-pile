@@ -112,8 +112,7 @@ test.describe('issue #2768: cover utilities and metadata details', () => {
     await installRoutes(page, baseIntelligence({ image_url: COVER_DATA_URI }))
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    // The offer shows no cover viewer; it appears after "Read it" (#7772).
-    await page.getByTestId('read-offer').click()
+    await page.getByTestId('read-offer').click() // The cover viewer follows (#7772).
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
     await page.evaluate(async () => {
       if (document.fonts) {
@@ -306,11 +305,9 @@ test.describe('issue #2768: creators and story arcs', () => {
       }
     })
 
-    // The offer summary line also names creators, so look in the comic column.
     const comic = page.getByTestId('rating-region-comic')
     await expect(comic.getByText('Writer One')).toBeVisible()
     await expect(comic.getByText('Artist One')).toBeVisible()
-    // Roles should be present
     const writerRow = page.locator('[data-testid="creator-row"]', { hasText: 'Writer One' })
     await expect(writerRow).toContainText('writer')
     const artistRow = page.locator('[data-testid="creator-row"]', { hasText: 'Artist One' })
@@ -340,13 +337,11 @@ test.describe('issue #2768: creators and story arcs', () => {
       }
     })
 
-    // Initially only first 6 shown. The offer summary line also names creators,
-    // so look in the comic column.
+    // Only 6 show at first. The offer summary also names creators: scope it.
     const comic = page.getByTestId('rating-region-comic')
     await expect(comic.getByText('Creator 6')).toBeVisible()
     await expect(comic.getByText('Creator 7')).toHaveCount(0)
 
-    // Show all button
     const showAllBtn = page.getByRole('button', { name: /show all 10/i })
     await expect(showAllBtn).toBeVisible()
     await showAllBtn.click()

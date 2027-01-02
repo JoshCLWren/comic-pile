@@ -163,6 +163,10 @@ async function loadFixtureWithHeldArt(page: Page): Promise<{ artRequests: () => 
   const action = page.getByTestId('ambient-fixture-action')
   await expect(action).toBeVisible()
   await expect(page.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
+  // A late web font also moves the control, so settle fonts before measuring.
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
   const before = await action.boundingBox()
   expect(before).not.toBeNull()
 

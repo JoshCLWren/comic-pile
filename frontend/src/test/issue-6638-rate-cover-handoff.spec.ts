@@ -141,12 +141,12 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
       expect(heldState.naturalWidth).toBeGreaterThan(0)
       expect(heldState.opacity).toBeGreaterThan(0)
       // The interaction may scroll a small viewport; the artwork and its
-      // destination still agree, and the destination kept its exact size.
+      // destination still agree. The rating form is taller than the offer, so
+      // the art grows with the stage, but its width holds (#7772).
       const artBox = rounded(await rateArt.boundingBox())
       expect(artBox).not.toBeNull()
       expect(rounded(await warm.boundingBox())).toEqual(artBox)
-      expect({ width: artBox!.width, height: artBox!.height })
-        .toEqual({ width: initialBox!.width, height: initialBox!.height })
+      expect(artBox!.width).toBe(initialBox!.width)
 
       originalGate.resolve()
 

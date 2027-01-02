@@ -361,7 +361,9 @@ test.describe('Roll desktop layout packs regions into the viewport (issue #1943)
     // Rich optional content is reachable by opening the disclosure.
     await page.getByTestId('reading-order-button').click()
     await expect(page.getByTestId('reading-context-content')).toBeVisible()
-    await expect(page.getByText('Crisis Crossover').first()).toBeVisible()
+    // #7541 folded the crossover chrome into one Reading order disclosure; the
+    // nearby issues and the reader's own orders are what it answers with now.
+    await expect(page.getByRole('region', { name: 'Nearby issues in this series' })).toBeVisible()
     await expect(page.getByText('Main route').first()).toBeVisible()
 
     assertActionsPackWithDecision(g)

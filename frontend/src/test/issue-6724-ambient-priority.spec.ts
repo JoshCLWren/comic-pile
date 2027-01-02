@@ -96,7 +96,8 @@ test.describe('ambient priority (#6724)', () => {
       const first = links.first()
       const last = links.last()
       await expect(first).toHaveAttribute('href', '/creators')
-      await expect(last).toHaveAttribute('href', '/demo')
+      // The signed-in demo shortcut was removed (#7555).
+      await expect(last).toHaveAttribute('href', '/glossary')
       const pause = main.getByRole('button', { name: 'Pause background art' })
       await pause.focus()
       await page.keyboard.press('Space')

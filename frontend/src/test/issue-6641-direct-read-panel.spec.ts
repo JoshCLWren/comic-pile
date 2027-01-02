@@ -244,9 +244,11 @@ test.describe.serial('#6641 shared direct-read run', () => {
     const before = await panel.getByTestId('direct-read-series-publisher').innerText()
 
     await press(panel.getByTestId('comic-mapping-change'))
-    await expect(page.getByRole('dialog')).toBeVisible()
-    await page.getByRole('button', { name: 'Close modal' }).click()
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // The phone issue sheet is a dialog too, so name the mapping one.
+    const mappingDialog = page.getByRole('dialog', { name: 'Find ComicVine Match' })
+    await expect(mappingDialog).toBeVisible()
+    await mappingDialog.getByRole('button', { name: 'Close modal' }).click()
+    await expect(mappingDialog).toHaveCount(0)
 
     await press(panel.getByTestId('comic-mapping-remove'))
     const removeDialog = page.getByTestId('remove-comicvine-mapping-dialog')

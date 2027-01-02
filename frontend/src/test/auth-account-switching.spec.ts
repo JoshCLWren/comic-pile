@@ -52,7 +52,12 @@ test('account switching isolates personal reads and never requests the retired i
       else if (authorization !== 'Bearer ' + account + '-token') wrongAccountPreferencesRequests += 1
       return respond({ theme: 'classic', user_id: account === 'first' ? 1 : 2 })
     }
-    if (path.endsWith('/threads/')) return respond({ threads: [], next_page_token: null })
+    if (/\/threads\/?$/.test(path)) return respond({ threads: [], next_page_token: null })
+    // Sign-in lands on Roll, which renders nothing at all without these two reads.
+    if (path === '/api/v2/roll/die-state') return respond({ die: 6, default_die: 6, ladder: [4, 6, 8, 10, 12, 20] })
+    if (path === '/api/v2/roll/eligible-issue-ids') {
+      return respond({ die: 6, issue_ids: [], thread_ids: [], pool_reason: 'empty', graph_status: 'ready', face_plan: null })
+    }
     return respond({})
   })
 

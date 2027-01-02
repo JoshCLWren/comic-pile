@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { requestSemanticScroll } from '../../../scroll/scrollCoordinator'
 import { beginReadingOffer, type RollPendingSelection } from '../../../state/rollPendingSelection'
 import type { RatingViewData } from '../useRatingView'
 import {
@@ -77,7 +78,15 @@ export function RatingView({
   const [manageSlot, setManageSlot] = useState<HTMLDivElement | null>(null)
   const onBeginReading = !manual && pending?.reading === false && activeRatingThread?.id === pending.threadId
     && (activeRatingThread.issue_id ?? null) === pending.issueId
-    ? () => { beginReadingOffer(pending.userId, pending.threadId, pending.issueId) }
+    ? () => {
+        beginReadingOffer(pending.userId, pending.threadId, pending.issueId)
+        // Read it can sit below the fold, and the form replaces the offer in
+        // place. Show its start again (#2286), and keep keyboard focus there.
+        ratingViewTopRef?.current?.focus({ preventScroll: true })
+        requestSemanticScroll(() => {
+          ratingViewTopRef?.current?.scrollIntoView?.({ block: 'start' })
+        })
+      }
     : undefined
   const decision = (
     <DecisionCard

@@ -389,5 +389,6 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   await page.setViewportSize(PHONE)
   await page.goto('/queue')
   await waitForQueueReady(page)
+  await showDetails.click()
   await expectPhoneTouchTarget(mapSeries, indicator)
 })

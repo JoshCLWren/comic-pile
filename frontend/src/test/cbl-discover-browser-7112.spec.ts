@@ -312,7 +312,10 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     await expect(page.getByLabel('Include my lists')).toBeChecked()
     const card = page.getByRole('article', { name: definitionName })
     await expect(card).toBeVisible()
-    await expect(card).toContainText('Created by you')
+    // The seeded adoption row makes this followed; "Created by you" needs none (#7356).
+    await expect(card).toContainText('Following')
+    await expect(card).not.toContainText('Created by you')
+    await expect(card.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', `/reading-lists/${authoredListId}`)
     await expect(card.getByRole('button', { name: /Adopt|Remove/ })).toHaveCount(0)
     const adoptionResponse = await page.request.post(`/api/v2/globalCblDefinitions/${definitionId}/adoptions`, { headers })
     expect(adoptionResponse.ok(), await adoptionResponse.text()).toBe(true)
