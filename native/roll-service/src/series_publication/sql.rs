@@ -18,6 +18,7 @@ SELECT m.thread_id, ei.id, ei.external_id,
          SELECT json_agg(DISTINCT day)
          FROM (
            SELECT COALESCE(to_char(i.on_sale_date, 'YYYY-MM-DD'),
+                           -- metadata-json-archive-read: publication refresh falls back to the archive store_date when the issue has no typed on_sale_date (#7575)
                            iei.metadata_json->>'store_date') AS day
            FROM issues i
            LEFT JOIN issue_external_identity_mappings im
