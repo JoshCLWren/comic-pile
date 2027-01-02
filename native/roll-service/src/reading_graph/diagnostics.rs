@@ -24,7 +24,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use tokio_postgres::{IsolationLevel, Transaction};
 
 mod sql;
-use sql::{detail_statement, evidence_rows, graph_statement, ClassCount, Detail};
+pub(crate) use sql::{detail_statement, graph_statement};
+use sql::{evidence_rows, ClassCount, Detail};
 
 /// The ids whose names the report can show.
 #[derive(Default)]

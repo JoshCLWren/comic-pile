@@ -41,7 +41,7 @@ examined_rows AS (SELECT * FROM legacy_rows ORDER BY id LIMIT {cap})"#,
 
 /// The compact snapshot, the number of inert rows, and those rows counted by
 /// the three fields their evidence class is decided from.
-pub(super) fn graph_statement() -> &'static str {
+pub(crate) fn graph_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         format!(
@@ -69,7 +69,7 @@ FROM snapshot"#,
 /// Names and evidence for one report. `$2` is the unprotected frontier issues
 /// in report order; `$3` to `$6` are the issue, list, thread and prerequisite
 /// ids the graph report mentions.
-pub(super) fn detail_statement() -> &'static str {
+pub(crate) fn detail_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         format!(
