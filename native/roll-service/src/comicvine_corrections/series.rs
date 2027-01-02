@@ -69,6 +69,7 @@ pub(super) async fn upsert_global_series_confirmed_sql(
     evidence_source: &str,
 ) -> Result<i32, ApiError> {
     let identity_key = gid::comicvine_series_identity_key(external_id);
+    // metadata-json-archive-read: series corrections derive the publisher from the raw provider payload (#7575 archive source of record)
     let publisher: String = tx
         .query_one(
             "SELECT COALESCE(metadata_json #>> '{publisher,name}', metadata_json->>'publisher', '') \

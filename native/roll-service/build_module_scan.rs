@@ -46,6 +46,8 @@ const EXCLUDED_MODULES: &[&str] = &[
     "lib_tests",            // `crate::tests` (cfg(test), declared in lib.rs)
     "reader_context_tests", // `reader_context::tests`
     "roll_contract_tests",  // cfg(test), declared in lib.rs
+    // cfg(test) archive-read guard (#7585), declared in lib.rs
+    "metadata_json_archive_read_guard",
 ];
 
 /// The visibility `lib.rs` must emit for `name` (empty means private).
