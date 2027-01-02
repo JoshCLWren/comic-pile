@@ -237,7 +237,7 @@ async fn comic_facts_returns_visible_issue_and_series_facts_with_correction_cont
         .await
         .expect("reassert wrong source");
 
-    let facts = comic_facts::comic_facts_for_issue(&client, 200)
+    let facts = comic_facts::comic_facts_for_issue(&*client, 200)
         .await
         .expect("query comic facts");
 

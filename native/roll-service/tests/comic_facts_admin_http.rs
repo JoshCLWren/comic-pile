@@ -253,7 +253,7 @@ async fn admin_can_add_and_remove_fact_and_replay_is_noop() {
     // Fact is no longer visible (either deleted or hidden). The visible reader
     // must not return it.
     let client = comicpile_roll_service::db::checkout(&state).await.unwrap();
-    let visible = comicpile_roll_service::comic_facts::comic_facts_for_issue(&client, catalog_issue_id)
+    let visible = comicpile_roll_service::comic_facts::comic_facts_for_issue(&*client, catalog_issue_id)
         .await
         .unwrap();
     assert!(
@@ -395,7 +395,7 @@ async fn admin_add_after_remove_restores_visibility() {
 
     let client = comicpile_roll_service::db::checkout(&state).await.unwrap();
     let visible =
-        comicpile_roll_service::comic_facts::comic_facts_for_issue(&client, catalog_issue_id)
+        comicpile_roll_service::comic_facts::comic_facts_for_issue(&*client, catalog_issue_id)
             .await
             .unwrap();
     assert!(
