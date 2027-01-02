@@ -57,15 +57,17 @@ fn attributed_ctes() -> String {
                  AND ce.kind = 'person'
              WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
          mine_provider AS MATERIALIZED (
-             SELECT l.id AS issue_id, ce.role
-             FROM live l
-             JOIN issue_external_identity_mappings m ON m.issue_id = l.id
+             SELECT i.id AS issue_id, ce.role
+             FROM comicvine_issue_entities ce
+             JOIN issue_external_identity_mappings m
+                  ON m.external_identity_id = ce.issue_external_identity_id
              JOIN external_identities e ON e.id = m.external_identity_id
-             JOIN comicvine_issue_entities ce
-                  ON ce.issue_external_identity_id = m.external_identity_id
-                 AND ce.kind = 'person'
-                 AND ce.comicvine_id = $3::bigint
-             WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
+             JOIN issues i ON i.id = m.issue_id
+             JOIN threads t ON t.id = i.thread_id
+             WHERE ce.kind = 'person' AND ce.comicvine_id = $3::bigint
+               AND m.status = 'confirmed' AND e.provider = 'comicvine'
+               AND t.user_id = $1 AND i.merged_into_issue_id IS NULL
+               AND i.thread_id IN (SELECT thread_id FROM cand)),
          manual AS MATERIALIZED (
              SELECT mc.thread_id, {manual_name} AS name, mc.role
              FROM public.thread_manual_credits mc
