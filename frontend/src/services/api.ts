@@ -10,6 +10,7 @@ import type { HttpClient, ApiRequestConfig } from './httpClient'
 import { setDefaultHttpClient } from './httpClient'
 import { API_REQUEST_TIMEOUT_MS } from './apiRequestTimeout'
 import { removeStoredReaderCache } from './readerCacheStorage'
+import { noteSettledRequest } from './serverWriteSignal'
 
 export interface ApiClient extends Omit<AxiosInstance, 'request' | 'get' | 'delete' | 'head' | 'post' | 'put' | 'patch'> {
   request<T = unknown, D = unknown>(config: ApiRequestConfig<D>): Promise<T>
@@ -343,6 +344,7 @@ function processQueue(error: unknown | null, token: string | null = null): void 
 
 function createResponseErrorInterceptor(client: ApiClient) {
   return async (error: AxiosError) => {
+    noteSettledRequest(error.config) // A failed write may still have reached the server.
     // SAFETY: error.config may be absent for network errors; default to empty object and widen to ApiRequestConfig.
     const originalRequest = (error.config ?? {}) as ApiRequestConfig
 
@@ -456,7 +458,10 @@ export function createApiClient(factory: () => ApiClientTransport): ApiClient {
     (error: unknown) => Promise.reject(error),
   )
   client.interceptors.response.use(
-    (response) => response.data,
+    (response) => {
+      noteSettledRequest(response.config)
+      return response.data
+    },
     createResponseErrorInterceptor(client),
   )
   return client
