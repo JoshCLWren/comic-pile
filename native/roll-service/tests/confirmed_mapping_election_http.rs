@@ -194,6 +194,9 @@ async fn readers_of_one_edition_see_one_mapping_in_every_view() {
     let first = reader(&state, "elect-a", &title).await;
     let second = reader(&state, "elect-b", &title).await;
     let outsider = reader(&state, "elect-c", "Unrelated Run").await;
+    for owner in [&first, &second] {
+        make_rollable(&state, owner.thread_id, owner.issue_id).await;
+    }
 
     let low_cover = "https://cv.example/low-id.jpg";
     let high_cover = "https://cv.example/high-id.jpg";

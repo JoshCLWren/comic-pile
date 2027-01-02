@@ -100,12 +100,24 @@ pub(super) fn normalized_sql_field(field: &str) -> String {
     )
 }
 
+/// SQL form of `manual_creator_id` over a SHA-256 `digest` of a normalized
+/// name: the big-endian integer mod 1e9, offset by the manual id base.
+pub(super) fn manual_creator_id_sql(digest: &str) -> String {
+    format!(
+        "(1000000000 + (
+             SELECT mod(sum(get_byte({digest}, gs.i)::numeric
+                           * power(256::numeric, 31 - gs.i)), 1000000000)
+             FROM generate_series(0, 31) AS gs(i)))::bigint"
+    )
+}
+
 /// Manual-credit threads whose normalized name hashes to one of the requested
 /// creator ids. The hash matches `manual_creator_id` exactly: SHA-256 over
 /// UTF-8 bytes, big-endian integer mod 1e9. Only matching thread ids cross the
 /// wire, so unrelated manual credits do not grow the read.
 pub(super) fn manual_candidate_threads_sql() -> String {
     let name = normalized_sql_field("mc.name");
+    let creator_id = manual_creator_id_sql("digests.digest");
     format!(
         "WITH names AS (
              SELECT DISTINCT t.id::bigint AS thread_id, {name} AS name
@@ -118,12 +130,7 @@ pub(super) fn manual_candidate_threads_sql() -> String {
              FROM names
              WHERE names.name <> ''),
          hashed AS (
-             SELECT digests.thread_id,
-                    (1000000000 + (
-                        SELECT mod(sum(get_byte(digests.digest, gs.i)::numeric
-                                      * power(256::numeric, 31 - gs.i)), 1000000000)
-                        FROM generate_series(0, 31) AS gs(i)
-                    ))::bigint AS creator_id
+             SELECT digests.thread_id, {creator_id} AS creator_id
              FROM digests)
          SELECT DISTINCT thread_id
          FROM hashed
