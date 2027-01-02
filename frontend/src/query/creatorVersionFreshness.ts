@@ -18,6 +18,7 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 import { defaultHttpClient, type HttpClient } from '../services/httpClient'
+import { onServerWriteSettled } from '../services/serverWriteSignal'
 import { typedOperation } from '../services/typedOperation'
 import {
   onReaderCacheOwner,
@@ -134,9 +135,7 @@ export function startCreatorVersionFreshness(
   recheck = checkNow
 
   const stopOwner = onReaderCacheOwner(checkNow)
-  const stopWrites = client.getMutationCache().subscribe((event) => {
-    if (event.type !== 'updated') return
-    if (event.action.type !== 'success' && event.action.type !== 'error') return
+  const stopWrites = onServerWriteSettled(() => {
     const settledAt = Date.now()
     if (timer !== null) clearTimeout(timer)
     timer = setTimeout(() => {
