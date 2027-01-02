@@ -128,6 +128,60 @@ async fn creator_summary_readers_have_index_paths() {
     }
 }
 
+/// Index-path guard for the SQL-backed discovery reader (#8381): every
+/// statement `load_discoveries` runs, with its own binds. The aggregate is
+/// the single set-based read that replaced the full-library transfer, so its
+/// guards mirror the summary aggregate's plus the catalog-link evidence
+/// table the canonical election joins.
+#[tokio::test]
+async fn discovery_reader_has_index_paths() {
+    let state = test_state(1).await.expect("local test database");
+    // Another test truncating mid-EXPLAIN deadlocks, so share the fixture lock.
+    let _guard = reset_for_test(&state).await;
+    let mut client = db::checkout(&state).await.expect("test connection");
+    let user = 1i32;
+    let no_thread_filter: Option<Vec<i64>> = None;
+    let manual_creators = vec![117106i64];
+    let manual_threads = vec![10i64];
+    let manual_names = vec![Some("Writer One".to_string())];
+    let manual_roles = vec![Some("writer".to_string())];
+    let discovery = super::super::discovery_loader::discovery_aggregate_sql();
+    let statements: [Statement; 2] = [
+        (
+            "discovery manual credits",
+            MANUAL_CREDIT_ROWS,
+            &[&user, &no_thread_filter],
+            &["threads"],
+        ),
+        (
+            "discovery aggregate",
+            &discovery,
+            &[
+                &user,
+                &manual_creators,
+                &manual_threads,
+                &manual_names,
+                &manual_roles,
+            ],
+            &[
+                "issues",
+                "threads",
+                "events",
+                "external_identities",
+                "issue_external_identity_mappings",
+                "catalog_issues",
+                "comicvine_issue_entities",
+                "comicvine_entities",
+            ],
+        ),
+    ];
+    for (name, sql, binds, guarded) in statements {
+        assert_index_path(&mut client, sql, binds, guarded)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+    }
+}
+
 #[tokio::test]
 async fn creator_detail_statement_has_index_paths() {
     let state = test_state(1).await.expect("local test database");
