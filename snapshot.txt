@@ -1,38 +1,38 @@
-utc: 2027-01-02T13:52:32Z
-uptime: 4358.17s load: 4.39 1.95 1.57
-processes: 193
+utc: 2027-01-02T13:52:49Z
+uptime: 4375.04s load: 5.63 2.34 1.70
+processes: 201
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1634        2262         220       12650       14348
-Swap:           3071         216        2855
+Mem:           15982        1757        3148         220       11640       14224
+Swap:           3071         217        2854
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   81G   65G  56% /
-/dev/root       145G   81G   65G  56% /
+/dev/root       145G   83G   63G  57% /
+/dev/root       145G   83G   63G  57% /
 --- top rss (KiB, name only)
-405072 opencode.exe
-155360 postgres
-144800 postgres
-142996 postgres
-141000 postgres
-139776 Runner.Worker
-139564 postgres
-102316 provjobd1992819
-88356 opencode
-61640 Runner.Listener
-61008 postgres
-53308 comicpile_roll_
-52996 postgres
-46028 postgres
-45028 postgres
+313800 opencode.exe
+158576 postgres
+145696 postgres
+143000 postgres
+141016 postgres
+139580 postgres
+131124 Runner.Worker
+115552 postgres
+113316 postgres
+91124 provjobd1992819
+82996 postgres
+70984 cargo
+65168 postgres
+63684 postgres
+57176 opencode
 --- top cpu (name only)
 62.5 comicpile_roll_
-61.5 comicpile_roll_
-55.3 python3
-50.7 postgres
-33.6 comicpile_roll_
-30.3 postgres
-23.8 postgres
-19.1 comicpile_roll_
+48.5 postgres
+47.3 comicpile_roll_
+43.8 postgres
+40.9 comicpile_roll_
+25.6 comicpile_roll_
+21.8 postgres
+17.6 postgres
 --- kernel oom/kill
 --- shutdown/session signals
