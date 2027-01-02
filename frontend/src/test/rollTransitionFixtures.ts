@@ -11,6 +11,13 @@ export const VIEWPORTS = [
   { name: 'mobile-320x568', width: 320, height: 568 },
 ] as const
 
+declare global {
+  interface Window {
+    /** Set by `holdRateDecode`: lets the held Rate backdrop art decode. */
+    releaseRateDecode?: () => void
+  }
+}
+
 export interface FixtureOptions {
   die: number
   winner: number
@@ -22,18 +29,13 @@ export interface FixtureOptions {
    * are distinct (a data URI is identical at every display size).
    */
   providerCovers?: boolean
-  /** Hold the full-size original cover response until this resolves. */
-  originalGate?: Promise<void>
-  /** Fail the full-size original cover request. */
-  originalError?: boolean
-  /** Hold the winning medium cover response until this resolves. */
-  mediumGate?: Promise<void>
-  /** Fail the winning medium cover request. */
-  mediumError?: boolean
-  /** Fail only the winner's hero (`scale_large`) die-face request (#7087). */
-  heroError?: boolean
-  /** Make `decode()` reject for the full-size original image. */
-  decodeRejectOriginal?: boolean
+  /**
+   * Hold `decode()` of the Rate backdrop art until the page calls
+   * `window.releaseRateDecode()`.
+   */
+  holdRateDecode?: boolean
+  /** Fail the winning cover's large rendition request. */
+  largeError?: boolean
   /** Withhold the eligible Roll pool while the manual reader stays usable. */
   emptyEligibility?: boolean
   /** A series reachable only through the manual picker. */
@@ -48,12 +50,12 @@ export interface FixtureOptions {
 }
 
 /** Comic Vine-shaped cover URL for one face and display variant. */
-export function providerCoverUrl(face: number, variant: 'scale_small' | 'scale_medium' | 'original' = 'scale_medium'): string {
+export function providerCoverUrl(face: number, variant: 'scale_large' | 'scale_medium' = 'scale_medium'): string {
   return `https://comicvine.gamespot.com/a/uploads/${variant}/111/roll-${face}.jpg`
 }
 
 function coverSvg(face: number, variant: string): string {
-  const label = variant === 'original' ? 'ORIGINAL' : variant === 'scale_medium' ? 'MEDIUM' : 'COMPACT'
+  const label = variant === 'scale_large' ? 'LARGE' : variant === 'scale_medium' ? 'MEDIUM' : 'COMPACT'
   return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
     <rect width="400" height="600" fill="hsl(${face * 47} 62% 38%)"/>
     <text x="200" y="280" text-anchor="middle" font-family="sans-serif" font-size="64" fill="#fff">FACE ${face}</text>
@@ -82,12 +84,15 @@ export async function installFixtures(
   options: FixtureOptions,
 ): Promise<{ offers: Array<{ thread_id: number; result: number }>; rateWrites: string[]; heldRefreshes: string[] }> {
   await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
-  if (options.decodeRejectOriginal) {
+  if (options.holdRateDecode) {
     await page.addInitScript(() => {
       const decode = HTMLImageElement.prototype.decode
+      let release: () => void = () => {}
+      const held = new Promise<void>((resolve) => { release = resolve })
+      window.releaseRateDecode = () => release()
       HTMLImageElement.prototype.decode = function (this: HTMLImageElement) {
-        if (this.src.includes('/original/')) return Promise.reject(new Error('decode rejected'))
-        return decode ? decode.call(this) : Promise.resolve()
+        if (this.closest('.roll-rate-art-image')) return held.then(() => decode.call(this))
+        return decode.call(this)
       }
     })
   }
@@ -98,24 +103,11 @@ export async function installFixtures(
 
   await page.context().route('**/a/uploads/**', async (route) => {
     const url = new URL(route.request().url())
-    const variant = ['original', 'scale_medium', 'scale_small'].find((part) => url.pathname.includes(`/${part}/`)) ?? 'scale_medium'
+    const variant = ['original', 'scale_large', 'scale_medium', 'scale_small']
+      .find((part) => url.pathname.includes(`/${part}/`)) ?? 'scale_medium'
     const face = Number(/roll-(\d+)\.jpg/.exec(url.pathname)?.[1] ?? 1)
-    if (variant === 'original') {
-      if (options.originalGate) {
-        await options.originalGate
-      }
-      if (options.originalError) {
-        return route.fulfill({ status: 500, contentType: 'text/plain', body: 'cover unavailable' })
-      }
-    }
-    if (options.heroError && face === options.winner && url.pathname.includes('/scale_large/')) {
-      return route.fulfill({ status: 500, contentType: 'text/plain', body: 'hero unavailable' })
-    }
-    if (variant === 'scale_medium' && face === options.winner) {
-      if (options.mediumGate) await options.mediumGate
-      if (options.mediumError) {
-        return route.fulfill({ status: 500, contentType: 'text/plain', body: 'medium unavailable' })
-      }
+    if (variant === 'scale_large' && face === options.winner && options.largeError) {
+      return route.fulfill({ status: 500, contentType: 'text/plain', body: 'large unavailable' })
     }
     return route.fulfill({
       status: 200,

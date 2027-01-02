@@ -3,7 +3,8 @@
  *
  * One exact owned issue moves across ambient canvas, History rows and Queue
  * series cards. Compact surfaces ask for scale_small, the Queue's standard
- * series frame asks for scale_medium, and no surface downloads the original,
+ * series frame asks for scale_medium, Roll, die and rating share scale_large
+ * (#8407), and no surface downloads the original,
  * another issue's asset, a rehosted proxy or an implicit provider refresh.
  */
 import { expect, test, type Page } from '@playwright/test'
@@ -204,7 +205,7 @@ test.describe('Issue #6725: cover consumer variants', () => {
     await context.close()
   })
 
-  test('Roll die faces request hero covers while only the winner requests featured and original', async ({ page }) => {
+  test('Roll, die and Rate share one large rendition per cover, never the original', async ({ page }) => {
     const requested: string[] = []
     page.on('request', (request) => {
       if (request.url().includes('/a/uploads/')) requested.push(request.url())
@@ -215,19 +216,10 @@ test.describe('Issue #6725: cover consumer variants', () => {
     await expect(page.getByTestId('main-die-3d')).toBeVisible()
     await page.getByTestId('main-die-3d').click()
     await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('.roll-rate-art-image img')).toHaveAttribute('src', /\/scale_large\/.*roll-4/)
 
-    // Die faces ask for the hero variant (#7087): no pool face downloads more.
-    const poolRequests = requested.filter((url) => !url.includes('roll-4'))
-    expect(poolRequests.length).toBeGreaterThan(0)
-    for (const url of poolRequests) expect(url).toContain('/scale_large/')
-
-    // The winning offer shows its exact issue's featured cover and Rate loads
-    // the provider original; no other issue receives the full-size request.
-    await expect.poll(() => requested.some((url) => url.includes('/scale_medium/') && url.includes('roll-4'))).toBe(true)
-    await expect.poll(
-      () => requested.some((url) => url.includes('/original/') && url.includes('roll-4')),
-      { timeout: 10000 },
-    ).toBe(true)
-    expect(requested.filter((url) => url.includes('/original/')).every((url) => url.includes('roll-4'))).toBe(true)
+    await expect.poll(() => requested.some((url) => url.includes('roll-4'))).toBe(true)
+    expect(requested.some((url) => !url.includes('roll-4'))).toBe(true)
+    for (const url of requested) expect(url).toContain('/scale_large/')
   })
 })

@@ -138,16 +138,7 @@ test.describe('ambient priority (#6724)', () => {
   })
 
   test('primary Rate artwork starts promptly while decorative art is pending', async ({ page }) => {
-    let releaseMedium!: () => void
-    const mediumGate = new Promise<void>((resolve) => {
-      releaseMedium = resolve
-    })
-    await installFixtures(page, {
-      die: 6,
-      winner: 4,
-      providerCovers: true,
-      mediumGate,
-    })
+    await installFixtures(page, { die: 6, winner: 4, providerCovers: true })
 
     // A second authenticated tab keeps ambient cover responses in flight so
     // the primary surface is exercised under real decorative contention.
@@ -192,11 +183,18 @@ test.describe('ambient priority (#6724)', () => {
       // Winning Rate art is primary: it must not inherit the ambient low hint.
       expect(await primary.getAttribute('fetchpriority')).toBeNull()
 
-      // The warm medium response is deliberately unresolved, and ambient art
-      // is still pending in the other tab: the original must still start.
-      await expect.poll(() => originalRequests.length, { timeout: 5000 }).toBeGreaterThan(0)
+      // Ambient art is still pending in the other tab: the large rendition must
+      // still paint, and Rate never asks for the provider original (#8407).
+      await expect(primary).toHaveAttribute('src', /\/scale_large\//)
+      await expect.poll(
+        () => primary.evaluate((element) => {
+          // SAFETY: the locator targets the rendered Rate <img>.
+          return (element as HTMLImageElement).naturalWidth
+        }),
+        { timeout: 5000 },
+      ).toBeGreaterThan(0)
+      expect(originalRequests).toEqual([])
     } finally {
-      releaseMedium()
       releaseAmbient()
       await ambientPage.close()
     }
