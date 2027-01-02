@@ -9141,6 +9141,25 @@
         ],
         "type": "object"
       },
+      "LibraryVersionResponse": {
+        "description": "The freshness key for one reader's cached library reads.",
+        "properties": {
+          "as_of": {
+            "description": "Release day (America/Chicago) that release-dated reads use. It changes\nwith no write, so a cache must reload when either field changed.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Grows on every write that can change a library read, by this reader,\nanother of their devices, a sync, an import or a hand data fix.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "as_of"
+        ],
+        "type": "object"
+      },
       "ListCblOccurrencesResponse": {
         "description": "One bounded page of exact Comic Vine occurrences in the shared catalog.",
         "properties": {
@@ -22169,6 +22188,45 @@
         "summary": "`GET /api/v2/library/issueMatches` — bounded, owner-scoped library/Queue search.",
         "tags": [
           "library"
+        ]
+      }
+    },
+    "/api/v2/libraryVersion": {
+      "get": {
+        "description": "Return the authenticated reader's library version and release day in one small statement, without loading the library. Cached library, queue, reading-list, creator and comic-wall data is current while both are unchanged.",
+        "operationId": "get_library_version",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryVersionResponse"
+                }
+              }
+            },
+            "description": "Current library version"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not authenticated"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "libraryVersion"
         ]
       }
     },
