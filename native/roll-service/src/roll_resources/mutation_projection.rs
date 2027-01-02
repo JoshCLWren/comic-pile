@@ -1,5 +1,6 @@
 //! Shared authoritative Roll projections for reads and successful filter writes.
 use super::*;
+use std::collections::HashSet;
 
 pub(crate) async fn eligible_projection(state: &AppState, claims: &VerifiedAccessClaims, snoozed: &HashSet<i32>) -> Result<(RollEligibleIssueIdsResponse, String), ApiError> {
     let payload = load_eligible_payload(state, claims).await?;
@@ -58,6 +59,7 @@ pub(crate) fn eligible_from_snapshot(
     validated: &crate::reading_constraints::ValidatedReadingInputs,
     candidates: &[crate::reading_constraints::EligibleFrontier],
     pool: Vec<crate::reading_constraints::EligibleFrontier>,
+    excluded: &HashSet<i32>,
     die: i32,
     targets: (Option<crate::roll_faces::ActionTarget>, Option<crate::roll_faces::ActionTarget>),
     pool_version: i64,
@@ -65,8 +67,104 @@ pub(crate) fn eligible_from_snapshot(
     let selection = EligibleSelection {
         die,
         pool,
+        eligible_pool_size: crate::roll_pool::eligible_pool_size(candidates, excluded),
         pool_reason: crate::reading_constraints::pool_reason(validated.inputs(), candidates),
         graph_status: crate::reading_graph::ReadingGraphStatus::of(validated.inputs(), Some(validated)),
     };
     eligible_response(selection, targets.0, targets.1, pool_version)
+}
+
+/// Select the committed die's eligible identifiers.
+///
+/// Browser snoozes are excluded before the committed die limit, exactly as
+/// [`crate::roll_pool::offer_frontiers`] does for `POST /api/v2/roll/offer`.
+/// An unacted-on offer remains in the pool when eligible and in range: the
+/// die step and exclusion a later Roll Again records are not previewed here.
+fn select_pool(
+    inputs: option_inputs::OptionInputs,
+    die_after: Option<i32>,
+    snoozed: &HashSet<i32>,
+) -> Result<EligibleSelection, ApiError> {
+    let validated = option_inputs::validated_contained(inputs)?;
+    let candidates = validated.eligible_frontiers().map_err(|e| {
+        tracing::debug!(
+            error_kind = crate::error_kind(&e),
+            "preserved underlying error before mapping"
+        );
+        ApiError::Internal("Invalid reading constraints".to_string())
+    })?;
+    let die = dice_state::projected_die(die_after);
+    let eligible_pool_size = crate::roll_pool::eligible_pool_size(&candidates, snoozed);
+    let pool = offer_frontiers(&candidates, snoozed, die);
+    // A single reason, derived from the same validated inputs, keeps the
+    // empty pool state truthful without re-materializing whole-library
+    // diagnostics and without adding database work. It intentionally uses
+    // `candidates` before the die bound and browser snoozes, so a pool that
+    // is empty only because every face was snoozed still reports `ready`
+    // and the frontend's snoozed copy owns the explanation.
+    let pool_reason = crate::reading_constraints::pool_reason(validated.inputs(), &candidates);
+    // The graph health rides the validator already run for the pool: a cycle
+    // is reported even when unaffected series keep the die full, and the
+    // frontend uses it to decide whether the audit-heavy diagnostic read is
+    // needed. No second snapshot, evaluator run, or SQL round trip.
+    let graph_status =
+        crate::reading_graph::ReadingGraphStatus::of(validated.inputs(), Some(&validated));
+    Ok(EligibleSelection {
+        die,
+        pool,
+        eligible_pool_size,
+        pool_reason,
+        graph_status,
+    })
+}
+
+/// The bounded pool, before ranked action targets are resolved for it.
+struct EligibleSelection {
+    die: i32,
+    pool: Vec<crate::reading_constraints::EligibleFrontier>,
+    eligible_pool_size: i32,
+    pool_reason: crate::reading_constraints::PoolReason,
+    graph_status: crate::reading_graph::ReadingGraphStatus,
+}
+
+/// Compose the response's face plan from the pool and its ranked targets.
+fn eligible_response(
+    selection: EligibleSelection,
+    deep_cut: Option<crate::roll_faces::ActionTarget>,
+    finish_him: Option<crate::roll_faces::ActionTarget>,
+    pool_version: i64,
+) -> RollEligibleIssueIdsResponse {
+    let EligibleSelection {
+        die,
+        pool,
+        eligible_pool_size,
+        pool_reason,
+        graph_status,
+    } = selection;
+    let plan = crate::roll_faces::plan::plan_pool(&pool, die, deep_cut, finish_him);
+    RollEligibleIssueIdsResponse {
+        die,
+        issue_ids: pool.iter().map(|item| item.issue_id).collect(),
+        thread_ids: pool.iter().map(|item| item.thread_id).collect(),
+        eligible_pool_size,
+        pool_reason,
+        graph_status,
+        face_plan: crate::roll_faces::plan::describe(&plan, die),
+        pool_version,
+    }
+}
+
+/// Select the pool without ranked actions (pure graph-health coverage).
+#[cfg(test)]
+pub(crate) fn select_eligible(
+    inputs: option_inputs::OptionInputs,
+    die_after: Option<i32>,
+    snoozed: &HashSet<i32>,
+) -> Result<RollEligibleIssueIdsResponse, ApiError> {
+    Ok(eligible_response(
+        select_pool(inputs, die_after, snoozed)?,
+        None,
+        None,
+        0,
+    ))
 }
