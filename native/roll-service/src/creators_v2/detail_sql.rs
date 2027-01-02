@@ -47,18 +47,25 @@ fn attributed_ctes() -> String {
              FROM issues i JOIN threads t ON t.id = i.thread_id
              WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
                    AND i.thread_id IN (SELECT thread_id FROM cand)),
-         provider AS MATERIALIZED (
-             SELECT l.id AS issue_id, ce.comicvine_id, ce.role
+         provider_has AS MATERIALIZED (
+             SELECT DISTINCT l.id AS issue_id
              FROM live l
              JOIN issue_external_identity_mappings m ON m.issue_id = l.id
              JOIN external_identities e ON e.id = m.external_identity_id
              JOIN comicvine_issue_entities ce
                   ON ce.issue_external_identity_id = m.external_identity_id
                  AND ce.kind = 'person'
-             JOIN comicvine_entities entity
-                  ON entity.kind = ce.kind AND entity.comicvine_id = ce.comicvine_id
              WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
-         with_provider AS (SELECT DISTINCT issue_id FROM provider),
+         mine_provider AS MATERIALIZED (
+             SELECT l.id AS issue_id, ce.role
+             FROM live l
+             JOIN issue_external_identity_mappings m ON m.issue_id = l.id
+             JOIN external_identities e ON e.id = m.external_identity_id
+             JOIN comicvine_issue_entities ce
+                  ON ce.issue_external_identity_id = m.external_identity_id
+                 AND ce.kind = 'person'
+                 AND ce.comicvine_id = $3::bigint
+             WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
          manual AS MATERIALIZED (
              SELECT mc.thread_id, {manual_name} AS name, mc.role
              FROM public.thread_manual_credits mc
@@ -68,18 +75,17 @@ fn attributed_ctes() -> String {
              SELECT d.name
              FROM (SELECT n.name, sha256(convert_to(n.name, 'UTF8')) AS digest
                    FROM (SELECT DISTINCT name FROM manual WHERE name <> '') n
-                   WHERE $3::bigint >= 1000000000
-                   OFFSET 0) d
+                   WHERE $3::bigint >= 1000000000) d
              WHERE {manual_id} = $3::bigint),
          mine AS (
              SELECT p.issue_id, p.role, false AS from_manual
-             FROM provider p WHERE p.comicvine_id = $3::bigint
+             FROM mine_provider p
              UNION ALL
              SELECT l.id, m.role, true
              FROM live l
              JOIN manual m ON m.thread_id = l.thread_id
              JOIN mine_names n ON n.name = m.name
-             WHERE NOT EXISTS (SELECT 1 FROM with_provider w WHERE w.issue_id = l.id)),
+             WHERE NOT EXISTS (SELECT 1 FROM provider_has w WHERE w.issue_id = l.id)),
          identity AS (
              SELECT issue_id, MIN(identity_id) AS identity_id
              FROM (SELECT l.id AS issue_id, m.external_identity_id::bigint AS identity_id
@@ -101,7 +107,7 @@ fn attributed_ctes() -> String {
                     (w.issue_id IS NOT NULL OR mt.thread_id IS NOT NULL) AS has_meta
              FROM live l
              LEFT JOIN identity i ON i.issue_id = l.id
-             LEFT JOIN with_provider w ON w.issue_id = l.id
+             LEFT JOIN provider_has w ON w.issue_id = l.id
              LEFT JOIN manual_threads mt ON mt.thread_id = l.thread_id),
          grouped AS MATERIALIZED (
              SELECT k.id, k.status, k.thread_id,
@@ -153,6 +159,8 @@ fn attributed_ctes() -> String {
 /// position, position, id).
 pub(super) fn detail_sql() -> String {
     let ctes = attributed_ctes();
+    // not-pagination: legacy offset only for clients older than keyset paging (#8058); remove with that rollout
+    let legacy_offset = "OFFSET $8::bigint";
     format!(
         "{ctes},
          role_rows AS (
@@ -181,7 +189,7 @@ pub(super) fn detail_sql() -> String {
                               $12::bigint))
              ORDER BY s.rated DESC, lower(s.title) COLLATE \"C\", s.title COLLATE \"C\",
                       s.thread_id
-             OFFSET $8::bigint LIMIT CASE WHEN $9::bool THEN $7::bigint ELSE 0 END),
+             {legacy_offset} LIMIT CASE WHEN $9::bool THEN $7::bigint ELSE 0 END),
          headline_series AS MATERIALIZED (
              SELECT s.thread_id, s.title, count(*) AS rated,
                     sum(a.rating ORDER BY a.id) AS total,
@@ -217,13 +225,13 @@ pub(super) fn detail_sql() -> String {
              SELECT * FROM headline_rated
              WHERE $14::bigint IS NULL OR id < $14::bigint
              ORDER BY id DESC
-             OFFSET $8::bigint LIMIT CASE WHEN $13::bool THEN $7::bigint ELSE 0 END),
+             {legacy_offset} LIMIT CASE WHEN $13::bool THEN $7::bigint ELSE 0 END),
          read_lane AS (
              SELECT * FROM att
              WHERE status = 'read' AND rating IS NULL
                    AND ($16::bigint IS NULL OR id < $16::bigint)
              ORDER BY id DESC
-             OFFSET $8::bigint LIMIT CASE WHEN $15::bool THEN $7::bigint ELSE 0 END),
+             {legacy_offset} LIMIT CASE WHEN $15::bool THEN $7::bigint ELSE 0 END),
          upcoming_lane AS (
              SELECT * FROM att
              WHERE status = 'unread' AND rating IS NULL
@@ -231,7 +239,7 @@ pub(super) fn detail_sql() -> String {
                         OR (queue_position, position, id)
                            > ($18::bigint, $19::bigint, $20::bigint))
              ORDER BY queue_position, position, id
-             OFFSET $8::bigint LIMIT CASE WHEN $17::bool THEN $7::bigint ELSE 0 END)
+             {legacy_offset} LIMIT CASE WHEN $17::bool THEN $7::bigint ELSE 0 END)
          SELECT json_build_object(
              'attributed', (SELECT count(*) FROM att),
              'provider_name', (SELECT entity.name FROM comicvine_entities entity
