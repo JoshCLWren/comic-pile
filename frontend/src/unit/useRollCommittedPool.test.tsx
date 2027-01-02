@@ -11,7 +11,12 @@ import { cast } from '../utils/cast'
 
 const WRITTEN_AT = 1_000
 
-function eligibleResponse(die: number, threadIds: number[], issueIds: number[]): EligibleIssueIdsResponse {
+function eligibleResponse(
+  die: number,
+  threadIds: number[],
+  issueIds: number[],
+  eligiblePoolSize = threadIds.length,
+): EligibleIssueIdsResponse {
   const faces: EligibleIssueIdsResponse['face_plan']['faces'] = threadIds.map((threadId, index) => ({
     number: index + 1,
     kind: 'comic' as const,
@@ -25,6 +30,7 @@ function eligibleResponse(die: number, threadIds: number[], issueIds: number[]):
     die,
     issue_ids: issueIds,
     thread_ids: threadIds,
+    eligible_pool_size: eligiblePoolSize,
     pool_reason: 'ready',
     graph_status: 'ok',
     face_plan: {
@@ -42,13 +48,14 @@ function project(options: {
   threadIds: number[]
   cards?: IssueCard[]
   cardsPending?: boolean
+  eligiblePoolSize?: number
 }) {
   return renderHook(() =>
     useRollCommittedPool({
       committedWriteAt: WRITTEN_AT,
       committedDie: 6,
       eligible: {
-        data: eligibleResponse(6, options.threadIds, options.issueIds),
+        data: eligibleResponse(6, options.threadIds, options.issueIds, options.eligiblePoolSize),
         dataUpdatedAt: WRITTEN_AT + 5,
         isError: false,
         isFetching: false,
@@ -71,7 +78,28 @@ describe('useRollCommittedPool face identity (#6029)', () => {
       pool: [{ id: 2, title: 'X-Men', issue_id: 200, issue_number: '1' }],
       knownCount: 1,
       facePlan: eligibleResponse(6, [2], [200]).face_plan,
+      eligiblePoolSize: 1,
     })
+  })
+
+  it('preserves the unbounded eligible pool size when the die caps the face list', () => {
+    const cards = [2, 3, 4, 5, 6, 7].map((threadId, index) =>
+      cast<IssueCard>({
+        issue_id: 200 + index,
+        thread_id: threadId,
+        thread_title: `Series ${threadId}`,
+        issue_number: '1',
+      }),
+    )
+    const projected = project({
+      issueIds: [200, 201, 202, 203, 204, 205],
+      threadIds: [2, 3, 4, 5, 6, 7],
+      cards,
+      eligiblePoolSize: 31,
+    })
+
+    expect(projected.pool).toHaveLength(6)
+    expect(projected.eligiblePoolSize).toBe(31)
   })
 
   it('takes the current issue from its card when the series moved to another issue', () => {
@@ -90,12 +118,14 @@ describe('useRollCommittedPool face identity (#6029)', () => {
       // The eligible read named two comics; only their faces are loading.
       knownCount: 1,
       facePlan: null,
+      eligiblePoolSize: 1,
     })
     expect(project({ issueIds: [201], threadIds: [2], cardsPending: false })).toEqual({
       status: 'unavailable',
       pool: [],
       knownCount: null,
       facePlan: null,
+      eligiblePoolSize: 1,
     })
   })
 
