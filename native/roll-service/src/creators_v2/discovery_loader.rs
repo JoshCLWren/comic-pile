@@ -41,15 +41,82 @@ fn discovery_manual_columns(
     columns
 }
 
+/// One set-based statement mirroring the library read this loader replaces:
+/// canonical election follows `creators_v2_identity::DEDUPE` (#6241 direct
+/// mappings plus #7630 catalog links, smallest issue id wins), per-issue
+/// ratings follow `LIBRARY_RATINGS` (latest effective event, reader scoped),
+/// and the group fold follows `creators_v2_identity::apply` (canonical
+/// evidence wins, then the smallest issue id; a read copy marks the whole
+/// group read). Coverage stays with the shared `load_coverage` so the
+/// discovery coverage equals the list coverage by construction.
 pub(super) fn discovery_aggregate_sql() -> String {
     let normalized_role = normalized_sql_field("role");
     format!(
         "WITH candidate_issues AS (
             SELECT i.id::bigint AS id, i.status::text AS status,
-                   i.thread_id::bigint AS thread_id
+                   i.thread_id::bigint AS thread_id,
+                   i.catalog_issue_id::bigint AS catalog_issue_id
             FROM threads t JOIN issues i ON i.thread_id = t.id
             WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
                   AND i.thread_id = ANY($2::bigint[])),
+        identity_evidence AS (
+            SELECT m.issue_id::bigint AS issue_id,
+                   m.external_identity_id::bigint AS identity_id
+            FROM issue_external_identity_mappings m
+            JOIN external_identities e ON e.id = m.external_identity_id
+            JOIN candidate_issues ci ON ci.id = m.issue_id
+            WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
+                  AND e.entity_type = 'issue'
+            UNION ALL
+            SELECT ci.id, cd.canonical_external_identity_id::bigint
+            FROM candidate_issues ci
+            JOIN catalog_issues cd ON cd.id = ci.catalog_issue_id
+            JOIN external_identities e ON e.id = cd.canonical_external_identity_id
+            WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'),
+        issue_identity AS (
+            SELECT issue_id, MIN(identity_id) AS identity_id
+            FROM identity_evidence
+            GROUP BY issue_id),
+        issue_groups AS (
+            SELECT ci.id, ci.status, COALESCE(ii.identity_id, -ci.id) AS grp
+            FROM candidate_issues ci
+            LEFT JOIN issue_identity ii ON ii.issue_id = ci.id),
+        canonical_map AS (
+            SELECT g.id, c.canonical_id
+            FROM issue_groups g
+            JOIN (SELECT grp, MIN(id) AS canonical_id
+                  FROM issue_groups GROUP BY grp) c ON c.grp = g.grp),
+        group_state AS (
+            SELECT cm.canonical_id, BOOL_OR(g.status = 'read') AS any_read
+            FROM canonical_map cm
+            JOIN issue_groups g ON g.id = cm.id
+            GROUP BY cm.canonical_id),
+        canonical_state AS (
+            SELECT gs.canonical_id,
+                   CASE WHEN gs.any_read THEN 'read' ELSE cs.status END AS status
+            FROM group_state gs
+            JOIN issue_groups cs ON cs.id = gs.canonical_id),
+        issue_ratings AS (
+            SELECT DISTINCT ON (ev.issue_id) ev.issue_id::bigint AS issue_id,
+                   ev.rating, ev.timestamp
+            FROM events ev
+            JOIN candidate_issues ci ON ci.id = ev.issue_id
+            WHERE ev.user_id = $1 AND ev.type = 'rate' AND ev.rating IS NOT NULL
+                  AND ev.undone_by_snapshot_id IS NULL
+            ORDER BY ev.issue_id, ev.timestamp DESC, ev.id DESC),
+        group_rating_pick AS (
+            SELECT cm.canonical_id, ir.issue_id, ir.rating, ir.timestamp,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY cm.canonical_id
+                       ORDER BY (ir.issue_id = cm.canonical_id) DESC, ir.issue_id
+                   ) AS rn
+            FROM canonical_map cm
+            JOIN issue_ratings ir ON ir.issue_id = cm.id),
+        group_timestamp_pick AS (
+            SELECT canonical_id, timestamp,
+                   ROW_NUMBER() OVER (PARTITION BY canonical_id ORDER BY rn) AS trn
+            FROM group_rating_pick
+            WHERE timestamp IS NOT NULL),
         provider_credits AS (
             SELECT ci.id AS issue_id, ce.comicvine_id AS creator_id,
                    entity.name AS display_name, ce.role AS role
@@ -82,24 +149,12 @@ pub(super) fn discovery_aggregate_sql() -> String {
                 UNION ALL
                 SELECT issue_id, creator_id, display_name, role FROM manual_credits) sub),
         canonical_credits AS (
-            SELECT ig.canonical_id, ac.creator_id,
+            SELECT cm.canonical_id, ac.creator_id,
                    MIN(ac.display_name) AS display_name,
                    array_remove(array_agg(DISTINCT ac.normalized_role), NULL) AS roles
             FROM all_credits ac
-            JOIN (
-                SELECT ci.id AS issue_id, ci.thread_id,
-                       COALESCE(identity.identity_id, -ci.id) AS grp
-                FROM candidate_issues ci
-                LEFT JOIN (
-                    SELECT ci2.id AS issue_id, MIN(m2.external_identity_id) AS identity_id
-                    FROM candidate_issues ci2
-                    JOIN issue_external_identity_mappings m2 ON m2.issue_id = ci2.id::integer
-                    JOIN external_identities e2 ON e2.id = m2.external_identity_id
-                    WHERE m2.status = 'confirmed' AND e2.provider = 'comicvine'
-                          AND e2.entity_type = 'issue'
-                    GROUP BY ci2.id) identity ON identity.issue_id = ci.id
-            ) ig ON ig.issue_id = ac.issue_id
-            GROUP BY ig.canonical_id, ac.creator_id),
+            JOIN canonical_map cm ON cm.id = ac.issue_id
+            GROUP BY cm.canonical_id, ac.creator_id),
         creator_names AS (
             SELECT DISTINCT ON (creator_id) creator_id, display_name
             FROM canonical_credits
@@ -112,7 +167,7 @@ pub(super) fn discovery_aggregate_sql() -> String {
             GROUP BY cc.creator_id),
         credited_comics AS (
             SELECT cc.creator_id, cc.canonical_id, cc.roles,
-                   s.status, r.rating, r.timestamp AS rating_timestamp,
+                   cs.status, rp.rating, tp.timestamp AS rating_timestamp,
                    EXISTS (
                        SELECT 1 FROM unnest(cc.roles) AS r(role)
                        WHERE r.role = ANY(ARRAY[
@@ -120,13 +175,11 @@ pub(super) fn discovery_aggregate_sql() -> String {
                        ])
                    ) AS headline
             FROM canonical_credits cc
-            JOIN (
-                SELECT ci.id, ci.status, ci.thread_id
-                FROM candidate_issues ci
-            ) s ON s.id = cc.canonical_id
-            LEFT JOIN events r ON r.issue_id = cc.canonical_id
-                AND r.type = 'rate' AND r.rating IS NOT NULL
-                AND r.undone_by_snapshot_id IS NULL),
+            JOIN canonical_state cs ON cs.canonical_id = cc.canonical_id
+            LEFT JOIN group_rating_pick rp
+                ON rp.canonical_id = cc.canonical_id AND rp.rn = 1
+            LEFT JOIN group_timestamp_pick tp
+                ON tp.canonical_id = cc.canonical_id AND tp.trn = 1),
         trend_points AS (
             SELECT cc.creator_id,
                    cc.canonical_id,
