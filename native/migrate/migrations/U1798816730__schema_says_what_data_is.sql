@@ -12,13 +12,27 @@
 -- values as UTC instants and makes `ORDER BY created_at DESC` DST-safe
 -- across the spring-forward / fall-back boundary.
 --
--- This is a one-way type confirmation: a USING clause would corrupt data if
--- applied to an already-timestamptz column, so it is only applied here where
--- production information_schema confirms the source type is still
--- `timestamp without time zone`. Fresh databases built from V1__baseline
--- already have timestamptz; this migration is a no-op for them once the
--- column type matches.
+-- Guard the conversion on the current column type. Fresh databases built
+-- from V1__baseline already create `snapshots.created_at` as timestamptz;
+-- running the `USING created_at AT TIME ZONE 'UTC'` expression against an
+-- already-timestamptz column would reinterpret each stored instant in the
+-- session TimeZone and corrupt timestamps and undo ordering. Databases whose
+-- column is still `timestamp without time zone` convert it once with UTC
+-- semantics; fresh timestamptz databases skip the ALTER as a no-op.
 
-ALTER TABLE public.snapshots
-    ALTER COLUMN created_at TYPE timestamptz
-        USING created_at AT TIME ZONE 'UTC';
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'snapshots'
+          AND column_name = 'created_at'
+          AND data_type = 'timestamp without time zone'
+    ) THEN
+        ALTER TABLE public.snapshots
+            ALTER COLUMN created_at TYPE timestamptz
+                USING created_at AT TIME ZONE 'UTC';
+    END IF;
+END
+$$;
