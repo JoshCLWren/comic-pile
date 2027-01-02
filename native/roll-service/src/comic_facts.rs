@@ -15,7 +15,7 @@
 
 use crate::ApiError;
 use chrono::{DateTime, Utc};
-use deadpool_postgres::GenericClient;
+use tokio_postgres::GenericClient;
 
 /// Which catalog subject a fact is attached to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
