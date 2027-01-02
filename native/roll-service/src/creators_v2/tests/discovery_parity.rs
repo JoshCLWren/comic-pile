@@ -12,7 +12,7 @@
 //!
 //! Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
-use super::super::{
+use super::{
     discovery::build_discoveries, discovery_loader::load_discoveries, library::LibraryScope,
     library_load::load_library,
 };
@@ -24,7 +24,7 @@ const EMPTY_READER: i32 = 98382;
 
 /// One issue row: (id, thread_id, issue_number, status). 9838122 is the read
 /// copy of the duplicate canonical pair sharing identity 9838221 with 9838121.
-fn issues() -> [(i32, i32, &str, &str); 12] {
+fn issues() -> [(i32, i32, &'static str, &'static str); 12] {
     [
         (9838101, 983810, "1", "unread"),
         (9838102, 983810, "2", "unread"),
@@ -43,7 +43,7 @@ fn issues() -> [(i32, i32, &str, &str); 12] {
 
 /// One confirmed comicvine identity: (identity id, external id, creator
 /// credits). 9838112 is deliberately unmapped (rated without metadata).
-fn identities() -> [(i32, &str, Value); 10] {
+fn identities() -> [(i32, &'static str, Value); 10] {
     let writer = || json!([{"id": 9838101, "name": "Parity Writer", "role": "writer"}]);
     [
         (9838201, "9838201", writer()),
@@ -80,7 +80,7 @@ fn mappings() -> [(i32, i32); 11] {
 /// (the latest effective event wins) and the 9838121/9838122 duplicate pair
 /// carries a later rating on the suppressed copy that must lose to the
 /// canonical issue's earlier rating.
-fn ratings() -> [(i32, f64, &str); 13] {
+fn ratings() -> [(i32, f64, &'static str); 13] {
     [
         (9838101, 2.0, "2026-01-01T00:00:00Z"),
         (9838102, 2.5, "2026-01-02T00:00:00Z"),
@@ -155,7 +155,7 @@ async fn discovery_loader_matches_the_library_response_on_a_representative_fixtu
     conn.execute(
         "INSERT INTO thread_manual_credits (thread_id, name, role, person_comicvine_id, \"position\")
          VALUES (983811, 'Parity Manual', 'writer', NULL, 0)",
-        &[&],
+        &[],
     )
     .await
     .expect("seed manual credit");
