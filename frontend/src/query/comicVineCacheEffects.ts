@@ -1,6 +1,7 @@
 import { refreshIssueAffinity } from './affinityCacheEffects'
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
+import { COMICVINE_DETAIL_PREFIX } from './comicVineDetailCache'
 import { isObject } from '../utils/runtimeChecks'
 import { invalidateIssueCards } from './issueCardsCacheEffects'
 
@@ -70,6 +71,15 @@ export async function clearComicVineIssueIntelligenceMany(
 }
 
 /**
+ * Mark every issue detail stale after a write that may rewrite shared ComicVine
+ * facts, so that a copy kept for days is read again when next shown (#8412).
+ * Nothing is refetched now, and stale entries are not written back to storage.
+ */
+export async function invalidateComicVineDetails(client: QueryClient): Promise<void> {
+  await client.invalidateQueries({ queryKey: COMICVINE_DETAIL_PREFIX, refetchType: 'none' })
+}
+
+/**
  * Reconcile the projections an exact ComicVine hydration rewrites: batched
  * issue cards (confirmed cover), per-thread creator credits, and Queue pages
  * whose maintenance counts/filtered membership derive from the same cover
@@ -77,12 +87,13 @@ export async function clearComicVineIssueIntelligenceMany(
  * covers until an unrelated refetch. The ambient creator showcase samples the
  * same stored covers and creator attribution, so it is refreshed here too
  * (#6267). The scoped issue-intelligence read is refetched by the hydration
- * owner directly, so it stays absent here.
+ * owner directly; the other stored details are only marked stale (#8412).
  */
 export async function invalidateComicVineHydrationProjections(
   client: QueryClient,
 ): Promise<void> {
   await Promise.all([
+    invalidateComicVineDetails(client),
     client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }),
     invalidateIssueCards(client),
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
@@ -152,10 +163,13 @@ export async function invalidateComicVineImportStatus(
   client: QueryClient,
   volumeId: number,
 ): Promise<void> {
-  await client.invalidateQueries({
-    queryKey: queryKeys.comicVine.importStatus(volumeId),
-    exact: true,
-  })
+  await Promise.all([
+    invalidateComicVineDetails(client),
+    client.invalidateQueries({
+      queryKey: queryKeys.comicVine.importStatus(volumeId),
+      exact: true,
+    }),
+  ])
 }
 
 /**
