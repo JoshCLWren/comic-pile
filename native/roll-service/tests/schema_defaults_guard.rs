@@ -25,9 +25,13 @@ use tokio_postgres::NoTls;
 
 /// Issue state for every `legacy:` number on the migrated schema, recorded
 /// when the exemption landed. `false` (closed) fails the guard. Update an
-/// entry only with evidence from the issue itself; never add an issue here
-/// without a migration that carries its marker.
+/// entry only with evidence from the issue itself (record it in the same
+/// change as the migration that adds its marker). Read the live set with
+/// `SELECT DISTINCT regexp_match(col_description(...), 'legacy: #([0-9]+)')`
+/// over `public`, not a grep: markers may follow a prefix such as
+/// `external-id`.
 const LEGACY_ISSUE_STATES: &[(i64, bool)] = &[
+    (7575, true),
     (7590, true),
     (7597, false),
     (7598, false),
@@ -35,6 +39,7 @@ const LEGACY_ISSUE_STATES: &[(i64, bool)] = &[
     (7602, false),
     (7656, false),
     (7658, false),
+    (7659, true),
     (7661, false),
     (7662, false),
     (8275, false),
@@ -235,8 +240,9 @@ async fn legacy_comment_on_closed_issue_fails_the_guard() {
 
 #[tokio::test]
 async fn unavailable_github_lookup_skips_only_the_closed_issue_rule() {
-    // Retained from the live-lookup era as the R1 independence fixture: the
-    // unmarked jsonb column must fail on its own, whatever the issue states.
+    // Retained from the live-lookup era as the R1 independence fixture: an
+    // unmarked jsonb column fails on its own, and (now fail-closed) the
+    // unresolved legacy markers on the schema add their own violations.
     let violations = fixture_violations_with(
         "CREATE TABLE public.schema_guard_unavailable_fixture ( \
              id integer PRIMARY KEY, \
@@ -249,10 +255,17 @@ async fn unavailable_github_lookup_skips_only_the_closed_issue_rule() {
         },
     )
     .await;
-    assert_eq!(violations.len(), 1, "{violations:#?}");
     assert!(
-        violations[0].contains("public.schema_guard_unavailable_fixture.payload")
-            && violations[0].contains("R1"),
+        violations
+            .iter()
+            .any(|violation| violation.contains("public.schema_guard_unavailable_fixture.payload")
+                && violation.contains("R1")),
         "{violations:#?}"
+    );
+    assert!(
+        violations
+            .iter()
+            .all(|violation| !violation.contains("closed issue")),
+        "an unresolved marker is never reported as a closed issue: {violations:#?}"
     );
 }
