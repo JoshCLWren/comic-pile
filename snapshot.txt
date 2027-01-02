@@ -1,0 +1,40 @@
+utc: 2027-01-02T07:52:08Z
+uptime: 91.05s load: 1.76 0.70 0.26
+processes: 172
+--- memory (MiB)
+               total        used        free      shared  buff/cache   available
+Mem:           15982        1392       10687          50        4297       14589
+Swap:           3071           0        3071
+--- disk
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   61G   84G  43% /
+/dev/root       145G   61G   84G  43% /
+--- top rss (KiB, name only)
+213344 Runner.Worker
+114892 provjobd3605636
+102968 Runner.Listener
+84456 dockerd
+56152 php-fpm8.5
+50692 containerd
+43696 ExtHandler
+36940 Daemon
+30104 networkd-dispat
+21384 php-fpm8.5
+21384 php-fpm8.5
+17792 python3
+17708 systemd-journal
+17228 hosted-compute-
+16900 systemd
+--- top cpu (name only)
+75.0 python3
+ 9.0 Runner.Worker
+ 2.3 systemd
+ 2.0 provjobd3605636
+ 1.4 Runner.Listener
+ 0.9 ExtHandler
+ 0.6 pr/ttyS0
+ 0.5 hv_kvp_daemon
+--- kernel oom/kill
+--- shutdown/session signals
+2027-01-02T07:50:49+00:00 runnervmtxfie python3[1453]: 2027-01-02T07:50:49.409514Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=eb3fcec5-fbba-4f89-bbda-7212956fb3f6, current=2c4d90bc-8b4a-4001-8147-cf10d7919a8e). Resetting timestamp watermark due to reboot.
+2027-01-02T07:50:53+00:00 runnervmtxfie hosted-compute-agent[2100]: {"level":"INFO","ts":1798876253.4120116,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
