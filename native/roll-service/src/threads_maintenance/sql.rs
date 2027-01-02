@@ -105,7 +105,7 @@ health AS (
 ),
 -- One representative cover per page thread, computed set-based in one
 -- statement. Each issue first takes the same mapping the issue card uses
--- (confirmed only, then confidence, updated_at and mapping id), so issue
+-- (confirmed only, then confidence and identity id: `mapping_election`), so issue
 -- actions and Queue never disagree. The thread then takes the next unread
 -- issue's cover, falling back to the first covered issue by position.
 -- Only ComicVine confirmed mappings expose covers, matching issue_service.rs.
@@ -123,7 +123,7 @@ issue_cover AS (
        AND ei.entity_type = 'issue'
        AND ei.provider = 'comicvine'
     {typed_cover_join}
-    ORDER BY i.id, m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC
+    ORDER BY i.id, {election}
 ),
 -- Each issue reuses its `issue_cover` row, so the cover is computed once per
 -- issue for both the series cover and the maintenance summary (#7878).
@@ -373,6 +373,7 @@ pub fn build_threads_sql(
             &confirmed_identity_exists("i"),
         )
         .replace("{typed_cover_join}", TYPED_COVER_JOIN)
+        .replace("{election}", &crate::mapping_election::order_by("m"))
         .replace("{maintenance_limit}", &MAINTENANCE_ISSUE_LIMIT.to_string())
         .replace("{cover_url_expr}", &cover_url_expression())
         .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
