@@ -31,11 +31,16 @@ async fn thread_list_dump_8386() {
             body.to_string().len(),
             keys,
         );
+        let maintenance_affected = first
+            .get("maintenance")
+            .and_then(|m| m.get("affected_issues"))
+            .map(Value::to_string)
+            .unwrap_or_default();
         eprintln!(
             "#8386-dump {scenario}: first thread id={} upcoming={} maintenance_affected={} tags={}",
             first["id"],
             first.get("upcoming").map(|v| v.to_string()).unwrap_or_default(),
-            first["maintenance"].as_ref().map(|m| m["affected_issues"].to_string()).unwrap_or_default(),
+            maintenance_affected,
             first["tags"].to_string(),
         );
         // Total bytes of raw per-thread JSON alone.
