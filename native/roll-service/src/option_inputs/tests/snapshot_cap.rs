@@ -2,21 +2,6 @@
 
 use super::*;
 
-#[test]
-fn frontier_diagnostics_statement_reports_both_columns() {
-    let sql = frontier_diagnostics_statement();
-    assert!(sql.contains("legacy_dependency_rows"));
-    // #5993: unknown-historical prerequisites are enforced, so frontier
-    // diagnostics report only converted rows as inert evidence.
-    assert!(sql.contains("d.origin = 'converted'"));
-    assert!(sql.contains("jsonb_agg"));
-    // Literal SQL cap (40 findings x 40 evidence) plus the bounded
-    // cap + 1 probe the count reports from.
-    assert!(sql.contains("LIMIT 1600"), "statement cap changed: {sql}");
-    assert!(sql.contains("LIMIT 1601"), "bounded probe missing: {sql}");
-    assert!(sql.contains("count(*) FROM legacy_dependency_rows"));
-}
-
 /// Snapshot aggregation is bounded at its source: with more owned issues
 /// than the cap, the JSON holds exactly the cap and the carried count is
 /// the cap + 1 probe, not the true total. Removing either the CTE `LIMIT`

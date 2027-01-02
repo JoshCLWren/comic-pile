@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
+pub(crate) mod diagnostics;
 mod status;
 pub(crate) mod write_guard;
 pub use status::ReadingGraphStatus;
@@ -697,7 +698,7 @@ fn repair_is_offered(
     })
 }
 
-fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
+pub(crate) fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
     ReadingGraphResponse {
         status: ReadingGraphStatus::Invalid,
         cycles: vec![],
@@ -729,16 +730,7 @@ pub async fn reading_graph(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingGraphResponse>, crate::ApiError> {
-    let diagnostics = option_inputs::load_frontier_diagnostics(&state, user).await?;
-    if !diagnostics.inputs.unresolved.is_empty() {
-        return Ok(Json(invalid_response(&diagnostics.inputs)));
-    }
-    let validated = option_inputs::validated_contained(diagnostics.inputs)?;
-    let response = project(
-        validated.inputs(),
-        &validated,
-        Some(&diagnostics.legacy_evidence),
-    );
+    let response = diagnostics::load(&state, user).await?;
     if response.status != ReadingGraphStatus::Ok {
         tracing::warn!(
             user_id = user.id(),

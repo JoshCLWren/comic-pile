@@ -12,6 +12,7 @@ use crate::{
 use rand::{SeedableRng, rngs::StdRng};
 use std::{collections::BTreeSet, fmt::Write};
 
+mod graph_parity;
 mod queue_facts;
 
 /// The owner's budget for one action (#7616).

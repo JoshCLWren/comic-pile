@@ -6,6 +6,7 @@ use crate::{
     reading_inputs::{CoreReadingInputs, ReadingIssue, ReadingThread, StoredThreadEligibility},
     test_support,
 };
+use crate::test_support::db_transfer::measure_wire;
 
 fn inputs() -> OptionInputs {
     OptionInputs {
@@ -313,16 +314,20 @@ async fn dependency_count(state: &Arc<AppState>) -> i64 {
 
 #[tokio::test]
 async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_disposable_postgres() {
-    let state = test_support::test_state(2)
+    let state = test_support::test_counting_state(2)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
     frontier_audit_fixture(&state).await;
     let before = dependency_count(&state).await;
 
-    let Json(response) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9101))
-        .await
-        .expect("reading graph for reader A");
+    let (response, bytes) = measure_wire(reading_graph(
+        State(state.clone()),
+        AuthenticatedUser::for_test(9101),
+    ))
+    .await;
+    let Json(response) = response.expect("reading graph for reader A");
+    test_support::db_transfer::assert_wire_budget("reading_graph reader A", bytes);
     assert_eq!(response.status, ReadingGraphStatus::Ok);
     let audit = response.frontier_audit.as_ref().expect("audit present");
     assert_eq!(audit.frontiers_examined, 2);
@@ -344,9 +349,13 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     // An independent reader's library is untouched: their own NULL-origin
     // edge is enforced for that reader. The source is read, so the frontier
     // is eligible (not protected by an unsatisfied constraint, not a gap).
-    let Json(other) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9102))
-        .await
-        .expect("reading graph for reader B");
+    let (other, bytes) = measure_wire(reading_graph(
+        State(state.clone()),
+        AuthenticatedUser::for_test(9102),
+    ))
+    .await;
+    let Json(other) = other.expect("reading graph for reader B");
+    test_support::db_transfer::assert_wire_budget("reading_graph reader B", bytes);
     assert_eq!(other.status, ReadingGraphStatus::Ok);
     let other_audit = other.frontier_audit.as_ref().expect("audit present");
     assert_eq!(other_audit.frontiers_examined, 1);
@@ -362,7 +371,7 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
 
 #[tokio::test]
 async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres() {
-    let state = test_support::test_state(2)
+    let state = test_support::test_counting_state(2)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
@@ -382,9 +391,16 @@ async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres()
         .expect("seed authored prerequisite");
     drop(connection);
 
-    let Json(response) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9101))
-        .await
-        .expect("reading graph after authoring");
+    let (response, bytes) = measure_wire(reading_graph(
+        State(state.clone()),
+        AuthenticatedUser::for_test(9101),
+    ))
+    .await;
+    let Json(response) = response.expect("reading graph after authoring");
+    test_support::db_transfer::assert_wire_budget(
+        "reading_graph authored prerequisite",
+        bytes,
+    );
     let audit = response.frontier_audit.as_ref().expect("audit present");
     assert!(
         audit.findings.is_empty(),

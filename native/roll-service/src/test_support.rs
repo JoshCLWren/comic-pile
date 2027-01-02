@@ -854,6 +854,20 @@ pub async fn test_state(pool_size: usize) -> Option<std::sync::Arc<AppState>> {
     Some(std::sync::Arc::new(state_from_url(&url, pool_size, false)))
 }
 
+/// Build a counting [`AppState`] (R8 wire-byte budget assertions).
+pub async fn test_counting_state(pool_size: usize) -> Option<std::sync::Arc<AppState>> {
+    admin_url()?;
+    let url = database_url().await;
+    let config = crate::config::Config::from_lookup(|name| match name {
+        "RUST_ROLL_DATABASE_URL" => Some(url.to_string()),
+        "RUST_ROLL_JWT_SECRET" => Some(TEST_JWT_SECRET.into()),
+        "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_string()),
+        _ => None,
+    })
+    .expect("canonical test config");
+    Some(std::sync::Arc::new(db_transfer::counting_app_state(config)))
+}
+
 /// [`test_state`] with the fixture register budget (#7090 pattern): the
 /// request/pool timeouts rise to 30s/10s for this state only, so a fixture
 /// that registers a reader through the real HTTP handler (debug-build
