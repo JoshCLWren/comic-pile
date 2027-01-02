@@ -1,0 +1,43 @@
+utc: 2027-01-02T05:34:12Z
+uptime: 128.53s load: 2.82 0.98 0.36
+processes: 181
+--- memory (MiB)
+               total        used        free      shared  buff/cache   available
+Mem:           15983        1279       10705          50        4394       14703
+Swap:           3071           0        3071
+--- disk
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   61G   84G  43% /
+/dev/root       145G   61G   84G  43% /
+--- top rss (KiB, name only)
+150236 Runner.Worker
+120552 provjobd2516319
+102780 Runner.Listener
+80296 dockerd
+56244 php-fpm8.5
+52472 containerd
+43616 ExtHandler
+36812 Daemon
+29860 networkd-dispat
+21460 php-fpm8.5
+21460 php-fpm8.5
+20180 python3
+17876 systemd-journal
+17480 hosted-compute-
+17108 systemd
+--- top cpu (name only)
+ 100 python3
+ 8.3 Runner.Worker
+ 5.5 provjobd2516319
+ 3.0 systemd
+ 2.3 hv_kvp_daemon
+ 1.4 Runner.Listener
+ 0.6 pr/ttyS0
+ 0.5 ExtHandler
+--- kernel oom/kill
+--- shutdown/session signals
+2027-01-02T05:32:19+00:00 runnervmtxfie systemd[1]: Stopping docker.service - Docker Application Container Engine...
+2027-01-02T05:32:19+00:00 runnervmtxfie dockerd[1517]: time="2027-01-02T05:32:19.869691479Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
+2027-01-02T05:32:19+00:00 runnervmtxfie dockerd[1517]: time="2027-01-02T05:32:19.870058678Z" level=info msg="Daemon shutdown complete"
+2027-01-02T05:32:20+00:00 runnervmtxfie systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
+2027-01-02T05:32:20+00:00 runnervmtxfie hosted-compute-agent[2635]: {"level":"INFO","ts":1798867940.7544138,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
