@@ -13,7 +13,7 @@ mod common;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use comicpile_migrate::connect;
-use common::{admin_url, create_migrated_database, with_db};
+use common::{admin_url, create_template_database, with_db};
 use tokio_postgres::Client;
 
 /// First column of the single row `sql` must return; counts and ids alike.
@@ -108,7 +108,7 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
         .as_nanos();
     let temp_db = format!("comicpile_facts_tags_{}_{}", std::process::id(), nanos);
     let admin_client = connect(&admin).await.expect("connect admin db");
-    create_migrated_database(&admin_client, &admin, &temp_db).await;
+    create_template_database(&admin_client, &admin, &temp_db, None).await;
     let temp_url = with_db(&admin, &temp_db);
     let client = connect(&temp_url).await.expect("connect temp db");
 

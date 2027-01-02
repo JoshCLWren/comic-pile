@@ -2,19 +2,33 @@
 //!
 //! Replaying the whole migration chain takes most of a minute on its own, and
 //! several replays at once on one Postgres took almost five minutes each
-//! (#8419). The tests that only need the migrated schema clone it here;
-//! `snapshot_created_at_dst` still replays the chain from an empty database.
+//! (#8419). The tests that only need the migrated schema clone the fully
+//! migrated template here; `snapshot_created_at_dst` clones the template that
+//! stops immediately before its conversion migration and applies the remaining
+//! migrations per test.
+//!
+//! The data-only catalog seed migration is not executed into the templates:
+//! its reference rows are never read by these tests and loading them dominates
+//! the replay cost. The seed's history row is instead recorded from the
+//! embedded migration's own name and checksum, so the chain still reads as
+//! complete and refinery verifies that recorded checksum on every later run —
+//! a changed seed file fails loudly instead of diverging silently.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 use comicpile_migrate::{connect, run};
+use refinery::Target;
 use tokio_postgres::Client;
 
 /// Advisory-lock key (on the base database) serializing template use.
 const TEMPLATE_LOCK: i64 = 4_535_000_004;
 /// Not `_tpl_`: the roll-service test sweep drops its own superseded templates.
 const MARKER: &str = "_migtpl_";
+/// Template role holding the schema immediately before one migration. A second
+/// marker keeps the two roles' templates from dropping each other; it is also
+/// not `_tpl_`, so the roll-service sweep leaves it alone.
+const BEFORE_MARKER: &str = "_migpre_";
 
 pub fn admin_url() -> String {
     std::env::var("RUST_ROLL_TEST_DATABASE_URL")
@@ -35,13 +49,24 @@ pub fn with_db(url: &str, db: &str) -> String {
     }
 }
 
-/// Create `database` as a copy of the fully migrated template.
-pub async fn create_migrated_database(admin: &Client, admin_url: &str, database: &str) {
+/// Create `database` as a copy of this role's template.
+///
+/// `before: None` clones the fully migrated template and verifies the clone
+/// leaves the migration runner nothing to do. `before: Some(version)` clones
+/// the template holding the schema immediately before `version`: every
+/// migration below `version` is recorded as applied and the migration at
+/// `version` onward is still pending, which the caller applies itself.
+pub async fn create_template_database(
+    admin: &Client,
+    admin_url: &str,
+    database: &str,
+    before: Option<i32>,
+) {
     admin
         .execute("SELECT pg_advisory_lock($1)", &[&TEMPLATE_LOCK])
         .await
         .expect("template lock");
-    let template = ensure_template(admin, admin_url).await;
+    let template = ensure_template(admin, admin_url, before).await;
     execute(
         admin,
         format!("CREATE DATABASE \"{database}\" TEMPLATE \"{template}\""),
@@ -52,26 +77,32 @@ pub async fn create_migrated_database(admin: &Client, admin_url: &str, database:
         .await
         .expect("template unlock");
 
-    // A clone must leave the migration runner nothing to do.
-    let mut client = connect(&with_db(admin_url, database))
-        .await
-        .expect("connect cloned db");
-    let report = run(&mut client).await.expect("check cloned migrations");
-    assert!(
-        report.applied.is_empty() && report.adopted.is_empty(),
-        "the cloned database is behind the migration chain: {report:?}"
-    );
+    if before.is_none() {
+        // A fully migrated clone must leave the migration runner nothing to do.
+        let mut client = connect(&with_db(admin_url, database))
+            .await
+            .expect("connect cloned db");
+        let report = run(&mut client).await.expect("check cloned migrations");
+        assert!(
+            report.applied.is_empty() && report.adopted.is_empty(),
+            "the cloned database is behind the migration chain: {report:?}"
+        );
+    }
 }
 
-/// Name of the template for the current migrations and runner; built on first
-/// use. Caller holds [`TEMPLATE_LOCK`].
-async fn ensure_template(admin: &Client, admin_url: &str) -> String {
+/// Name of the template for the current migrations, runner and role; built on
+/// first use.
+async fn ensure_template(admin: &Client, admin_url: &str, before: Option<i32>) -> String {
     let base: String = admin
         .query_one("SELECT current_database()::text", &[])
         .await
         .expect("base database name")
         .get(0);
-    let template = format!("{base}{MARKER}{:016x}", fingerprint());
+    let (marker, fingerprint) = match before {
+        None => (MARKER, fingerprint(None)),
+        Some(version) => (BEFORE_MARKER, fingerprint(Some(version))),
+    };
+    let template = format!("{base}{marker}{fingerprint:016x}");
     let exists = admin
         .query_opt("SELECT 1 FROM pg_database WHERE datname = $1", &[&template])
         .await
@@ -81,7 +112,7 @@ async fn ensure_template(admin: &Client, admin_url: &str) -> String {
         return template;
     }
 
-    drop_superseded(admin, &base).await;
+    drop_superseded(admin, &base, marker).await;
     // Built under another name and renamed, so an existing template is complete.
     let building = format!("{template}_b");
     execute(admin, format!("DROP DATABASE IF EXISTS \"{building}\"")).await;
@@ -89,7 +120,7 @@ async fn ensure_template(admin: &Client, admin_url: &str) -> String {
     let mut client = connect(&with_db(admin_url, &building))
         .await
         .expect("connect template db");
-    run(&mut client).await.expect("run migrations");
+    apply_chain_without_seed(&mut client, before).await;
     drop(client);
     execute(
         admin,
@@ -99,11 +130,11 @@ async fn ensure_template(admin: &Client, admin_url: &str) -> String {
     template
 }
 
-async fn drop_superseded(admin: &Client, base: &str) {
+async fn drop_superseded(admin: &Client, base: &str, marker: &str) {
     let rows = admin
         .query(
             "SELECT datname::text FROM pg_database WHERE starts_with(datname, $1)",
-            &[&format!("{base}{MARKER}")],
+            &[&format!("{base}{marker}")],
         )
         .await
         .expect("list old templates");
@@ -113,8 +144,74 @@ async fn drop_superseded(admin: &Client, base: &str) {
     }
 }
 
-/// Changes whenever a migration file or the runner changes.
-fn fingerprint() -> u64 {
+/// Apply the committed chain without executing the data-only seed migration.
+///
+/// Every migration below the first seed runs, then each seed migration's
+/// history row is recorded from its embedded name and checksum, then the rest
+/// of the chain (up to `before`, or the head) runs. The seed tables stay empty:
+/// no migrate test reads the reference catalog rows, and the roll-service test
+/// template already excludes the same `__seed_` migration on the same
+/// convention.
+async fn apply_chain_without_seed(client: &mut Client, before: Option<i32>) {
+    let runner = comicpile_migrate::runner();
+    let seeds: Vec<(i32, String, String)> = runner
+        .get_migrations()
+        .iter()
+        .filter(|migration| migration.name().starts_with("seed"))
+        .map(|migration| {
+            (
+                migration.version(),
+                migration.name().to_string(),
+                migration.checksum().to_string(),
+            )
+        })
+        .collect();
+    assert!(
+        !seeds.is_empty(),
+        "the migration chain is expected to carry a data-only seed migration"
+    );
+    let first_seed = seeds
+        .iter()
+        .map(|(version, _, _)| *version)
+        .min()
+        .expect("non-empty seed list");
+
+    comicpile_migrate::runner()
+        .set_target(Target::Version(first_seed - 1))
+        .run_async(client)
+        .await
+        .expect("apply the migrations below the seed");
+
+    for (version, name, checksum) in &seeds {
+        client
+            .execute(
+                "INSERT INTO public.refinery_schema_history \
+                     (version, name, applied_on, checksum) \
+                 VALUES ($1, $2, \
+                     to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), $3)",
+                &[version, name, checksum],
+            )
+            .await
+            .unwrap_or_else(|error| {
+                panic!("record seed migration {version} history row: {error:?}")
+            });
+    }
+
+    let mut rest = comicpile_migrate::runner();
+    if let Some(version) = before {
+        assert!(
+            version > first_seed,
+            "the pre-migration template role must stop after the seed migration"
+        );
+        rest = rest.set_target(Target::Version(version - 1));
+    }
+    rest.run_async(client)
+        .await
+        .expect("apply the migrations above the seed");
+}
+
+/// Changes whenever a migration file, the runner, or the template role changes.
+fn fingerprint(before: Option<i32>) -> u64 {
     let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
     let mut paths: Vec<_> = std::fs::read_dir(directory)
         .expect("migrations directory")
@@ -130,6 +227,7 @@ fn fingerprint() -> u64 {
             .expect("migration file")
             .hash(&mut hasher);
     }
+    before.hash(&mut hasher);
     hasher.finish()
 }
 

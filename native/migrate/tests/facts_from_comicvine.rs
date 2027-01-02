@@ -11,7 +11,7 @@ mod common;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use comicpile_migrate::connect;
-use common::{admin_url, create_migrated_database, with_db};
+use common::{admin_url, create_template_database, with_db};
 use tokio_postgres::Client;
 
 /// Count rows; `sql` is built only from test-owned integer ids and literals.
@@ -60,7 +60,7 @@ async fn comicvine_refresh_maintains_shared_facts() {
         .as_nanos();
     let temp_db = format!("comicpile_facts_cv_{}_{}", std::process::id(), nanos);
     let admin_client = connect(&admin).await.expect("connect admin db");
-    create_migrated_database(&admin_client, &admin, &temp_db).await;
+    create_template_database(&admin_client, &admin, &temp_db, None).await;
     let temp_url = with_db(&admin, &temp_db);
     let mut client = connect(&temp_url).await.expect("connect temp db");
     let series_identity = identity(&client, "series", "4050-700", "{}").await;

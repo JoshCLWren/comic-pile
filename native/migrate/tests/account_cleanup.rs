@@ -5,7 +5,7 @@ mod common;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use comicpile_migrate::connect;
-use common::{admin_url, create_migrated_database, with_db};
+use common::{admin_url, create_template_database, with_db};
 
 #[tokio::test]
 async fn purge_removes_linked_snapshots_events_and_order_items() {
@@ -16,7 +16,7 @@ async fn purge_removes_linked_snapshots_events_and_order_items() {
         .as_nanos();
     let temp_db = format!("comicpile_purge_{}_{}", std::process::id(), nanos);
     let admin_client = connect(&admin).await.expect("connect admin db");
-    create_migrated_database(&admin_client, &admin, &temp_db).await;
+    create_template_database(&admin_client, &admin, &temp_db, None).await;
     let temp_url = with_db(&admin, &temp_db);
     let client = connect(&temp_url).await.expect("connect temp db");
 
@@ -103,7 +103,7 @@ async fn events_user_id_must_not_be_null() {
         .as_nanos();
     let temp_db = format!("comicpile_null_user_id_{}_{}", std::process::id(), nanos);
     let admin_client = connect(&admin).await.expect("connect admin db");
-    create_migrated_database(&admin_client, &admin, &temp_db).await;
+    create_template_database(&admin_client, &admin, &temp_db, None).await;
     let temp_url = with_db(&admin, &temp_db);
     let client = connect(&temp_url).await.expect("connect temp db");
 
@@ -181,7 +181,7 @@ async fn events_unknown_status_must_fail() {
         .as_nanos();
     let temp_db = format!("comicpile_unknown_status_{}_{}", std::process::id(), nanos);
     let admin_client = connect(&admin).await.expect("connect admin db");
-    create_migrated_database(&admin_client, &admin, &temp_db).await;
+    create_template_database(&admin_client, &admin, &temp_db, None).await;
     let temp_url = with_db(&admin, &temp_db);
     let client = connect(&temp_url).await.expect("connect temp db");
 

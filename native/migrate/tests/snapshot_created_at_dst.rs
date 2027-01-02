@@ -9,37 +9,23 @@
 //! session's TimeZone is non-UTC: an unconditional
 //! `USING created_at AT TIME ZONE 'UTC'` on an already-timestamptz column
 //! reinterprets each instant in the session TimeZone and corrupts data.
+//!
+//! Both cases start from the shared template that holds the schema immediately
+//! before the conversion migration (#8419), so each test applies and checks
+//! only the conversion and the migrations after it instead of replaying the
+//! whole chain per test. The template records the data-only seed migration
+//! without its reference rows; neither case reads them.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use comicpile_migrate::{connect, run};
 use tokio_postgres::Client;
 
+mod common;
+use common::{admin_url, create_template_database, with_db};
+
 /// Unix-seconds version of `U1798816730__schema_says_what_data_is.sql`.
 const SNAPSHOT_CONVERSION_VERSION: i32 = 1_798_816_730;
-
-mod embedded {
-    refinery::embed_migrations!("migrations");
-}
-
-fn admin_url() -> String {
-    std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-        .or_else(|_| std::env::var("MIGRATE_DATABASE_URL"))
-        .or_else(|_| std::env::var("DATABASE_URL"))
-        .expect("RUST_ROLL_TEST_DATABASE_URL, MIGRATE_DATABASE_URL, or DATABASE_URL is required")
-}
-
-fn with_db(url: &str, db: &str) -> String {
-    let (base, query) = match url.split_once('?') {
-        Some((base, query)) => (base, Some(query)),
-        None => (url, None),
-    };
-    let prefix = base.rsplit_once('/').map(|(p, _)| p).expect("url path");
-    match query {
-        Some(query) => format!("{prefix}/{db}?{query}"),
-        None => format!("{prefix}/{db}"),
-    }
-}
 
 fn temp_db_name(prefix: &str) -> String {
     let nanos = SystemTime::now()
@@ -47,24 +33,6 @@ fn temp_db_name(prefix: &str) -> String {
         .expect("clock")
         .as_nanos();
     format!("{prefix}_{}_{}", std::process::id(), nanos)
-}
-
-/// Apply everything before the snapshot conversion migration, using the
-/// committed embedded migrations, on a fresh database.
-async fn migrate_before_snapshot_conversion(client: &mut Client) {
-    let mut runner = embedded::migrations::runner();
-    runner.set_migration_table_name("public.refinery_schema_history");
-    runner
-        .set_target(refinery::Target::Version(SNAPSHOT_CONVERSION_VERSION - 1))
-        .run_async(client)
-        .await
-        .expect("apply migrations before snapshot conversion");
-    // The baseline leaves session settings such as an empty search_path behind;
-    // the real runner resets them after every migration run.
-    client
-        .batch_execute("RESET ALL")
-        .await
-        .expect("reset session settings after partial migrations");
 }
 
 async fn set_non_utc_session_timezone(client: &Client) {
@@ -176,14 +144,19 @@ async fn assert_instants_and_undo_order(client: &Client) {
     );
 }
 
+/// Create the temp database as a clone of the schema immediately before the
+/// snapshot conversion migration, and connect to it.
 async fn fresh_temp_db(prefix: &str) -> (Client, Client, String) {
     let admin = admin_url();
     let temp_db = temp_db_name(prefix);
     let admin_client = connect(&admin).await.expect("connect admin db");
-    admin_client
-        .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
-        .await
-        .expect("create temp db");
+    create_template_database(
+        &admin_client,
+        &admin,
+        &temp_db,
+        Some(SNAPSHOT_CONVERSION_VERSION),
+    )
+    .await;
     let temp_url = with_db(&admin, &temp_db);
     let client = connect(&temp_url).await.expect("connect temp db");
     (admin_client, client, temp_db)
@@ -192,7 +165,6 @@ async fn fresh_temp_db(prefix: &str) -> (Client, Client, String) {
 #[tokio::test]
 async fn fresh_timestamptz_database_preserves_instants_and_dst_undo_order() {
     let (admin_client, mut client, temp_db) = fresh_temp_db("comicpile_snapshot_dst_fresh").await;
-    migrate_before_snapshot_conversion(&mut client).await;
     set_non_utc_session_timezone(&client).await;
     assert_eq!(column_data_type(&client).await, "timestamp with time zone");
 
@@ -221,7 +193,6 @@ async fn fresh_timestamptz_database_preserves_instants_and_dst_undo_order() {
 #[tokio::test]
 async fn naive_timestamp_conversion_interprets_utc_wall_values_across_dst() {
     let (admin_client, mut client, temp_db) = fresh_temp_db("comicpile_snapshot_dst_naive").await;
-    migrate_before_snapshot_conversion(&mut client).await;
     set_non_utc_session_timezone(&client).await;
 
     // Simulate production's still-naive column, then write UTC wall-clock

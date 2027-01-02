@@ -1,6 +1,7 @@
-# The migrate tests share one template database and two of them replay the whole
-# migration chain, which is minutes of single-core Postgres work. Running many
-# of them at once only leaves test slots waiting on each other (#8419).
+# The migrate tests share template databases and each clone replays only the
+# migrations still pending for its role (#8419). Building a template is minutes
+# of single-core Postgres work; running many template builds at once only leaves
+# test slots waiting on each other.
 [test-groups]
 migrations = { max-threads = 2 }
 
