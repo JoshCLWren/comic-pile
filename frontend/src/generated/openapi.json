@@ -11602,6 +11602,14 @@
               }
             ]
           },
+          "next_audit_cursor": {
+            "description": "Pass as `audit_cursor` to read the findings and evidence that follow.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "repairs": {
             "items": {
               "$ref": "#/components/schemas/ReadingGraphRepairOption"
@@ -23114,6 +23122,19 @@
       "get": {
         "description": "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
         "operationId": "reading_graph",
+        "parameters": [
+          {
+            "description": "Omit for the first page.",
+            "in": "query",
+            "name": "audit_cursor",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
