@@ -58,7 +58,21 @@ beforeEach(() => {
 
   const handlers: HandlerMap = {
     'GET /api/v2/roll/die-state': () => ({ data: { die: servedDie, ladder: LADDER, default_die: 6, last_roll: null } }),
-    'GET /api/v2/roll/eligible-issue-ids': () => ({ data: { die: servedDie, thread_ids: servedEligible.threadIds, issue_ids: servedEligible.issueIds, pool_reason: servedEligible.poolReason, graph_status: 'ok', face_plan: facePlan(servedDie, servedEligible.threadIds, servedEligible.issueIds) } }),
+    'GET /api/v2/roll/eligible-issue-ids': () => {
+      const cappedThreadIds = servedEligible.threadIds.slice(0, servedDie)
+      const cappedIssueIds = servedEligible.issueIds.slice(0, servedDie)
+      return {
+        data: {
+          die: servedDie,
+          thread_ids: cappedThreadIds,
+          issue_ids: cappedIssueIds,
+          eligible_pool_size: servedEligible.threadIds.length,
+          pool_reason: servedEligible.poolReason,
+          graph_status: 'ok',
+          face_plan: facePlan(servedDie, cappedThreadIds, cappedIssueIds),
+        },
+      }
+    },
     'POST /api/v2/issues/cards': (request) => {
       const body = jsonBody<{ issue_ids: number[] }>(request)
       return { data: { items: servedCards.filter((c) => body.issue_ids.includes(c.issue_id)) } }
@@ -113,7 +127,7 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-it('uses a non-die selection animation for a real seven-item pool on a d6', async () => {
+it('uses a non-die selection animation when a seven-item pool is capped to d6 faces', async () => {
   renderRollPage()
 
   const rollButton = await screen.findByTestId('main-die-3d')
@@ -123,6 +137,6 @@ it('uses a non-die selection animation for a real seven-item pool on a d6', asyn
   await waitFor(() => {
     expect(screen.getByTestId('selection-wheel')).toHaveAttribute('data-selection-animation', 'wheel')
   })
-  // The d6 is displayed, but the authoritative eligible pool is 7.
+  // The d6 faces cover only 6 threads; eligible_pool_size still reports 7.
   expect(screen.queryByTestId('main-die-3d')).not.toBeInTheDocument()
 })
