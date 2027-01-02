@@ -1,23 +1,23 @@
-utc: 2027-01-02T17:12:06Z
-uptime: 1544.26s load: 0.09 1.49 1.41
+utc: 2027-01-02T17:12:23Z
+uptime: 1560.89s load: 0.35 1.46 1.41
 processes: 208
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700        1740        7811         130        6615       13960
+Mem:           15700        3155        6395         130        6615       12545
 Swap:           3071           0        3071
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
 /dev/mapper/cow-root  145G   59G   86G  41% /
 /dev/mapper/cow-root  145G   59G   86G  41% /
 --- top rss (KiB, name only)
-407760 opencode.exe
-399288 rustc
+1985080 rustc
+407432 opencode.exe
 220452 Runner.Worker
-120832 Runner.Listener
-116804 provjobd1744864
+120904 Runner.Listener
+116676 provjobd1744864
 91600 dockerd
-90544 opencode
-69760 cargo
+90004 opencode
+69764 cargo
 55324 php-fpm8.5
 51272 containerd
 45644 postgres
@@ -26,10 +26,10 @@ Filesystem            Size  Used Avail Use% Mounted on
 30092 networkd-dispat
 22144 opencode-pty
 --- top cpu (name only)
-98.9 rustc
-10.5 cargo
+99.9 rustc
  2.0 provjobd1744864
  1.5 opencode.exe
+ 0.6 cargo
  0.5 Runner.Worker
  0.2 hosted-compute-
  0.1 containerd
