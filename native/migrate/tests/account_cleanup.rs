@@ -113,3 +113,143 @@ async fn purge_removes_linked_snapshots_events_and_order_items() {
         .expect("drop temp db");
     result.expect("purge linked account data");
 }
+
+#[tokio::test]
+async fn events_user_id_must_not_be_null() {
+    let admin = admin_url();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let temp_db = format!("comicpile_null_user_id_{}_{}", std::process::id(), nanos);
+    let admin_client = connect(&admin).await.expect("connect admin db");
+    admin_client
+        .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
+        .await
+        .expect("create temp db");
+    let temp_url = with_db(&admin, &temp_db);
+    let mut client = connect(&temp_url).await.expect("connect temp db");
+    run(&mut client).await.expect("run migrations");
+
+    // Create a user and thread so we have valid foreign keys
+    client
+        .batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES (99001, 'null-user-test', now())",
+        )
+        .await
+        .expect("insert user");
+    let tid: i32 = client
+        .query_one(
+            "INSERT INTO threads (title, status, queue_position, created_at, user_id, issues_remaining) \
+             VALUES ('Null user test', 'active', 1, now(), 99001, 0) RETURNING id",
+            &[],
+        )
+        .await
+        .expect("insert thread")
+        .get(0);
+
+    // The owner trigger fills a missing user_id from an owned reference, so the
+    // stored row still has an owner.
+    let owner: i32 = client
+        .query_one(
+            "INSERT INTO events (type, \"timestamp\", user_id, thread_id) \
+             VALUES ('roll', now(), NULL, $1) RETURNING user_id",
+            &[&tid],
+        )
+        .await
+        .expect("insert event with an inferable owner")
+        .get(0);
+    assert_eq!(owner, 99001, "the owner must come from the thread");
+
+    // With no reference to infer an owner from, the insert must fail.
+    let err = client
+        .execute(
+            "INSERT INTO events (type, \"timestamp\", user_id) VALUES ('delete', now(), NULL)",
+            &[],
+        )
+        .await
+        .expect_err("inserting an event with no owner should fail");
+
+    let err_code = err.as_db_error().map(|e| e.code().code()).unwrap_or("");
+    assert_eq!(
+        err_code, "23502",
+        "NULL user_id should violate NOT NULL constraint: {}",
+        err
+    );
+
+    // The column itself is constrained, not only the trigger.
+    let nullable: String = client
+        .query_one(
+            "SELECT is_nullable::text FROM information_schema.columns \
+             WHERE table_schema = 'public' AND table_name = 'events' AND column_name = 'user_id'",
+            &[],
+        )
+        .await
+        .expect("read column nullability")
+        .get(0);
+    assert_eq!(nullable, "NO", "events.user_id must be NOT NULL");
+
+    drop(client);
+    admin_client
+        .batch_execute(&format!("DROP DATABASE \"{temp_db}\" WITH (FORCE)"))
+        .await
+        .expect("drop temp db");
+}
+
+#[tokio::test]
+async fn events_unknown_status_must_fail() {
+    let admin = admin_url();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let temp_db = format!("comicpile_unknown_status_{}_{}", std::process::id(), nanos);
+    let admin_client = connect(&admin).await.expect("connect admin db");
+    admin_client
+        .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
+        .await
+        .expect("create temp db");
+    let temp_url = with_db(&admin, &temp_db);
+    let mut client = connect(&temp_url).await.expect("connect temp db");
+    run(&mut client).await.expect("run migrations");
+
+    // Create a user and thread so we have valid foreign keys
+    client
+        .batch_execute(
+            "INSERT INTO users (id, username, created_at) VALUES (99002, 'unknown-status-test', now())",
+        )
+        .await
+        .expect("insert user");
+    let tid: i32 = client
+        .query_one(
+            "INSERT INTO threads (title, status, queue_position, created_at, user_id, issues_remaining) \
+             VALUES ('Unknown status test', 'active', 1, now(), 99002, 0) RETURNING id",
+            &[],
+        )
+        .await
+        .expect("insert thread")
+        .get(0);
+
+    // Attempting to insert an event with an unknown status should fail with a constraint violation
+    let err = client
+        .execute(
+            "INSERT INTO events (type, \"timestamp\", user_id, thread_id) \
+             VALUES ('unknown_status', now(), 99002, $1)",
+            &[&tid],
+        )
+        .await
+        .expect_err("inserting unknown status should fail");
+
+    let err_code = err.as_db_error().map(|e| e.code().code()).unwrap_or("");
+    assert_eq!(
+        err_code, "23514",
+        "unknown status should violate ck_events_type check: {}",
+        err
+    );
+
+    drop(client);
+    admin_client
+        .batch_execute(&format!("DROP DATABASE \"{temp_db}\" WITH (FORCE)"))
+        .await
+        .expect("drop temp db");
+}
