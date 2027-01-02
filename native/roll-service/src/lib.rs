@@ -21,6 +21,9 @@ pub(crate) use api_error::ErrorBody;
 pub use api_error::{error_kind, ApiError};
 
 #[cfg(test)]
+mod metadata_json_archive_read_guard;
+
+#[cfg(test)]
 mod roll_contract_tests;
 
 #[cfg(test)]
