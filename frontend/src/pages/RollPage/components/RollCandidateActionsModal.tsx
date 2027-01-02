@@ -5,6 +5,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { ComicIssueCard, ComicIssueCover } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 import StopReadingSeriesAction from '../../../components/StopReadingSeriesAction'
 import { TagSection } from '../../../components/Tags/TagSection'
 import { ComicIdentity } from './ComicIdentity'
@@ -159,7 +160,7 @@ export function RollCandidateActionsModal({
       <div className="min-w-0 space-y-4" data-testid="roll-candidate-actions-surface">
         {issueId != null && (
           <div className="flex items-center gap-3" data-testid="roll-candidate-exact-identity">
-            <ComicIssueCover issueId={issueId} threadTitle={thread.title} issueNumber={issueNumber}
+            <ComicIssueCover displaySize={ROLL_COVER_SIZE} issueId={issueId} threadTitle={thread.title} issueNumber={issueNumber}
               coverImageUrl={card?.cover_image_url ?? null} coverPending={!card} variant="compact" />
             <span className="font-bold"><span className="sr-only">Exact issue: </span>{thread.title}{issueNumber ? ` #${issueNumber}` : ''}<span className="sr-only"> · issue id {issueId}</span></span>
           </div>
