@@ -69,6 +69,7 @@ pub struct RollResultView {
 /// tag names. Each `LATERAL` copies the selection rule of its source route.
 fn result_view_sql() -> String {
     let cover = crate::issue_cover::cover_sql("x.metadata_json");
+    let election = crate::mapping_election::order_by("m");
     format!(
         "SELECT t.title, i.issue_number, card.cover_url, meta.metadata,
                 ARRAY(
@@ -94,8 +95,7 @@ fn result_view_sql() -> String {
              WHERE m.issue_id = i.id AND x.entity_type = 'issue'
                AND m.status <> 'rejected'
                AND x.provider = 'comicvine'
-             ORDER BY (m.status = 'confirmed') DESC, m.confidence DESC NULLS LAST,
-                      m.updated_at DESC, m.id DESC
+             ORDER BY (m.status = 'confirmed') DESC, {election}
              LIMIT 1
          ) card ON true
          LEFT JOIN LATERAL (
