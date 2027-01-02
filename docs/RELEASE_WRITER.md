@@ -71,6 +71,9 @@ a correct entry.
 4. Parameterized SQL inserts a record only when both stable source identities
    are unused. Exact retries are no-ops; conflicting PR or SHA identities
    fail without overwriting records (even retracted ones).
+   `scripts/release_ledger_publish.py` does this write. It runs the overlay
+   publisher for validation and stores provenance in `release_provenance` and
+   its child tables, not in `releases.provenance_json`.
 
 No Vercel invocation or ComicPile HTTP API is needed to check/write releases.
 The public What's New read API continues to read the releases table.
