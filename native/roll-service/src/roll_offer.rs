@@ -23,6 +23,7 @@ use tokio_postgres::IsolationLevel;
 
 mod latest_roll;
 mod names;
+mod offer_projection;
 pub(crate) mod result_view;
 mod timing;
 mod unsnooze;
@@ -31,6 +32,7 @@ mod write;
 pub(crate) use latest_roll::latest_roll_for_issue;
 pub mod write_through;
 use names::{graph_problem_summary, issue_number};
+use offer_projection::{offer_display, offer_metadata, response};
 use timing::{timed, Phase};
 use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
 
@@ -135,125 +137,6 @@ fn cookie_exclusions(snoozed: &[i32], eligible: &HashSet<i32>) -> HashSet<i32> {
         .copied()
         .filter(|thread_id| eligible.contains(thread_id))
         .collect()
-}
-
-struct OfferMetadata {
-    thread_id: i32,
-    title: String,
-    issues_remaining: i32,
-    queue_position: i32,
-    total_issues: Option<i32>,
-    reading_progress: Option<String>,
-    next_unread_issue_id: Option<i32>,
-    next_unread_issue_number: Option<String>,
-}
-
-/// Load the retained thread projection only. Issue identity always comes from
-/// the live evaluated frontier, never from the denormalized stored pointer.
-async fn offer_metadata(
-    conn: &tokio_postgres::Client,
-    user: AuthenticatedUser,
-    thread_id: i32,
-    candidates: Vec<i32>,
-) -> Result<OfferMetadata, ApiError> {
-    // The pending Roll view must show the same canonical display position as
-    // the Queue list and Thread Detail, not the raw stored `queue_position`.
-    let position = crate::threads::display_position_expr("$2", "$1", "$3");
-    let sql = format!(
-        "SELECT t.id,t.title,t.issues_remaining,t.queue_position,
-                t.total_issues,t.reading_progress,
-                {position} AS computed_position,
-                t.next_unread_issue_id,
-                i.issue_number
-          FROM threads t
-          LEFT JOIN issues i ON i.id = t.next_unread_issue_id AND i.thread_id = t.id
-          WHERE t.id=$1 AND t.user_id=$2",
-    );
-    let row = conn
-        .query_opt(&sql, &[&thread_id, &user.id(), &candidates])
-        .await
-        .map_err(db::query_error)?
-        .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
-    // SQL NULL means the thread is outside the active queue; fall back to the
-    // stored value instead of panicking on a NULL -> i32 read.
-    let computed_position: Option<i32> = row.try_get(6).map_err(db::query_error)?;
-    let stored_position: i32 = row.try_get(3).map_err(db::query_error)?;
-    Ok(OfferMetadata {
-        thread_id: row.try_get(0).map_err(db::query_error)?,
-        title: row.try_get(1).map_err(db::query_error)?,
-        issues_remaining: row.try_get(2).map_err(db::query_error)?,
-        queue_position: computed_position.unwrap_or(stored_position),
-        total_issues: row.try_get(4).map_err(db::query_error)?,
-        reading_progress: row.try_get(5).map_err(db::query_error)?,
-        next_unread_issue_id: row.try_get(7).map_err(db::query_error)?,
-        next_unread_issue_number: row.try_get(8).map_err(db::query_error)?,
-    })
-}
-
-/// Load the thread projection and the result view on one connection.
-///
-/// Both reads are sent together, so tokio-postgres pipelines them and the
-/// result view adds no network round trip to the offer.
-async fn offer_display(
-    conn: &tokio_postgres::Client,
-    user: AuthenticatedUser,
-    thread_id: i32,
-    candidates: Vec<i32>,
-    issue_id: Option<i32>,
-) -> Result<OfferDisplay, ApiError> {
-    // The offer never sets `explanation`, so the view's reason matches it.
-    let explanation: Option<String> = None;
-    let (metadata, view) = tokio::try_join!(
-        offer_metadata(conn, user, thread_id, candidates),
-        result_view::load(conn, user, issue_id, explanation),
-    )?;
-    Ok(OfferDisplay { metadata, view })
-}
-
-/// Thread projection plus the offered comic's result view.
-struct OfferDisplay {
-    metadata: OfferMetadata,
-    view: Option<result_view::RollResultView>,
-}
-
-fn response(
-    display: OfferDisplay,
-    issue_id: Option<i32>,
-    issue_number: Option<String>,
-    die: i32,
-    result: i32,
-    snoozed_thread_id: Option<i32>,
-    sequence: &OfferSequence,
-) -> RollOfferResponse {
-    let OfferDisplay {
-        metadata,
-        view: result_view,
-    } = display;
-    RollOfferResponse {
-        thread_id: metadata.thread_id,
-        title: metadata.title,
-        issues_remaining: metadata.issues_remaining,
-        queue_position: metadata.queue_position,
-        die_size: die,
-        result,
-        face_landings: sequence.landings.clone(),
-        resolving_face: sequence.resolving_face,
-        direct_face: sequence.direct_face,
-        offset: 0,
-        snoozed_count: i32::from(snoozed_thread_id.is_some()),
-        next_issue_id: issue_id,
-        next_issue_number: issue_number.clone(),
-        issue_id,
-        issue_number,
-        total_issues: metadata.total_issues,
-        reading_progress: metadata.reading_progress,
-        explanation: None,
-        last_rolled_result: Some(result),
-        snoozed_thread_id,
-        snoozed_thread_ids: None,
-        result_view,
-        write_through: Default::default(),
-    }
 }
 
 /// Reject a stale Queue action before recording any snooze/die/offer event.
@@ -520,9 +403,23 @@ pub async fn offer(
         .await
         .map_err(db::query_error)?;
     }
-    let snoozed_pool = write_through::committed_version(&tx, user.id(), version_before.filter(|_| snoozed_thread_id.is_some()))
-        .await?
-        .map(|version| eligible_from_snapshot(&validated, &candidates, pool.clone(), die, targets, version));
+    let snoozed_pool = write_through::committed_version(
+        &tx,
+        user.id(),
+        version_before.filter(|_| snoozed_thread_id.is_some()),
+    )
+    .await?
+    .map(|version| {
+        eligible_from_snapshot(
+            &validated,
+            &candidates,
+            pool.clone(),
+            &excluded,
+            die,
+            targets,
+            version,
+        )
+    });
     timed!(
         phases,
         Phase::Commit,
@@ -543,7 +440,15 @@ pub async fn offer(
     let active_snoozed = Some(thread_snoozes::active_ids(&*pending.connection(), user.id()).await?);
     pending.release();
     phases.log(total_started.elapsed());
-    let mut body = response(display, Some(selected.issue_id), issue_number, die, result, snoozed_thread_id, &sequence);
+    let mut body = response(
+        display,
+        Some(selected.issue_id),
+        issue_number,
+        die,
+        result,
+        snoozed_thread_id,
+        &sequence,
+    );
     body.snoozed_thread_ids = active_snoozed;
     if let Some(thread) = snoozed_thread_id {
         let snoozed = write_through::after_snooze(&request.snoozed_thread_ids, thread);
@@ -569,7 +474,8 @@ mod read_once_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]
-mod unsnooze_tests;
-#[cfg(test)] mod typed_context_replay_tests;
-#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod typed_context_replay_tests;
+#[cfg(test)]
+mod unsnooze_tests;
