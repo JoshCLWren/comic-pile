@@ -12,6 +12,8 @@
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
+import { pinDarkAppearance, pinLegacyDarkAppearance, settle } from './harness/appearance'
+import { loadWithoutStoredReaderCache } from './harness/readerCache'
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 const MOBILE_VIEWPORT = { width: 390, height: 844 }
@@ -70,20 +72,6 @@ async function readPalette(page: import('@playwright/test').Page): Promise<Palet
 }
 
 /** Pin explicit Dark (#6639); the legacy variant simulates a pre-#5980 dark choice. */
-async function pinDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
-  await page.context().addInitScript(() => localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' })))
-}
-async function pinLegacyDarkAppearance(page: import('@playwright/test').Page): Promise<void> {
-  await page.context().addInitScript(() => { localStorage.removeItem('comic-pile-appearance:v1'); localStorage.setItem('comic-pile-theme', 'ink-gold') })
-}
-
-async function settle(page: import('@playwright/test').Page): Promise<void> {
-  await page.evaluate(async () => {
-    await document.fonts.ready
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-  })
-}
-
 async function controlContrast(
   locator: import('@playwright/test').Locator,
 ): Promise<number> {
@@ -240,6 +228,8 @@ test.describe('Night Shift single visual identity (#5980)', () => {
       for (const [label, route] of routes) {
         await page.goto(route, { waitUntil: 'domcontentloaded' })
         await page.locator('main').waitFor({ state: 'visible' })
+        // The startup shell has its own <main>; measure the app, not the shell.
+        await expect(page.locator('#bootstrap-shell')).toHaveCount(0)
         await settle(page)
 
         expect(await readPalette(page), `${label} palette at ${viewportName}`).toEqual(EXPECTED_PALETTE)
@@ -450,6 +440,8 @@ test.describe('Night Shift single visual identity (#5980)', () => {
 
     const errorPage = await page.context().newPage()
     await errorPage.setViewportSize(DESKTOP_VIEWPORT)
+    // The error state is what a reader with nothing stored sees.
+    await loadWithoutStoredReaderCache(errorPage)
     await errorPage.route('**/api/v2/threads*', (route) =>
       route.fulfill({ status: 503, json: { detail: 'Temporarily unavailable' } }),
     )

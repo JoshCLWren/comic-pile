@@ -10,9 +10,7 @@ use super::{invalid_response, project, ReadingGraphResponse};
 use crate::{
     auth::AuthenticatedUser,
     db,
-    frontier_audit::{
-        evidence_class, MAX_EVIDENCE_PER_FINDING, MAX_LEGACY_EVIDENCE_ROWS, MAX_REPORTED_FINDINGS,
-    },
+    frontier_audit::{evidence_class, MAX_LEGACY_EVIDENCE_ROWS},
     option_inputs::{
         compact::{assemble_compact, compact_snapshot_ctes},
         prerequisite_provenance, validated_contained, LegacyDependencyEvidence,
@@ -28,25 +26,57 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 use tokio_postgres::{IsolationLevel, Transaction};
 
-/// Inert converted or legacy rows into an owned unread issue (#4198), cut to
-/// the audit budget. The caller declares `owned_issues(id, status)`.
-fn legacy_ctes() -> String {
+mod detail;
+pub(crate) use detail::detail_statement;
+
+/// Where the frontier audit starts: the `next_audit_cursor` of the last page.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct AuditPage {
+    /// Omit for the first page.
+    pub audit_cursor: Option<u32>,
+}
+
+/// Drives the read from the unread owned issues, through the target index.
+const UNREAD_TARGETS: &str =
+    "JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread'";
+
+/// Inert converted or legacy rows into an owned unread issue (#4198).
+/// `targets` joins each row `d` to its target as `ti`; `$1` is the reader.
+///
+/// The source is looked up by key. Joining it to a materialized `owned_issues`
+/// lets the planner, which can guess one row for it, scan the whole library
+/// once per row. `OFFSET 0` keeps the lookup from folding back into that join.
+fn inert_rows(targets: &str) -> String {
     format!(
-        r#"legacy_rows AS MATERIALIZED (
-    SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin, d.classification,
+        r#"SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin, d.classification,
            d.provenance, d.note, (si.id IS NOT NULL) AS source_owned
     FROM dependencies d
-    JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread'
-    LEFT JOIN owned_issues si ON si.id = d.source_issue_id
+    {targets}
+    LEFT JOIN LATERAL (
+        SELECT i.id, i.status FROM issues i
+        JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+        WHERE i.id = d.source_issue_id AND i.merged_into_issue_id IS NULL
+        OFFSET 0 -- // not-pagination: planner fence, returns every row
+    ) si ON true
     WHERE (d.origin = 'converted'
            OR (d.origin IS NULL AND d.note IS NOT NULL
                AND (d.note LIKE '{LEGACY_CBL_NOTE_PREFIX}%'
                     OR d.note LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%')))
-      AND (si.id IS NULL OR si.status <> 'read')
+      AND (si.id IS NULL OR si.status <> 'read')"#
+    )
+}
+
+/// Those rows cut to the audit budget, which the class counts describe.
+fn legacy_ctes() -> String {
+    format!(
+        r#"legacy_rows AS MATERIALIZED (
+    {rows}
     ORDER BY d.id
     LIMIT {probe}
 ),
 examined_rows AS (SELECT * FROM legacy_rows ORDER BY id LIMIT {cap})"#,
+        rows = inert_rows(UNREAD_TARGETS),
         probe = MAX_LEGACY_EVIDENCE_ROWS.saturating_add(1),
         cap = MAX_LEGACY_EVIDENCE_ROWS,
     )
@@ -75,77 +105,6 @@ SELECT snapshot.value::text,
 FROM snapshot"#,
             snapshot = compact_snapshot_ctes(),
             legacy = legacy_ctes(),
-        )
-    })
-}
-
-/// Names and evidence for one report. `$2` is the unprotected frontier issues
-/// in report order; `$3` to `$6` are the issue, list, thread and prerequisite
-/// ids the graph report mentions.
-pub(crate) fn detail_statement() -> &'static str {
-    static SQL: OnceLock<String> = OnceLock::new();
-    SQL.get_or_init(|| {
-        format!(
-            r#"WITH owned_issues AS (
-    SELECT i.id, i.status FROM issues i JOIN threads t ON t.id = i.thread_id
-    WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
-),
-{legacy},
-targets AS (
-    SELECT f.issue_id, row_number() OVER (ORDER BY f.ord) AS place
-    FROM unnest($2::int[]) WITH ORDINALITY AS f(issue_id, ord)
-    WHERE f.issue_id IN (SELECT target_issue_id FROM examined_rows)
-),
--- Every row of each frontier that can be reported, and one row of each other
--- gap so that it is still counted.
-evidence AS (
-    SELECT r.id, r.source_issue_id, r.target_issue_id, r.origin, r.classification,
-           r.provenance, r.note, r.source_owned
-    FROM (SELECT e.*, row_number() OVER (PARTITION BY e.target_issue_id ORDER BY e.id) AS nth
-          FROM examined_rows e) r
-    JOIN targets t ON t.issue_id = r.target_issue_id
-    WHERE r.nth <= CASE WHEN t.place <= {findings} THEN {per_finding} ELSE 1 END
-),
-reported AS (SELECT issue_id FROM targets WHERE place <= {findings}),
-named_issues AS (
-    SELECT i.id, i.thread_id, i.issue_number, i.status
-    FROM issues i JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
-    WHERE i.merged_into_issue_id IS NULL
-      AND i.id IN (SELECT unnest($3::int[])
-                   UNION SELECT issue_id FROM reported
-                   UNION SELECT source_issue_id FROM evidence
-                         WHERE target_issue_id IN (SELECT issue_id FROM reported))
-)
-SELECT jsonb_build_object(
-    'evidence', COALESCE((SELECT jsonb_agg(jsonb_build_array(
-                              e.id, e.source_issue_id, e.target_issue_id, e.origin,
-                              e.classification, e.provenance, e.note, e.source_owned)
-                              ORDER BY e.id)
-                          FROM evidence e), '[]'::jsonb),
-    'issues', COALESCE((SELECT jsonb_agg(jsonb_build_array(id, thread_id, issue_number, status))
-                        FROM named_issues), '[]'::jsonb),
-    'threads', COALESCE((SELECT jsonb_agg(jsonb_build_array(t.id, t.status, t.title))
-                         FROM threads t
-                         WHERE t.user_id = $1
-                           AND (t.id = ANY($5::int[])
-                                OR t.id IN (SELECT thread_id FROM named_issues))), '[]'::jsonb),
-    'lists', COALESCE((SELECT jsonb_agg(jsonb_build_array(l.id, COALESCE(d.name, l.name)))
-                       FROM custom_cbl_lists l
-                       LEFT JOIN global_cbl_definition_adoptions a
-                              ON a.custom_cbl_list_id = l.id AND a.user_id = $1
-                       LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
-                       WHERE l.user_id = $1
-                         AND (l.id = ANY($4::int[])
-                              OR l.id IN (SELECT list_id FROM custom_cbl_entries
-                                          WHERE issue_id IN (SELECT issue_id FROM reported)))),
-                      '[]'::jsonb),
-    'prerequisites', COALESCE((SELECT jsonb_agg(jsonb_build_array(
-                                   p.id, p.origin, p.classification, p.provenance))
-                               FROM dependencies p WHERE p.id = ANY($6::int[])), '[]'::jsonb)
-)::text"#,
-            legacy = legacy_ctes(),
-            findings = MAX_REPORTED_FINDINGS,
-            per_finding = MAX_EVIDENCE_PER_FINDING,
         )
     })
 }
@@ -194,6 +153,10 @@ struct Detail {
     threads: Vec<(i32, String, String)>,
     lists: Vec<(i32, String)>,
     prerequisites: Vec<PrerequisiteHistory>,
+    /// Unprotected frontiers with inert evidence, over all pages.
+    gaps: usize,
+    /// The cursor of the next evidence page, if there is one.
+    next: Option<usize>,
 }
 
 /// The ids whose names the report can show.
@@ -385,7 +348,11 @@ fn inert_summary(
     })
 }
 
-async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse, ApiError> {
+async fn read(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    cursor: i64,
+) -> Result<ReadingGraphResponse, ApiError> {
     let row = tx
         .query_one(graph_statement(), &[&user_id])
         .await
@@ -418,6 +385,7 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
                 &lists,
                 &threads,
                 &prerequisites,
+                &cursor,
             ],
         )
         .await
@@ -434,7 +402,11 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
     let lookups = lookup_inputs(&validated, &detail);
     let legacy = LegacyDependencyEvidence::from_rows(evidence_rows(detail.evidence));
     let mut response = project(&lookups, &validated, Some(&legacy));
+    response.next_audit_cursor = detail.next;
     if let Some(audit) = response.frontier_audit.as_mut() {
+        // This page holds rows for its own findings only, so count the rest.
+        audit.unprotected_frontiers = detail.gaps;
+        audit.findings_omitted = detail.gaps.saturating_sub(audit.findings.len());
         audit.inert_evidence_rows = inert.examined;
         audit.inert_evidence_omitted = inert.total.saturating_sub(inert.examined);
         audit.inert_evidence_truncated = inert.total > inert.examined;
@@ -447,7 +419,9 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
 pub(super) async fn load(
     state: &AppState,
     user: AuthenticatedUser,
+    page: AuditPage,
 ) -> Result<ReadingGraphResponse, ApiError> {
+    let cursor = i64::from(page.audit_cursor.unwrap_or_default());
     let mut connection = db::checkout(state).await?;
     tokio::time::timeout(db::db_budget(state), async {
         let tx = connection
@@ -457,7 +431,13 @@ pub(super) async fn load(
             .start()
             .await
             .map_err(db::query_error)?;
-        let response = read(&tx, user.id()).await?;
+        // The planner prices these reads far above their cost, so on a large
+        // library JIT compilation alone can outlast the request budget
+        // (#8294). `SET LOCAL` ends with this transaction.
+        tx.batch_execute("SET LOCAL jit = off")
+            .await
+            .map_err(db::query_error)?;
+        let response = read(&tx, user.id(), cursor).await?;
         tx.rollback().await.map_err(db::query_error)?;
         Ok(response)
     })
