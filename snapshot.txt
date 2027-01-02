@@ -1,5 +1,5 @@
-utc: 2027-01-02T10:56:08Z
-uptime: 443.70s load: 0.11 0.36 0.23
+utc: 2027-01-02T10:56:24Z
+uptime: 460.06s load: 0.08 0.34 0.22
 processes: 168
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
@@ -10,25 +10,25 @@ Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  43% /
 /dev/root       145G   61G   84G  43% /
 --- top rss (KiB, name only)
-374812 opencode.exe
-217448 Runner.Worker
-118032 provjobd4091371
-107940 Runner.Listener
-89232 opencode
+372828 opencode.exe
+217440 Runner.Worker
+118064 provjobd4091371
+107952 Runner.Listener
+89120 opencode
 81012 dockerd
 55920 php-fpm8.5
 45788 containerd
-43656 ExtHandler
+43704 ExtHandler
 36988 Daemon
 30320 networkd-dispat
 21448 php-fpm8.5
 21448 php-fpm8.5
-18360 systemd-journal
+18376 systemd-journal
 16740 systemd
 --- top cpu (name only)
  1.9 provjobd4091371
- 1.8 opencode.exe
- 1.3 Runner.Worker
+ 1.7 opencode.exe
+ 1.2 Runner.Worker
  0.5 systemd
  0.3 hv_kvp_daemon
  0.2 Runner.Listener
@@ -36,6 +36,5 @@ Filesystem      Size  Used Avail Use% Mounted on
  0.1 opencode
 --- kernel oom/kill
 --- shutdown/session signals
-2027-01-02T10:48:58+00:00 runnervmtxfie dockerd[1334]: time="2027-01-02T10:48:58.016209787Z" level=info msg="stopping event stream following graceful shutdown" error="context canceled" module=libcontainerd namespace=plugins.moby
 2027-01-02T10:48:58+00:00 runnervmtxfie systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
 2027-01-02T10:48:58+00:00 runnervmtxfie hosted-compute-agent[2368]: {"level":"INFO","ts":1798886938.6074755,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
