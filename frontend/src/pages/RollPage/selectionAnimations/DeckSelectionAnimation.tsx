@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 
 interface PoolThread {
   id: number
@@ -106,6 +107,7 @@ export function DeckSelectionAnimation({
       >
         <div className="roll-deck-drawn-cover">
           <ComicIssueCover
+            displaySize={ROLL_COVER_SIZE}
             coverImageUrl={coverUrl}
             threadTitle={winnerTitle}
             issueNumber={`${winnerIssueNumber}`}
