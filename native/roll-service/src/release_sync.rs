@@ -1582,7 +1582,7 @@ async fn sync_released_issues_for_user_until(
                     }
                     let message = match error {
                         ApiError::Unprocessable(msg) => msg,
-                        other => other.detail().to_string(),
+                        other => format!("{error:?}"),
                     };
                     report.failed_sources += 1;
                     report.failures.push(SourceSyncFailure {
