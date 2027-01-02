@@ -32,7 +32,7 @@ The server loads it through these entry points:
 | `load_core_transaction`, `load_core_inputs` | `reading_inputs.rs` |
 | `load_option_inputs`, `load_option_inputs_contained`, `load_validated_contained_in_transaction`, `load_inputs_in_transaction` | `option_inputs.rs` |
 | `load_option_diagnostics` | `option_inputs.rs` |
-| `reading_graph::diagnostics::load` (compact snapshot) | `reading_graph/diagnostics.rs` |
+| `reading_graph::diagnostics::load` (compact snapshot) | `native/roll-service/src/reading_graph/diagnostics.rs` |
 | `eligible_statement()` (snapshot inlined in one statement) | `roll_resources.rs` |
 | cutover reconciliation | `native/roll-service/src/global_cbl/cutover.rs` |
 
