@@ -57,8 +57,7 @@ pub(super) fn discovery_aggregate_sql() -> String {
                    i.thread_id::bigint AS thread_id,
                    i.catalog_issue_id::bigint AS catalog_issue_id
             FROM threads t JOIN issues i ON i.thread_id = t.id
-            WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
-                  AND i.thread_id = ANY($2::bigint[])),
+            WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL),
         identity_evidence AS (
             SELECT m.issue_id::bigint AS issue_id,
                    m.external_identity_id::bigint AS identity_id
@@ -137,7 +136,7 @@ pub(super) fn discovery_aggregate_sql() -> String {
         manual_credits AS (
             SELECT ci.id AS issue_id, manual.creator_id,
                    manual.display_name, manual.role
-            FROM unnest($3::bigint[], $4::bigint[], $5::text[], $6::text[])
+            FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[])
               AS manual(creator_id, thread_id, display_name, role)
             JOIN candidate_issues ci ON ci.thread_id = manual.thread_id),
         all_credits AS (
@@ -248,26 +247,11 @@ pub(super) async fn load_discoveries(
         .map_err(query_error)?;
     let connection = &*transaction;
     let coverage = super::creators_v2_identity::load_coverage(connection, user_id).await?;
-    let thread_rows = connection
-        .query("SELECT id::bigint FROM threads WHERE user_id = $1", &[&user_id])
-        .await
-        .map_err(query_error)?;
-    for row in &thread_rows {
-        crate::db::snapshot_cost::charge_row(row);
-    }
-    let threads: Vec<i64> = thread_rows.iter().map(|row| row.get(0)).collect();
-    if threads.is_empty() {
-        transaction.commit().await.map_err(query_error)?;
-        return Ok(build_discovery_response(
-            Vec::new(),
-            CreatorDiscoveryCoverage {
-                rated_issues_total: coverage.rated_issues_total,
-                rated_issues_with_creator_metadata: coverage.rated_issues_with_creator_metadata,
-                ratings_complete: coverage.ratings_complete,
-            },
-        ));
-    }
-    let manual_rows = load_manual_credit_rows(connection, user_id, Some(&threads)).await?;
+    // No thread-id round trip: the aggregate scopes through `threads.user_id`
+    // itself, and the manual-credit read is owner-scoped the same way with
+    // `None`, so the transfer stays bounded by the response instead of the
+    // library size (ADR R9).
+    let manual_rows = load_manual_credit_rows(connection, user_id, None).await?;
     let manual = discovery_manual_columns(&manual_rows);
     let sql = discovery_aggregate_sql();
     let rows = connection
@@ -275,7 +259,6 @@ pub(super) async fn load_discoveries(
             sql.as_str(),
             &[
                 &user_id,
-                &threads,
                 &manual.creators,
                 &manual.threads,
                 &manual.names,
