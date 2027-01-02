@@ -1,6 +1,7 @@
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { CheckIcon } from '@heroicons/react/24/outline'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 import { useIssueCover } from '../../../hooks/useIssueCover'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
@@ -88,6 +89,7 @@ export function RollCover({
       onKeyDown={handleKeyDown}
     >
       <ComicIssueCover
+        displaySize={ROLL_COVER_SIZE}
         coverImageUrl={card?.cover_image_url ?? cachedCover}
         issueId={thread.issue_id}
         threadTitle={displayTitle}
