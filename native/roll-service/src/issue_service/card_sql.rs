@@ -32,6 +32,7 @@ fn project(owner: &str, predicate: &str) -> String {
              SELECT m.status, x.external_id,
                  CASE WHEN m.status='confirmed' THEN
                      NULLIF(BTRIM(COALESCE(
+                         -- metadata-json-archive-read: issue cards still read the provider issue number from the archive fallback chain (#7575)
                          x.metadata_json->>'issue_number',
                          x.metadata_json#>>'{{raw_provider_payload,issue_number}}'
                      )), '')
