@@ -17,6 +17,9 @@ mod etag_revalidation;
 mod pool_version_http;
 mod library_version_http;
 
+/// #8403: the library version endpoint and the tables that move it.
+mod library_version_coverage;
+
 /// Owner-scoping and cross-reader isolation for the two Roll resources.
 mod reader_scope_tests;
 

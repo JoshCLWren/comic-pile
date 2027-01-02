@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination'
 import { invalidateAfterQueueMovement, invalidateAfterQueueMutation } from '../query/cacheEffects'
+import { areaFocusRefetch, areaStaleTime, recheckLibraryVersion } from '../query/libraryVersionFreshness'
 import { queryClient } from '../query/queryClient'
 import { reconcileQueueWrite, type QueueWriteThrough } from '../query/queueWriteThroughCacheEffects'
 import { queryKeys } from '../query/queryKeys'
@@ -137,7 +138,7 @@ export function queueThreadsQueryOptions(
      * first page arrives.
      */
     placeholderData: keepPreviousData,
-    refetchOnWindowFocus: 'always',
+    refetchOnWindowFocus: areaFocusRefetch(),
   }
 }
 
@@ -171,7 +172,7 @@ export function useQueueThreads(
     ...queueThreadsQueryOptions(searchTerm, sort, threadsList, browse, tags),
     retry: false,
     placeholderData: keepPreviousData,
-    refetchOnWindowFocus: 'always',
+    refetchOnWindowFocus: areaFocusRefetch(),
     selectPage: (page) => page.threads,
     // A cursor page can replay a row when membership changes between fetches
     // (including a focus/same-route refetch of cached cursors). Deduplicate by
@@ -197,7 +198,8 @@ export function useQueueThreads(
     }
     if (lastQueueLocationKey.current !== location.key) {
       lastQueueLocationKey.current = location.key
-      void refetchQueue()
+      // With device data, ask whether it moved instead of loading it again (#8409).
+      if (!recheckLibraryVersion()) void refetchQueue()
     }
   }, [isQueueRoute, location.key, refetchQueue])
 
@@ -289,7 +291,7 @@ export function useActiveSeriesCount(
     // Membership moves only when a series is added, removed, or reactivated, so
     // a short window keeps a repeatedly reopened confirmation from refetching
     // while still reflecting a queue that just changed.
-    staleTime: 60 * 1000,
+    staleTime: areaStaleTime(60 * 1000),
   })
 
   return query.data ?? null
