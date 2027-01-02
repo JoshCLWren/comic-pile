@@ -3,7 +3,9 @@
 //! would block U1798775356__recommendation_context_typed_storage.sql.
 
 use comicpile_roll_service::db;
-use comicpile_roll_service::test_support;
+
+#[path = "support/pre_release_two.rs"]
+mod pre_release_two;
 
 const REPAIR_SQL: &str = include_str!(
     "../../migrate/migrations/U1798775355__repair_recommendation_context_orphan_candidate_weights.sql"
@@ -104,10 +106,7 @@ fn context_with_weights(
 
 #[tokio::test]
 async fn repair_removes_orphans_and_typed_backfill_succeeds_and_replays() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
+    let (state, _guard) = pre_release_two::release_one_database().await;
     let conn = db::checkout(&state).await.expect("connection");
     let (user_id, threads) = seed_reader(&conn, "rec-ctx-orphan-repair").await;
     let (thread_a, thread_b, deleted_thread) = (threads[0], threads[1], threads[2]);
@@ -332,14 +331,12 @@ async fn repair_removes_orphans_and_typed_backfill_succeeds_and_replays() {
         .get(0);
     let stored_a_replay: serde_json::Value = serde_json::from_str(&stored_a_replay).unwrap();
     assert_eq!(stored_a_replay, expected_a);
+    pre_release_two::return_to_current_shape().await;
 }
 
 #[tokio::test]
 async fn repair_preserves_malformed_shapes_so_backfill_guards_still_refuse() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
+    let (state, _guard) = pre_release_two::release_one_database().await;
     let conn = db::checkout(&state).await.expect("connection");
     let (user_id, threads) = seed_reader(&conn, "rec-ctx-orphan-malformed").await;
     let (thread_a, deleted_thread) = (threads[0], threads[2]);
@@ -451,14 +448,12 @@ async fn repair_preserves_malformed_shapes_so_backfill_guards_still_refuse() {
         0,
         "guard must copy no typed candidate weights when it refuses"
     );
+    pre_release_two::return_to_current_shape().await;
 }
 
 #[tokio::test]
 async fn repair_noops_when_source_column_is_absent() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
+    let (state, _guard) = pre_release_two::release_one_database().await;
     let pool_conn = db::checkout(&state).await.expect("connection");
     let db_name: String = pool_conn
         .query_one("SELECT current_database()", &[])
@@ -493,4 +488,5 @@ async fn repair_noops_when_source_column_is_absent() {
         .await
         .expect("repair must no-op when source column is absent");
     tx.rollback().await.unwrap();
+    pre_release_two::return_to_current_shape().await;
 }
