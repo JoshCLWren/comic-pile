@@ -51,6 +51,7 @@ pub fn counting_app_state(config: Config) -> AppState {
         request_timeout: config.request_timeout,
         access_token_expire_minutes: config.access_token_expire_minutes,
         refresh_token_expire_days: config.refresh_token_expire_days,
+        publication_policy: config.publication_policy,
         environment: config.environment,
         connection_recovery: true,
         outbound: Arc::new(crate::outbound::RecordingFakeOutbound::new()),
