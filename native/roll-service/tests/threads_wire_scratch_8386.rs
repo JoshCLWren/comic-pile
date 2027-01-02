@@ -79,5 +79,16 @@ async fn measure_threads_page_wire_bytes() {
             second.wire_bytes, second.snapshot.loads, second.snapshot.bytes
         );
     }
+    // R9: unrelated library growth must not inflate the page read.
+    let before = library.get("/api/v2/threads").await;
+    eprintln!("#8386 before growth: wire={}B", before.wire_bytes);
+    library.grow_unrelated_series(SERIES + 1, 9_000).await;
+    let warmup = library.get("/api/v2/threads").await;
+    assert_eq!(warmup.status, StatusCode::OK);
+    let after = library.get("/api/v2/threads").await;
+    eprintln!(
+        "#8386 after growth to 10000 series: wire={}B snapshot_loads={} snapshot_bytes={}",
+        after.wire_bytes, after.snapshot.loads, after.snapshot.bytes
+    );
     eprintln!("#8386 fixture={SERIES} series");
 }
