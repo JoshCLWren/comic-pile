@@ -46,6 +46,22 @@ pub(crate) fn offer_frontiers(
     )
 }
 
+/// Eligible, non-snoozed frontiers before the die-sized face cap. The selection
+/// animation chooser uses this count so a library larger than the die still
+/// picks a non-die animation.
+pub(crate) fn eligible_pool_size(
+    candidates: &[EligibleFrontier],
+    excluded: &HashSet<i32>,
+) -> i32 {
+    i32::try_from(
+        candidates
+            .iter()
+            .filter(|candidate| !excluded.contains(&candidate.thread_id))
+            .count(),
+    )
+    .unwrap_or(i32::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,5 +148,13 @@ mod tests {
         assert_eq!(in_play_frontiers(&candidates, 10), candidates);
         assert!(in_play_frontiers(&candidates, 0).is_empty());
         assert!(in_play_frontiers(&[], 10).is_empty());
+    }
+
+    #[test]
+    fn eligible_pool_size_counts_before_the_die_cap() {
+        let candidates: Vec<_> = (1..=31).map(frontier).collect();
+        let excluded = HashSet::from([2, 30]);
+        assert_eq!(offer_frontiers(&candidates, &excluded, 6).len(), 6);
+        assert_eq!(eligible_pool_size(&candidates, &excluded), 29);
     }
 }
