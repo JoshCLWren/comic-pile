@@ -68,6 +68,7 @@ pub struct RollResultView {
 /// One statement: card columns, the confirmed metadata row and the effective
 /// tag names. Each `LATERAL` copies the selection rule of its source route.
 fn result_view_sql() -> String {
+    // metadata-json-archive-read: the roll offer cover still parses the archive JSON; the typed comicvine_issues.cover_image_url switch is pending (#7575)
     let cover = crate::issue_cover::cover_sql("x.metadata_json");
     format!(
         "SELECT t.title, i.issue_number, card.cover_url, meta.metadata,
@@ -99,6 +100,7 @@ fn result_view_sql() -> String {
              LIMIT 1
          ) card ON true
          LEFT JOIN LATERAL (
+             -- metadata-json-archive-read: the roll offer view still projects the raw archive for story title, cover date and credits (#7575)
              SELECT ei.metadata_json::jsonb AS metadata
              FROM issue_external_identity_mappings iem
              JOIN external_identities ei ON ei.id = iem.external_identity_id
