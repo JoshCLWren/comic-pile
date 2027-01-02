@@ -15,6 +15,10 @@ async fn measure_threads_page_wire_bytes() {
     assert_eq!(warmup.status, StatusCode::OK, "{:?}", warmup.body);
 
     for path in [
+        "/api/v2/threads?browse=unmapped",
+        "/api/v2/threads?browse=missing_cover",
+        "/api/v2/threads?browse=upcoming",
+
         "/api/v2/threads",
         "/api/v2/threads?page_size=50&page_token=",
         "/api/v2/threads?browse=blocked",
