@@ -29,10 +29,8 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = cw.candidate_id);
     GET DIAGNOSTICS v_dead_candidate = ROW_COUNT;
 
-    -- 2. Remove legacy comment on candidate_id (unquoted string form: the
-    --    outer block already uses $$ as its dollar-quote tag, so a nested $$...$$
-    --    literal would terminate the block early and the runner would fail with
-    --    "syntax error at or near COMMENT").
+    -- 2. Remove legacy comment on candidate_id. Do not write the dollar-quote
+    --    tag of this block in a comment: it ends the block early.
     EXECUTE 'COMMENT ON COLUMN public.reader_history_event_recommendation_context_candidate_weights.candidate_id IS NULL';
 
     -- 3. Relax NOT NULL so ON DELETE SET NULL can clear the dead link.
@@ -67,3 +65,23 @@ BEGIN
     RAISE NOTICE 'reader_history_event_recommendation_context_candidate_weights: nulled % dead candidate_id links; added ON DELETE SET NULL FK and leading index',
         v_dead_candidate;
 END $$;
+
+-- The archive writer copies candidate_id as it finds it. While a thread delete
+-- cascades, the live rows still point at the deleted thread. Without this the
+-- new key rejects the copy and the writer skips the whole archived event.
+CREATE OR REPLACE FUNCTION public.reader_history_rec_ctx_weight_link()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $fn$
+BEGIN
+    NEW.candidate_id := (SELECT t.id FROM public.threads t WHERE t.id = NEW.candidate_id);
+    RETURN NEW;
+END
+$fn$;
+
+DROP TRIGGER IF EXISTS tr_reader_history_rec_ctx_weight_link
+    ON public.reader_history_event_recommendation_context_candidate_weights;
+CREATE TRIGGER tr_reader_history_rec_ctx_weight_link
+    BEFORE INSERT ON public.reader_history_event_recommendation_context_candidate_weights
+    FOR EACH ROW EXECUTE FUNCTION public.reader_history_rec_ctx_weight_link();

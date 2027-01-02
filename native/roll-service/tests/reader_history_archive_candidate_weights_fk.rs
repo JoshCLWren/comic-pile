@@ -46,14 +46,23 @@ async fn insert_thread(conn: &tokio_postgres::Client, user_id: i32, title: &str)
     .await
 }
 
+/// A history record with the archived context row that weight rows hang from.
 async fn insert_history_record(conn: &tokio_postgres::Client) -> i64 {
-    one(
+    let record_id: i64 = one(
         conn,
         "INSERT INTO reader_history_records (operation, reason) \
          VALUES ('delete', 'test') RETURNING id",
         params!(),
     )
+    .await;
+    conn.execute(
+        "INSERT INTO reader_history_event_recommendation_contexts \
+         (history_record_id, context_version, sc_thread_id) VALUES ($1, 1, 0)",
+        params!(record_id),
+    )
     .await
+    .unwrap();
+    record_id
 }
 
 #[tokio::test]
@@ -169,7 +178,7 @@ async fn candidate_weight_archive_fk_is_set_null_indexed_and_unmarked() {
         .unwrap_or_else(|| panic!("missing FK on candidate_id"));
     assert_eq!(
         fk.get::<_, String>(3),
-        "public.threads",
+        "threads",
         "candidate_id FK must reference public.threads"
     );
     assert_eq!(
@@ -246,4 +255,53 @@ async fn migration_nulls_dead_candidate_ids_before_adding_fk() {
         kept, 1,
         "candidate_id must be preserved for the live thread"
     );
+}
+
+#[tokio::test]
+async fn deleting_a_candidate_thread_still_archives_the_event() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let conn = db::checkout(&state).await.expect("connection");
+
+    let user_id = insert_user(&conn, "rc-cw-cascade").await;
+    let thread_id = insert_thread(&conn, user_id, "Cascade Thread").await;
+    let event_id: i32 = one(
+        &conn,
+        "INSERT INTO events (type, user_id, thread_id, selected_thread_id, \"timestamp\") \
+         VALUES ('roll', $1, $2, $2, now()) RETURNING id",
+        params!(user_id, thread_id),
+    )
+    .await;
+    conn.execute(
+        "INSERT INTO event_recommendation_contexts \
+         (event_id, context_version, sc_thread_id, has_candidate_weights, \
+          candidate_weights_is_null) VALUES ($1, 1, $2, true, false)",
+        params!(event_id, thread_id),
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO event_recommendation_context_candidate_weights \
+         (event_id, position, candidate_id, weight, reasons, factors) \
+         VALUES ($1, 0, $2, 0.5, ARRAY['reasons']::text[], ARRAY['factors']::text[])",
+        params!(event_id, thread_id),
+    )
+    .await
+    .unwrap();
+
+    conn.execute("DELETE FROM threads WHERE id = $1", params!(thread_id))
+        .await
+        .unwrap();
+
+    // The event cascades away with its thread; its archived weights must remain.
+    let archived: i64 = one(
+        &conn,
+        "SELECT count(*) FROM reader_history_event_recommendation_context_candidate_weights \
+         WHERE candidate_id IS NULL AND weight = 0.5",
+        params!(),
+    )
+    .await;
+    assert_eq!(archived, 1, "the archived weight row was lost");
 }
