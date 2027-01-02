@@ -31,6 +31,32 @@ impl JwtSecret {
     }
 }
 
+/// Publication-status fallback policy. Durations are days, with a default
+/// inactive window of two 365-day years. All knobs may be overridden at
+/// startup via the corresponding PUBLICATION_* environment variables.
+#[derive(Clone, Copy, Debug)]
+pub struct PublicationPolicy {
+    pub singleton_days: i64,
+    pub minimum_grace_days: i64,
+    pub maximum_grace_days: i64,
+    pub cadence_multiplier: i64,
+    pub sustained_release_count: usize,
+    pub inactive_after_days: i32,
+}
+
+impl Default for PublicationPolicy {
+    fn default() -> Self {
+        Self {
+            singleton_days: 45,
+            minimum_grace_days: 120,
+            maximum_grace_days: 180,
+            cadence_multiplier: 3,
+            sustained_release_count: 12,
+            inactive_after_days: 2 * 365,
+        }
+    }
+}
+
 /// Typed settings shared by startup and later authenticated request handlers.
 pub struct Config {
     pub environment: Environment,
@@ -48,6 +74,7 @@ pub struct Config {
     /// Refresh-token and refresh-cookie lifetime, matching Python's
     /// REFRESH_TOKEN_EXPIRE_DAYS.
     pub refresh_token_expire_days: i64,
+    pub publication_policy: PublicationPolicy,
 }
 /// Adapt SQLAlchemy/Neon URLs for tokio-postgres. The production DATABASE_URL
 /// can contain libpq/driver options that tokio-postgres does not recognize.
@@ -188,7 +215,53 @@ impl Config {
             }
             Ok(value)
         }
+        let defaults = PublicationPolicy::default();
+        let policy = PublicationPolicy {
+            singleton_days: number(
+                &get,
+                "PUBLICATION_SINGLETON_DAYS",
+                defaults.singleton_days as u64,
+                3650,
+            )? as i64,
+            minimum_grace_days: number(
+                &get,
+                "PUBLICATION_MIN_GRACE_DAYS",
+                defaults.minimum_grace_days as u64,
+                3650,
+            )? as i64,
+            maximum_grace_days: number(
+                &get,
+                "PUBLICATION_MAX_GRACE_DAYS",
+                defaults.maximum_grace_days as u64,
+                3650,
+            )? as i64,
+            cadence_multiplier: number(
+                &get,
+                "PUBLICATION_CADENCE_MULTIPLIER",
+                defaults.cadence_multiplier as u64,
+                100,
+            )? as i64,
+            sustained_release_count: number(
+                &get,
+                "PUBLICATION_SUSTAINED_RELEASE_COUNT",
+                defaults.sustained_release_count as u64,
+                10000,
+            )? as usize,
+            inactive_after_days: number(
+                &get,
+                "PUBLICATION_INACTIVE_AFTER_DAYS",
+                defaults.inactive_after_days as u64,
+                36500,
+            )? as i32,
+        };
+        if policy.minimum_grace_days > policy.maximum_grace_days
+            || policy.maximum_grace_days >= i64::from(policy.inactive_after_days)
+            || policy.singleton_days >= i64::from(policy.inactive_after_days)
+        {
+            return Err(ConfigError("publication grace must precede inactivity"));
+        }
         Ok(Self {
+            publication_policy: policy,
             environment,
             bind,
             database,
@@ -224,6 +297,18 @@ impl Config {
 #[cfg(test)]
 mod vercel_tests {
     use super::*;
+
+    #[test]
+    fn publication_inactivity_window_is_configurable() {
+        let config = Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some("postgresql://reader:password@localhost/db".into()),
+            "RUST_ROLL_JWT_SECRET" => Some("publication-policy-test".into()),
+            "PUBLICATION_INACTIVE_AFTER_DAYS" => Some("400".into()),
+            _ => None,
+        })
+        .expect("valid custom publication policy");
+        assert_eq!(config.publication_policy.inactive_after_days, 400);
+    }
 
     #[test]
     fn existing_neon_url_and_python_secret_boot_native_config() {
