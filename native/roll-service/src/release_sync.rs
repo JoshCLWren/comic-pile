@@ -358,7 +358,7 @@ async fn upsert_external_issue_identity(
 ) -> Result<i32, ApiError> {
     let row = tx
         .query_opt(
-            "SELECT id, metadata_json FROM external_identities \
+            "SELECT id FROM external_identities \
              WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1 \
              FOR UPDATE",
             &[&external_id],
@@ -402,7 +402,7 @@ async fn stored_issue_identity(
     external_url: Option<&str>,
     metadata: &Value,
 ) -> Result<Option<(i32, bool)>, ApiError> {
-    let row = tx
+    let row = tx // metadata-json-archive-read: the roster sync compares the stored archive payload against the incoming roster patch before writing (#6660 merge decision)
         .query_opt(
             "SELECT id, \
                     old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2) \
