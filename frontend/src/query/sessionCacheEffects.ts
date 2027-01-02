@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
+import { forgetReaderCache } from './readerCachePersistence'
 
 /**
  * Session cache effects (#7422). Moved out of the central cacheEffects.ts so
@@ -13,6 +14,7 @@ import { queryKeys } from './queryKeys'
  */
 export function clearSessionCache(client: QueryClient): void {
   client.clear()
+  forgetReaderCache()
 }
 
 /**
