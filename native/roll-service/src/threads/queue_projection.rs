@@ -251,6 +251,9 @@ impl ReadingProjection {
             }
         }
         let labelled: Vec<i32> = labelled.into_iter().collect();
+        if std::env::var("THREADS_WIRE_DEBUG").is_ok() {
+            eprintln!("#8386-debug page_facts labelled={} thread_ids={}", labelled.len(), thread_ids.len());
+        }
         let as_of = self.as_of_date.map(|day| day.to_string());
         let facts: FactsPayload = read_json(
             state,
