@@ -17,6 +17,19 @@ impl Exclusions {
     pub(super) fn excludes_issue(&self, issue_id: i32, thread_id: i32) -> bool {
         self.issue_ids.contains(&issue_id) || self.thread_ids.contains(&thread_id)
     }
+
+    /// Whether an identity carrying this volume evidence is excluded.
+    /// Normalization matches the blocked snapshot's volume evidence.
+    pub(super) fn excludes_volume(&self, provider: &str, volume: &str) -> bool {
+        let (provider, volume) = crate::option_inputs::normalize_volume(provider, volume);
+        if provider != "comicvine" {
+            return false;
+        }
+        match volume.parse::<i32>() {
+            Ok(id) => self.volume_ids.contains(&id),
+            Err(_) => false,
+        }
+    }
 }
 
 pub(super) async fn load_release_exclusions(
