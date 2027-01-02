@@ -297,6 +297,9 @@ test.describe('Night Shift single visual identity (#5980)', () => {
   }) => {
     const page = authenticatedWithThreadsPage
     await pinDarkAppearance(page)
+    // The idle die now turns without stopping (#7233), so a stable frame
+    // needs reduced motion.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize(DESKTOP_VIEWPORT)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.locator('main').waitFor({ state: 'visible' })
