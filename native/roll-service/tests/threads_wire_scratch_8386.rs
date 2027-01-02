@@ -30,6 +30,15 @@ async fn measure_threads_page_wire_bytes() {
         let measured = library.get(path).await;
         let rows = measured.body.get("threads").and_then(|t| t.as_array()).map(|a| a.len()).unwrap_or(usize::MAX);
         if path == "/api/v2/threads" || path == "/api/v2/threads?sort=title" {
+            if let Some(arr) = measured.body.get("threads").and_then(|t| t.as_array()) {
+                let mut totals: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+                for row in arr {
+                    for (k, v) in row.as_object().unwrap() {
+                        *totals.entry(k.clone()).or_default() += v.to_string().len();
+                    }
+                }
+                eprintln!("#8386 totals for {path}: {totals:?}");
+            }
             if let Some(first) = measured.body.get("threads").and_then(|t| t.as_array()).and_then(|a| a.first()) {
                 let mut sizes: Vec<(String, usize)> = first.as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.to_string().len())).collect();
                 sizes.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
