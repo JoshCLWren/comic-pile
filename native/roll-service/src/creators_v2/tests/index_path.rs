@@ -140,23 +140,17 @@ async fn discovery_reader_has_index_paths() {
     let _guard = reset_for_test(&state).await;
     let mut client = db::checkout(&state).await.expect("test connection");
     let user = 1i32;
-    let threads = vec![10i64, 11];
+    let no_thread_filter: Option<Vec<i64>> = None;
     let manual_creators = vec![117106i64];
     let manual_threads = vec![10i64];
     let manual_names = vec![Some("Writer One".to_string())];
     let manual_roles = vec![Some("writer".to_string())];
     let discovery = super::super::discovery_loader::discovery_aggregate_sql();
-    let statements: [Statement; 3] = [
-        (
-            "discovery thread ids",
-            "SELECT id::bigint FROM threads WHERE user_id = $1",
-            &[&user],
-            &["threads"],
-        ),
+    let statements: [Statement; 2] = [
         (
             "discovery manual credits",
             &MANUAL_CREDIT_ROWS,
-            &[&user, &threads],
+            &[&user, &no_thread_filter],
             &["threads"],
         ),
         (
@@ -164,7 +158,6 @@ async fn discovery_reader_has_index_paths() {
             &discovery,
             &[
                 &user,
-                &threads,
                 &manual_creators,
                 &manual_threads,
                 &manual_names,

@@ -233,6 +233,10 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     let grown = library.get(PATH).await;
     assert_eq!(grown.status, StatusCode::OK, "{:?}", grown.body);
     assert_eq!(grown.body, warm.body, "unrelated growth must not change the response");
+    assert_eq!(
+        grown.wire_bytes, warm.wire_bytes,
+        "unrelated growth must not change the transfer (ADR R9)"
+    );
     grown.assert_wire_budget("#8381 discoveries grown");
 
     eprintln!(
