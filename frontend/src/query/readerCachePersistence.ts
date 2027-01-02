@@ -16,6 +16,7 @@ import { readAccessTokenSubject } from '../services/authCookies'
 import { READER_CACHE_STORAGE_KEY, removeStoredReaderCache } from '../services/readerCacheStorage'
 import type { AuthUser } from '../types'
 import { isNonNullObject, isNumber, isObject, isString } from '../utils/runtimeChecks'
+import { COMICVINE_DETAIL_MAX_AGE_MS, isLongLivedComicVineDetail } from './comicVineDetailCache'
 
 const SCHEMA_VERSION = 1
 export const READER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000
@@ -85,7 +86,10 @@ function parseSnapshot(raw: string): Snapshot | null {
 }
 
 function isFresh(query: StoredQuery, now: number): boolean {
-  return now - query.state.dataUpdatedAt <= READER_CACHE_MAX_AGE_MS
+  const maxAge = isLongLivedComicVineDetail(query.queryKey, query.state.data)
+    ? COMICVINE_DETAIL_MAX_AGE_MS
+    : READER_CACHE_MAX_AGE_MS
+  return now - query.state.dataUpdatedAt <= maxAge
 }
 
 /** Newest entries first, within the per-entry, count and total size caps. */
