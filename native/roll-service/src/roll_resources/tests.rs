@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashSet;
 use crate::{db, router, test_support};
 use axum::{
     body::{to_bytes, Body},
@@ -280,6 +281,10 @@ async fn die_state_and_eligible_ids_are_the_same_faces_the_offer_can_pick() {
     assert_eq!(eligible["graph_status"], "ok");
     assert_eq!(ints(&eligible, "issue_ids"), vec![100, 200, 300, 400]);
     assert_eq!(ints(&eligible, "thread_ids"), vec![10, 20, 30, 40]);
+    assert_eq!(
+        eligible["eligible_pool_size"], 6,
+        "the response reports the six eligible threads before the die cap"
+    );
     let plan = &eligible["face_plan"];
     assert_eq!(plan["die"], 4);
     assert_eq!(plan["comic_count"], 4);
@@ -311,6 +316,10 @@ async fn die_state_and_eligible_ids_are_the_same_faces_the_offer_can_pick() {
         "the reported pool is the offer pool for the same browser snoozes"
     );
     assert_eq!(ints(&snoozed_eligible, "thread_ids"), expected_threads);
+    assert_eq!(
+        snoozed_eligible["eligible_pool_size"], 4,
+        "temporary snoozes reduce the unbounded eligible pool size"
+    );
     assert_eq!(
         ints(&snoozed_eligible["face_plan"], "resolving_faces"),
         vec![1, 2, 3, 4]
@@ -345,6 +354,10 @@ async fn die_state_and_eligible_ids_are_the_same_faces_the_offer_can_pick() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert!(ints(&all_snoozed, "issue_ids").is_empty());
+    assert_eq!(
+        all_snoozed["eligible_pool_size"], 0,
+        "a temporarily snoozed candidate is not in the eligible pool size"
+    );
     assert_eq!(all_snoozed["pool_reason"], "ready");
 }
 
