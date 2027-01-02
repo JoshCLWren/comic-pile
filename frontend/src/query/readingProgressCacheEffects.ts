@@ -1,5 +1,5 @@
 import { refreshIssueAffinity } from './affinityCacheEffects'
-import { hashKey, type QueryClient } from '@tanstack/react-query'
+import { hashKey, type Query, type QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
 
 /**
@@ -62,6 +62,13 @@ async function refreshQueueAfterProgress(
     return
   }
   await client.invalidateQueries({ queryKey: queryKeys.queue.all })
+}
+
+/** Keeps the reader of a deleted Reading List out of a refetch. */
+function exceptDeletedReader(deletedListId: number | undefined) {
+  if (deletedListId === undefined) return {}
+  const deleted = hashKey(queryKeys.customCBLs.reader(deletedListId))
+  return { predicate: (query: Query) => hashKey(query.queryKey) !== deleted }
 }
 
 /** A global read can release requirements in other series and overlapping lists. */
@@ -132,8 +139,7 @@ export async function invalidateReadingEligibility(
     client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
     client.invalidateQueries({
       queryKey: includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers(),
-      predicate: (query) => deletedListId === undefined
-        || hashKey(query.queryKey) !== hashKey(queryKeys.customCBLs.reader(deletedListId)),
+      ...exceptDeletedReader(deletedListId),
     }),
     // Reading/rating actions emit logical history entries surfaced by the
     // owner-scoped Activity (History) view.
