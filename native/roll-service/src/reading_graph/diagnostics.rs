@@ -85,7 +85,7 @@ FROM snapshot"#,
 pub(crate) fn detail_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
-        let sql = format!(
+        format!(
             r#"WITH owned_issues AS (
     SELECT i.id, i.status FROM issues i JOIN threads t ON t.id = i.thread_id
     WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
@@ -184,33 +184,43 @@ grouped_evidence AS (
     FROM encoded_evidence
     GROUP BY target_issue_id
 )
-SELECT jsonb_build_object(
-    'strings', COALESCE((SELECT jsonb_agg(value ORDER BY idx) FROM dict), '[]'::jsonb),
-    'evidence', '[' || COALESCE((
-        SELECT string_agg('[' || target_issue_id || ',' || rows || ']', ',' ORDER BY target_issue_id)
-        FROM grouped_evidence
-    ), '') || ']',
-    'issues', COALESCE((SELECT jsonb_agg(jsonb_build_array(id, thread_id, issue_number, status))
-                        FROM named_issues), '[]'::jsonb),
-    'threads', COALESCE((SELECT jsonb_agg(jsonb_build_array(t.id, t.status, t.title))
-                         FROM threads t
-                         WHERE t.user_id = $1
-                           AND (t.id = ANY($5::int[])
-                                OR t.id IN (SELECT thread_id FROM named_issues))), '[]'::jsonb),
-    'lists', COALESCE((SELECT jsonb_agg(jsonb_build_array(l.id, COALESCE(d.name, l.name)))
-                       FROM custom_cbl_lists l
-                       LEFT JOIN global_cbl_definition_adoptions a
-                              ON a.custom_cbl_list_id = l.id AND a.user_id = $1
-                       LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
-                       WHERE l.user_id = $1
-                         AND (l.id = ANY($4::int[])
-                              OR l.id IN (SELECT list_id FROM custom_cbl_entries
-                                          WHERE issue_id IN (SELECT issue_id FROM reported)))),
-                      '[]'::jsonb),
-    'prerequisites', COALESCE((SELECT jsonb_agg(jsonb_build_array(
-                                   p.id, p.origin, p.classification, p.provenance))
-                               FROM dependencies p WHERE p.id = ANY($6::int[])), '[]'::jsonb)
-)::text"#,
+SELECT '{{"strings":' || COALESCE((
+           SELECT '[' || string_agg(to_jsonb(value)::text, ',' ORDER BY idx) || ']'
+           FROM dict
+       ), '[]') ||
+       ',"evidence":' || COALESCE((
+           SELECT '[' || string_agg('[' || target_issue_id || ',' || rows || ']', ','
+                                   ORDER BY target_issue_id) || ']'
+           FROM grouped_evidence
+       ), '[]') ||
+       ',"issues":' || COALESCE((
+           SELECT '[' || string_agg(jsonb_build_array(id, thread_id, issue_number, status)::text, ',')
+                  || ']' FROM named_issues
+       ), '[]') ||
+       ',"threads":' || COALESCE((
+           SELECT '[' || string_agg(jsonb_build_array(t.id, t.status, t.title)::text, ',') || ']'
+           FROM threads t
+           WHERE t.user_id = $1
+             AND (t.id = ANY($5::int[])
+                  OR t.id IN (SELECT thread_id FROM named_issues))
+       ), '[]') ||
+       ',"lists":' || COALESCE((
+           SELECT '[' || string_agg(jsonb_build_array(l.id, COALESCE(d.name, l.name))::text, ',')
+                  || ']'
+           FROM custom_cbl_lists l
+           LEFT JOIN global_cbl_definition_adoptions a
+                  ON a.custom_cbl_list_id = l.id AND a.user_id = $1
+           LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
+           WHERE l.user_id = $1
+             AND (l.id = ANY($4::int[])
+                  OR l.id IN (SELECT list_id FROM custom_cbl_entries
+                              WHERE issue_id IN (SELECT issue_id FROM reported)))
+       ), '[]') ||
+       ',"prerequisites":' || COALESCE((
+           SELECT '[' || string_agg(jsonb_build_array(
+                        p.id, p.origin, p.classification, p.provenance)::text, ',') || ']'
+           FROM dependencies p WHERE p.id = ANY($6::int[])
+       ), '[]') || '}}'"#,
             legacy = legacy_ctes(),
             findings = MAX_REPORTED_FINDINGS,
             per_finding = MAX_EVIDENCE_PER_FINDING,
@@ -218,9 +228,7 @@ SELECT jsonb_build_object(
             cbl_tail = LEGACY_CBL_NOTE_PREFIX.len() + 1,
             canonical_tail = LEGACY_CANONICAL_NOTE_PREFIX.len() + 1,
             backfill_tail = LEGACY_CANONICAL_NOTE_PREFIX.len() + "backfill:".len() + 1,
-        );
-        eprintln!("{sql}");
-        sql
+        )
     })
 }
 
@@ -582,7 +590,6 @@ pub(super) async fn load(
 
 fn decode<T: DeserializeOwned>(encoded: &str) -> Result<T, ApiError> {
     serde_json::from_str(encoded).map_err(|error| {
-        eprintln!("DECODE ERROR: {error}");
         tracing::error!(%error, "Invalid reading graph projection");
         invalid()
     })
