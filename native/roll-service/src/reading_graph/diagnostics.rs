@@ -10,7 +10,7 @@ use super::{invalid_response, project, ReadingGraphResponse};
 use crate::{
     auth::AuthenticatedUser,
     db,
-    frontier_audit::evidence_class,
+    frontier_audit::{evidence_class, MAX_LEGACY_EVIDENCE_ROWS},
     option_inputs::{
         compact::assemble_compact, prerequisite_provenance, validated_contained,
         LegacyDependencyEvidence, LegacyDependencyRow, OptionInputs,
