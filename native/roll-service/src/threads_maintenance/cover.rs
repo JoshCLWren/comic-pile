@@ -43,9 +43,10 @@ pub(crate) fn confirmed_issue_lateral(issue_alias: &str) -> String {
            AND ei.provider = 'comicvine' \
           {TYPED_COVER_JOIN} \
           WHERE m.issue_id = {issue_alias}.id AND m.status = 'confirmed' \
-          ORDER BY m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC \
+          ORDER BY {} \
           LIMIT 1) AS cover_url",
         confirmed_identity_exists(issue_alias),
-        cover_url_expression()
+        cover_url_expression(),
+        crate::mapping_election::order_by("m")
     )
 }
