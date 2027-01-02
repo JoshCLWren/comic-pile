@@ -6,9 +6,11 @@
 //!
 //! `measure_reader_bytes` counts the binary result payload of every row this
 //! path charges (the deterministic lower bound, as `snapshot_cost` does for
-//! the reading snapshot). The same request is also wrapped in the production
-//! TLS `db::transfer::measure`; when the test database uses TLS the encrypted
-//! wire bytes are asserted against the same budget too. Requires
+//! the reading snapshot). The same request is also wrapped in
+//! `db::transfer::measure`; on the plain disposable test database the
+//! `start_counted()` pool's counting connector reports real wire bytes
+//! instead of the TLS-only counter's zero, so a zero result is unmeasured
+//! and fails the budget instead of passing silently. Requires
 //! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 use axum::{body::to_bytes, http::StatusCode};
@@ -52,7 +54,7 @@ async fn rate_fixture(conn: &deadpool_postgres::Object, user_id: i32, issue_id: 
 
 #[tokio::test]
 async fn summaries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow() {
-    let library = Library::start().await;
+    let library = Library::start_counted().await;
     let user_id = library.user_id();
     let issue_ids: Vec<i32> = {
         let conn = library.state().pool.get().await.unwrap();
@@ -132,12 +134,10 @@ async fn summaries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow()
         baseline_bytes <= READ_ONCE_BYTE_BUDGET,
         "baseline payload {baseline_bytes} exceeds {READ_ONCE_BYTE_BUDGET}"
     );
-    if baseline_wire > 0 {
-        assert!(
-            baseline_wire <= READ_ONCE_BYTE_BUDGET,
-            "baseline TLS db_bytes {baseline_wire} exceeds {READ_ONCE_BYTE_BUDGET}"
-        );
-    }
+    comicpile_roll_service::test_support::db_transfer::assert_wire_budget(
+        "creator summaries baseline",
+        baseline_wire,
+    );
 
     // Grow the reader's unrelated library: 200 series x 5 issues, 100 credited
     // identities, ratings on every unrelated series, and 100 manual credits.
@@ -235,15 +235,13 @@ async fn summaries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow()
         "unchanged keys must not grow transferred rows"
     );
     assert!(grown_bytes <= READ_ONCE_BYTE_BUDGET);
-    if grown_wire > 0 {
-        assert!(
-            grown_wire <= READ_ONCE_BYTE_BUDGET,
-            "grown TLS db_bytes {grown_wire} exceeds {READ_ONCE_BYTE_BUDGET}"
-        );
-    }
+    comicpile_roll_service::test_support::db_transfer::assert_wire_budget(
+        "creator summaries after unrelated growth",
+        grown_wire,
+    );
     eprintln!(
         "#8356 1,000-series summaries: baseline_result_bytes={baseline_bytes} \
-         warm_tls_db_bytes={baseline_wire} grown_result_bytes={grown_bytes} \
-         grown_tls_db_bytes={grown_wire}"
+         warm_db_bytes={baseline_wire} grown_result_bytes={grown_bytes} \
+         grown_db_bytes={grown_wire}"
     );
 }
