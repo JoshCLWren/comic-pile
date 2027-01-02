@@ -34,6 +34,7 @@ pub(super) async fn persist(
     if provider != "comicvine" || thread_ids.is_empty() {
         return Ok(());
     }
+    // metadata-json-archive-read: series confirmation derives the publisher key from the archive; comicvine_volumes holds names only of imported series identities
     let publisher_key = tx
         .query_opt(
             "SELECT metadata_json #>> '{publisher,name}' FROM external_identities
