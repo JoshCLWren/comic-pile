@@ -41,10 +41,10 @@ WITH owned AS (
   SELECT base.*, confirmed.identity_id, cv.cover_image_url, cv.cover_date,
          cv.volume_comicvine_id
   FROM (
-    SELECT i.id, i.thread_id, i.catalog_issue_id FROM issues i
+    SELECT i.id, i.thread_id FROM issues i
     JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
   ) base
-  {CONFIRMED_METADATA_JOIN}),
+{CONFIRMED_METADATA_JOIN}),
 "#
     )
 });
@@ -71,7 +71,7 @@ owned AS (
   FROM (
     SELECT *
     FROM (
-      SELECT i.id, i.thread_id, i.catalog_issue_id, t.title AS thread_title, t.queue_position,
+      SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
              t.status AS thread_status, i.issue_number, i.status, i.position
       FROM issues i
       JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
@@ -79,7 +79,7 @@ owned AS (
         AND ($2::text IS NULL
                OR {{title_search}}
                OR i.issue_number ILIKE $2 ESCAPE '\')
-         AND ($4::text <> 'queue' OR (t.status = 'active' AND i.status = 'unread'
+        AND ($4::text <> 'queue' OR (t.status = 'active' AND i.status = 'unread'
                                     AND t.queue_position >= 1))
     ) scoped
     ORDER BY scoped.id
@@ -90,27 +90,24 @@ owned AS (
       ELSE $9::bigint
     END
   ) base
-  {CONFIRMED_METADATA_JOIN}),
+{CONFIRMED_METADATA_JOIN}),
 "#
     )
 });
 
-// Facet references come from shared facts with ComicVine source attribution.
-// Each row is a fact with its entity's shared identity (via entity_source_ids)
-// and name from entities.display_name. Locations are not a library facet.
+// Facet references are the typed credit rows of the confirmed identity. The
+// import reads every current and legacy credit key, keeps only numeric ids
+// with a name, and stores one row per creator role, so `DISTINCT` counts a
+// creator once per issue. Locations are not a library facet.
 //
-// Facets read the whole library, so the query joins facts through the
-// catalog_issue link (via owned catalog issues) and looks up the ComicVine
-// entity identity via entity_source_ids. A hash join over the credit rows is
-// cheapest there; a search page holds few rows, but the planner cannot see
+// Facets read the whole library, so a hash join over the credit rows is
+// cheapest there. A search page holds few rows, but the planner cannot see
 // that, so search probes each row's credits by index instead.
 const FACET_REF_COLUMNS: &str = r#"
-         CASE f.fact_kind WHEN 'credit' AND f.role IS NOT NULL THEN 'creator'
-            ELSE f.fact_kind::text END AS kind,
-         esi.comicvine_entity_id::text AS value,
-         e.display_name AS name"#;
-const FACET_REF_KINDS: &str = "f.fact_kind IN ('credit', 'character', 'team', 'story_arc', 'location')
-    AND (f.fact_kind <> 'credit' OR f.role IS NOT NULL)";
+         CASE ie.kind WHEN 'person' THEN 'creator' ELSE ie.kind::text END AS kind,
+         ie.comicvine_id::text AS value,
+         ce.name"#;
+const FACET_REF_KINDS: &str = "ie.kind IN ('person', 'character', 'team', 'story_arc')";
 
 static FACETS_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
     format!(
@@ -118,9 +115,9 @@ static FACETS_REFS_CTE: LazyLock<String> = LazyLock::new(|| {
 facet_refs AS (
   SELECT DISTINCT o.id AS issue_id,{FACET_REF_COLUMNS}
   FROM owned o
-  JOIN facts f ON f.subject_catalog_issue_id = o.catalog_issue_id AND {FACET_REF_KINDS}
-  JOIN entity_source_ids esi ON esi.entity_id = f.entity_id AND esi.source_kind = 'comicvine'
-  JOIN entities e ON e.id = f.entity_id
+  JOIN comicvine_issue_entities ie
+    ON ie.issue_external_identity_id = o.identity_id AND {FACET_REF_KINDS}
+  JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
 ),
 "#
     )
@@ -134,10 +131,9 @@ facet_refs AS (
   FROM owned o
   CROSS JOIN LATERAL (
     SELECT DISTINCT{FACET_REF_COLUMNS}
-    FROM facts f
-    JOIN entity_source_ids esi ON esi.entity_id = f.entity_id AND esi.source_kind = 'comicvine'
-    JOIN entities e ON e.id = f.entity_id
-    WHERE f.subject_catalog_issue_id = o.catalog_issue_id AND {FACET_REF_KINDS}
+    FROM comicvine_issue_entities ie
+    JOIN comicvine_entities ce ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+    WHERE ie.issue_external_identity_id = o.identity_id AND {FACET_REF_KINDS}
   ) ref
 ),
 "#
@@ -318,8 +314,8 @@ mod tests {
                 "library search must not read the archive JSON (#7879)"
             );
             assert!(
-                sql.contains("entity_source_ids"),
-                "facets must come from shared facts with entity_source_ids"
+                sql.contains("comicvine_issue_entities"),
+                "facets must come from typed credit rows"
             );
         }
         assert!(
