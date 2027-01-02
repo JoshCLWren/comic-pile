@@ -202,7 +202,7 @@ async fn discovery_loader_matches_the_library_response_on_a_representative_fixtu
         serde_json::to_value(&expected_empty).expect("serialize empty expected"),
         "the empty reader must agree on both paths"
     );
-    let empty_views = actual_empty.views.as_array().expect("empty views");
+    let empty_views = &actual_empty.views;
     assert_eq!(empty_views.len(), 7, "the empty response keeps all seven views");
     assert!(
         empty_views.iter().all(|view| view.entries.is_empty()),
