@@ -6,7 +6,7 @@ use crate::{
     option_inputs::{LegacyDependencyEvidence, LegacyDependencyRow},
     reading_graph::{invalid_response, project, reading_graph, ReadingGraphResponse},
 };
-use axum::extract::State;
+use axum::extract::{Query, State};
 use std::sync::Arc;
 
 /// Inert rows on top of the random ones: every kind the audit reads, plus a
@@ -123,6 +123,7 @@ async fn reading_graph_matches_the_full_reads() {
         let axum::Json(actual) = reading_graph(
             State(Arc::clone(&state)),
             AuthenticatedUser::for_test(user),
+            Query(Default::default()),
         )
         .await
         .expect("reading graph");
@@ -184,6 +185,7 @@ async fn large_cyclic_library_names_every_reported_member() {
         reading_graph(
             State(Arc::clone(&state)),
             AuthenticatedUser::for_test(1),
+            Query(Default::default()),
         )
     };
     drop(request().await.expect("warm read"));
