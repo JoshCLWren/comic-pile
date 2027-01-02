@@ -36,7 +36,7 @@ async fn credit_issue(
              RETURNING id",
             &[
                 &external_id.to_string(),
-                &json!({"creator_credits": [{"id": creator_id, "name": name, "role": role}]}).to_string(),
+                &json!({"creator_credits": [{"id": creator_id, "name": name, "role": role}]}),
             ],
         )
         .await
