@@ -45,9 +45,19 @@ export function versionDecidesCreatorAreas(): boolean {
   return recheck !== null
 }
 
-/** `staleTime` for a creator read: its own, unless the version decides. */
+/** True when the version, not a timer or a tab return, decides what is stale. */
+export function versionDecidesCreatorAreas(): boolean {
+  return recheck !== null
+}
+
+/** `staleTime` for an infinite creator read: its own, or the version's grace. */
 export function creatorAreaStaleTime(otherwise: number): number {
   return recheck ? Infinity : otherwise
+}
+
+/** Refetch on mount for a creator read: always, unless the version decides. */
+export function creatorAreaRefetchOnMount(): boolean | 'always' {
+  return recheck ? true : 'always'
 }
 
 /** Focus refetch for a creator read: always, unless the version decides. */

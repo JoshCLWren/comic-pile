@@ -6,7 +6,7 @@ import {
   type CreatorShowcaseResponse,
 } from '../services/api-creators'
 import { queryKeys } from '../query/queryKeys'
-import { creatorAreaFocusRefetch, creatorAreaStaleTime } from '../query/creatorVersionFreshness'
+import { creatorAreaFocusRefetch, creatorAreaRefetchOnMount, versionDecidesCreatorAreas } from '../query/creatorVersionFreshness'
 import { useSameItems } from './useSameItems'
 
 export interface CreatorShowcaseApi {
@@ -46,7 +46,6 @@ interface PageWindow {
 }
 
 const SHOWCASE_QUERY = {
-  refetchOnMount: false,
   refetchOnReconnect: false,
   retry: false,
 } as const
@@ -83,8 +82,8 @@ export function useCreatorShowcase(
     enabled,
     gcTime: Infinity,
     ...SHOWCASE_QUERY,
-    staleTime: creatorAreaStaleTime(untilLocalMidnight),
-    refetchOnMount: true,
+    staleTime: versionDecidesCreatorAreas() ? Infinity : untilLocalMidnight,
+    refetchOnMount: creatorAreaRefetchOnMount(),
     refetchOnWindowFocus: creatorAreaFocusRefetch(),
     refetchInterval: false,
   })
@@ -109,7 +108,7 @@ export function useCreatorShowcase(
       queryFn: ({ signal }) => creatorsApi.getShowcase({ pageToken: token }, { signal }),
       enabled,
       ...SHOWCASE_QUERY,
-      staleTime: creatorAreaStaleTime(untilLocalMidnight),
+      staleTime: versionDecidesCreatorAreas() ? Infinity : untilLocalMidnight,
       refetchOnWindowFocus: creatorAreaFocusRefetch(),
     })),
   })
