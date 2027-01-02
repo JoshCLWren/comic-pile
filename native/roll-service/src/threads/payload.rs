@@ -116,7 +116,10 @@ fn keyed_array(value: Value, keys: &[&str]) -> Result<Value, String> {
 }
 
 fn maintenance_object(value: Value) -> Result<Value, String> {
-    let Value::Array(mut elements) = value else {
+    if value.is_null() {
+        return Ok(Value::Null);
+    }
+    let Value::Array(elements) = value else {
         return Err("expected the maintenance array".to_string());
     };
     if elements.len() != MAINTENANCE_KEYS.len() {
@@ -126,18 +129,27 @@ fn maintenance_object(value: Value) -> Result<Value, String> {
             elements.len()
         ));
     }
-    let limit_reached = elements.pop().unwrap_or(Value::Null);
-    let affected = keyed_array(elements.pop().unwrap_or(Value::Null), &ISSUE_KEYS)?;
-    let mut ordered = vec![
-        elements.next().unwrap_or(Value::Null),
-        elements.next().unwrap_or(Value::Null),
-        elements.next().unwrap_or(Value::Null),
-        elements.next().unwrap_or(Value::Null),
-        affected,
-        limit_reached,
+    let mut elements = elements.into_iter();
+    let mut next = |index: usize| -> Result<Value, String> {
+        elements
+            .next()
+            .ok_or_else(|| format!("maintenance array missing field {index}"))
+    };
+    let values = [
+        next(0)?,
+        next(1)?,
+        next(2)?,
+        next(3)?,
+        keyed_array(next(4)?, &ISSUE_KEYS)?,
+        next(5)?,
     ];
-    let _ = &mut ordered;
-    object_from_array(Value::Array(ordered), &MAINTENANCE_KEYS)
+    Ok(Value::Object(
+        MAINTENANCE_KEYS
+            .iter()
+            .map(|key| (*key).to_string())
+            .zip(values)
+            .collect(),
+    ))
 }
 
 /// Rebuild the row object the pre-#8386 statement emitted, from positional
@@ -152,20 +164,13 @@ fn row_object(values: Vec<Value>) -> Result<Value, String> {
         ));
     }
     let mut object = serde_json::Map::with_capacity(ROW_KEYS.len());
-    for (index, key) in ROW_KEYS.into_iter().enumerate() {
-        let value = values[index].take();
+    for (key, value) in ROW_KEYS.into_iter().zip(values) {
         let value = match key {
             "tags" => keyed_array(value, &TAG_KEYS)?,
             "series_documents" => keyed_array(value, &DOCUMENT_KEYS)?,
             "series_publication" => object_from_array_opt(value, &PUBLICATION_KEYS)?,
             "health" => object_from_array_opt(value, &HEALTH_KEYS)?,
-            "maintenance" => object_from_array_opt(value, &MAINTENANCE_KEYS).and_then(|v| {
-                if v.is_null() {
-                    Ok(v)
-                } else {
-                    maintenance_object(v)
-                }
-            })?,
+            "maintenance" => maintenance_object(value)?,
             _ => value,
         };
         object.insert(key.to_string(), value);
