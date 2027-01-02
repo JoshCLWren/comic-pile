@@ -132,8 +132,8 @@ class BatchWorkflowTests(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         job = text.split("\n  publish_batch:\n", 1)[1].split("\n  generate:\n", 1)[0]
         self.assertEqual(job.count("/connection_uri?"), 1)
-        self.assertEqual(job.count("python -m scripts.release_neon_publish"), 1)
-        publish = job.split("python -m scripts.release_neon_publish", 1)[1]
+        self.assertEqual(job.count("python -m scripts.release_ledger_publish"), 1)
+        publish = job.split("python -m scripts.release_ledger_publish", 1)[1]
         self.assertNotIn("--pr", publish.split("- name:", 1)[0])
         self.assertNotIn("matrix", job)
         # Nothing missing, or nothing accepted, means no database connection.
