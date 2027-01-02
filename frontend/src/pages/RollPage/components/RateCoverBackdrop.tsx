@@ -1,11 +1,14 @@
+import { useCoverRendition } from '../../../hooks/useCoverRendition'
 import ImageWithLoading, { WarmCoverImage } from '../../../components/ImageWithLoading'
 
 interface RateCoverBackdropProps {
-  /** Provider original; upgrades the warm cover once decoded. */
+  /** The shared Roll cover rendition; upgrades the warm cover once decoded. */
   originalUrl: string | null
-  /** Already-loaded same-issue medium cover kept visible during decode. */
+  /** Medium rendition to retry with when the provider lacks the large one. */
+  fallbackUrl?: string | null
+  /** Already-loaded same-issue cover kept visible during decode. */
   warmUrl: string | null
-  /** The original decoded and is fading in over the warm cover. */
+  /** The backdrop art decoded and is fading in over the warm cover. */
   originalReady: boolean
   /** Suppress the spinner while good artwork already fills the surface. */
   showSpinner: boolean
@@ -15,30 +18,34 @@ interface RateCoverBackdropProps {
 }
 
 /**
- * The one Rate artwork rectangle (#6638). The warm medium cover and the
- * full-size original share these exact bounds and the 50% 38% crop, so the
- * upgrade is opacity-only and can never zoom, shift or blank the surface.
+ * The one Rate artwork rectangle (#6638). The warm cover and the backdrop art
+ * share these exact bounds and the 50% 38% crop, so the upgrade is
+ * opacity-only and can never zoom, shift or blank the surface. Rate requests
+ * the same rendition as Roll and the die, never the provider original (#8407).
  */
 export function RateCoverBackdrop({
   originalUrl,
+  fallbackUrl = null,
   warmUrl,
   originalReady,
   showSpinner,
   transitionDurationMs,
   onOriginalLoad,
 }: RateCoverBackdropProps) {
+  const { url: artUrl, markFailed } = useCoverRendition(originalUrl, fallbackUrl)
   return (
     <div className="roll-rate-backdrop" aria-hidden="true">
       <div className="roll-rate-art" data-testid="roll-rate-art">
-        {originalUrl ? (
+        {artUrl ? (
           <ImageWithLoading
-            src={originalUrl}
+            src={artUrl}
             alt=""
             loading="eager"
             className="roll-rate-art-image"
             showSpinner={showSpinner}
             transitionDurationMs={transitionDurationMs}
             onLoad={onOriginalLoad}
+            onError={markFailed}
           />
         ) : null}
         {warmUrl ? (
