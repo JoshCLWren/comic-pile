@@ -699,7 +699,7 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
                 constraint = error.as_db_error().and_then(|e| e.constraint()).unwrap_or("none"),
                 "database statement failed"
             );
-            ApiError::Internal("Internal Server Error".to_string())
+            ApiError::Internal(format!("Internal Server Error: {}", error))
         }
     }
 }
