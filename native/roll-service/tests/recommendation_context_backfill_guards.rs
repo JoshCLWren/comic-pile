@@ -7,7 +7,9 @@
 //! already copied.
 
 use comicpile_roll_service::db;
-use comicpile_roll_service::test_support;
+
+#[path = "support/pre_release_two.rs"]
+mod pre_release_two;
 
 const RELEASE_ONE_SQL: &str = include_str!(
     "../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql"
@@ -87,10 +89,7 @@ fn context_json(thread_ids: &[i32]) -> serde_json::Value {
 
 #[tokio::test]
 async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_rows() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
+    let (state, _guard) = pre_release_two::release_one_database().await;
     let conn = db::checkout(&state).await.expect("connection");
     let (user_id, thread_ids) = seed_reader(&conn, "rec-ctx-guards").await;
 
@@ -291,4 +290,5 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
         .unwrap();
     assert_eq!(counts.get::<_, i64>(0), 1);
     assert_eq!(counts.get::<_, i64>(1), 2);
+    pre_release_two::return_to_current_shape().await;
 }
