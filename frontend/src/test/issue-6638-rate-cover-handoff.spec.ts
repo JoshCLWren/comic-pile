@@ -48,9 +48,8 @@ async function paintedState(locator: Locator) {
 /** Let the held Rate backdrop art finish decoding. */
 async function releaseRateDecode(page: Page): Promise<void> {
   await page.evaluate(() => {
-    // SAFETY: installFixtures defines this hook when `holdRateDecode` is set.
-    const hooks = window as unknown as { releaseRateDecode: () => void }
-    hooks.releaseRateDecode()
+    if (!window.releaseRateDecode) throw new Error('holdRateDecode was not installed')
+    window.releaseRateDecode()
   })
 }
 

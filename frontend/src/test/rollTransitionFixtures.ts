@@ -11,6 +11,13 @@ export const VIEWPORTS = [
   { name: 'mobile-320x568', width: 320, height: 568 },
 ] as const
 
+declare global {
+  interface Window {
+    /** Set by `holdRateDecode`: lets the held Rate backdrop art decode. */
+    releaseRateDecode?: () => void
+  }
+}
+
 export interface FixtureOptions {
   die: number
   winner: number
@@ -82,7 +89,7 @@ export async function installFixtures(
       const decode = HTMLImageElement.prototype.decode
       let release: () => void = () => {}
       const held = new Promise<void>((resolve) => { release = resolve })
-      Object.assign(window, { releaseRateDecode: () => release() })
+      window.releaseRateDecode = () => release()
       HTMLImageElement.prototype.decode = function (this: HTMLImageElement) {
         if (this.closest('.roll-rate-art-image')) return held.then(() => decode.call(this))
         return decode.call(this)
