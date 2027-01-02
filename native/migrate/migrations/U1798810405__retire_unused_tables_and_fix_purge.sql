@@ -1,8 +1,6 @@
 -- Retire the old delivery, duplicate reconciliation, taste and alarm stores.
 -- The optional staging table only exists on databases with the manual import.
 -- Acquire locks before checking contents so an intervening write cannot be lost.
-SET LOCAL lock_timeout = '5s';
-SET LOCAL TIME ZONE 'UTC';
 LOCK TABLE public.delivery_record_metadata,
     public.delivery_records,
     public.issue_duplicate_reconciliation_duplicate_issues,
