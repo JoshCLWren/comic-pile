@@ -303,3 +303,53 @@ async fn readers_of_one_edition_see_one_mapping_in_every_view() {
     assert_eq!(status, StatusCode::OK, "{candidates}");
     assert_eq!(candidates, json!([]));
 }
+
+/// The ambient cover pool shows the same mapping as the comic's card, so a
+/// less trusted mapping with a lower id never supplies its art (#6521).
+#[tokio::test]
+async fn ambient_covers_show_the_elected_mapping() {
+    let state = test_support::test_state(2)
+        .await
+        .expect("disposable PostgreSQL required");
+    let _guard = test_support::reset_for_test(&state).await;
+    let suffix = support::unique_suffix() % 1_000_000_000;
+    let owner = reader(&state, "elect-ambient", &format!("Ambient Edition {suffix}")).await;
+
+    let low_cover = "https://cv.example/ambient-low-id.jpg";
+    let high_cover = "https://cv.example/ambient-high-id.jpg";
+    let low = identity(&state, suffix * 10 + 3, low_cover).await;
+    let high = identity(&state, suffix * 10 + 4, high_cover).await;
+    confirm(&state, owner.issue_id, low, 0).await;
+    confirm(&state, owner.issue_id, high, 0).await;
+    let connection = state.pool.get().await.unwrap();
+    connection
+        .execute(
+            "UPDATE issue_external_identity_mappings SET confidence = 0.95
+             WHERE external_identity_id = $1",
+            &[&high],
+        )
+        .await
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE issues SET status = 'read' WHERE id = $1",
+            &[&owner.issue_id],
+        )
+        .await
+        .unwrap();
+    drop(connection);
+
+    let (status, pool) = send(&state, &owner, "GET", "/api/v2/ambientCovers", None).await;
+    assert_eq!(status, StatusCode::OK, "{pool}");
+    assert_eq!(pool["items"][0]["image_url"], high_cover, "{pool}");
+    let (status, detail) = send(
+        &state,
+        &owner,
+        "GET",
+        &format!("/api/v2/issues/{}/comicvine", owner.issue_id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["image_url"], high_cover);
+}
