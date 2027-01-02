@@ -1,5 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { versionDecidesAreas } from './libraryVersionFreshness'
 import { queryKeys } from './queryKeys'
+import { forgetReaderCache } from './readerCachePersistence'
 
 /**
  * Session cache effects (#7422). Moved out of the central cacheEffects.ts so
@@ -13,6 +15,7 @@ import { queryKeys } from './queryKeys'
  */
 export function clearSessionCache(client: QueryClient): void {
   client.clear()
+  forgetReaderCache()
 }
 
 /**
@@ -23,22 +26,29 @@ export function clearSessionCache(client: QueryClient): void {
  * deferred layout underneath an in-progress scroll restore.
  */
 export async function invalidateAfterResumeRecovery(client: QueryClient): Promise<void> {
+  // The library version check that runs on the same return reloads these only
+  // if they moved (#8409).
+  const areas = versionDecidesAreas()
+    ? []
+    : [
+        client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
+        client.invalidateQueries({ queryKey: queryKeys.queue.activeCount(), exact: true }),
+        client.resetQueries({ queryKey: queryKeys.completed.pages() }),
+        client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
+      ]
   await Promise.all([
+    ...areas,
     client.invalidateQueries({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     }),
     client.invalidateQueries({
       queryKey: queryKeys.roll.issueCardsAll(),
     }),
-    client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
-    client.invalidateQueries({ queryKey: queryKeys.queue.activeCount(), exact: true }),
-    client.resetQueries({ queryKey: queryKeys.completed.pages() }),
     client.resetQueries({ queryKey: queryKeys.excluded.pages() }),
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
     // Reader Stats is derived from the same completed reads as History.
     client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
-    client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
     // Open issue cards/thread views must not keep stale read/rating state
     // after resume recovery across tabs (#5264).
     client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
