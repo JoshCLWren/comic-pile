@@ -115,13 +115,46 @@ named_issues AS (
                    UNION SELECT issue_id FROM reported
                    UNION SELECT source_issue_id FROM evidence
                          WHERE target_issue_id IN (SELECT issue_id FROM reported))
+),
+-- The full 1,600-row inert-evidence report carries repeated origins,
+-- classifications, provenances and note prefixes. One string table plus one
+-- target id per evidence group keeps that complete report inside the action's
+-- wire budget instead of truncating any finding or evidence row.
+dict AS MATERIALIZED (
+    SELECT value, row_number() OVER (ORDER BY value)::int - 1 AS idx
+    FROM (
+        SELECT DISTINCT value
+        FROM evidence e,
+             LATERAL (VALUES (e.origin), (e.classification), (e.provenance), (e.note)) AS v(value)
+        WHERE value IS NOT NULL
+    ) d
+),
+encoded_evidence AS MATERIALIZED (
+    SELECT e.id, e.source_issue_id, e.target_issue_id, e.source_owned,
+           COALESCE(do_.idx + 1, 0) AS origin_idx,
+           COALESCE(dc.idx + 1, 0) AS classification_idx,
+           COALESCE(dp.idx + 1, 0) AS provenance_idx,
+           COALESCE(dn.idx + 1, 0) AS note_idx
+    FROM evidence e
+    LEFT JOIN dict do_ ON do_.value = e.origin
+    LEFT JOIN dict dc ON dc.value = e.classification
+    LEFT JOIN dict dp ON dp.value = e.provenance
+    LEFT JOIN dict dn ON dn.value = e.note
+),
+grouped_evidence AS (
+    SELECT target_issue_id,
+           jsonb_agg(jsonb_build_array(id, source_issue_id, origin_idx,
+                    classification_idx, provenance_idx, note_idx, source_owned)
+                    ORDER BY id) AS rows
+    FROM encoded_evidence
+    GROUP BY target_issue_id
 )
 SELECT jsonb_build_object(
-    'evidence', COALESCE((SELECT jsonb_agg(jsonb_build_array(
-                              e.id, e.source_issue_id, e.target_issue_id, e.origin,
-                              e.classification, e.provenance, e.note, e.source_owned)
-                              ORDER BY e.id)
-                          FROM evidence e), '[]'::jsonb),
+    'strings', COALESCE((SELECT jsonb_agg(value ORDER BY idx) FROM dict), '[]'::jsonb),
+    'evidence', COALESCE((
+        SELECT jsonb_agg(jsonb_build_array(target_issue_id, rows) ORDER BY target_issue_id)
+        FROM grouped_evidence
+    ), '[]'::jsonb),
     'issues', COALESCE((SELECT jsonb_agg(jsonb_build_array(id, thread_id, issue_number, status))
                         FROM named_issues), '[]'::jsonb),
     'threads', COALESCE((SELECT jsonb_agg(jsonb_build_array(t.id, t.status, t.title))
@@ -150,35 +183,44 @@ SELECT jsonb_build_object(
     })
 }
 
-/// One inert row, sent as an array so its field names are not repeated.
-type EvidenceRow = (
-    i32,
-    i32,
-    i32,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    bool,
-);
+/// One inert row inside its target group: `[id, source, origin_idx,
+/// classification_idx, provenance_idx, note_idx, source_owned]`. A zero index
+/// is SQL NULL; any other index is 1-based into `Detail::strings`.
+type EncodedEvidenceRow = (i32, i32, usize, usize, usize, usize, bool);
 
-fn evidence_rows(rows: Vec<EvidenceRow>) -> Vec<LegacyDependencyRow> {
-    rows.into_iter()
-        .map(
-            |(id, source, target, origin, classification, provenance, note, source_owned)| {
-                LegacyDependencyRow {
-                    id,
-                    source_issue_id: source,
-                    target_issue_id: target,
-                    origin,
-                    classification,
-                    provenance,
-                    note,
-                    source_owned,
-                }
-            },
-        )
-        .collect()
+/// All reported inert rows for one target frontier.
+type EncodedEvidenceGroup = (i32, Vec<EncodedEvidenceRow>);
+
+fn evidence_rows(
+    groups: Vec<EncodedEvidenceGroup>,
+    strings: &[String],
+) -> Result<Vec<LegacyDependencyRow>, ApiError> {
+    let lookup = |index: usize| -> Result<Option<String>, ApiError> {
+        if index == 0 {
+            return Ok(None);
+        }
+        strings
+            .get(index - 1)
+            .cloned()
+            .map(Some)
+            .ok_or_else(invalid)
+    };
+    let mut rows = Vec::new();
+    for (target, group) in groups {
+        for (id, source, origin, classification, provenance, note, source_owned) in group {
+            rows.push(LegacyDependencyRow {
+                id,
+                source_issue_id: source,
+                target_issue_id: target,
+                origin: lookup(origin)?,
+                classification: lookup(classification)?,
+                provenance: lookup(provenance)?,
+                note: lookup(note)?,
+                source_owned,
+            });
+        }
+    }
+    Ok(rows)
 }
 
 /// Id, stored origin, classification and provenance.
@@ -189,7 +231,8 @@ type ClassCount = (Option<String>, Option<String>, Option<String>, usize);
 
 #[derive(Deserialize)]
 struct Detail {
-    evidence: Vec<EvidenceRow>,
+    strings: Vec<String>,
+    evidence: Vec<EncodedEvidenceGroup>,
     issues: Vec<(i32, i32, String, String)>,
     threads: Vec<(i32, String, String)>,
     lists: Vec<(i32, String)>,
@@ -432,7 +475,8 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
         validated = validated_contained(named)?;
     }
     let lookups = lookup_inputs(&validated, &detail);
-    let legacy = LegacyDependencyEvidence::from_rows(evidence_rows(detail.evidence));
+    let legacy =
+        LegacyDependencyEvidence::from_rows(evidence_rows(detail.evidence, &detail.strings)?);
     let mut response = project(&lookups, &validated, Some(&legacy));
     if let Some(audit) = response.frontier_audit.as_mut() {
         audit.inert_evidence_rows = inert.examined;

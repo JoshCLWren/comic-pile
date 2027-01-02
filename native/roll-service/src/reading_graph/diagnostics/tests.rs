@@ -71,8 +71,9 @@ FROM generate_series(1, 1000) n, generate_series(0, 9) p;
 INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
 SELECT 900000 + s, 20000, s::text, 'unread', NOW(), s FROM generate_series(1, 40) s;
 INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin,
-                          classification, provenance)
-SELECT NOW(), 900000 + s, 100000 + t * 10 + 5, 'converted', 'C', 'imported'
+                          classification, provenance, note)
+SELECT NOW(), 900000 + s, 100000 + t * 10 + 5, NULL, 'C', 'imported',
+       'canonical:rule:' || (1000 * t + s)
 FROM generate_series(1, 40) t, generate_series(1, 40) s;
 "#;
 
@@ -93,6 +94,14 @@ async fn a_full_inert_evidence_report_reads_within_the_action_budget() {
     assert!(findings
         .iter()
         .all(|finding| finding["legacy_evidence"].as_array().expect("evidence").len() == 40));
+    assert_eq!(
+        audit["inert_evidence_counts"]["compiled_rule_adjacency"],
+        1600
+    );
+    let first = &findings[0]["legacy_evidence"][0];
+    assert_eq!(first["note"], "canonical:rule:1001");
+    assert_eq!(first["evidence_class"], "compiled_rule_adjacency");
+    assert_eq!(first["source_owned"], false);
     println!("full inert evidence report: {bytes} bytes");
 }
 
