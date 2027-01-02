@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 mod release_sync_graph;
 
-use self::release_sync_graph::{load_release_exclusions, stored_issue_identity, volume_evidence_after_merge};
+use self::release_sync_graph::load_release_exclusions;
 
 const COMICVINE_HOST: &str = "comicvine.gamespot.com";
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -393,6 +393,28 @@ async fn upsert_external_issue_identity(
         .await
         .map_err(db::query_error)?;
     Ok(created.get(0))
+}
+
+/// The stored ComicVine issue, and whether the roster row would leave it as is.
+async fn stored_issue_identity(
+    tx: &tokio_postgres::Transaction<'_>,
+    external_id: &str,
+    external_url: Option<&str>,
+    metadata: &Value,
+) -> Result<Option<(i32, bool)>, ApiError> {
+    let row = tx
+        .query_opt(
+            "SELECT id, \
+                    old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2) \
+             FROM (SELECT id, external_url, COALESCE(metadata_json::jsonb, '{}'::jsonb) AS old \
+                   FROM external_identities \
+                   WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1 \
+                   FOR UPDATE) stored",
+            &[&external_id, &external_url, &metadata],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.map(|row| (row.get(0), row.get(1))))
 }
 
 /// Reading-order check state for one source (#7800). `eager` sources load the
@@ -1265,7 +1287,6 @@ async fn sync_released_issues_for_user_until(
                 let mut source_reused: i64 = 0;
                 let mut source_conflicts: i64 = 0;
                 let mut created_any = false;
-                let mut mapping_exclusion_evidence = false;
 
                 #[derive(Clone)]
                 struct ReleasableIssue {
@@ -1336,25 +1357,10 @@ async fn sync_released_issues_for_user_until(
                             // Mapping-only changes (roster metadata, identity
                             // links) do not alter reading order, so they must
                             // not trigger a library/graph load (#7800).
-                            // The identity's volume evidence after the merge the
-                            // upsert performs (stored keys the roster omits survive).
-                            let effective_volume = volume_evidence_after_merge(
-                                stored.as_ref().map(|(_, _, old)| old),
-                                &metadata,
-                            );
                             let identity_id = match stored {
-                                Some((id, true, _)) => id,
-                                Some((_, false, _)) => {
-                                    upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?
-                                }
-                                None => upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?,
+                                Some((id, true)) => id,
+                                _ => upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?,
                             };
-                            if effective_volume
-                                .as_deref()
-                                .is_some_and(|volume| tx_exclusions.excludes_volume("comicvine", volume))
-                            {
-                                mapping_exclusion_evidence = true;
-                            }
                             if existing_by_identity.is_none() {
                                 ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
                             }
@@ -1458,16 +1464,6 @@ async fn sync_released_issues_for_user_until(
                         }
                         Err(other) => return Err(other),
                     }
-                }
-
-                // A mapping-only write can turn an already-known issue into
-                // volume-exclusion evidence (its identity now carries an
-                // excluded volume) without any reading-order change (#7230,
-                // #7800). The before/after graph load is skipped for those, so
-                // refresh the stored blocked flags directly; otherwise a stale
-                // is_blocked survives the sync.
-                if mapping_exclusion_evidence {
-                    crate::blocked_state::refresh_blocked_threads(&tx, user_id).await?;
                 }
 
                 // Stored flags follow reading order and Thread status, never
