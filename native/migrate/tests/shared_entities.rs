@@ -1,15 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod common;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use comicpile_migrate::{connect, run};
-
-fn admin_url() -> String {
-    std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-        .or_else(|_| std::env::var("MIGRATE_DATABASE_URL"))
-        .or_else(|_| std::env::var("DATABASE_URL"))
-        .expect("RUST_ROLL_TEST_DATABASE_URL, MIGRATE_DATABASE_URL, or DATABASE_URL is required")
-}
+use comicpile_migrate::connect;
+use common::{admin_url, create_migrated_database, with_db};
 
 fn db_name(prefix: &str) -> String {
     let nanos = SystemTime::now()
@@ -19,34 +15,15 @@ fn db_name(prefix: &str) -> String {
     format!("{prefix}_{}_{}", std::process::id(), nanos)
 }
 
-fn with_db(url: &str, db: &str) -> String {
-    let (base, query) = match url.split_once('?') {
-        Some((base, query)) => (base, Some(query)),
-        None => (url, None),
-    };
-    let prefix = base
-        .rsplit_once('/')
-        .map(|(prefix, _)| prefix)
-        .expect("database url has path");
-    match query {
-        Some(query) => format!("{prefix}/{db}?{query}"),
-        None => format!("{prefix}/{db}"),
-    }
-}
-
 #[tokio::test]
 async fn shared_entity_source_ids_enforce_identity_and_payload_arc() {
     let admin = admin_url();
     let temp_db = db_name("comicpile_shared_entities");
     let admin_client = connect(&admin).await.expect("connect admin db");
-    admin_client
-        .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
-        .await
-        .expect("create temp db");
+    create_migrated_database(&admin_client, &admin, &temp_db).await;
 
     let temp_url = with_db(&admin, &temp_db);
-    let mut migrated = connect(&temp_url).await.expect("connect temp db");
-    run(&mut migrated).await.expect("run migrations");
+    let migrated = connect(&temp_url).await.expect("connect temp db");
 
     migrated
         .batch_execute(

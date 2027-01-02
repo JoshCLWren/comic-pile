@@ -1,0 +1,9 @@
+# The migrate tests share one template database and two of them replay the whole
+# migration chain, which is minutes of single-core Postgres work. Running many
+# of them at once only leaves test slots waiting on each other (#8419).
+[test-groups]
+migrations = { max-threads = 2 }
+
+[[profile.default.overrides]]
+filter = "package(comicpile-migrate)"
+test-group = "migrations"

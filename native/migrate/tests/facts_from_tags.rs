@@ -8,29 +8,13 @@
 //! and every tag row and tag assignment stays byte-identical throughout.
 //! SQL below is built only from test-owned integer ids and literals.
 
+mod common;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use comicpile_migrate::{connect, run};
+use comicpile_migrate::connect;
+use common::{admin_url, create_migrated_database, with_db};
 use tokio_postgres::Client;
-
-fn admin_url() -> String {
-    std::env::var("RUST_ROLL_TEST_DATABASE_URL")
-        .or_else(|_| std::env::var("MIGRATE_DATABASE_URL"))
-        .or_else(|_| std::env::var("DATABASE_URL"))
-        .expect("RUST_ROLL_TEST_DATABASE_URL, MIGRATE_DATABASE_URL, or DATABASE_URL is required")
-}
-
-fn with_db(url: &str, db: &str) -> String {
-    let (base, query) = match url.split_once('?') {
-        Some((base, query)) => (base, Some(query)),
-        None => (url, None),
-    };
-    let prefix = base.rsplit_once('/').map(|(p, _)| p).expect("url path");
-    match query {
-        Some(query) => format!("{prefix}/{db}?{query}"),
-        None => format!("{prefix}/{db}"),
-    }
-}
 
 /// First column of the single row `sql` must return; counts and ids alike.
 async fn q(client: &Client, sql: &str) -> i64 {
@@ -124,13 +108,9 @@ async fn facts_from_tags_copy_is_reviewed_gated_and_tag_preserving() {
         .as_nanos();
     let temp_db = format!("comicpile_facts_tags_{}_{}", std::process::id(), nanos);
     let admin_client = connect(&admin).await.expect("connect admin db");
-    admin_client
-        .batch_execute(&format!("CREATE DATABASE \"{temp_db}\""))
-        .await
-        .expect("create temp db");
+    create_migrated_database(&admin_client, &admin, &temp_db).await;
     let temp_url = with_db(&admin, &temp_db);
-    let mut client = connect(&temp_url).await.expect("connect temp db");
-    run(&mut client).await.expect("run migrations");
+    let client = connect(&temp_url).await.expect("connect temp db");
 
     // Applying the migration copies nothing: report, candidates and GCD
     // fact sources all start empty.
