@@ -175,19 +175,33 @@ fn strip_namespace<'a>(name: &'a str, prefix: &str) -> Option<&'a str> {
     (!rest.is_empty()).then_some(rest)
 }
 
-/// Group effective tag names into characters, teams and other.
+/// Group effective tag names for display. Character/team facts come from
+/// shared comic facts (#7795), not from `kind:` tag names.
 pub(crate) fn group_tags(names: Vec<String>) -> RollResultTags {
-    let mut tags = RollResultTags::default();
-    for name in names {
-        if let Some(character) = strip_namespace(&name, "character:") {
-            tags.characters.push(character.to_owned());
-        } else if let Some(team) = strip_namespace(&name, "team:") {
-            tags.teams.push(team.to_owned());
-        } else {
-            tags.other.push(name);
+    RollResultTags {
+        characters: Vec::new(),
+        teams: Vec::new(),
+        other: names,
+    }
+}
+
+/// Character and team names from shared comic facts (#7795).
+pub(crate) fn fact_names(
+    facts: &[crate::comic_facts::ComicFact],
+    fact_kind: &str,
+) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut names = Vec::new();
+    for fact in facts {
+        if fact.fact_kind != fact_kind {
+            continue;
+        }
+        let key = fact.entity_display_name.trim().to_ascii_lowercase();
+        if seen.insert(key) {
+            names.push(fact.entity_display_name.clone());
         }
     }
-    tags
+    names
 }
 
 #[cfg(test)]
