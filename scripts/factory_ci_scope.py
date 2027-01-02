@@ -28,6 +28,7 @@ ALLOWED = tuple(re.compile(pattern) for pattern in (
     r"\.github/actions/factory-[\w.-]+/[\w./-]+",
     r"\.github/factory-[\w.-]+\.json",
     r"scripts/factory-run",
+    r"scripts/ops/[\w./-]+",
     r"tests/test_factory_[\w.-]+\.py",
     r"docs/factory/[\w./-]+",
 ))
