@@ -57,7 +57,7 @@ fn inert_rows(targets: &str) -> String {
         SELECT i.id, i.status FROM issues i
         JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
         WHERE i.id = d.source_issue_id AND i.merged_into_issue_id IS NULL
-        OFFSET 0
+        OFFSET 0 -- // not-pagination: planner fence, returns every row
     ) si ON true
     WHERE (d.origin = 'converted'
            OR (d.origin IS NULL AND d.note IS NOT NULL

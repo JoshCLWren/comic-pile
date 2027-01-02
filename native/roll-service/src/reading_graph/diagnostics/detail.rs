@@ -11,7 +11,7 @@ const PROBED_TARGETS: &str = r#"JOIN LATERAL (
         JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
         WHERE i.id = d.target_issue_id AND i.status = 'unread'
           AND i.merged_into_issue_id IS NULL
-        OFFSET 0
+        OFFSET 0 -- // not-pagination: planner fence, returns every row
     ) ti ON true"#;
 
 /// Inert rows one response carries. The rest follow on later pages.
