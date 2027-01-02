@@ -62,7 +62,7 @@ test.describe('CBL replacement review', () => {
     await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
     await page.getByLabel('New custom list name').fill(`Replace Review List ${suffix}`)
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     for (const series of [firstTitle, removedTitle, manualTitle]) {
       await page.getByLabel('Search issues for this custom list').fill(series)

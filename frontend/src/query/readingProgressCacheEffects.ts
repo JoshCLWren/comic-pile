@@ -1,5 +1,5 @@
 import { refreshIssueAffinity } from './affinityCacheEffects'
-import type { QueryClient } from '@tanstack/react-query'
+import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
 
 /**
@@ -10,6 +10,8 @@ import { queryKeys } from './queryKeys'
 
 interface ReadingEligibilityInvalidationOptions {
   includeAuthoringLists?: boolean
+  /** A Reading List that was just deleted: its reader must not be fetched again. */
+  deletedListId?: number
   /**
    * Reset the paginated Queue instead of invalidating it. Rating can reorder
    * the Queue, and refetching loaded pages through their pre-mutation cursors
@@ -69,6 +71,7 @@ export async function invalidateReadingEligibility(
 ): Promise<void> {
   const {
     includeAuthoringLists = false,
+    deletedListId,
     resetQueue = false,
     resetQueuePages = false,
     hydrated = {},
@@ -127,7 +130,11 @@ export async function invalidateReadingEligibility(
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     // Reader context includes neighboring issues' statuses and rating counts.
     client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
-    client.invalidateQueries({ queryKey: includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers() }),
+    client.invalidateQueries({
+      queryKey: includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers(),
+      predicate: (query) => deletedListId === undefined
+        || hashKey(query.queryKey) !== hashKey(queryKeys.customCBLs.reader(deletedListId)),
+    }),
     // Reading/rating actions emit logical history entries surfaced by the
     // owner-scoped Activity (History) view.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),

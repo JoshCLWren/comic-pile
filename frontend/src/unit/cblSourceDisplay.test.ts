@@ -105,6 +105,8 @@ describe('cblSourceDisplay', () => {
     expect(displayCblSourcePath('/tmp/lists/Ultimate.cbl')).toBe('Ultimate')
     expect(displayCblSourcePath('/tmp/lists')).toBeNull()
     expect(displayCblSourcePath('/mnt/bigdata/CBL-ReadingLists/')).toBeNull()
+    // The API strips the host directories, which leaves the bare mirror name.
+    expect(displayCblSourcePath('CBL-ReadingLists')).toBeNull()
     expect(displayCblSourcePath('/tmp/lists/.cbl')).toBeNull()
   })
 })

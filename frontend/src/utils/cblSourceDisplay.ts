@@ -234,6 +234,8 @@ export function displayCblRepository(repository: string): string | null {
 export function displayCblSourcePath(sourcePath: string): string | null {
   const normalized = normalizedPath(sourcePath)
   if (!normalized || CUSTOM_SOURCE_REFERENCE.test(normalized)) return null
+  // The mirror directory on its own is a server folder name, not a source file.
+  if (normalized === MIRROR_NAME) return null
   const marker = `${MIRROR_NAME}/`
   const markerIndex = normalized.indexOf(marker)
   if (markerIndex >= 0) {

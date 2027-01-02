@@ -311,13 +311,17 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
       'Previously added. Linked to your Reading List.',
     )
-    await page.getByRole('button', { name: 'Review series decisions' }).click()
-    const restoredDialog = page.getByTestId('reading-graph-overlap-dialog')
-    await expect(restoredDialog).toBeVisible()
-    await expect(
-      restoredDialog.getByRole('radio', { name: /Continue Ultimate Spider-Man/ }),
-    ).toHaveAttribute('aria-checked', 'true')
-    await restoredDialog.getByRole('button', { name: 'Cancel' }).click()
+    // A saved list keeps its overlap answers on the list itself, so this page no
+    // longer offers to re-answer them (#7276). The restored answer still
+    // travels with the update.
+    await page.getByRole('button', { name: 'Update this Reading List' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Update Reading List' }).click()
+    await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
+    expect(commits).toHaveLength(2)
+    expect(commits[1].overlap_decisions).toEqual(commits[0].overlap_decisions)
+    await reopenSource(page)
+    await expect(page.getByTestId('cbl-owned-list')).toBeVisible()
+    await expect(page.getByTestId('reading-graph-summary')).toHaveCount(0)
 
     // A changed source fingerprint must explain why the preview is stale.
     // The first round trip refetches the detail; the restore effect still sees

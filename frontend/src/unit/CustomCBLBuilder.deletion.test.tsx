@@ -71,6 +71,12 @@ describe('canonical Custom list deletion accessibility', () => {
     fireEvent.change(await screen.findByLabelText('Custom list'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
 
+    const listScopedReads = () => [
+      transport.calls('GET /api/v2/reading-lists/9/reader').length,
+      transport.calls('GET /api/v2/reading-lists/9/replacement-snapshots/latest').length,
+    ]
+    const readsBeforeDelete = listScopedReads()
+
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete custom list' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete custom list' }))
@@ -99,6 +105,8 @@ describe('canonical Custom list deletion accessibility', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Custom list deleted.'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Custom lists' })).toHaveFocus()
+    // The deleted list is gone, so refreshing the caches must not ask for it again.
+    expect(listScopedReads()).toEqual(readsBeforeDelete)
   })
 
   it('reports a delete authority conflict without linking the retired Plan relink route', async () => {

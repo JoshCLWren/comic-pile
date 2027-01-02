@@ -325,7 +325,6 @@ export default function CustomCBLBuilder({
       deleteReturnFocusRef.current = customCBLHeadingRef.current
       if (selectedId) {
         await applyDeletedCustomCBL(queryClient, selectedId)
-        setReplacementUndoSnapshot(queryClient, selectedId, null)
       }
       setReplacementUndo(null)
       saveMutation.reset()

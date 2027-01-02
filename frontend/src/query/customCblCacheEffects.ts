@@ -62,8 +62,11 @@ export async function applyDeletedCustomCBL(
   deletedId: number,
 ): Promise<void> {
   client.removeQueries({ queryKey: queryKeys.customCBLs.detail(deletedId), exact: true })
+  // Set, do not invalidate: the editor still watches the deleted list, and any
+  // refetch of it would answer 404.
+  client.setQueryData(queryKeys.customCBLs.replacementUndo(deletedId), null)
   await client.invalidateQueries({ queryKey: queryKeys.customCBLs.list(), exact: true })
-  await invalidateReadingEligibility(client)
+  await invalidateReadingEligibility(client, { deletedListId: deletedId })
 }
 
 /**

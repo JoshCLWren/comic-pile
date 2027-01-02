@@ -75,8 +75,9 @@ test('account switching isolates personal reads and never requests the retired i
   await expect(page.getByLabel('Username', { exact: true })).toBeVisible()
   expect(preferencesRequests).toBe(0)
   await login('first')
+  // Roll, where sign-in lands, reads the preferences. Wait for that read before leaving it.
+  await expect.poll(() => preferencesRequests).toBeGreaterThan(0)
   await openQueue('first')
-  expect(preferencesRequests).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Log out', exact: true }).click()
   await expect(page.getByLabel('Username', { exact: true })).toBeVisible()
   const beforeWrongPasswords = preferencesRequests

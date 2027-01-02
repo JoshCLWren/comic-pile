@@ -186,7 +186,8 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
       await expect(progress).toContainText(`Next unread: ${title} #1`)
       const start = progress.getByRole('link', { name: 'Start reading' })
       await expect(start).toHaveAttribute('href', `/reading-lists/${listId}?view=reader`)
-      await expect(page.getByRole('button', { name: 'Next 30' })).toBeVisible()
+      // The long editor pages from both the top finder and the bottom of the list.
+      await expect(page.getByLabel('Reading List navigation').getByRole('button', { name: 'Next 30' })).toBeVisible()
 
       const startBox = await start.boundingBox()
       expect(startBox).not.toBeNull()
@@ -305,7 +306,10 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     // the zero-count assertion cannot pass before the catalog renders.
     await expect(page.getByText('No matching shared lists.')).toBeVisible()
     await expect(page.getByRole('article', { name: definitionName })).toHaveCount(0)
-    await page.getByLabel('Include my lists').check()
+    // The box follows the URL, which the router updates in a transition, so
+    // assert the state after the click and not in the same tick as check() does.
+    await page.getByLabel('Include my lists').click()
+    await expect(page.getByLabel('Include my lists')).toBeChecked()
     const card = page.getByRole('article', { name: definitionName })
     await expect(card).toBeVisible()
     await expect(card).toContainText('Created by you')

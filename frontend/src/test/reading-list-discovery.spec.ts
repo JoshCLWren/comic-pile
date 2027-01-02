@@ -53,7 +53,9 @@ test('two readers adopt one order, keep personal choices through edits and leave
     const path = `/api/v2/globalCblDefinitions/${id}`
     await page.goto('/reading-lists')
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
-    await page.getByLabel('Include my lists').check()
+    // The box follows the URL, which the router updates in a transition.
+    await page.getByLabel('Include my lists').click()
+    await expect(page.getByLabel('Include my lists')).toBeChecked()
     await page.getByRole('button', { name: 'Browse shared orders' }).click()
     const authorCard = page.getByRole('article', { name })
     await expect(authorCard).toContainText('Created by you')
@@ -68,7 +70,8 @@ test('two readers adopt one order, keep personal choices through edits and leave
     expect(Number.isSafeInteger(first) && first > 0).toBe(true)
     await page.goto('/reading-lists')
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
-    await page.getByLabel('Include my lists').check()
+    await page.getByLabel('Include my lists').click()
+    await expect(page.getByLabel('Include my lists')).toBeChecked()
     await page.getByRole('button', { name: 'Browse shared orders' }).click()
     const followedAuthorCard = page.getByRole('article', { name })
     await expect(followedAuthorCard).toContainText('Following')
@@ -106,7 +109,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await page.getByText('Discard edits and reload').click()
     await expect(page.getByLabel('Description', { exact: true })).toHaveValue('Another edit')
     await page.getByLabel('Name', { exact: true }).fill(`${name} revised`)
-    await page.getByLabel('Mode', { exact: true }).selectOption('strict')
+    await page.getByLabel('Default for new adoptions').selectOption('strict')
     await page.getByText('Save shared definition').click()
     await expect(page.getByText('Shared definition saved.')).toBeVisible()
     await other.bringToFront()
@@ -122,7 +125,8 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await expect(deleteDialog).toBeHidden()
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()
-    await other.getByLabel('Include my lists').check()
+    await other.getByLabel('Include my lists').click()
+    await expect(other.getByLabel('Include my lists')).toBeChecked()
     await other.getByRole('button', { name: 'Browse shared orders' }).click()
     const card = other.getByRole('article', { name: `${name} revised` })
     await expect(card.getByRole('button', { name: 'Preview' })).toBeVisible()
@@ -163,6 +167,8 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     await page.getByRole('button', { name: 'Find issues' }).click()
     await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
   }
+  // New lists start Strict (#7239). This one is Loose so the two stay distinguishable.
+  await page.getByRole('radio', { name: /^Loose/ }).check()
   await page.getByTestId('reading-list-save-bar').getByRole('button', { name: 'Save changes' }).click()
   await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom list saved.')
   const ordered = page.getByRole('list', { name: 'Custom list ordered issues' })
@@ -271,7 +277,8 @@ test('comic reading-order references open the exact saved list by id', async ({ 
       await page.getByRole('button', { name: 'Find issues' }).click()
       await page.getByRole('button', { name: `${title} #1`, exact: false }).click()
     }
-    if (mode === 'strict') await page.getByRole('radio', { name: /^Strict/ }).check()
+    // New lists start Strict (#7239), so the Loose one has to be chosen.
+    await page.getByRole('radio', { name: mode === 'strict' ? /^Strict/ : /^Loose/ }).check()
     await page.getByTestId('reading-list-save-bar').getByRole('button', { name: 'Save changes' }).click()
     await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom list saved.')
     // The saved mode is the one selected above: the second list is strict, so
