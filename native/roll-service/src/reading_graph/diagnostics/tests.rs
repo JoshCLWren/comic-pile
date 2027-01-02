@@ -56,6 +56,46 @@ INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin,
 SELECT NOW(), 900000 + n, 900000 + n + 1, 'converted', 'B', 'imported' FROM generate_series(1, 2999) n;
 "#;
 
+/// 1,000 series and 40 unprotected frontiers each carrying 40 inert rows:
+/// the full 1,600-row manual-review report (#8384, A8).
+const MAX_EVIDENCE_REPORT: &str = r#"
+INSERT INTO users (id, username, created_at) VALUES (1, 'large-evidence', NOW()), (2, 'other', NOW());
+INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+SELECT 10000 + n, 1, 'Series ' || n, 5, n, 'active', NOW() FROM generate_series(1, 1000) n;
+INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+VALUES (20000, 2, 'Not yours', 40, 1, 'active', NOW());
+INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+SELECT 100000 + n * 10 + p, 10000 + n, p::text,
+       CASE WHEN p < 5 THEN 'read' ELSE 'unread' END, NOW(), p
+FROM generate_series(1, 1000) n, generate_series(0, 9) p;
+INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+SELECT 900000 + s, 20000, s::text, 'unread', NOW(), s FROM generate_series(1, 40) s;
+INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin,
+                          classification, provenance)
+SELECT NOW(), 900000 + s, 100000 + t * 10 + 5, 'converted', 'C', 'imported'
+FROM generate_series(1, 40) t, generate_series(1, 40) s;
+"#;
+
+#[tokio::test]
+async fn a_full_inert_evidence_report_reads_within_the_action_budget() {
+    let state = test_counting_state(2).await.expect("test database");
+    let _guard = reset_for_test(&state).await;
+    seed(&state, MAX_EVIDENCE_REPORT).await;
+
+    let (graph, bytes) = read_graph(&state).await;
+    assert_wire_budget("reading graph, 1,600 inert evidence rows", bytes);
+    assert_eq!(graph["status"], ReadingGraphStatus::Ok.as_str());
+    let audit = &graph["frontier_audit"];
+    assert_eq!(audit["inert_evidence_rows"], 1600);
+    assert_eq!(audit["inert_evidence_omitted"], 0);
+    let findings = audit["findings"].as_array().expect("findings");
+    assert_eq!(findings.len(), 40);
+    assert!(findings
+        .iter()
+        .all(|finding| finding["legacy_evidence"].as_array().expect("evidence").len() == 40));
+    println!("full inert evidence report: {bytes} bytes");
+}
+
 #[tokio::test]
 async fn a_large_library_reads_its_graph_within_the_action_budget() {
     let state = test_counting_state(2).await.expect("test database");
