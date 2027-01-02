@@ -95,6 +95,7 @@ async fn issue_parts(
     identity_id: i32,
     external_id: &str,
 ) -> Result<IssueParts, ApiError> {
+    // metadata-json-archive-read: corrections derive the current issue parts from the raw provider payload (#7575 archive source of record)
     let row = tx
         .query_one(
             "SELECT COALESCE(e.metadata_json #>> '{publisher,name}', e.metadata_json->>'publisher', ''), \

@@ -236,6 +236,7 @@ issue_volume_rows AS (
     JOIN external_identities ei ON ei.id = ieim.external_identity_id
     CROSS JOIN LATERAL (VALUES
         (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
+        -- metadata-json-archive-read: blocked-state snapshot derives issue volume evidence from the archive; typed switch pending (#7575)
         (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
                   NULLIF(ei.metadata_json->'volume'->>'id', '')))
     ) evidence(external_id)
