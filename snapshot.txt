@@ -1,38 +1,38 @@
-utc: 2027-01-02T14:09:35Z
-uptime: 5381.30s load: 0.89 5.33 5.20
-processes: 175
+utc: 2027-01-02T14:09:52Z
+uptime: 5397.76s load: 2.33 5.34 5.21
+processes: 198
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1660         213         264       14717       14322
+Mem:           15982        1727         330         264       14533       14254
 Swap:           3071         223        2848
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G  105G   40G  73% /
-/dev/root       145G  105G   40G  73% /
+/dev/root       145G  106G   40G  73% /
+/dev/root       145G  106G   40G  73% /
 --- top rss (KiB, name only)
-313648 opencode.exe
+318012 opencode.exe
 164708 postgres
 147192 postgres
-144372 postgres
-141960 postgres
-141068 postgres
-124796 Runner.Worker
-92712 provjobd1992819
-53720 opencode
-50016 Runner.Listener
-45840 postgres
-30168 ExtHandler
-24200 php-fpm8.5
-23404 networkd-dispat
-22800 systemd-journal
+144408 postgres
+142008 postgres
+141132 postgres
+124812 Runner.Worker
+99536 postgres
+93928 provjobd1992819
+91732 postgres
+87584 postgres
+65528 postgres
+63200 snapshot_create
+56684 postgres
+54800 postgres
 --- top cpu (name only)
- 2.3 opencode.exe
- 1.7 provjobd1992819
- 1.5 postgres
- 1.4 postgres
- 0.7 kswapd0
- 0.6 kworker/u16:1-flush-259:0
- 0.6 kworker/u16:2-events_power_efficient
- 0.6 postgres
+61.5 comicpile_roll_
+34.6 comicpile_roll_
+33.9 comicpile_roll_
+32.1 comicpile_roll_
+26.3 comicpile_roll_
+25.0 comicpile_roll_
+23.5 snapshot_create
+21.5 comicpile_roll_
 --- kernel oom/kill
 --- shutdown/session signals
