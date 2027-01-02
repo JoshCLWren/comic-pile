@@ -28,9 +28,10 @@ async fn measure_threads_page_wire_bytes() {
         "/api/v2/threads?collection=completed",
     ] {
         let measured = library.get(path).await;
+        let rows = measured.body.get("threads").and_then(|t| t.as_array()).map(|a| a.len()).unwrap_or(-1);
         eprintln!(
-            "#8386 measure {path}: status={} wire={}B snapshot_loads={} snapshot_bytes={}",
-            measured.status, measured.wire_bytes, measured.snapshot.loads, measured.snapshot.bytes
+            "#8386 measure {path}: status={} wire={}B body_rows={} body_bytes={} snapshot_loads={} snapshot_bytes={}",
+            measured.status, measured.wire_bytes, rows, measured.body.to_string().len(), measured.snapshot.loads, measured.snapshot.bytes
         );
     }
 
