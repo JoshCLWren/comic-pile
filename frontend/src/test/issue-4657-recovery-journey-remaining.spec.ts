@@ -61,6 +61,8 @@ test('#4657 an accidental bulk completion is reopened from History and Roll elig
   await expect(page.getByTestId('roll-stage')).toBeVisible()
   await page.locator('#main-die-3d').click()
   await expect(page.getByTestId('comic-header-title')).toContainText(seriesTitle, { timeout: 15000 })
+  // The offer comes first: comic corrections appear after "Read it" (#7772).
+  await page.getByTestId('read-offer').click()
   await page.getByTestId('comic-corrections-menu').click()
   await page.getByRole('menuitem', { name: 'Fix issue number' }).click()
   const correction = page.getByTestId('issue-correction-dialog')

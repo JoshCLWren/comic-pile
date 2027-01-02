@@ -138,7 +138,7 @@ function recoveryResponse(
         ...confirmedCard,
         mapping_state: 'confirmed',
         has_confirmed_identity: true,
-        comicvine_issue_id: 88001,
+        comicvine_issue_id: '88001',
         provider_issue_number: String(confirmedCard.issue_number),
       }
     }

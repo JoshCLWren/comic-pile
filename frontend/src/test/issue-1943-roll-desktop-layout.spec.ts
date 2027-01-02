@@ -250,8 +250,9 @@ async function enterRatingView(
   await installRatingRoutes(page, state)
   await gotoRollPage(page)
   await page.locator('#main-die-3d').click()
-  // #6045: the die roll opens the rating view directly; the retired inline
-  // candidate board is no longer an intermediate step.
+  // The roll opens as an offer; the reading layout under test follows
+  // "Read it" (#7772).
+  await page.getByTestId('read-offer').click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20000 })
   await expect(page.getByTestId('comic-header-title')).toContainText(title)
   await expect(page.getByTestId('rating-actions')).toBeVisible()

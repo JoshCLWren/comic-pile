@@ -44,8 +44,8 @@ test.describe('Roll primary-action hierarchy (#2197, #5981)', () => {
     const pick = rollMoreActionsTrigger(page)
     await expect(pick).toBeVisible()
     const pickBg = await computedBackground(page, '[data-testid="roll-header-overflow"]')
-    const dieBg = await computedBackground(page, '#main-die-3d')
-    expect(pickBg).not.toBe(dieBg)
+    // Demoted: the menu trigger carries no solid fill beside the die.
+    expect(pickBg).toBe('rgba(0, 0, 0, 0)')
 
     const dieOpacity = await die.evaluate((el) => Number(getComputedStyle(el).opacity))
     expect(dieOpacity).toBeGreaterThan(0.85)
@@ -65,8 +65,16 @@ test.describe('Roll primary-action hierarchy (#2197, #5981)', () => {
 
     const die = page.locator('#main-die-3d')
     await expect(die).toBeEnabled()
+    // Hold the offer so the rolling state stays on screen long enough to read.
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    await page.route('**/api/v2/roll/offer', async (route) => {
+      await held
+      await route.fallback()
+    })
     await die.click()
     await expect(die).toBeDisabled({ timeout: 3000 })
+    release()
     await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })

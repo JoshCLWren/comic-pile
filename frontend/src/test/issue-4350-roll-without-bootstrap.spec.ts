@@ -156,6 +156,8 @@ test('Roll, read/rate, next Roll and cancel/reload never reach the retired opera
   const rating = page.locator('.roll-rate-stage')
   await expect(rating).toBeVisible()
   expect(server.offers()).toBe(1)
+  // The offer comes first: reading controls appear after "Read it" (#7772).
+  await page.getByTestId('read-offer').click()
 
   // Read/rate: the commit marks the exact issue read and closes the view.
   await rating.getByRole('button', { name: /Mark read & save/i }).click()
@@ -165,6 +167,7 @@ test('Roll, read/rate, next Roll and cancel/reload never reach the retired opera
   await die.click()
   await expect(rating).toBeVisible()
   expect(server.offers()).toBe(2)
+  await page.getByTestId('read-offer').click()
 
   // Cancel is browser-local; a reload must not resurrect the cancelled offer.
   await page.getByRole('button', { name: 'Cancel roll', exact: true }).click()

@@ -47,6 +47,13 @@ async function mockRustRollReadApi(page: Page): Promise<void> {
     if (path === '/api/v2/creators/showcase') {
       return route.fulfill({ json: { scenes: [], fallback: { issues: [] }, seed: 0, next_page_token: null } })
     }
+    // Roll reads these as objects; an array from the catch-all crashes the page.
+    if (path === '/api/v2/roll/die-state') {
+      return route.fulfill({ json: { die: 6, default_die: 6, ladder: [4, 6, 8, 10, 12, 20], last_roll: null } })
+    }
+    if (path === '/api/v2/roll/eligible-issue-ids') {
+      return route.fulfill({ json: { die: 6, thread_ids: [], issue_ids: [], eligible_pool_size: 0 } })
+    }
     return route.fulfill({ json: [] })
   })
 }

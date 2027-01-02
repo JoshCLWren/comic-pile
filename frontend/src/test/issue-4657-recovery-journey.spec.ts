@@ -329,6 +329,9 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
 
   await page.goto('/queue')
   await waitForQueueReady(page)
+  // Queue rows are short; the indicator sits in the expanded details (#7827).
+  const showDetails = page.getByRole('button', { name: `Show details for ${SYNTHETIC_SERIES}` })
+  await showDetails.click()
   const indicator = page.getByTestId('queue-mapping-health-indicator')
   await expect(indicator).toContainText('0 of 2 matched')
   const mapSeries = indicator.getByTestId('queue-map-series-btn')
@@ -372,6 +375,7 @@ test('#4657 a safe sibling mapping preview commits only the reviewed exact match
   // Back on the originating surface the indicator reports the mapped series.
   await page.reload()
   await waitForQueueReady(page)
+  await showDetails.click()
   await expect(page.getByTestId('queue-mapping-health-indicator')).toContainText('1 of 2 matched')
 
   // Roll eligibility is derived from the settled boundaries: the mapped thread

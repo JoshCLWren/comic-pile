@@ -46,6 +46,13 @@ test.describe('issue #2492: fresh roll keeps the rating start at the top when re
 
       // Verify that the real app scroller can move. The document itself is
       // intentionally non-scrollable; #root owns the scroll position.
+      // The idle Roll page now fits the viewport, so a spacer stands in for
+      // taller content: without it no stale scroll offset could exist.
+      await page.evaluate(() => {
+        const spacer = document.createElement('div')
+        spacer.style.cssText = 'height: 1200px; flex-shrink: 0'
+        document.querySelector('#root')?.appendChild(spacer)
+      })
       const initialScroll = await readAppScrollState(page)
       expect(initialScroll.rootScrollHeight).toBeGreaterThan(initialScroll.rootClientHeight)
 

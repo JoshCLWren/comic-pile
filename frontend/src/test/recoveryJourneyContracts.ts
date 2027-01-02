@@ -27,7 +27,7 @@ export interface RecoveryIssueCard {
   has_confirmed_identity: boolean
   issue_number_alias: string | null
   provider_issue_number: string | null
-  comicvine_issue_id: number | null
+  comicvine_issue_id: string | null
   cover_image_url: string | null
 }
 

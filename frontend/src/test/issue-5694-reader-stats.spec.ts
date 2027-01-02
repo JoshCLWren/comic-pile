@@ -33,6 +33,11 @@ test.describe('Reader Stats (#5694)', () => {
     await picker.getByRole('combobox', { name: 'Series' }).fill(title)
     await picker.getByRole('option', { name: new RegExp(title) }).click()
     await picker.getByRole('button', { name: 'Open issue card' }).click()
+    // A manual series choice opens the same candidate actions as a die face (#6085).
+    await page
+      .getByTestId('roll-candidate-actions-modal')
+      .getByRole('button', { name: 'Read now' })
+      .click()
     const card = page.getByTestId('direct-read-issue-panel')
     await expect(card).toBeVisible()
 
@@ -167,7 +172,8 @@ for (const viewport of [{ width: 1382, height: 668 }, { width: 390, height: 844 
     expect(ranges).toEqual(['30', '365'])
     expect(requests.length).toBeGreaterThan(0)
     expect(requests.length).toBeLessThanOrEqual(3)
-    expect(requests.every(n => n > 0 && n <= 24)).toBe(true)
+    // The first page asks for the whole wall, up to the server cap (#8126).
+    expect(requests.every(n => n > 0 && n <= 64)).toBe(true)
     expect(showcases).toBe(0)
   })
 }

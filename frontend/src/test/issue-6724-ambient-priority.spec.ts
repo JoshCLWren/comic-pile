@@ -78,7 +78,8 @@ test.describe('ambient priority (#6724)', () => {
       const count = await tiles.count()
       expect(count).toBeGreaterThan(12)
       expect(count).toBeLessThanOrEqual(64)
-      expect(limits.every(limit => limit > 0 && limit <= 24)).toBe(true)
+      // The first page asks for the whole wall, up to the server cap (#8126).
+      expect(limits.every(limit => limit > 0 && limit <= 64)).toBe(true)
       expect(limits.reduce((sum, n) => sum + n, 0)).toBe(count)
       expect(new Set(requested).size).toBe(count)
       await expect(wall.locator('img[loading="lazy"][fetchpriority="low"]')).toHaveCount(count)

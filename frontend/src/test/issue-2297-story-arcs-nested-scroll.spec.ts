@@ -223,7 +223,9 @@ test.describe('issue #2297: story arcs list reflows with the page at tablet port
 
     // Every arc action is reachable through ordinary page scroll: scroll to the
     // bottom and the last card's Add button must be on screen, unclipped.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    // The app scroller is #root, not the document, so let the browser scroll
+    // whichever ancestor holds the card; the claims above rule out nested panes.
+    await lastAddButton.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await expect(lastAddButton).toBeInViewport()
     const lastButtonBox = await lastAddButton.boundingBox()
     expect(lastButtonBox).not.toBeNull()

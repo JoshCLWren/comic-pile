@@ -108,7 +108,9 @@ async function expectBoundedRecovery(page: Page): Promise<void> {
     page
       .getByText(/Still loading/)
       .or(page.getByText('Session Error'))
-      .or(page.getByText('Failed to load activity')),
+      .or(page.getByText('Failed to load activity'))
+      // The progress copy also has a screen-reader announcement.
+      .first(),
   ).toBeVisible()
 }
 

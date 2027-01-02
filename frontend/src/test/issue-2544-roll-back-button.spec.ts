@@ -170,7 +170,7 @@ test.describe('Issue #2544: Roll Page Back Button', () => {
     // additional roll attempt.
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByTestId('rating-view-top')).toBeVisible({ timeout: 20000 })
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
+    // The browser keeps that reading started, so Back skips the offer (#7772).
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     expect(rollPosts).toBe(1)
   })

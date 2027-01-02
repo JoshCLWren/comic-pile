@@ -190,13 +190,16 @@ test.describe('Roll pointer target sizes (#1885)', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
-    const blocking = await createThread(page, { title: 'Blocking Alpha', issues_remaining: 2, total_issues: 2 })
     const blocked = await createThread(page, { title: 'Blocked Beta', issues_remaining: 2, total_issues: 2 })
 
-    // The canonical dependency evaluator never offers a blocked thread. Offer
-    // the thread as the pending Roll first, then seed the dependency so the
-    // edge endpoints render in the rating view.
-    await offerThreadAsPending(page, blocked.id)
+    // The canonical dependency evaluator never offers a blocked thread. Roll it
+    // while it is the only series, so the browser holds it as the pending Roll
+    // (#6493), then seed the dependency so the edge endpoints render.
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await page.locator('#main-die-3d').click()
+    await page.getByTestId('read-offer').click()
+    await expect(page.locator('#rating-input')).toBeVisible()
+    const blocking = await createThread(page, { title: 'Blocking Alpha', issues_remaining: 2, total_issues: 2 })
 
     // Reader-context edges are built from issue-level dependencies.
     const firstIssueId = async (threadId: number): Promise<number> => {
