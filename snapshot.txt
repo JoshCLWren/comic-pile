@@ -1,42 +1,41 @@
-utc: 2027-01-02T07:31:07Z
-uptime: 133.09s load: 0.77 0.43 0.17
-processes: 172
+utc: 2027-01-02T07:31:24Z
+uptime: 149.62s load: 0.68 0.43 0.17
+processes: 174
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1087       10890          50        4398       14894
+Mem:           15982        1346       10630          50        4399       14635
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  43% /
 /dev/root       145G   61G   84G  43% /
 --- top rss (KiB, name only)
-220424 Runner.Worker
-129616 provjobd9714592
-103812 Runner.Listener
-81908 dockerd
+319180 opencode.exe
+221372 Runner.Worker
+141996 provjobd9714592
+104040 Runner.Listener
+90668 opencode
+80912 dockerd
 56040 php-fpm8.5
-51512 containerd
-47024 gh
+46448 containerd
 43664 ExtHandler
 36912 Daemon
 30304 networkd-dispat
 21428 php-fpm8.5
 21428 php-fpm8.5
 18220 systemd-journal
-17352 hosted-compute-
-16788 systemd
+17436 hosted-compute-
 --- top cpu (name only)
- 4.1 Runner.Worker
- 3.8 provjobd9714592
- 1.9 systemd
- 0.7 gh
- 0.7 Runner.Listener
- 0.7 pr/ttyS0
- 0.5 ExtHandler
- 0.3 hv_kvp_daemon
+37.4 opencode.exe
+ 3.6 Runner.Worker
+ 3.4 provjobd9714592
+ 3.3 opencode
+ 1.7 systemd
+ 0.6 Runner.Listener
+ 0.6 pr/ttyS0
+ 0.4 ExtHandler
 --- kernel oom/kill
 --- shutdown/session signals
-2027-01-02T07:29:05+00:00 runnervmtxfie python3[1315]: 2027-01-02T07:29:05.332792Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=eb3fcec5-fbba-4f89-bbda-7212956fb3f6, current=76dac025-5680-43fd-91c7-6abc55f428c8). Resetting timestamp watermark due to reboot.
 2027-01-02T07:29:08+00:00 runnervmtxfie systemd[1]: Stopping docker.service - Docker Application Container Engine...
 2027-01-02T07:29:08+00:00 runnervmtxfie dockerd[1274]: time="2027-01-02T07:29:08.951978143Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
 2027-01-02T07:29:08+00:00 runnervmtxfie dockerd[1274]: time="2027-01-02T07:29:08.952265562Z" level=info msg="Daemon shutdown complete"
