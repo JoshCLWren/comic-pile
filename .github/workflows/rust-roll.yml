@@ -95,7 +95,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
+          # Depth 1 is enough: nothing in this job reads history. build.rs only
+          # needs HEAD, which a shallow checkout provides (rust-lint builds the
+          # same workspace at the default depth).
           persist-credentials: false
       - name: Reject any database-test skip setting
         run: |
@@ -141,12 +143,22 @@ jobs:
           done
       # This database is thrown away with the job, so it does not need to
       # survive a crash. Waiting on disk flushes made single tests take minutes.
-      - name: Turn off crash safety on the throwaway test database
+      # The remaining settings (#8419) spend the runner's CPU on tests instead
+      # of Postgres background work: JIT compilation, autovacuum, checkpoint
+      # cycles and small sorts spilling to disk. They are all reload-level, so
+      # the running service container picks them up without a restart.
+      - name: Tune the throwaway test database for speed
         run: |
           psql "$RUST_ROLL_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
             -c 'ALTER SYSTEM SET fsync = off' \
             -c 'ALTER SYSTEM SET synchronous_commit = off' \
             -c 'ALTER SYSTEM SET full_page_writes = off' \
+            -c 'ALTER SYSTEM SET jit = off' \
+            -c 'ALTER SYSTEM SET autovacuum = off' \
+            -c "ALTER SYSTEM SET work_mem = '32MB'" \
+            -c "ALTER SYSTEM SET effective_cache_size = '6GB'" \
+            -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
+            -c "ALTER SYSTEM SET checkpoint_timeout = '30min'" \
             -c 'SELECT pg_reload_conf()'
       - name: Unit and integration tests
         # Build and run on one machine: no archive to pack, upload or download,
