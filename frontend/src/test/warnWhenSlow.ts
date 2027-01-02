@@ -10,7 +10,7 @@
  * `node frontend/scripts/update-audit-slow-baselines.mjs <playwright-json-report>`).
  */
 import { isNumber } from '../utils/runtimeChecks'
-import baselinesData from './audit-slow-baselines.json'
+import baselinesData from './audit-slow-baselines.json' with { type: 'json' }
 
 export interface SlowAnnotation {
   type: 'slow' | 'audit-timing'
