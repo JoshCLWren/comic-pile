@@ -31,6 +31,25 @@ async fn thread_list_dump_8386() {
             body.to_string().len(),
             keys,
         );
+        // Per-field JSON size of the first thread, to find what inflates.
+        let field_sizes: Vec<(String, usize)> = first
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_string().len()))
+            .collect();
+        eprintln!("#8386-dump {scenario}: field_sizes={:?}", field_sizes);
+        let persistent_size: Vec<(String, usize)> = first
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.to_string().len()))
+            .filter(|(_, len)| *len > 1_000)
+            .collect();
+        eprintln!(
+            "#8386-dump {scenario}: fields_over_1kb={:?}",
+            persistent_size
+        );
         let maintenance_affected = first
             .get("maintenance")
             .and_then(|m| m.get("affected_issues"))
