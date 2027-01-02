@@ -3,6 +3,7 @@ use crate::option_inputs::OptionInputs;
 use serde::{Deserialize, Serialize};
 
 mod edge_build;
+mod edge_order;
 pub(crate) mod recovery_bounds;
 use edge_build::{constraint_edges_bounded, inputs_exceed_graph_budget, EdgeBuildError};
 pub(crate) use recovery_bounds::{
@@ -82,7 +83,7 @@ pub struct Snapshot {
     #[serde(default)]
     pub excluded_issue_ids: BTreeSet<i32>,
 }
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConstraintEdge {
     pub source_issue_id: i32,
     pub target_issue_id: i32,
@@ -93,24 +94,6 @@ pub struct ConstraintEdge {
     /// Internal plumbing only: the Python cycle-error contract has no such field.
     #[serde(skip)]
     pub list_id: Option<i32>,
-}
-impl ConstraintEdge {
-    fn new(a: i32, b: i32, origin: &str) -> Self {
-        Self {
-            source_issue_id: a,
-            target_issue_id: b,
-            origin: origin.into(),
-            prerequisite_origin: None,
-            provenance: vec![],
-            list_id: None,
-        }
-    }
-    fn in_list(a: i32, b: i32, origin: &str, list_id: i32) -> Self {
-        Self {
-            list_id: Some(list_id),
-            ..Self::new(a, b, origin)
-        }
-    }
 }
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
