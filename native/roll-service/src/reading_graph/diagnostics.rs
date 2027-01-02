@@ -582,6 +582,7 @@ pub(super) async fn load(
 
 fn decode<T: DeserializeOwned>(encoded: &str) -> Result<T, ApiError> {
     serde_json::from_str(encoded).map_err(|error| {
+        eprintln!("DECODE ERROR: {error}");
         tracing::error!(%error, "Invalid reading graph projection");
         invalid()
     })
