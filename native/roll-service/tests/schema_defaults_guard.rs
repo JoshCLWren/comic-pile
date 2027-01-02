@@ -9,7 +9,8 @@
 //! `legacy: #<open issue>` for debt owned by an open issue.
 //!
 //! The fixture tests prove each failure mode with a scratch table rolled back
-//! inside one transaction. Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
+//! inside one transaction; issue state is injected, never fetched from GitHub.
+//! Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
 
 #[path = "support/schema_defaults.rs"]
 mod schema_defaults;
@@ -30,7 +31,7 @@ async fn connect(url: &str) -> tokio_postgres::Client {
 
 /// Apply `fixture_sql` and evaluate the catalog in a transaction that is always
 /// rolled back. Existing legacy markers are treated as open unless listed in
-/// `closed_issues`; the live GitHub state is checked by the positive test.
+/// `closed_issues`; real markers are not checked against live GitHub issue state.
 async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<String> {
     fixture_violations_with(fixture_sql, |states| {
         for issue in closed_issues {
@@ -40,7 +41,7 @@ async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<Str
     .await
 }
 
-/// Like [`fixture_violations`], with a caller hook to change the resolved issue
+/// Like [`fixture_violations`], with a caller hook to change the injected issue
 /// states without any network call.
 async fn fixture_violations_with(
     fixture_sql: &str,
@@ -161,12 +162,12 @@ async fn legacy_comment_on_closed_issue_fails_the_guard() {
 }
 
 #[tokio::test]
-async fn unavailable_github_lookup_skips_only_the_closed_issue_rule() {
-    // No network call: every legacy lookup is unavailable. The unmarked jsonb
-    // fixture must still fail R1, and the unavailable lookups must add no
+async fn unknown_issue_state_skips_only_the_closed_issue_rule() {
+    // No network call: every legacy issue state is unknown. The unmarked jsonb
+    // fixture must still fail R1, and unknown states must add no
     // closed-issue or unresolved-state violations.
     let violations = fixture_violations_with(
-        "CREATE TABLE public.schema_guard_unavailable_fixture ( \
+        "CREATE TABLE public.schema_guard_unknown_fixture ( \
              id integer PRIMARY KEY, \
              payload jsonb\
          );",
@@ -179,7 +180,7 @@ async fn unavailable_github_lookup_skips_only_the_closed_issue_rule() {
     .await;
     assert_eq!(violations.len(), 1, "{violations:#?}");
     assert!(
-        violations[0].contains("public.schema_guard_unavailable_fixture.payload")
+        violations[0].contains("public.schema_guard_unknown_fixture.payload")
             && violations[0].contains("R1"),
         "{violations:#?}"
     );

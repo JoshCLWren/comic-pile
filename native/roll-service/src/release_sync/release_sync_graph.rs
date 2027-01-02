@@ -14,6 +14,11 @@ impl Exclusions {
         self.thread_ids.contains(&thread_id) || self.volume_ids.contains(&volume_id)
     }
 
+    /// Only these make an issue identity mapping matter to reading order.
+    pub(super) fn excludes_volumes(&self) -> bool {
+        !self.volume_ids.is_empty()
+    }
+
     pub(super) fn excludes_issue(&self, issue_id: i32, thread_id: i32) -> bool {
         self.issue_ids.contains(&issue_id) || self.thread_ids.contains(&thread_id)
     }
