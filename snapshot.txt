@@ -1,20 +1,20 @@
-utc: 2027-01-02T07:31:40Z
-uptime: 165.99s load: 0.55 0.41 0.17
+utc: 2027-01-02T07:31:56Z
+uptime: 182.34s load: 0.43 0.39 0.17
 processes: 174
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1294       10676          50        4405       14687
+Mem:           15982        1272       10698          50        4406       14709
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  43% /
 /dev/root       145G   61G   84G  43% /
 --- top rss (KiB, name only)
-299376 opencode.exe
-221488 Runner.Worker
-129364 provjobd9714592
-104012 Runner.Listener
-90416 opencode
+298564 opencode.exe
+221460 Runner.Worker
+116600 provjobd9714592
+104084 Runner.Listener
+90520 opencode
 80912 dockerd
 56040 php-fpm8.5
 46448 containerd
@@ -26,14 +26,14 @@ Filesystem      Size  Used Avail Use% Mounted on
 18220 systemd-journal
 16788 systemd
 --- top cpu (name only)
-13.9 opencode.exe
- 3.2 Runner.Worker
- 3.1 provjobd9714592
- 1.5 systemd
- 1.2 opencode
+ 8.3 opencode.exe
+ 2.9 Runner.Worker
+ 2.8 provjobd9714592
+ 1.4 systemd
+ 0.8 opencode
  0.5 Runner.Listener
  0.5 pr/ttyS0
- 0.4 ExtHandler
+ 0.3 hv_kvp_daemon
 --- kernel oom/kill
 --- shutdown/session signals
 2027-01-02T07:29:08+00:00 runnervmtxfie systemd[1]: Stopping docker.service - Docker Application Container Engine...
