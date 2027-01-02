@@ -29,6 +29,13 @@ async fn measure_threads_page_wire_bytes() {
     ] {
         let measured = library.get(path).await;
         let rows = measured.body.get("threads").and_then(|t| t.as_array()).map(|a| a.len()).unwrap_or(usize::MAX);
+        if path == "/api/v2/threads" || path == "/api/v2/threads?sort=title" {
+            if let Some(first) = measured.body.get("threads").and_then(|t| t.as_array()).and_then(|a| a.first()) {
+                let mut sizes: Vec<(String, usize)> = first.as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.to_string().len())).collect();
+                sizes.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+                eprintln!("#8386 fields for {path}: {sizes:?}");
+            }
+        }
         eprintln!(
             "#8386 measure {path}: status={} wire={}B body_rows={} body_bytes={} snapshot_loads={} snapshot_bytes={}",
             measured.status, measured.wire_bytes, rows, measured.body.to_string().len(), measured.snapshot.loads, measured.snapshot.bytes
