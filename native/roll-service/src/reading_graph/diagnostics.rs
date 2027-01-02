@@ -116,45 +116,80 @@ named_issues AS (
                    UNION SELECT source_issue_id FROM evidence
                          WHERE target_issue_id IN (SELECT issue_id FROM reported))
 ),
--- The full 1,600-row inert-evidence report carries repeated origins,
--- classifications, provenances and note prefixes. One string table plus one
--- target id per evidence group keeps that complete report inside the action's
--- wire budget instead of truncating any finding or evidence row.
+-- The full 1,600-row inert-evidence report repeats origins, classifications,
+-- provenances and canonical:rule:/cbl-order: note prefixes. One string table,
+-- numeric note suffixes and one target id per evidence group keep that complete
+-- report inside the action's wire budget instead of truncating any finding or
+-- evidence row.
+note_tails AS (
+    SELECT e.id,
+           CASE WHEN e.note LIKE '{LEGACY_CBL_NOTE_PREFIX}%' THEN 1
+                WHEN e.note LIKE '{backfill}%' THEN 3
+                WHEN e.note LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%' THEN 2
+                ELSE 0 END AS prefix_code,
+           CASE WHEN e.note LIKE '{LEGACY_CBL_NOTE_PREFIX}%' THEN substring(e.note from {cbl_tail})
+                WHEN e.note LIKE '{backfill}%' THEN substring(e.note from {backfill_tail})
+                WHEN e.note LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%' THEN substring(e.note from {canonical_tail})
+                ELSE e.note END AS tail
+    FROM evidence e
+),
 dict AS MATERIALIZED (
     SELECT value, row_number() OVER (ORDER BY value)::int - 1 AS idx
     FROM (
-        SELECT DISTINCT value
-        FROM evidence e,
-             LATERAL (VALUES (e.origin), (e.classification), (e.provenance), (e.note)) AS v(value)
+        SELECT DISTINCT value FROM (
+            SELECT t.tail AS value
+            FROM note_tails t
+            WHERE NOT (t.prefix_code <> 0 AND t.tail ~ '^(0|[1-9][0-9]{{0,17}})$')
+            UNION SELECT e.origin FROM evidence e WHERE e.origin IS NOT NULL
+            UNION SELECT e.classification FROM evidence e WHERE e.classification IS NOT NULL
+            UNION SELECT e.provenance FROM evidence e WHERE e.provenance IS NOT NULL
+        ) v
         WHERE value IS NOT NULL
     ) d
+),
+note_parts AS MATERIALIZED (
+    SELECT t.id,
+           CASE WHEN t.prefix_code <> 0 AND t.tail ~ '^(0|[1-9][0-9]{{0,17}})$'
+                THEN t.prefix_code ELSE 0 END AS prefix_code,
+           CASE WHEN t.prefix_code <> 0 AND t.tail ~ '^(0|[1-9][0-9]{{0,17}})$'
+                THEN t.tail::bigint ELSE NULL END AS suffix,
+           dn.idx + 1 AS fallback_idx
+    FROM note_tails t
+    LEFT JOIN dict dn ON dn.value =
+        CASE WHEN t.prefix_code <> 0 AND t.tail ~ '^(0|[1-9][0-9]{{0,17}})$'
+             THEN NULL ELSE t.tail END
 ),
 encoded_evidence AS MATERIALIZED (
     SELECT e.id, e.source_issue_id, e.target_issue_id, e.source_owned,
            COALESCE(do_.idx + 1, 0) AS origin_idx,
            COALESCE(dc.idx + 1, 0) AS classification_idx,
            COALESCE(dp.idx + 1, 0) AS provenance_idx,
-           COALESCE(dn.idx + 1, 0) AS note_idx
+           np.prefix_code,
+           COALESCE(np.suffix, np.fallback_idx::bigint, 0) AS note_value
     FROM evidence e
     LEFT JOIN dict do_ ON do_.value = e.origin
     LEFT JOIN dict dc ON dc.value = e.classification
     LEFT JOIN dict dp ON dp.value = e.provenance
-    LEFT JOIN dict dn ON dn.value = e.note
+    JOIN note_parts np ON np.id = e.id
 ),
 grouped_evidence AS (
     SELECT target_issue_id,
-           jsonb_agg(jsonb_build_array(id, source_issue_id, origin_idx,
-                    classification_idx, provenance_idx, note_idx, source_owned)
-                    ORDER BY id) AS rows
+           '[' || string_agg('[' ||
+                    id || ',' || source_issue_id || ',' ||
+                    origin_idx || ',' || classification_idx || ',' ||
+                    provenance_idx || ',' || prefix_code || ',' ||
+                    note_value || ',' ||
+                    CASE WHEN source_owned THEN 'true' ELSE 'false' END ||
+                    ']', ',' ORDER BY id) || ']' AS rows
     FROM encoded_evidence
     GROUP BY target_issue_id
 )
 SELECT jsonb_build_object(
     'strings', COALESCE((SELECT jsonb_agg(value ORDER BY idx) FROM dict), '[]'::jsonb),
-    'evidence', COALESCE((
-        SELECT jsonb_agg(jsonb_build_array(target_issue_id, rows) ORDER BY target_issue_id)
+    'evidence', '[' || COALESCE((
+        SELECT string_agg('[' || target_issue_id || ',' || rows || ']', ',' ORDER BY target_issue_id)
         FROM grouped_evidence
-    ), '[]'::jsonb),
+    ), '') || ']',
     'issues', COALESCE((SELECT jsonb_agg(jsonb_build_array(id, thread_id, issue_number, status))
                         FROM named_issues), '[]'::jsonb),
     'threads', COALESCE((SELECT jsonb_agg(jsonb_build_array(t.id, t.status, t.title))
@@ -179,14 +214,20 @@ SELECT jsonb_build_object(
             legacy = legacy_ctes(),
             findings = MAX_REPORTED_FINDINGS,
             per_finding = MAX_EVIDENCE_PER_FINDING,
+            backfill = format!("{LEGACY_CANONICAL_NOTE_PREFIX}backfill:"),
+            cbl_tail = LEGACY_CBL_NOTE_PREFIX.len() + 1,
+            canonical_tail = LEGACY_CANONICAL_NOTE_PREFIX.len() + 1,
+            backfill_tail = LEGACY_CANONICAL_NOTE_PREFIX.len() + "backfill:".len() + 1,
         )
     })
 }
 
 /// One inert row inside its target group: `[id, source, origin_idx,
-/// classification_idx, provenance_idx, note_idx, source_owned]`. A zero index
-/// is SQL NULL; any other index is 1-based into `Detail::strings`.
-type EncodedEvidenceRow = (i32, i32, usize, usize, usize, usize, bool);
+/// classification_idx, provenance_idx, note_prefix_code, note_value,
+/// source_owned]`. Zero string indices are SQL NULL; any other index is
+/// 1-based into `Detail::strings`. A nonzero `note_prefix_code` carries a
+/// numeric note suffix in `note_value` instead of a full string.
+type EncodedEvidenceRow = (i32, i32, usize, usize, usize, usize, i64, bool);
 
 /// All reported inert rows for one target frontier.
 type EncodedEvidenceGroup = (i32, Vec<EncodedEvidenceRow>);
@@ -205,9 +246,31 @@ fn evidence_rows(
             .map(Some)
             .ok_or_else(invalid)
     };
+    let note = |prefix_code: usize, value: i64| -> Result<Option<String>, ApiError> {
+        let prefix = match prefix_code {
+            0 => {
+                return lookup(usize::try_from(value).map_err(|_| invalid())?);
+            }
+            1 => LEGACY_CBL_NOTE_PREFIX,
+            2 => LEGACY_CANONICAL_NOTE_PREFIX,
+            3 => "canonical:rule-backfill:",
+            _ => return Err(invalid()),
+        };
+        Ok(Some(format!("{prefix}{value}")))
+    };
     let mut rows = Vec::new();
     for (target, group) in groups {
-        for (id, source, origin, classification, provenance, note, source_owned) in group {
+        for (
+            id,
+            source,
+            origin,
+            classification,
+            provenance,
+            prefix_code,
+            note_value,
+            source_owned,
+        ) in group
+        {
             rows.push(LegacyDependencyRow {
                 id,
                 source_issue_id: source,
@@ -215,7 +278,7 @@ fn evidence_rows(
                 origin: lookup(origin)?,
                 classification: lookup(classification)?,
                 provenance: lookup(provenance)?,
-                note: lookup(note)?,
+                note: note(prefix_code, note_value)?,
                 source_owned,
             });
         }
@@ -433,9 +496,7 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
         .query_one(graph_statement(), &[&user_id])
         .await
         .map_err(db::query_error)?;
-    let snapshot_text = db::snapshot_cost::read_projection(&row)?;
-    eprintln!("GRAPH_STATEMENT_BYTES={}", snapshot_text.len());
-    let snapshot = decode(&snapshot_text)?;
+    let snapshot = decode(&db::snapshot_cost::read_projection(&row)?)?;
     let inputs = assemble_compact(snapshot)?;
     if !inputs.unresolved.is_empty() {
         return Ok(invalid_response(&inputs));
@@ -467,10 +528,7 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
         )
         .await
         .map_err(db::query_error)?;
-    let detail_text = db::snapshot_cost::read_projection(&row)?;
-    eprintln!("DETAIL_STATEMENT_BYTES={}", detail_text.len());
-    std::fs::write("/tmp/opencode/rust_detail.json", &detail_text).ok();
-    let detail: Detail = decode(&detail_text)?;
+    let detail: Detail = decode(&db::snapshot_cost::read_projection(&row)?)?;
 
     // Cycle messages quote series and list names, so judge a broken graph
     // again with the names in place.
