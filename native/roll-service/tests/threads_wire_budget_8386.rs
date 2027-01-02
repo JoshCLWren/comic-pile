@@ -135,6 +135,8 @@ async fn thread_pages_stay_within_the_wire_budget_on_the_1000_series_fixture() {
         ("/api/v2/threads?browse=unmapped", "unmapped page"),
         ("/api/v2/threads?browse=missing_cover", "missing-cover page"),
         ("/api/v2/threads?collection=completed", "completed page"),
+        ("/api/v2/threads?collection=stale", "stale page"),
+        ("/api/v2/threads?collection=excluded", "excluded page"),
     ] {
         let measured = library.get(path).await;
         assert_eq!(measured.status, StatusCode::OK, "{path}: {:?}", measured.body);
