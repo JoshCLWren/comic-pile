@@ -9,6 +9,7 @@ import { clearSessionHint, getCookieValue, hasSessionHint } from './authCookies'
 import type { HttpClient, ApiRequestConfig } from './httpClient'
 import { setDefaultHttpClient } from './httpClient'
 import { API_REQUEST_TIMEOUT_MS } from './apiRequestTimeout'
+import { removeStoredReaderCache } from './readerCacheStorage'
 
 export interface ApiClient extends Omit<AxiosInstance, 'request' | 'get' | 'delete' | 'head' | 'post' | 'put' | 'patch'> {
   request<T = unknown, D = unknown>(config: ApiRequestConfig<D>): Promise<T>
@@ -75,6 +76,7 @@ function writeStoredAccessToken(token: string | null): void {
     localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token)
   } else {
     localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
+    removeStoredReaderCache()
   }
 }
 
