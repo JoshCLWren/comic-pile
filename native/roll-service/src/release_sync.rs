@@ -395,17 +395,19 @@ async fn upsert_external_issue_identity(
     Ok(created.get(0))
 }
 
-/// The stored ComicVine issue, and whether the roster row would leave it as is.
+/// The stored ComicVine issue, whether the roster row would leave it as is,
+/// and whether the stored identity already carries volume evidence.
 async fn stored_issue_identity(
     tx: &tokio_postgres::Transaction<'_>,
     external_id: &str,
     external_url: Option<&str>,
     metadata: &Value,
-) -> Result<Option<(i32, bool)>, ApiError> {
+) -> Result<(Option<(i32, bool)>, bool), ApiError> {
     let row = tx
         .query_opt(
             "SELECT id, \
-                    old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2) \
+                    old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2), \
+                    (COALESCE(old->>'volume_id', '') <> '') OR (old->'volume'->>'id' IS NOT NULL) \
              FROM (SELECT id, external_url, COALESCE(metadata_json::jsonb, '{}'::jsonb) AS old \
                    FROM external_identities \
                    WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1 \
@@ -414,7 +416,23 @@ async fn stored_issue_identity(
         )
         .await
         .map_err(db::query_error)?;
-    Ok(row.map(|row| (row.get(0), row.get(1))))
+    Ok(match row {
+        Some(row) => (Some((row.get(0), row.get(1))), row.get(2)),
+        None => (None, false),
+    })
+}
+
+/// Whether issue metadata carries the volume evidence that can make a
+/// collection exclusion block a thread.
+fn metadata_has_volume_evidence(metadata: &Value) -> bool {
+    metadata
+        .get("volume_id")
+        .and_then(Value::as_str)
+        .is_some_and(|value| !value.is_empty())
+        || metadata
+            .get("volume")
+            .and_then(|volume| volume.get("id"))
+            .is_some_and(|id| !id.is_null())
 }
 
 /// Reading-order check state for one source (#7800). `eager` sources load the
@@ -1353,16 +1371,24 @@ async fn sync_released_issues_for_user_until(
                             // never created or extended here.
                             let ext_url = external_url_from_row(row, &issue_id_str);
                             let metadata = issue_metadata_from_row(row);
-                            let stored = stored_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
+                            let (stored, old_has_volume) =
+                                stored_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
                             // Mapping-only changes (roster metadata, identity
                             // links) do not alter reading order, so they must
-                            // not trigger a library/graph load (#7800).
+                            // not trigger a library/graph load (#7800). But
+                            // adopting an identity that carries volume evidence
+                            // can introduce a collection exclusion and change
+                            // the blocked flag; refresh that derived state
+                            // without loading the full library.
                             let identity_id = match stored {
                                 Some((id, true)) => id,
                                 _ => upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?,
                             };
                             if existing_by_identity.is_none() {
                                 ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
+                                if old_has_volume || metadata_has_volume_evidence(&metadata) {
+                                    crate::issue_service::refresh_blocked_threads(&tx, user_id).await?;
+                                }
                             }
                             match store_date {
                                 None => {

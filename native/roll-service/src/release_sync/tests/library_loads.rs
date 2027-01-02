@@ -317,11 +317,11 @@ async fn an_unrelated_historical_cycle_does_not_reject_a_clean_change() {
     rosters["3874"]
         .as_array_mut()
         .expect("roster")
-        .push(serde_json::json!({"id": "9004", "issue_number": "3", "store_date": "2024-01-03"}));
+        .push(serde_json::json!({"id": "9004", "issue_number": "4", "store_date": "2024-01-04"}));
     let (report, cost) = run(&state, rosters).await;
 
     assert_eq!(report.failed_sources, 0, "{:?}", report.failures);
-    assert_eq!(report.created_issues, 2);
+    assert_eq!(report.created_issues, 3);
     // First series: before and around the new issues. Second series is
     // unchanged and, despite its historical cycle, loads nothing.
     assert_eq!(cost.queries, 2);
