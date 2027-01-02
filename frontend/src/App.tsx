@@ -3,6 +3,7 @@ import type { ComponentType, ReactNode } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { queryClient } from './query/queryClient'
+import { initialAuthState, reconcileRestoredReader, useReaderCacheOwner } from './query/readerCachePersistence'
 import { clearSessionCache, resumeQueriesAfterOutage } from './query/cacheEffects'
 import { clearRollPendingSelectionsOnSignIn } from './state/rollPendingSelection'
 import { clearCoverImageCache } from './utils/coverImageSource'
@@ -87,14 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
   const sessionGeneration = useRef(0)
   const authChannelRef = useRef<BroadcastChannel | null>(null)
-  const [authState, setAuthState] = useState<AuthState>({
-    status: 'checking',
-    isLoading: true,
-    user: null,
-    error: null,
-    retryCount: 0,
-    lastRetryAt: null,
-  })
+  const [authState, setAuthState] = useState<AuthState>(() => initialAuthState(PUBLIC_AUTH_PATHS.has(window.location.pathname)))
+  useReaderCacheOwner(authState)
   const recoveryPromise = useRef<Promise<void> | null>(null)
   // Bootstrap retry bookkeeping is deliberately synchronous. React may defer a
   // state updater, so the attempt ordinal that schedules the next timer must
@@ -196,6 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // generation: a retry scheduled by an older attempt must never fire
           // against the now-healthy session.
           resetBootstrapRetry()
+          reconcileRestoredReader(client, response)
           setAuthState(prev => ({
             ...prev,
             status: 'authenticated',
@@ -229,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       recoveryPromise.current = attempt
       return attempt
-    }, [markDefinitivelyUnauthenticated, resetBootstrapRetry])
+    }, [client, markDefinitivelyUnauthenticated, resetBootstrapRetry])
 
   const retryAuth = useCallback(() => {
     // Manual recovery takes over from the automatic budget before touching the
