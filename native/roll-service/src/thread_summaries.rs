@@ -86,7 +86,7 @@ fn normalize_thread_ids(ids: Vec<i32>) -> Result<Vec<i32>, ApiError> {
 
 /// Set-based summary statement. The cover selection mirrors
 /// `threads_maintenance`: each issue first takes its confirmed ComicVine
-/// mapping by confidence/updated_at/id, then the thread takes the next
+/// mapping by [`crate::mapping_election`], then the thread takes the next
 /// unread issue's cover, falling back to the first covered issue by
 /// position. Owner scoping (`user_id = $1`) is part of the requested CTE,
 /// so foreign IDs resolve to no row rather than another reader's summary.
@@ -110,7 +110,7 @@ issue_cover AS (
        AND ei.entity_type = 'issue'
        AND ei.provider = 'comicvine'
     {typed_cover_join}
-    ORDER BY i.id, m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC
+    ORDER BY i.id, {election}
 ),
 series_cover AS (
     SELECT DISTINCT ON (ic.thread_id) ic.thread_id, ic.cover_url
@@ -130,6 +130,7 @@ LEFT JOIN series_cover cov ON cov.thread_id = p.id
         "{cover_url_expr}",
         &crate::threads_maintenance::cover_url_expression(),
     )
+    .replace("{election}", &crate::mapping_election::order_by("m"))
     .replace(
         "{typed_cover_join}",
         crate::threads_maintenance::TYPED_COVER_JOIN,
@@ -247,7 +248,7 @@ mod tests {
         let sql = thread_summaries_sql();
         assert!(sql.contains("WHERE t.user_id = $1 AND t.id = ANY($2::int[])"));
         assert!(sql.contains("SELECT DISTINCT ON (i.id)"));
-        assert!(sql.contains("m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC"));
+        assert!(sql.contains("ORDER BY i.id, m.confidence DESC NULLS LAST, m.external_identity_id"));
         assert!(sql.contains("COALESCE(ic.issue_id = p.next_unread_issue_id, false) DESC"));
         assert!(sql.contains("ic.position"));
         assert!(!sql.contains("{cover_url_expr}"));
