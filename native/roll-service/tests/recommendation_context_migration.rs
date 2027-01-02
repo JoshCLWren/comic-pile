@@ -386,7 +386,8 @@ async fn release_one_backfills_and_round_trips_typed_context() {
     assert!(rebuilt["selected_candidate"]["effort_confidence"].is_f64());
 
     // Deleting the subject threads must not break the archived row. Archived
-    // candidate ids are foreign keys (#8401), so only the dead links are nulled.
+    // candidate ids (#8401) and selected-candidate ids (#8400) are foreign keys,
+    // so only the dead links are nulled.
     conn.execute("DELETE FROM threads WHERE id = $1", &[&thread_ids[0]])
         .await
         .unwrap();
@@ -406,6 +407,7 @@ async fn release_one_backfills_and_round_trips_typed_context() {
         .get(0);
     let row2: serde_json::Value = serde_json::from_str(&row_json2).unwrap();
     let mut unlinked = original.clone();
+    unlinked["selected_candidate"]["thread_id"] = serde_json::Value::Null;
     for weight in unlinked["candidate_weights"]
         .as_array_mut()
         .expect("candidate weights")

@@ -61,3 +61,24 @@ CREATE INDEX ix_reader_history_event_recommendation_contexts_sc_issue_id
 -- Step 8: Remove legacy comments
 COMMENT ON COLUMN public.reader_history_event_recommendation_contexts.sc_thread_id IS NULL;
 COMMENT ON COLUMN public.reader_history_event_recommendation_contexts.sc_issue_id IS NULL;
+-- The archive writer copies sc_thread_id/sc_issue_id as it finds them. While a
+-- thread or issue delete cascades, the live rows still point at the deleted
+-- subject. Without this the foreign keys reject the copy and the archive writer
+-- skips the whole archived event. Keep each link only while its target exists.
+CREATE OR REPLACE FUNCTION public.reader_history_rec_ctx_sc_link()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $fn$
+BEGIN
+    NEW.sc_thread_id := (SELECT t.id FROM public.threads t WHERE t.id = NEW.sc_thread_id);
+    NEW.sc_issue_id := (SELECT i.id FROM public.issues i WHERE i.id = NEW.sc_issue_id);
+    RETURN NEW;
+END
+$fn$;
+
+DROP TRIGGER IF EXISTS tr_reader_history_rec_ctx_sc_link
+    ON public.reader_history_event_recommendation_contexts;
+CREATE TRIGGER tr_reader_history_rec_ctx_sc_link
+    BEFORE INSERT ON public.reader_history_event_recommendation_contexts
+    FOR EACH ROW EXECUTE FUNCTION public.reader_history_rec_ctx_sc_link();
