@@ -1,0 +1,46 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Scratch dump for #8386: inspect what thread-list bodies contain.
+
+#[path = "support/snapshot_loads.rs"]
+mod snapshot_loads;
+
+use axum::http::StatusCode;
+use snapshot_loads::Library;
+
+#[tokio::test]
+async fn thread_list_dump_8386() {
+    let library = Library::start_counted().await;
+    let warmup = library.get("/api/v2/threads?page_size=50").await;
+    assert_eq!(warmup.status, StatusCode::OK, "{:?}", warmup.body);
+
+    for scenario in [
+        "/api/v2/threads?page_size=50",
+        "/api/v2/threads?sort=created&page_size=50",
+    ] {
+        let measured = library.get(scenario).await;
+        assert_eq!(measured.status, StatusCode::OK, "{:?}", measured.body);
+        let body = &measured.body;
+        let threads = body["threads"].as_array().expect("threads");
+        let first = &threads[0];
+        let mut keys: Vec<&str> = first.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort();
+        eprintln!(
+            "#8386-dump {scenario}: threads={} wire={} body_len={} first_keys={:?}",
+            threads.len(),
+            measured.wire_bytes,
+            body.to_string().len(),
+            keys,
+        );
+        eprintln!(
+            "#8386-dump {scenario}: first thread id={} upcoming={} maintenance_affected={} tags={}",
+            first["id"],
+            first.get("upcoming").map(|v| v.to_string()).unwrap_or_default(),
+            first["maintenance"].as_ref().map(|m| m["affected_issues"].to_string()).unwrap_or_default(),
+            first["tags"].to_string(),
+        );
+        // Total bytes of raw per-thread JSON alone.
+        let threads_len: usize = threads.iter().map(|t| t.to_string().len()).sum();
+        eprintln!("#8386-dump {scenario}: sum of thread JSON bytes = {threads_len}");
+        assert_eq!(threads.len(), 50);
+    }
+}
