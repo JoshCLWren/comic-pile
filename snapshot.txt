@@ -1,38 +1,38 @@
-utc: 2027-01-02T12:55:45Z
-uptime: 950.68s load: 9.77 5.31 2.44
-processes: 189
+utc: 2027-01-02T12:56:02Z
+uptime: 967.66s load: 11.83 6.08 2.76
+processes: 197
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1824         275         204       14430       14157
+Mem:           15982        1814         362         204       14353       14167
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   81G   64G  57% /
-/dev/root       145G   81G   64G  57% /
+/dev/root       145G   84G   62G  58% /
+/dev/root       145G   84G   62G  58% /
 --- top rss (KiB, name only)
-406260 opencode.exe
-192880 Runner.Worker
-154016 postgres
-144224 postgres
-143056 postgres
-133204 postgres
-117880 provjobd1992819
-112576 postgres
+411856 opencode.exe
+193908 Runner.Worker
+154060 postgres
+144296 postgres
+143108 postgres
+137648 postgres
+122092 postgres
+117352 provjobd1992819
+103608 postgres
 97428 Runner.Listener
-92480 postgres
-92032 postgres
-90804 opencode
+90840 opencode
 85472 dockerd
 55916 php-fpm8.5
-49084 suite_5-8be4bc2
+47948 containerd
+45568 ExtHandler
 --- top cpu (name only)
-65.9 suite_5-8be4bc2
-53.8 suite_5-8be4bc2
-27.2 suite_5-8be4bc2
-24.3 suite_5-8be4bc2
-22.5 suite_5-8be4bc2
-20.0 suite_5-8be4bc2
-18.1 postgres
-16.6 suite_5-8be4bc2
+17.6 postgres
+12.7 suite_7-6d5b88e
+12.5 suite_7-6d5b88e
+12.3 suite_7-6d5b88e
+12.2 suite_7-6d5b88e
+12.3 suite_7-6d5b88e
+11.5 suite_7-6d5b88e
+11.5 suite_7-6d5b88e
 --- kernel oom/kill
 --- shutdown/session signals
