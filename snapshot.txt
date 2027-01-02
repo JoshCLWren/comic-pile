@@ -1,40 +1,38 @@
-utc: 2027-01-02T05:37:16Z
-uptime: 312.82s load: 0.62 0.78 0.39
-processes: 186
+utc: 2027-01-02T05:37:33Z
+uptime: 329.50s load: 0.55 0.75 0.39
+processes: 182
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1282       10659          51        4436       14700
+Mem:           15983         983       10959          51        4437       14999
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  43% /
 /dev/root       145G   61G   84G  43% /
 --- top rss (KiB, name only)
-387396 opencode.exe
-151312 Runner.Worker
-119000 provjobd2516319
-103724 Runner.Listener
-90272 opencode
-80100 dockerd
+151520 Runner.Worker
+119248 provjobd2516319
+106332 Runner.Listener
+80224 dockerd
 56244 php-fpm8.5
 46980 containerd
-43620 ExtHandler
+43796 ExtHandler
+42056 gh
 36812 Daemon
 29860 networkd-dispat
 21460 php-fpm8.5
 21460 php-fpm8.5
-18060 systemd-journal
+18096 systemd-journal
 17108 systemd
+16412 hosted-compute-
 --- top cpu (name only)
- 7.0 opencode.exe
- 5.5 provjobd2516319
- 2.7 Runner.Worker
- 1.7 hv_kvp_daemon
+33.3 gh
+ 5.2 provjobd2516319
+ 2.6 Runner.Worker
+ 1.6 hv_kvp_daemon
  1.2 systemd
  0.5 Runner.Listener
- 0.4 opencode
  0.2 pr/ttyS0
+ 0.2 ExtHandler
 --- kernel oom/kill
 --- shutdown/session signals
-2027-01-02T05:32:20+00:00 runnervmtxfie systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
-2027-01-02T05:32:20+00:00 runnervmtxfie hosted-compute-agent[2635]: {"level":"INFO","ts":1798867940.7544138,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
