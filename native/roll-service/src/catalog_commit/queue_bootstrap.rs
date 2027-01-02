@@ -51,6 +51,7 @@ pub(super) async fn build_queue_bootstrap_plan_db(
     // the reader explicitly selected this volume, so the plan stays reviewable
     // but never pre-selects rows (see `mismatch_evidence`).
     let titles_match = volume_identity_matches(&thread_title, volume_title);
+    // metadata-json-archive-read: the queue bootstrap preview reads each mapped issue's archive title (#7584 catalog path)
     let db_rows = conn
         .query(
             "SELECT i.id, i.issue_number, i.thread_id, t.title, m.status,
