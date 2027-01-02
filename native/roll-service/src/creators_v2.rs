@@ -23,6 +23,10 @@ mod aggregates;
 mod creator_credits;
 mod creators_v2_identity;
 mod detail;
+mod detail_load;
+#[cfg(test)]
+mod detail_reference;
+mod detail_sql;
 mod discovery;
 mod discovery_loader;
 mod discovery_ranking;
@@ -46,7 +50,9 @@ mod types_views;
 
 use aggregates::*;
 use detail::*;
-
+use detail_load::*;
+#[cfg(test)]
+use detail_reference::*;
 use drilldown::*;
 use drilldown_coverage::*;
 use drilldown_ratings::*;

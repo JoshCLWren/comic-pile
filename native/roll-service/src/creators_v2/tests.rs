@@ -3,6 +3,7 @@ use chrono::TimeZone;
 use serde_json::Value;
 
 mod dedupe_rows;
+mod detail_parity;
 mod discovery_parity;
 mod discovery_ranking_parity;
 mod index_path;
