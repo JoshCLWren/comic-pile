@@ -1,0 +1,21 @@
+{
+  "family": "library-version",
+  "owned_path_patterns": [
+    "^/api/v2/libraryVersion$"
+  ],
+  "defaults": {
+    "runtime": "native-rust",
+    "status": "target",
+    "owning_issue": 8403,
+    "consumers": []
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/libraryVersion",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/libraryVersion$"
+    }
+  ]
+}
