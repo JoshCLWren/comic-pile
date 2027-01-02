@@ -163,7 +163,10 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     drop(conn);
 
     // Cold first read: measured and reported separately, never a silent zero.
+    let phase_start = std::time::Instant::now();
+    eprintln!("#8381-timing: cold request starting");
     let cold = library.get(PATH).await;
+    eprintln!("#8381-timing: cold request done in {:?}", phase_start.elapsed());
     assert_eq!(cold.status, StatusCode::OK, "{:?}", cold.body);
     assert!(
         cold.wire_bytes > 0,
