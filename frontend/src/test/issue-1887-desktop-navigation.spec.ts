@@ -33,7 +33,7 @@ const DESTINATIONS = [
   'Settings page',
   "What's new page",
   // #6886: the More entry is gone; its destinations sit in the sidebar.
-  'Reading Plans page',
+  // #6958 removed Reading Plans; Reading Lists is the only list destination.
   'Glossary page',
 ]
 

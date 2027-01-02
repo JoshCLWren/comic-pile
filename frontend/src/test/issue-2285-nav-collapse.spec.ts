@@ -3,17 +3,19 @@
  * content width on tablets.
  *
  * The sidebar used to be permanently expanded at the `md` breakpoint, forcing
- * a 288px (`w-72`) column on an 800px tablet viewport. These browser-level
- * checks assert rendered shell geometry at tablet portrait and wide desktop:
- * the default nav width, the main-content reflow on expand/collapse through
- * normal layout flow (never overlay), state survival across authenticated route
- * changes, compact-mode accessibility, and phone-navigation non-regression.
+ * a 288px (`w-72`) column on an 800px tablet viewport. Tablets now keep a fixed
+ * compact rail with no expand control (#6143); desktops expand and collapse.
+ * These browser-level checks assert rendered shell geometry: the default nav
+ * width, the main-content reflow on expand/collapse through normal layout flow
+ * (never overlay), state survival across authenticated route changes,
+ * compact-mode accessibility, and phone-navigation non-regression.
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 
 const TABLET_PORTRAIT = { width: 800, height: 1094 } as const
 const TABLET_PORTRAIT_820 = { width: 820, height: 1180 } as const
+const NARROW_DESKTOP = { width: 1024, height: 768 } as const
 const WIDE_DESKTOP = { width: 1440, height: 900 } as const
 const PHONE = { width: 390, height: 844 } as const
 
@@ -58,6 +60,7 @@ test.describe('Authenticated navigation collapse (#2285)', () => {
       const desktopNav = page.getByRole('navigation', { name: 'Desktop navigation' })
       await expect(desktopNav).toBeVisible()
       await expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
+      await expect(desktopNav.getByRole('button', { name: 'Expand navigation' })).toHaveCount(0)
 
       const geometry = await shellGeometry(page)
       expect(
@@ -84,11 +87,16 @@ test.describe('Authenticated navigation collapse (#2285)', () => {
     authenticatedPage,
   }) => {
     const page = authenticatedPage
-    await page.setViewportSize(TABLET_PORTRAIT)
+    await page.setViewportSize(NARROW_DESKTOP)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
     const desktopNav = page.getByRole('navigation', { name: 'Desktop navigation' })
     await expect(desktopNav).toBeVisible()
+
+    await desktopNav.getByRole('button', { name: 'Collapse navigation' }).click()
+    await expect
+      .poll(async () => (await shellGeometry(page)).navWidth)
+      .toBeLessThanOrEqual(EXPECTED_COLLAPSED_RIGHT + TOLERANCE)
 
     const collapsedGeometry = await shellGeometry(page)
     expect(collapsedGeometry.navPosition).toBe('sticky')
@@ -151,7 +159,8 @@ test.describe('Authenticated navigation collapse (#2285)', () => {
     expect(approx(expandedGeometry.navWidth, EXPECTED_EXPANDED_RIGHT)).toBe(true)
     await expect(desktopNav.getByRole('link', { name: /roll page/i })).toBeVisible()
     await expect(desktopNav.getByRole('link', { name: /my comics page/i })).toBeVisible()
-    await expect(desktopNav.getByRole('group', { name: 'Appearance' })).toBeVisible()
+    // #5980 left one visual identity, so there is no appearance switcher.
+    await expect(desktopNav.getByRole('group', { name: 'Appearance' })).toHaveCount(0)
 
     await desktopNav.getByRole('button', { name: 'Collapse navigation' }).click()
 
@@ -197,11 +206,19 @@ test.describe('Authenticated navigation collapse (#2285)', () => {
     await expect(desktopNav.getByRole('group', { name: /appearance/i })).toHaveCount(0)
     await expect(desktopNav.locator('[data-theme]')).toHaveCount(0)
 
-    const toggle = desktopNav.getByRole('button', { name: 'Expand navigation' })
-    await toggle.focus()
+    await expect(desktopNav.getByRole('img', { name: /^Signed in as / })).toBeVisible()
+    await expect(desktopNav.getByRole('button', { name: 'Expand navigation' })).toHaveCount(0)
+    const logout = desktopNav.getByRole('button', { name: 'Log out' })
+    await logout.focus()
+    await expect(logout).toBeFocused()
+
+    // Desktop keeps the collapse control operable from the keyboard.
+    await page.setViewportSize(NARROW_DESKTOP)
+    await desktopNav.getByRole('button', { name: 'Collapse navigation' }).focus()
     await page.keyboard.press('Enter')
-    await expect(desktopNav.getByRole('button', { name: 'Collapse navigation' }))
-      .toBeVisible()
+    await expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
+    await desktopNav.getByRole('button', { name: 'Expand navigation' }).focus()
+    await page.keyboard.press('Enter')
     await expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
   })
 

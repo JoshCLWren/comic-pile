@@ -108,6 +108,8 @@ async function installMockApi(page: Page) {
       [`GET /api/v2/reading-lists/${LIST_ID}/reader`, reader(list)],
       [`GET /api/v2/reading-lists/${LIST_ID}/abandonments`, { operations: [] }],
       ['POST /api/v2/issues/cards', { items: [] }],
+      ['GET /api/v2/ambientCovers', { items: [], next_page_token: null }],
+      ['GET /api/v2/users/me/preferences', { default_reading_list_mode: 'strict' }],
       ['POST /api/v2/queue-exclusions/status:check', { excluded_thread_ids: [], active_thread_ids: [] }],
       // The editor mounts the New releases section, which reads both of these:
       // an empty object here would crash it on `candidates.length`. The rows

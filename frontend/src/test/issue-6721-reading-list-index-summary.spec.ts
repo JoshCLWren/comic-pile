@@ -162,6 +162,9 @@ async function mockApi(page: Page) {
         })),
       )
     }
+    // The list editor mounts the New releases section, which reads both.
+    if (path.endsWith('/releases/sources/candidates')) return json({ candidates: [] })
+    if (path.endsWith('/releases/sources')) return json([])
     if (path.endsWith('/cblSources')) {
       return json({
         scope: 'folder', folder: '', query: null, breadcrumbs: [], folders: [], items: [],

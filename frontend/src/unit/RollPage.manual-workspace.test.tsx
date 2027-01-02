@@ -284,6 +284,8 @@ describe('Roll manual reading workspace (#8285)', () => {
     // given width is proven in Chromium by issue-6671-rate-back-placement.spec.ts.
     expect(within(manual).getByRole('button', { name: 'Go to My Comics' })).toBeInTheDocument()
     expect(screen.getByTestId('roll-back-to-queue')).toBeInTheDocument()
+    // The manual read still shows its predicted rating, once (#7023).
+    await waitFor(() => expect(within(manual).getByTestId('issue-affinity-panel')).toHaveTextContent('Default estimate'))
   })
 
   it('opens the exact chosen issue rather than a different next-unread issue', async () => {

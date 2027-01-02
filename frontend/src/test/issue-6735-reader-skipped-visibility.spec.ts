@@ -149,6 +149,9 @@ async function mockApis(page: Page) {
         { id: 10, name: 'Fully Skipped List', description: 'Skipped-visibility fixture', mode: 'loose', issue_count: 3, updated_at: '2026-12-12T00:00:00Z' },
       ])
     }
+    // The list editor mounts the New releases section, which reads both.
+    if (path.endsWith('/releases/sources/candidates')) return json({ candidates: [] })
+    if (path.endsWith('/releases/sources')) return json([])
     if (path.endsWith('/sharedDefinition')) {
       // Exact-ID lookup (#6943): these owned lists have no shared definition.
       return json({ definition: null })

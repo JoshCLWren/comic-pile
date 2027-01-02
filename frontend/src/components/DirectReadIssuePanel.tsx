@@ -5,6 +5,7 @@ import { ComicIssueCard, ComicIssueCover, ComicIssueIdentity } from './ComicIssu
 import { ReaderPickerLink } from './ReaderPickerLink'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
+import { IssueAffinityPanel } from '../pages/RollPage/components/IssueAffinityPanel'
 import { TagSection } from './Tags/TagSection'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import IssueOnSaleDateEditor from './IssueOnSaleDateEditor'
@@ -304,6 +305,9 @@ export function DirectReadIssuePanel({
         {issue && !wrongThread && (
           canShowEditor && renderEditor ? renderEditor(issue, card, setEditorBusy) : savedRatingGate
         )}
+        {/* The rating workspace above carries no prediction for a manual read,
+            so this surface keeps showing it (#7023). */}
+        {showPrediction && issue && !wrongThread && <IssueAffinityPanel issueId={issue.id} />}
         {emptyState}
         <div className="border-t border-[var(--theme-border)] pt-3">{picker}</div>
       </section>

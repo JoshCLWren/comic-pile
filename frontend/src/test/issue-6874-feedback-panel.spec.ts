@@ -30,9 +30,11 @@ async function pinAppearance(page: Page, mode: 'light' | 'dark'): Promise<void> 
 }
 
 async function openFeedback(page: Page): Promise<Locator> {
-  const direct = page.getByRole('button', { name: 'Send feedback' }).first()
-  // Below md the feedback entry lives inside the mobile More menu.
-  if (!(await direct.isVisible())) {
+  // Below md the feedback entry lives inside the mobile More menu. Branch on the
+  // viewport, not on an instant visibility probe: the sidebar entry only appears
+  // once the session has finished restoring.
+  const viewport = page.viewportSize()
+  if (viewport && viewport.width < 768) {
     await page.getByRole('button', { name: 'More pages' }).click()
   }
   await page.getByRole('button', { name: 'Send feedback' }).first().click()

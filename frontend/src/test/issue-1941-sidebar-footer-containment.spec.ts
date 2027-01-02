@@ -7,7 +7,8 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
 
-const NARROW_DESKTOP_VIEWPORT = { width: 768, height: 1024 }
+// The narrowest width with an expandable sidebar: tablets keep a fixed compact rail (#6143).
+const NARROW_DESKTOP_VIEWPORT = { width: 1024, height: 768 }
 const MOBILE_VIEWPORT = { width: 390, height: 844 }
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -32,11 +33,8 @@ test.describe('Sidebar footer containment (#1941, #5980)', () => {
     const desktopNav = page.getByRole('navigation', { name: 'Desktop navigation' })
     await expect(desktopNav).toBeVisible()
 
-    const toggle = desktopNav.getByRole('button', { name: 'Expand navigation' })
-    await expect(toggle).toBeVisible()
-    await toggle.click()
     await expect(desktopNav.getByRole('button', { name: 'Collapse navigation' })).toBeVisible()
-    // The rail animates from 4rem to 18rem; measure only after the width settles.
+    // The sidebar width transitions; measure only after it settles at 18rem.
     await expect.poll(async () => (await desktopNav.boundingBox())?.width).toBe(288)
 
     const navBox = await desktopNav.boundingBox()

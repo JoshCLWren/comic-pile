@@ -152,6 +152,9 @@ async function mockReadingListApis(page: Page): Promise<ReadingListApiLog> {
     if (path.endsWith('/globalCblDefinitions')) {
       return json({ definitions: [], next_page_token: null })
     }
+    // The list editor mounts the New releases section, which reads both.
+    if (path.endsWith('/releases/sources/candidates')) return json({ candidates: [] })
+    if (path.endsWith('/releases/sources')) return json([])
     if (path.endsWith('/cblSources')) {
       return json({
         scope: 'folder', folder: '', query: null, breadcrumbs: [], folders: [], items: [],

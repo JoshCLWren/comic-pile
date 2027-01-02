@@ -4,7 +4,7 @@
  * source-file size ratchet.
  */
 import { execFileSync } from 'node:child_process'
-import type { Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { expect } from './fixtures'
 import { getAuthToken } from './helpers'
 
@@ -99,6 +99,23 @@ export async function getReadingList(page: Page, listId: number): Promise<Readin
 }
 
 /**
+ * Give the signed-in test reader the ComicVine edit authority that confirming an
+ * exact issue identity requires (#6518). The account is a throwaway row in the
+ * disposable browser-test database.
+ */
+export async function grantComicVineEdit(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+): Promise<void> {
+  const response = await request.get('/api/v2/auth/me', { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: the test reads only id from the response body
+  const { id } = (await response.json()) as { id: number }
+  expect(Number.isSafeInteger(id)).toBe(true)
+  fixtureSql(`UPDATE users SET is_admin = true, can_edit_comicvine = true WHERE id = ${id};`)
+}
+
+/**
  * Confirm the reader's issue as an exact ComicVine issue so a real ingested
  * CBL source resolves to it. Fixture sources live in fixtures/cbl-mirror and
  * are ingested by `cbl_ingest` before the e2e run.
@@ -109,6 +126,7 @@ export async function confirmComicVineIssue(
   comicvineIssueId: number,
 ): Promise<void> {
   const headers = await authHeaders(page)
+  await grantComicVineEdit(page.request, headers)
   const response = await page.request.post(
     `/api/v2/comicvine/issues/${issueId}/identity:confirm`,
     { headers, data: { comicvine_issue_id: comicvineIssueId } },
@@ -216,7 +234,7 @@ function fixtureSql(sql: string): void {
     ?? 'postgresql://postgres:postgres@localhost:5437/comic_pile_test'
   const db = new URL(raw)
   if (!isLoopbackHost(db.hostname) || !['/comic_pile_e2e_regression', '/comic_pile_test'].includes(db.pathname) || db.search) {
-    throw new Error('Thread volume seeding requires the disposable local Chromium database')
+    throw new Error('Database seeding requires the disposable local Chromium database')
   }
   execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', db.href], { input: sql, encoding: 'utf8' })
 }

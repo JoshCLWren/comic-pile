@@ -14,6 +14,7 @@
  */
 import { expect, type APIRequestContext } from '@playwright/test'
 import { test } from './fixtures'
+import { grantComicVineEdit } from './cbl-replace-review.fixtures'
 import {
   apiHeaders,
   installProviderRoutes,
@@ -98,6 +99,7 @@ test.describe.serial('#6666 Queue cover-repair neighbour restore run', () => {
 
     // A confirmed identity with no persisted cover is the one state that
     // offers the exact-ID Refresh cover repair inside the sheet (#6203).
+    await grantComicVineEdit(request, headers)
     const confirmed = await request.post(`/api/v2/comicvine/issues/${middle.issue.id}/identity:confirm`, {
       headers,
       data: { comicvine_issue_id: 6666001 },
