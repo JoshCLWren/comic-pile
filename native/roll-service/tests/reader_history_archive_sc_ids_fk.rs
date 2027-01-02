@@ -33,6 +33,9 @@ macro_rules! params {
     };
 }
 
+#[path = "support/pre_release_two.rs"]
+mod pre_release_two;
+
 async fn setup() -> (
     std::sync::Arc<comicpile_roll_service::AppState>,
     tokio::sync::MutexGuard<'static, ()>,
@@ -277,6 +280,7 @@ async fn deleting_referenced_issue_and_thread_preserves_archive_context_and_null
 #[tokio::test]
 async fn deleting_selected_candidate_thread_still_archives_event_context() {
     let (state, _guard) = setup().await;
+    pre_release_two::restore_release_one_shape().await;
     let conn = db::checkout(&state).await.expect("connection");
 
     let user_id = insert_user(&conn, "rc-sc-cascade").await;
@@ -356,4 +360,5 @@ async fn deleting_selected_candidate_thread_still_archives_event_context() {
         Some("1"),
         "archived context must keep unrelated selected-candidate fields"
     );
+    pre_release_two::return_to_current_shape().await;
 }
