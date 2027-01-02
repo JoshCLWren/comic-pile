@@ -282,42 +282,53 @@ async fn deleting_selected_candidate_thread_still_archives_event_context() {
     let user_id = insert_user(&conn, "rc-sc-cascade").await;
     let thread_id = insert_thread(&conn, user_id, "Cascade Selected Thread").await;
     let issue_id = insert_issue(&conn, thread_id, "1", 1).await;
-    let context = serde_json::json!({
-        "context_version": 2,
-        "selected_candidate": {
-            "thread_id": thread_id,
-            "issue_id": issue_id,
-            "issue_number": "1",
-            "effort_minutes": 11.25,
-            "effort_band": "light",
-            "effort_source": "observed_thread",
-            "effort_confidence": 0.8,
-            "effort_sample_count": 5
-        },
-        "candidate_weights": [
-            {
-                "candidate_id": thread_id,
-                "weight": 0.72,
-                "reasons": ["bandwidth_light_favors_low_effort"],
-                "factors": ["bandwidth_light_favors_low_effort"]
-            }
-        ],
-        "selected_weight": 0.72,
-        "bandwidth": "light",
-        "bandwidth_source": "default",
-        "bandwidth_confidence": 0.0,
-        "random_bypass": false,
-        "balanced_neutrality": false,
-        "algorithm_version": "v1-contextual",
-        "control_mode": "contextual"
-    });
-    exec(
+    let event_id: i32 = one(
         &conn,
         "INSERT INTO events \
-             (type, timestamp, user_id, thread_id, selected_thread_id, issue_id, \
-              recommendation_context) \
-         VALUES ('roll', now(), $1, $2, $2, $3, $4)",
-        params!(user_id, thread_id, issue_id, context),
+             (type, timestamp, user_id, thread_id, selected_thread_id, issue_id) \
+         VALUES ('roll', now(), $1, $2, $2, $3) RETURNING id",
+        params!(user_id, thread_id, issue_id),
+    )
+    .await;
+    exec(
+        &conn,
+        "INSERT INTO public.event_recommendation_contexts \
+             (event_id, context_version, sc_thread_id, sc_issue_id, \
+              sc_has_issue_number, sc_issue_number, \
+              sc_has_effort_minutes, sc_effort_minutes, sc_has_effort_band, sc_effort_band, \
+              sc_has_effort_source, sc_effort_source, sc_has_effort_confidence, sc_effort_confidence, \
+              sc_has_effort_sample_count, sc_effort_sample_count, \
+              has_candidate_weights, candidate_weights_is_null, \
+              has_selected_weight, selected_weight, \
+              has_bandwidth, bandwidth, \
+              has_bandwidth_source, bandwidth_source, \
+              has_bandwidth_confidence, bandwidth_confidence, \
+              has_random_bypass, random_bypass, \
+              has_balanced_neutrality, balanced_neutrality, \
+              has_algorithm_version, algorithm_version, \
+              has_control_mode, control_mode) \
+         VALUES ($1, 2, $2, $3, true, '1', \
+                 true, 11.25, true, 'light', \
+                 true, 'observed_thread', true, 0.8, \
+                 true, 5, \
+                 true, false, \
+                 true, 0.72, \
+                 true, 'light', \
+                 true, 'default', \
+                 true, 0.0, \
+                 true, false, \
+                 true, false, \
+                 true, 'v1-contextual', \
+                 true, 'contextual')",
+        params!(event_id, thread_id, issue_id),
+    )
+    .await;
+    exec(
+        &conn,
+        "INSERT INTO public.event_recommendation_context_candidate_weights \
+             (event_id, position, candidate_id, weight, reasons, factors) \
+         VALUES ($1, 0, $2, 0.72, ARRAY['bandwidth_light_favors_low_effort'], ARRAY['bandwidth_light_favors_low_effort'])",
+        params!(event_id, thread_id),
     )
     .await;
 
