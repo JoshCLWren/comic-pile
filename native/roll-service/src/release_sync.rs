@@ -1451,8 +1451,6 @@ async fn sync_released_issues_for_user_until(
                     // Validate the actual before/after graph: a newly introduced
                     // cycle rejects and rolls back this source, while an unrelated
                     // historical cycle already present does not veto the sync.
-                    // Identity-mapping updates can change volume-exclusion
-                    // evidence even when no issue is created or appended.
                     match crate::reading_graph::write_guard::validate_transition_from(
                         &tx,
                         AuthenticatedUser::from_id(user_id),
