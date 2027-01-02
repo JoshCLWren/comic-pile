@@ -10,7 +10,7 @@ use crate::{
     auth::AuthenticatedUser,
     db,
     dice_mutation::{self, DiceCommand},
-    dice_state, option_inputs, queue,
+    dice_state, queue,
     request_phase::{evaluated, timed, Phase},
     roll_exclusions, ApiError,
 };
@@ -380,14 +380,21 @@ struct RollOfferEffects<'a> {
 /// only consulted to decide where a below-threshold rating seats the series; it
 /// never gates the rating itself (#4453).
 ///
+/// The queue moves capture the pre-action position of every row they change
+/// (#8382), so the undo delta never re-reads the whole queue. The below-threshold
+/// placement reads the compact snapshot (#7785) instead of the whole-library
+/// snapshot: it carries the same evaluator inputs in delta form.
+///
 /// Returns the die after the step, the id of the roll event that offered this
 /// exact issue when one is recorded, and the dice step's event id.
+#[allow(clippy::too_many_arguments)]
 async fn apply_roll_offer_effects(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     effects: &RollOfferEffects<'_>,
     placement_is_manual: bool,
-    placement: &mut Option<option_inputs::OptionInputs>,
+    placement: &mut Option<crate::reading_constraints::ValidatedReadingInputs>,
+    undo_queue_changes: &mut Vec<(i32, i32)>,
 ) -> Result<(i32, Option<i32>, i32), ApiError> {
     // Step the die first: this is the durable dice command, and its returned
     // `die_after` is the die the queue placement below must bound against.
@@ -420,22 +427,33 @@ async fn apply_roll_offer_effects(
     queue::lock_queue(tx, user.id()).await?;
     if effects.remaining == 0 {
         // A finished series leaves the pool behind the rest of the queue.
-        queue::move_to_back(tx, user.id(), effects.thread_id).await?;
+        undo_queue_changes
+            .extend(crate::rating_frontier::move_to_back_capturing(
+                tx,
+                user.id(),
+                effects.thread_id,
+            )
+            .await?);
     } else if effects.rating >= crate::preferences::liked_threshold(tx, user.id()).await? {
         // A rating at or above the reader's liked threshold (#7504) moves the
         // series to the front. The die step above used the same threshold.
-        queue::move_to_rank(tx, user.id(), effects.thread_id, 1).await?;
+        undo_queue_changes
+            .extend(crate::rating_frontier::move_to_rank_capturing(
+                tx,
+                user.id(),
+                effects.thread_id,
+                1,
+            )
+            .await?);
     } else if !placement_is_manual {
         // A below-threshold rating seats the series just beyond the die-sized
         // roll pool, so the next roll does not immediately repeat it. A reader
         // who placed this series by hand keeps that placement (#3638).
         let excluded = effective_roll_exclusions(tx, user).await?;
-        let snapshot = option_inputs::load_inputs_in_transaction(tx, user);
-        let inputs = timed(Phase::Snapshot, snapshot).await?;
-        let eligible = evaluated(|| {
-            eligible_thread_ids(&option_inputs::validated_contained(inputs.clone())?)
-        })?;
-        *placement = Some(inputs);
+        let snapshot = crate::option_inputs::compact::load_contained_in_transaction(tx, user);
+        let validated = timed(Phase::Snapshot, snapshot).await?;
+        let eligible = evaluated(|| eligible_thread_ids(&validated))?;
+        *placement = Some(validated);
         if let Some(rank) = queue::safe_position_rank(
             tx,
             user.id(),
@@ -446,7 +464,14 @@ async fn apply_roll_offer_effects(
         )
         .await?
         {
-            queue::move_to_rank(tx, user.id(), effects.thread_id, rank).await?;
+            undo_queue_changes
+                .extend(crate::rating_frontier::move_to_rank_capturing(
+                    tx,
+                    user.id(),
+                    effects.thread_id,
+                    rank,
+                )
+                .await?);
         }
     }
 
@@ -478,50 +503,20 @@ fn eligible_thread_ids(
     Ok(ids)
 }
 
-/// One owned thread's queue position and derived blocked flag before an action.
-#[derive(Clone, Copy)]
-struct ThreadPreState {
-    queue_position: i32,
-    is_blocked: bool,
-}
-
-/// Capture every owned thread's queue position and derived blocked flag.
-///
-/// Undo restores the queue and blocking changes a rating caused, so the delta
-/// snapshot records only the pre-action values that actually differ afterwards.
-async fn thread_pre_states(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<HashMap<i32, ThreadPreState>, ApiError> {
-    let rows = tx
-        .query(
-            "SELECT id, queue_position, is_blocked FROM threads WHERE user_id=$1",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(rows
-        .into_iter()
-        .map(|row| {
-            (
-                row.get(0),
-                ThreadPreState {
-                    queue_position: row.get(1),
-                    is_blocked: row.get(2),
-                },
-            )
-        })
-        .collect())
-}
-
 /// One rating's bounded pre-action undo payload. Keyed by the rating event and
 /// its owner (#3230); no reading-session identity is captured or consulted.
+///
+/// The queue and blocked deltas are the rows the action's own statements
+/// changed (#8382): the capturing queue moves return each shifted row's
+/// pre-action position, and the blocked refresh returns each flipped row's
+/// stored pre-action flag. Neither delta re-reads the whole library.
 struct RatingSnapshot<'a> {
     event_id: i32,
     thread_id: i32,
     thread_state: Value,
     issue_state: Value,
-    pre_positions: &'a HashMap<i32, ThreadPreState>,
+    queue_changes: &'a [(i32, i32)],
+    blocked_changes: &'a [(i32, bool)],
     pre_die: i32,
 }
 
@@ -531,22 +526,19 @@ struct RatingSnapshot<'a> {
 /// `snapshot_thread_states` call. The payload is the version-two compact delta
 /// the undo service consumes: the rated thread's changed fields, the rated
 /// issue's preimage, and only the queue/blocked rows that actually changed.
+/// The changed rows are the ones the action's own statements captured (#8382).
 async fn insert_rating_snapshot(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     snapshot: RatingSnapshot<'_>,
 ) -> Result<i32, ApiError> {
-    let after = thread_pre_states(tx, user).await?;
     let mut queue_changes = serde_json::Map::new();
+    for (id, pre_position) in snapshot.queue_changes {
+        queue_changes.insert(id.to_string(), json!(pre_position));
+    }
     let mut blocked_changes = serde_json::Map::new();
-    for (id, before) in snapshot.pre_positions {
-        let Some(now) = after.get(id) else { continue };
-        if before.queue_position != now.queue_position {
-            queue_changes.insert(id.to_string(), json!(before.queue_position));
-        }
-        if before.is_blocked != now.is_blocked {
-            blocked_changes.insert(id.to_string(), json!(before.is_blocked));
-        }
+    for (id, pre_blocked) in snapshot.blocked_changes {
+        blocked_changes.insert(id.to_string(), json!(pre_blocked));
     }
 
     let mut states = serde_json::Map::new();
@@ -651,7 +643,7 @@ pub(crate) async fn persist(
             "SELECT t.id, t.queue_position_is_manual,
                     t.issues_remaining, t.last_rating, t.last_activity_at::text,
                     t.total_issues, t.next_unread_issue_id, t.reading_progress,
-                    t.status
+                    t.status, t.queue_position
              FROM threads t
              JOIN issues i ON i.thread_id=t.id
              WHERE i.id=$1 AND t.user_id=$2 FOR UPDATE OF t,i",
@@ -663,6 +655,8 @@ pub(crate) async fn persist(
     .ok_or_else(|| ApiError::NotFound("Issue not found".into()))?;
     let thread_id: i32 = owner.get(0);
     let placement_is_manual: bool = owner.get(1);
+    let owner_status: String = owner.get(8);
+    let owner_queue_position: i32 = owner.get(9);
     let thread_pre_state = json!({
         "issues_remaining": owner.get::<_, i32>(2),
         "last_rating": owner.get::<_, Option<f64>>(3),
@@ -742,7 +736,13 @@ pub(crate) async fn persist(
     // Correction evidence is unconditional and event-keyed (#3230): a direct
     // rating with no active session still writes its undo delta, keyed by
     // user + rating event. No session row is created or consulted here.
-    let pre_positions = thread_pre_states(tx, user).await?;
+    //
+    // The queue/blocked deltas are captured from the statements that change
+    // them (#8382) instead of re-reading every owned thread twice: the queue
+    // moves return each shifted row's pre-action position, and the blocked
+    // refresh returns each flipped row's stored flag.
+    let mut undo_queue_changes: Vec<(i32, i32)> = Vec::new();
+    let undo_blocked_changes: Vec<(i32, bool)>;
     // The undo event records the die the reader saw: the event-derived die
     // (#4352). The legacy session manual die is never consulted; a stale one
     // made undoing a d10 rating restore d12 (#6026).
@@ -854,9 +854,15 @@ pub(crate) async fn persist(
                 remaining,
                 idempotency_key: &request.idempotency_key,
             };
-            let (stepped, offered_by, dice_event_id) =
-                apply_roll_offer_effects(tx, user, &effects, placement_is_manual, &mut placement)
-                    .await?;
+            let (stepped, offered_by, dice_event_id) = apply_roll_offer_effects(
+                tx,
+                user,
+                &effects,
+                placement_is_manual,
+                &mut placement,
+                &mut undo_queue_changes,
+            )
+            .await?;
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
             rating_dice_event_id = Some(dice_event_id);
@@ -887,7 +893,12 @@ pub(crate) async fn persist(
                 rating_dice_event_id = Some(dice.event_id);
             }
             if status_changed && remaining > 0 {
-                // Direct source: existing logic for reactivating completed series
+                // Direct source: existing logic for reactivating completed series.
+                // The move only ever changes this one row, so its pre-action
+                // position comes from the already-locked owner row (#8382).
+                if owner_status == "completed" && owner_queue_position < 1 {
+                    undo_queue_changes.push((thread_id, owner_queue_position));
+                }
                 tx.execute(
                     "UPDATE threads SET queue_position = (
                          SELECT COALESCE(MAX(other.queue_position), 0) + 1
@@ -922,16 +933,30 @@ pub(crate) async fn persist(
             &[&thread_id, &status_changed, &remaining, &next_id, &rating_for_thread],
         ).await.map_err(db::query_error)?;
         placement_blockers = placement
-            .map(|inputs| {
-                evaluated(|| crate::blocked_state::placement_blockers(inputs, thread_id, &updated))
+            .map(|validated| {
+                let inputs = validated.inputs().clone();
+                evaluated(|| {
+                    crate::blocked_state::placement_blockers(inputs, thread_id, &updated)
+                })
             })
             .transpose()?;
     }
 
     if let Some(validated) = placement_blockers {
-        refresh_blocked_from(tx, user.id(), &validated).await?;
+        // The below-threshold placement already loaded the compact snapshot;
+        // project the thread update onto it and refresh from the same inputs
+        // (#7815 read-once shape, #8382 bounded form).
+        undo_blocked_changes =
+            crate::blocked_state::refresh_blocked_from_tracking(tx, user.id(), &validated)
+                .await?;
     } else {
-        refresh_blocked_threads(tx, user.id()).await?;
+        // Every other rating shape refreshes through the bounded frontier walk
+        // (#8382), which falls back to the canonical whole-graph statement for
+        // any shape its proof rejects.
+        undo_blocked_changes =
+            crate::rating_frontier::refresh_blocked_for_rating(tx, user, issue_id)
+                .await?
+                .blocked_flips;
     }
 
     // An already-read issue with a new rating must create correction history.
@@ -1008,7 +1033,8 @@ pub(crate) async fn persist(
             thread_id,
             thread_state: thread_pre_state,
             issue_state,
-            pre_positions: &pre_positions,
+            queue_changes: &undo_queue_changes,
+            blocked_changes: &undo_blocked_changes,
             pre_die,
         },
     )
