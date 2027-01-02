@@ -469,6 +469,7 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
         .map_err(db::query_error)?;
     let detail_text = db::snapshot_cost::read_projection(&row)?;
     eprintln!("DETAIL_STATEMENT_BYTES={}", detail_text.len());
+    std::fs::write("/tmp/opencode/rust_detail.json", &detail_text).ok();
     let detail: Detail = decode(&detail_text)?;
 
     // Cycle messages quote series and list names, so judge a broken graph
