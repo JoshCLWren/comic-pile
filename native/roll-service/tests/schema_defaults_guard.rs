@@ -9,7 +9,9 @@
 //! `legacy: #<open issue>` for debt owned by an open issue.
 //!
 //! The fixture tests prove each failure mode with a scratch table rolled back
-//! inside one transaction. Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
+//! inside one transaction. The positive test loads the migrated catalog and
+//! stubs every real issue open, so it covers the real schema without network
+//! calls. Hard-fails without `RUST_ROLL_TEST_DATABASE_URL`.
 
 #[path = "support/schema_defaults.rs"]
 mod schema_defaults;
@@ -30,7 +32,7 @@ async fn connect(url: &str) -> tokio_postgres::Client {
 
 /// Apply `fixture_sql` and evaluate the catalog in a transaction that is always
 /// rolled back. Existing legacy markers are treated as open unless listed in
-/// `closed_issues`; the live GitHub state is checked by the positive test.
+/// `closed_issues`; the positive test stubs every real issue open.
 async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<String> {
     fixture_violations_with(fixture_sql, |states| {
         for issue in closed_issues {
@@ -59,6 +61,25 @@ async fn fixture_violations_with(
     let violations = evaluate(&catalog, &states);
     client.batch_execute("ROLLBACK").await.unwrap();
     violations
+}
+
+#[tokio::test]
+async fn migrated_schema_passes_the_database_defaults_guard() {
+    let url = comicpile_roll_service::test_support::database_url().await;
+    let client = connect(&url).await;
+    let catalog = load_catalog(&client).await.expect("load catalog");
+    // Stub every legacy issue open. The closed-issue rule is covered by the
+    // fixture test above; this test must not make network calls.
+    let states: BTreeMap<i64, Option<bool>> = legacy_issues(&catalog)
+        .into_iter()
+        .map(|issue| (issue, Some(true)))
+        .collect();
+    let violations = evaluate(&catalog, &states);
+    assert!(
+        violations.is_empty(),
+        "schema defaults violations:\n{}",
+        violations.join("\n")
+    );
 }
 
 #[tokio::test]
