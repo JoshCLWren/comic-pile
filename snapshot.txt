@@ -1,44 +1,40 @@
-utc: 2027-01-02T07:27:06Z
-uptime: 201.72s load: 0.48 0.45 0.19
-processes: 176
+utc: 2027-01-02T07:27:23Z
+uptime: 218.24s load: 0.60 0.48 0.20
+processes: 178
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1044       10927          50        4405       14937
+Mem:           15982        1336       10634          50        4405       14645
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  43% /
 /dev/root       145G   61G   84G  43% /
 --- top rss (KiB, name only)
-220152 Runner.Worker
-116276 provjobd1141765
-104240 Runner.Listener
+302856 opencode.exe
+220268 Runner.Worker
+142920 provjobd1141765
+104300 Runner.Listener
+91576 opencode
 80404 dockerd
 55704 php-fpm8.5
 49404 containerd
-46048 gh
 43688 ExtHandler
 37008 Daemon
 30164 networkd-dispat
 21408 php-fpm8.5
 21408 php-fpm8.5
-18344 systemd-journal
+18408 systemd-journal
 16824 systemd
-16628 hosted-compute-
 --- top cpu (name only)
- 2.9 Runner.Worker
- 2.9 gh
- 2.5 provjobd1141765
- 1.2 systemd
- 0.6 Runner.Listener
+ 108 opencode.exe
+ 8.2 opencode
+ 2.7 Runner.Worker
+ 2.3 provjobd1141765
+ 1.1 systemd
+ 0.5 Runner.Listener
  0.4 pr/ttyS0
- 0.3 hv_kvp_daemon
- 0.3 ExtHandler
+ 0.4 hv_kvp_daemon
 --- kernel oom/kill
 --- shutdown/session signals
-2027-01-02T07:23:59+00:00 runnervmtxfie systemd[1]: Stopping docker.service - Docker Application Container Engine...
-2027-01-02T07:23:59+00:00 runnervmtxfie dockerd[1322]: time="2027-01-02T07:23:59.539812060Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
-2027-01-02T07:23:59+00:00 runnervmtxfie dockerd[1322]: time="2027-01-02T07:23:59.540034146Z" level=info msg="Daemon shutdown complete"
-2027-01-02T07:23:59+00:00 runnervmtxfie dockerd[1322]: time="2027-01-02T07:23:59.540069686Z" level=info msg="stopping event stream following graceful shutdown" error="context canceled" module=libcontainerd namespace=plugins.moby
 2027-01-02T07:23:59+00:00 runnervmtxfie systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
 2027-01-02T07:24:00+00:00 runnervmtxfie hosted-compute-agent[2369]: {"level":"INFO","ts":1798874640.2671118,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
