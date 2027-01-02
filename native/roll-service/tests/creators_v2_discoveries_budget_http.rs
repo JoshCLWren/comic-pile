@@ -91,7 +91,7 @@ fn view<'a>(body: &'a Value, mode: &str) -> &'a Value {
 
 #[tokio::test]
 async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow() {
-    let library = Library::start_counted().await;
+    let library = Library::start().await; // TEMP isolation experiment
     let user_id = library.user_id();
     let conn = library.state().pool.get().await.unwrap();
 
