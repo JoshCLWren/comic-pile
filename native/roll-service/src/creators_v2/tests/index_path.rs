@@ -149,7 +149,7 @@ async fn discovery_reader_has_index_paths() {
     let statements: [Statement; 2] = [
         (
             "discovery manual credits",
-            &MANUAL_CREDIT_ROWS,
+            MANUAL_CREDIT_ROWS,
             &[&user, &no_thread_filter],
             &["threads"],
         ),
