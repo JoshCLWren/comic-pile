@@ -346,6 +346,10 @@ fn issue_metadata_from_row(row: &Value) -> Value {
                 );
             }
         }
+        // Release evidence is read by exact volume, before any detail fetch.
+        if let Some(id) = volume.get("id").filter(|id| !id.is_null()) {
+            map.insert("volume_id".to_string(), id.clone());
+        }
     }
     Value::Object(map)
 }
@@ -358,7 +362,7 @@ async fn upsert_external_issue_identity(
 ) -> Result<i32, ApiError> {
     let row = tx
         .query_opt(
-            "SELECT id, metadata_json FROM external_identities \
+            "SELECT id FROM external_identities \
              WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1 \
              FOR UPDATE",
             &[&external_id],
@@ -402,7 +406,7 @@ async fn stored_issue_identity(
     external_url: Option<&str>,
     metadata: &Value,
 ) -> Result<Option<(i32, bool)>, ApiError> {
-    let row = tx
+    let row = tx // metadata-json-archive-read: the roster sync compares the stored archive payload against the incoming roster patch before writing (#6660 merge decision)
         .query_opt(
             "SELECT id, \
                     old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2) \
@@ -956,7 +960,7 @@ pub async fn sync_released_issues_endpoint(
     // this route is derived from it (`request_timeout_for`), so the handler
     // always stops itself and answers before the middleware would 503.
     let deadline = Instant::now() + CRON_MAX_DURATION;
-    let report = sync_released_issues_for_user(&state, user.id(), as_of, Some(deadline)).await?;
+    let report = sync_released_issues_for_user(&state, user.id(), as_of, Some(deadline), true).await?;
     log_user_sync("manual", user.id(), &report);
     Ok(Json(SyncResponse {
         success: report.succeeded(),
@@ -974,11 +978,12 @@ pub async fn sync_released_issues_for_user(
     user_id: i32,
     as_of: DateTime<Utc>,
     deadline: Option<Instant>,
+    manual: bool,
 ) -> Result<SyncReport, ApiError> {
     let mock_rosters = std::env::var("RUST_ROLL_SYNC_MOCK_ROSTER_JSON")
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok());
-    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, deadline).await
+    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, deadline, manual).await
 }
 
 #[cfg(test)]
@@ -988,7 +993,12 @@ async fn sync_released_issues_for_user_with_rosters(
     as_of: DateTime<Utc>,
     mock_rosters: Option<Value>,
 ) -> Result<SyncReport, ApiError> {
-    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, None).await
+    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, None, true).await
+}
+
+/// A bounded slice of the run deadline for the publication refresh.
+fn publication_deadline(limit: Instant) -> Instant {
+    limit.min(Instant::now() + Duration::from_secs(15))
 }
 
 async fn sync_released_issues_for_user_until(
@@ -997,6 +1007,7 @@ async fn sync_released_issues_for_user_until(
     as_of: DateTime<Utc>,
     mock_rosters: Option<Value>,
     deadline: Option<Instant>,
+    manual: bool,
 ) -> Result<SyncReport, ApiError> {
     let mut connection = db::checkout(state).await?;
 
@@ -1033,27 +1044,11 @@ async fn sync_released_issues_for_user_until(
 
     let exclusions = load_release_exclusions(&connection, user_id).await?;
 
-    // #7404: publication status is refreshed for every confirmed series
-    // identity, not only Reading List release subscriptions, so this runs
-    // before the no-enabled-sources return. It gets a bounded slice of the run
-    // deadline and its failures never fail the release sync it rides on.
-    let publication_deadline =
-        deadline.map(|limit| limit.min(Instant::now() + Duration::from_secs(15)));
-    match crate::series_publication::refresh_for_user(state, user_id, publication_deadline).await {
-        Ok(report) => tracing::info!(
-            user_id,
-            checked = report.checked,
-            matched = report.matched,
-            missing = report.missing,
-            unavailable = report.unavailable,
-            skipped = report.skipped,
-            failed = report.failed,
-            rate_limited = report.rate_limited,
-            "series publication refresh"
-        ),
-        Err(error) => {
-            tracing::warn!(user_id, error = %error.detail(), "series publication refresh failed")
-        }
+    // #7404: a manual sync refreshes this reader's publication state, before
+    // the empty-subscriptions return. The scheduled run does it once for all.
+    if manual {
+        let slice = deadline.map(publication_deadline);
+        crate::series_publication::refresh_and_log(state, Some(user_id), slice).await;
     }
 
     if enabled_sources == 0 {
@@ -1880,13 +1875,16 @@ async fn run_scheduled_release_sync(
     // so the budget is enforced between sources, not only between owners.
     let deadline = started + max_duration;
     let mut report = ScheduledSyncReport::new("completed", as_of_text, owner_ids.len() as i32);
+    // #7404: one shared pass, so readers of one volume share its lookup.
+    crate::series_publication::refresh_and_log(state, None, Some(publication_deadline(deadline)))
+        .await;
     for (index, user_id) in owner_ids.into_iter().enumerate() {
         if time_left(Some(deadline)).is_none() {
             report.truncated = true;
             report.users_deferred = report.users_total.saturating_sub(index as i32);
             break;
         }
-        match sync_released_issues_for_user(state, user_id, as_of, Some(deadline)).await {
+        match sync_released_issues_for_user(state, user_id, as_of, Some(deadline), false).await {
             Ok(user_report) => {
                 log_user_sync("cron", user_id, &user_report);
                 report.users_processed += 1;

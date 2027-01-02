@@ -23,6 +23,7 @@ pub(super) async fn build_plan_db(
     scope_mode: &str,
 ) -> Result<Value, ApiError> {
     // Load origin issue owned by user
+    // metadata-json-archive-read: the catalog plan builder reads the origin issue's title and payload from the archive (#7584 catalog path)
     let origin = conn
         .query_opt(
             "SELECT i.id, i.issue_number, e.metadata_json->>'name' AS title,
@@ -74,6 +75,7 @@ pub(super) async fn build_plan_db(
     }
 
     // Try to find series info locally
+    // metadata-json-archive-read: the catalog plan builder reads the raw series archive to plan catalog rows (#7584 catalog path)
     let series_row = conn
         .query_opt(
             "SELECT e.id, e.external_id, e.metadata_json, e.external_url FROM external_identities e
@@ -100,6 +102,7 @@ pub(super) async fn build_plan_db(
             external_url.as_deref(),
         ));
         // Load mapped issues for this series
+        // metadata-json-archive-read: the catalog plan builder reads mapped issue titles from the archive (#7584 catalog path)
         let mapped = conn
             .query(
                 "SELECT i.id, i.issue_number, e.metadata_json::text, i.thread_id,

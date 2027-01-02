@@ -30,7 +30,7 @@ async fn connect(url: &str) -> tokio_postgres::Client {
 
 /// Apply `fixture_sql` and evaluate the catalog in a transaction that is always
 /// rolled back. Existing legacy markers are treated as open unless listed in
-/// `closed_issues`; the live GitHub state is checked by the positive test.
+/// `closed_issues`; real markers are not checked against live GitHub issue state.
 async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<String> {
     fixture_violations_with(fixture_sql, |states| {
         for issue in closed_issues {
