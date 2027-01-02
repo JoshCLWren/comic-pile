@@ -1,25 +1,25 @@
-utc: 2027-01-02T13:11:47Z
-uptime: 1913.28s load: 0.36 4.24 4.21
+utc: 2027-01-02T13:12:04Z
+uptime: 1929.90s load: 0.44 4.07 4.15
 processes: 175
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1842         288         258       14453       14139
+Mem:           15982        1851         279         258       14453       14130
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   80G   66G  55% /
 /dev/root       145G   80G   66G  55% /
 --- top rss (KiB, name only)
-404760 opencode.exe
+419696 opencode.exe
 199248 Runner.Worker
 158132 postgres
 146008 postgres
 144208 postgres
 142136 postgres
 140664 postgres
-116772 provjobd1992819
+116808 provjobd1992819
 113624 Runner.Listener
-91820 opencode
+91668 opencode
 83392 dockerd
 55112 php-fpm8.5
 48068 ExtHandler
@@ -28,10 +28,10 @@ Filesystem      Size  Used Avail Use% Mounted on
 --- top cpu (name only)
  2.6 opencode.exe
  2.3 provjobd1992819
- 2.1 postgres
+ 2.0 postgres
  0.8 postgres
- 0.7 kworker/u16:3-ext4-rsv-conversion
  0.7 postgres
+ 0.7 kworker/u16:3-ext4-rsv-conversion
  0.6 postgres
  0.6 kworker/u16:2-flush-259:0
 --- kernel oom/kill
