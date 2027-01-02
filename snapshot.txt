@@ -1,38 +1,38 @@
-utc: 2027-01-02T13:53:58Z
-uptime: 4443.65s load: 11.28 4.71 2.57
+utc: 2027-01-02T13:54:15Z
+uptime: 4460.77s load: 12.46 5.29 2.80
 processes: 202
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        4743         509         213       11287       11238
+Mem:           15982        4085         497         214       11958       11896
 Swap:           3071         244        2827
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   85G   60G  59% /
-/dev/root       145G   85G   60G  59% /
+/dev/root       145G   86G   60G  60% /
+/dev/root       145G   86G   60G  60% /
 --- top rss (KiB, name only)
-1796932 rustc
-1774780 rustc
-302476 opencode.exe
-163968 postgres
+2125044 rustc
+486184 rustc
+470960 rustc
+301880 opencode.exe
+164036 postgres
 147184 postgres
-143144 postgres
-141092 postgres
-139732 postgres
+143172 postgres
+141104 postgres
+139756 postgres
 121476 Runner.Worker
-106952 postgres
-91776 provjobd1992819
-77368 cargo
-52612 opencode
-50472 postgres
-47808 postgres
+92144 provjobd1992819
+77500 cargo
+76224 postgres
+56016 postgres
+55604 rustc
 --- top cpu (name only)
- 125 suite_0-6526845
-46.5 rustc
-45.9 rustc
-41.6 suite_0-6526845
-33.3 postgres
-28.8 suite_0-6526845
-26.5 postgres
-22.4 suite_0-6526845
+44.9 rustc
+35.0 postgres
+34.3 rustc
+33.0 rustc
+30.2 postgres
+28.5 suite_1-96c1157
+27.8 suite_1-96c1157
+25.0 suite_1-96c1157
 --- kernel oom/kill
 --- shutdown/session signals
