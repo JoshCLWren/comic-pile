@@ -149,6 +149,7 @@ struct VersionPayload {
     pool_version: Option<i64>,
     as_of: Option<String>,
     stale_boundary: Option<String>,
+    snooze_version: Option<i64>,
 }
 
 /// One statement: the folded authentication, the pool version and the date.
@@ -161,6 +162,8 @@ pub(super) fn version_statement() -> &'static str {
              'user_id', (SELECT user_id FROM me),\
              'pool_version', CASE WHEN EXISTS (SELECT 1 FROM me) THEN {POOL_VERSION_SQL} END,\
              'as_of', {AS_OF_SQL}, \
+             'snooze_version', COALESCE((SELECT snooze_version FROM roll_pool_versions \
+                 WHERE user_id = (SELECT user_id FROM me)), 0), \
              'stale_boundary', CASE WHEN $4::int IS NOT NULL THEN \
                  COALESCE((SELECT max(t.last_activity_at)::text FROM threads t \
                  WHERE t.user_id = (SELECT user_id FROM me) \
@@ -204,6 +207,23 @@ pub(crate) async fn current(
     Ok((version, day))
 }
 
+/// The version device caches check (#8403): the pool version plus the reader's
+/// snooze writes, which the pool validator covers by its snooze list instead.
+pub(crate) async fn reader_library_version(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+) -> Result<(i64, String), ApiError> {
+    let payload = version_payload(state, claims, None).await?;
+    let (Some(version), Some(snoozes), Some(as_of)) = (
+        payload.pool_version,
+        payload.snooze_version,
+        payload.as_of,
+    ) else {
+        return Err(super::invalid_projection());
+    };
+    Ok((version + snoozes, as_of))
+}
+
 /// Stale membership also changes when the rolling cutoff passes a stored
 /// activity timestamp. Its greatest crossed timestamp identifies that frontier
 /// without loading a list/graph. NULL activities are always stale; writes that
@@ -213,6 +233,21 @@ pub(crate) async fn library_current(
     claims: &VerifiedAccessClaims,
     stale_days: Option<i32>,
 ) -> Result<(i32, i64, String, Option<String>), ApiError> {
+    let payload = version_payload(state, claims, stale_days).await?;
+    let (Some(user_id), Some(pool_version), Some(as_of)) =
+        (payload.user_id, payload.pool_version, payload.as_of)
+    else {
+        return Err(super::invalid_projection());
+    };
+    Ok((user_id, pool_version, as_of, payload.stale_boundary))
+}
+
+/// Run [`version_statement`] and validate the token it carries.
+async fn version_payload(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    stale_days: Option<i32>,
+) -> Result<VersionPayload, ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
@@ -230,12 +265,7 @@ pub(crate) async fn library_current(
         super::invalid_projection()
     })?;
     validate_folded_auth(claims, payload.auth.as_ref())?;
-    let (Some(user_id), Some(pool_version), Some(as_of)) =
-        (payload.user_id, payload.pool_version, payload.as_of)
-    else {
-        return Err(super::invalid_projection());
-    };
-    Ok((user_id, pool_version, as_of, payload.stale_boundary))
+    Ok(payload)
 }
 
 #[cfg(test)]
