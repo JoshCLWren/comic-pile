@@ -6,6 +6,7 @@ import { startBootstrapShellLifecycle } from './bootstrapShell'
 import './index.css'
 import App from './App'
 import { initializeAppearance } from './appearance'
+import { startCreatorVersionFreshness } from './query/creatorVersionFreshness'
 import { queryClient } from './query/queryClient'
 import { startReaderCachePersistence } from './query/readerCachePersistence'
 import { readStoredAccessToken } from './services/api'
@@ -15,6 +16,10 @@ import { readStoredAccessToken } from './services/api'
 // preference (#6639); initializeAppearance re-applies it idempotently and
 // keeps a System preference following OS changes for this session.
 initializeAppearance()
+
+// The library version decides when stored creator pages are reloaded (#8410).
+// It goes first, so the restored queries get the area defaults.
+startCreatorVersionFreshness(queryClient)
 
 // Show the reader their last loaded data before the first network answer (#8406).
 startReaderCachePersistence(queryClient, readStoredAccessToken)
