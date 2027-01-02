@@ -22,9 +22,12 @@ pub(super) struct DiscoveryProfile {
     pub(super) top_rating_count: i64,
     pub(super) unread_issue_count: i64,
     pub(super) read_unrated_issue_count: i64,
-    pub(super) trend_points: Vec<(DateTime<Utc>, i64, f64)>,
+    pub(super) trend_sample_count: i64,
+    pub(super) trend_earlier_average: Option<f64>,
+    pub(super) trend_recent_average: Option<f64>,
 }
 
+#[allow(dead_code)]
 pub(super) fn discovery_profile(library: &CreatorLibrary, creator_id: i64) -> Option<DiscoveryProfile> {
     let attribution = attribution(library, creator_id)?;
     let ratings = creator_headline_ratings(library, creator_id, &attribution.issue_ids);
@@ -87,6 +90,19 @@ pub(super) fn discovery_profile(library: &CreatorLibrary, creator_id: i64) -> Op
         })
         .collect();
     trend_points.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let midpoint = trend_points.len() / 2;
+    let earlier: Vec<f64> = trend_points[..midpoint].iter().map(|point| point.2).collect();
+    let recent: Vec<f64> = trend_points[midpoint..].iter().map(|point| point.2).collect();
+    let trend_earlier_average = if earlier.is_empty() {
+        None
+    } else {
+        Some(round2(mean(&earlier)))
+    };
+    let trend_recent_average = if recent.is_empty() {
+        None
+    } else {
+        Some(round2(mean(&recent)))
+    };
     Some(DiscoveryProfile {
         key: format!("creator:{creator_id}"),
         display_name: attribution.display_name,
@@ -102,7 +118,9 @@ pub(super) fn discovery_profile(library: &CreatorLibrary, creator_id: i64) -> Op
         top_rating_count: top_count,
         unread_issue_count,
         read_unrated_issue_count,
-        trend_points,
+        trend_sample_count: trend_points.len() as i64,
+        trend_earlier_average,
+        trend_recent_average,
     })
 }
 
@@ -172,12 +190,29 @@ pub(super) fn discovery_view(
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn build_discoveries(library: &CreatorLibrary) -> CreatorDiscoveryResponse {
     let profiles: Vec<DiscoveryProfile> = all_creator_ids(library)
         .into_iter()
         .filter_map(|creator_id| discovery_profile(library, creator_id))
         .collect();
+    let rated_ids: HashSet<i64> = library.ratings.keys().copied().collect();
+    let with_metadata = rated_ids
+        .iter()
+        .filter(|id| library.metadata_issues.contains(id))
+        .count() as i64;
+    let coverage = CreatorDiscoveryCoverage {
+        rated_issues_total: rated_ids.len() as i64,
+        rated_issues_with_creator_metadata: with_metadata,
+        ratings_complete: with_metadata >= rated_ids.len() as i64,
+    };
+    build_discovery_response(profiles, coverage)
+}
 
+pub(super) fn build_discovery_response(
+    profiles: Vec<DiscoveryProfile>,
+    coverage: CreatorDiscoveryCoverage,
+) -> CreatorDiscoveryResponse {
     let mut consistently_loved: Vec<(f64, f64, i64, String, CreatorDiscoveryEntry)> = Vec::new();
     let mut polarizing: Vec<(f64, f64, i64, String, CreatorDiscoveryEntry)> = Vec::new();
     let mut most_read: Vec<(i64, f64, String, CreatorDiscoveryEntry)> = Vec::new();
@@ -299,51 +334,45 @@ pub(super) fn build_discoveries(library: &CreatorLibrary) -> CreatorDiscoveryRes
                 entry,
             ));
         }
-        if profile.trend_points.len() >= TREND_MIN_SAMPLE {
-            let midpoint = profile.trend_points.len() / 2;
-            let earlier: Vec<f64> = profile.trend_points[..midpoint]
-                .iter()
-                .map(|point| point.2)
-                .collect();
-            let recent: Vec<f64> = profile.trend_points[midpoint..]
-                .iter()
-                .map(|point| point.2)
-                .collect();
-            let earlier_average = round2(mean(&earlier));
-            let recent_average = round2(mean(&recent));
-            let delta = round2(recent_average - earlier_average);
-            if delta.abs() >= TREND_MIN_DELTA {
-                let mut entry = discovery_entry(
-                    profile,
-                    vec![
-                        reason(
-                            "trend_delta",
-                            "change in average",
-                            delta.abs(),
-                            TREND_MIN_DELTA,
-                            "gte",
-                        ),
-                        reason(
-                            "trend_sample_count",
-                            "dated rated issues",
-                            profile.trend_points.len() as f64,
-                            TREND_MIN_SAMPLE as f64,
-                            "gte",
-                        ),
-                    ],
-                );
-                entry.trend_direction =
-                    Some(if delta > 0.0 { "warmed" } else { "cooled" }.to_string());
-                entry.earlier_average_rating = Some(earlier_average);
-                entry.recent_average_rating = Some(recent_average);
-                entry.trend_delta = Some(delta);
-                entry.trend_sample_count = profile.trend_points.len() as i64;
-                trend.push((
-                    -delta.abs(),
-                    profile.trend_points.len(),
-                    profile.key.clone(),
-                    entry,
-                ));
+        if profile.trend_sample_count as usize >= TREND_MIN_SAMPLE {
+            if let (Some(earlier_average), Some(recent_average)) = (
+                profile.trend_earlier_average,
+                profile.trend_recent_average,
+            ) {
+                let delta = round2(recent_average - earlier_average);
+                if delta.abs() >= TREND_MIN_DELTA {
+                    let mut entry = discovery_entry(
+                        profile,
+                        vec![
+                            reason(
+                                "trend_delta",
+                                "change in average",
+                                delta.abs(),
+                                TREND_MIN_DELTA,
+                                "gte",
+                            ),
+                            reason(
+                                "trend_sample_count",
+                                "dated rated issues",
+                                profile.trend_sample_count as f64,
+                                TREND_MIN_SAMPLE as f64,
+                                "gte",
+                            ),
+                        ],
+                    );
+                    entry.trend_direction =
+                        Some(if delta > 0.0 { "warmed" } else { "cooled" }.to_string());
+                    entry.earlier_average_rating = Some(earlier_average);
+                    entry.recent_average_rating = Some(recent_average);
+                    entry.trend_delta = Some(delta);
+                    entry.trend_sample_count = profile.trend_sample_count;
+                    trend.push((
+                        -delta.abs(),
+                        profile.trend_sample_count as usize,
+                        profile.key.clone(),
+                        entry,
+                    ));
+                }
             }
         }
     }
@@ -403,12 +432,6 @@ pub(super) fn build_discoveries(library: &CreatorLibrary) -> CreatorDiscoveryRes
     });
     let trend: Vec<CreatorDiscoveryEntry> = trend.into_iter().map(|row| row.3).collect();
 
-    let rated_ids: HashSet<i64> = library.ratings.keys().copied().collect();
-    let with_metadata = rated_ids
-        .iter()
-        .filter(|id| library.metadata_issues.contains(id))
-        .count() as i64;
-
     CreatorDiscoveryResponse {
         views: vec![
             discovery_view("consistently_loved", "Most consistently loved", "High personal average with at least 5 rated issues and a standard deviation of 0.5 or less.", 5, consistently_loved),
@@ -419,12 +442,9 @@ pub(super) fn build_discoveries(library: &CreatorLibrary) -> CreatorDiscoveryRes
             discovery_view("loved_with_unread", "Loved creators with unread work", "An average of 4.0 or more with unread issues still in your pile.", 1, loved_unread),
             discovery_view("moved_over_time", "Warmed to / cooled on", "At least 6 dated ratings where the recent half averages 0.5 or more away from the earlier half.", 6, trend),
         ],
-        coverage: CreatorDiscoveryCoverage {
-            rated_issues_total: rated_ids.len() as i64,
-            rated_issues_with_creator_metadata: with_metadata,
-            ratings_complete: with_metadata >= rated_ids.len() as i64,
-        },
+        coverage,
         minimum_reliable_sample: MIN_RATED_FOR_RELIABLE as i64,
         max_entries_per_view: MAX_DISCOVERY_ENTRIES as i64,
     }
 }
+

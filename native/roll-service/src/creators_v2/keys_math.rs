@@ -191,6 +191,7 @@ pub(super) fn median(values: &[f64]) -> f64 {
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn pstdev(values: &[f64]) -> f64 {
     if values.len() <= 1 {
         return 0.0;
