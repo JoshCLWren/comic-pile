@@ -415,31 +415,31 @@ fn stale_statement(
              'auth_ok', EXISTS(SELECT 1 FROM auth),
              'filtered_count', (SELECT count(*)::int FROM eligible),
              'rows', COALESCE((
-                 SELECT json_agg(json_build_object(
-                     'id', p.id,
-                     'title', p.title,
-                     'issues_remaining', p.issues_remaining,
-                     'queue_position', p.queue_position,
-                     'stored_position', p.queue_position,
-                     'status', p.status,
-                     'last_activity_at', CASE WHEN p.last_activity_at IS NULL THEN NULL
+                 SELECT json_agg(json_build_array(
+                     p.id,
+                     p.title,
+                     p.issues_remaining,
+                     p.queue_position,
+                     p.queue_position,
+                     p.status,
+                     CASE WHEN p.last_activity_at IS NULL THEN NULL
                         WHEN date_trunc('second', p.last_activity_at) = p.last_activity_at
                         THEN to_char(p.last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
                         ELSE to_char(p.last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END,
-                     'is_blocked', p.is_blocked,
-                     'total_issues', p.total_issues,
-                     'next_issue_number', p.next_issue_number,
-                     'series_cover_image_url', NULL,
-                     'notes', p.notes,
-                     'created_at', CASE WHEN date_trunc('second', p.created_at) = p.created_at
+                     p.is_blocked,
+                     p.total_issues,
+                     p.next_issue_number,
+                     NULL,
+                     p.notes,
+                     CASE WHEN date_trunc('second', p.created_at) = p.created_at
                         THEN to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
                         ELSE to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END,
-                     'manual_creator_credits', p.manual_creator_credits,
-                     'tags', '[]'::json,
-                     'series_documents', '[]'::json,
-                     'series_publication', NULL,
-                     'health', NULL,
-                     'maintenance', NULL
+                     p.manual_creator_credits,
+                     '[]'::json,
+                     '[]'::json,
+                     NULL,
+                     NULL,
+                     NULL
                  ) ORDER BY p.page_ord)
                  FROM page p
              ), '[]'::json)

@@ -54,6 +54,7 @@ mod page_statement;
 pub(crate) mod revalidation;
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
+mod payload;
 
 pub use thread_list_pages::ThreadListResponse;
 /// Evaluated reading order and page facts for the Queue (#7787).
@@ -837,7 +838,7 @@ pub(crate) struct ListName {
 }
 
 #[derive(Debug, Deserialize)]
-struct MappingHealthRow {
+pub(crate) struct MappingHealthRow {
     tracked_issue_count: i32,
     confirmed_issue_count: i32,
     needs_mapping_count: i32,
@@ -845,27 +846,27 @@ struct MappingHealthRow {
     metadata_missing_count: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub(crate) struct PageRow {
-    id: i32,
-    title: String,
-    issues_remaining: i32,
-    queue_position: i32,
-    stored_position: i32,
-    status: String,
-    last_activity_at: Option<String>,
-    is_blocked: bool,
-    total_issues: Option<i32>,
-    next_issue_number: Option<String>,
-    notes: Option<String>,
-    created_at: String,
-    manual_creator_credits: Value,
-    tags: Vec<ThreadTag>,
-    series_documents: Vec<Value>,
-    series_publication: Option<crate::series_publication::PublicationRow>,
-    health: Option<MappingHealthRow>,
-    series_cover_image_url: Option<String>,
-    maintenance: Option<ThreadMaintenanceSummary>,
+    pub(crate) id: i32,
+    pub(crate) title: String,
+    pub(crate) issues_remaining: i32,
+    pub(crate) queue_position: i32,
+    pub(crate) stored_position: i32,
+    pub(crate) status: String,
+    pub(crate) last_activity_at: Option<String>,
+    pub(crate) is_blocked: bool,
+    pub(crate) total_issues: Option<i32>,
+    pub(crate) next_issue_number: Option<String>,
+    pub(crate) notes: Option<String>,
+    pub(crate) created_at: String,
+    pub(crate) manual_creator_credits: Value,
+    pub(crate) tags: Vec<ThreadTag>,
+    pub(crate) series_documents: Vec<Value>,
+    pub(crate) series_publication: Option<crate::series_publication::PublicationRow>,
+    pub(crate) health: Option<MappingHealthRow>,
+    pub(crate) series_cover_image_url: Option<String>,
+    pub(crate) maintenance: Option<ThreadMaintenanceSummary>,
 }
 
 impl PageRow {

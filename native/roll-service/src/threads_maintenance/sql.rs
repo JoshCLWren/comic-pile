@@ -158,12 +158,12 @@ maintenance AS (
            count(*) FILTER (
                WHERE {maintenance_predicate}
            )::int AS affected_issue_count,
-           COALESCE(json_agg(json_build_object(
-               'issue_id', mi.issue_id,
-               'issue_number', mi.issue_number,
-               'status', mi.issue_status,
-               'has_confirmed_identity', mi.has_confirmed_identity,
-               'cover_image_url', mi.cover_url
+           COALESCE(json_agg(json_build_array(
+               mi.issue_id,
+               mi.issue_number,
+               mi.issue_status,
+               mi.has_confirmed_identity,
+               mi.cover_url
            ) ORDER BY mi.position, mi.issue_id) FILTER (
                WHERE {maintenance_predicate} AND mi.issue_rank <= {maintenance_limit}
            ), '[]'::json) AS affected_issues
@@ -212,31 +212,31 @@ SELECT json_build_object(
         LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
     ), '[]'::json),
     'rows', COALESCE((
-        SELECT json_agg(json_build_object(
-            'id', p.id,
-            'title', p.title,
-            'issues_remaining', p.issues_remaining,
-            'queue_position', p.display_position,
-            'stored_position', p.queue_position,
-            'status', p.status,
-            'last_activity_at', {activity_timestamp},
-            'is_blocked', p.is_blocked,
-            'total_issues', p.total_issues,
-            'next_issue_number', p.next_issue_number,
-            'series_cover_image_url', cov.cover_url,
-            'notes', p.notes,
-            'created_at', {created_timestamp},
-            'manual_creator_credits', p.manual_creator_credits,
-            'tags', COALESCE((
-                SELECT json_agg(json_build_object(
-                    'id', tg.id,
-                    'name', tg.name,
-                    'normalized_name', tg.normalized_name,
-                    'scope', tg.scope,
-                    'owner_user_id', tg.owner_user_id,
-                    'color', tg.color,
-                    'created_at', {tag_created_timestamp},
-                    'updated_at', {tag_updated_timestamp}
+        SELECT json_agg(json_build_array(
+            p.id,
+            p.title,
+            p.issues_remaining,
+            p.display_position,
+            p.queue_position,
+            p.status,
+            {activity_timestamp},
+            p.is_blocked,
+            p.total_issues,
+            p.next_issue_number,
+            cov.cover_url,
+            p.notes,
+            {created_timestamp},
+            p.manual_creator_credits,
+            COALESCE((
+                SELECT json_agg(json_build_array(
+                    tg.id,
+                    tg.name,
+                    tg.normalized_name,
+                    tg.scope,
+                    tg.owner_user_id,
+                    tg.color,
+                    {tag_created_timestamp},
+                    {tag_updated_timestamp}
                 ) ORDER BY tg.scope DESC, tg.normalized_name)
                 FROM tag_assignments_arc ta
                 JOIN tags tg ON tg.id = ta.tag_id
@@ -244,47 +244,47 @@ SELECT json_build_object(
                   AND (tg.scope = 'global'
                        OR tg.owner_user_id = (SELECT user_id FROM me))
             ), '[]'::json),
-            -- The typed volume columns the import fills (#7878), in the
-            -- shape `series_metadata` reads. The archive JSON is not read.
-            'series_documents', COALESCE((
-                SELECT json_agg(json_build_object(
-                    'name', cv.name,
-                    'start_year', cv.start_year,
-                    'publisher', cv.publisher_name
+            -- The typed volume columns the import fills (#7878). The archive
+            -- JSON is not read; the list item decoder re-objects these rows.
+            COALESCE((
+                SELECT json_agg(json_build_array(
+                    cv.name,
+                    cv.start_year,
+                    cv.publisher_name
                 ) ORDER BY m.confidence DESC NULLS LAST, cv.external_identity_id)
                 FROM thread_external_series_mappings m
                 JOIN comicvine_volumes cv ON cv.external_identity_id = m.external_identity_id
                 WHERE m.thread_id = p.id AND m.status = 'confirmed'
             ), '[]'::json),
-            'series_publication', (
-                SELECT json_build_object(
-                    'match_state', sp.match_state,
-                    'provider_status', sp.provider_status,
-                    'year_end', sp.year_end,
-                    'next_issue_number', sp.next_issue_number,
-                    'next_store_date', to_char(sp.next_store_date, 'YYYY-MM-DD'),
-                    'next_foc_date', to_char(sp.next_foc_date, 'YYYY-MM-DD'),
-                    'fallback_activity', sp.fallback_activity
+            (
+                SELECT json_build_array(
+                    sp.match_state,
+                    sp.provider_status,
+                    sp.year_end,
+                    sp.next_issue_number,
+                    to_char(sp.next_store_date, 'YYYY-MM-DD'),
+                    to_char(sp.next_foc_date, 'YYYY-MM-DD'),
+                    sp.fallback_activity
                 )
                 FROM series_publication_status sp
                 WHERE sp.thread_id = p.id
                 ORDER BY sp.updated_at DESC, sp.id DESC
                 LIMIT 1
             ),
-            'health', (SELECT json_build_object(
-                'tracked_issue_count', h.tracked_issue_count,
-                'confirmed_issue_count', h.confirmed_issue_count,
-                'needs_mapping_count', h.needs_mapping_count,
-                'needs_review_count', h.needs_review_count,
-                'metadata_missing_count', h.metadata_missing_count
+            (SELECT json_build_array(
+                h.tracked_issue_count,
+                h.confirmed_issue_count,
+                h.needs_mapping_count,
+                h.needs_review_count,
+                h.metadata_missing_count
             ) FROM health h WHERE h.thread_id = p.id),
-            'maintenance', (SELECT json_build_object(
-                'unmapped_issue_count', m.unmapped_issue_count,
-                'mapped_missing_cover_count', m.mapped_missing_cover_count,
-                'missing_cover_issue_count', m.missing_cover_issue_count,
-                'affected_issue_count', m.affected_issue_count,
-                'affected_issues', m.affected_issues,
-                'affected_issue_limit_reached', m.affected_issue_count > {maintenance_limit}
+            (SELECT json_build_array(
+                m.unmapped_issue_count,
+                m.mapped_missing_cover_count,
+                m.missing_cover_issue_count,
+                m.affected_issue_count,
+                m.affected_issues,
+                m.affected_issue_count > {maintenance_limit}
             ) FROM maintenance m WHERE m.thread_id = p.id)
         ) ORDER BY p.page_ord)
         FROM page p
@@ -421,7 +421,7 @@ mod tests {
         // maintenance summary reads the same cover from `issue_cover` (#7878).
         assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 2);
         assert!(sql.contains("ORDER BY CASE WHEN ic.cover_url IS NULL THEN 0"));
-        assert!(sql.contains("'affected_issues', m.affected_issues"));
+        assert!(sql.contains("m.affected_issues,"));
         assert!(sql.contains("mi.cover_url IS NULL"));
         assert!(!sql.contains("{browse_filter}"));
         assert!(!sql.contains("{cover_url_expr}"));
@@ -431,7 +431,7 @@ mod tests {
     fn all_filter_keeps_membership_and_summary_counts_without_affected_rows() {
         let sql = active_sql(QueueBrowseFilter::All);
         assert!(!sql.contains("confirmed.cover_url IS NULL"));
-        assert!(sql.contains("'unmapped_issue_count', m.unmapped_issue_count"));
+        assert!(sql.contains("m.unmapped_issue_count,"));
         assert!(sql.contains("WHERE FALSE AND mi.issue_rank <= 50"));
     }
 
