@@ -47,6 +47,10 @@ pub(super) async fn register_extra_user(
 
 /// Discovery contract assertions for the loader test, kept here so the suite
 /// file stays at its size cap while the checks remain in the request path.
+/// Not every suite that includes this support module calls every helper
+/// (cf. `release_sync_graph_support`), so the unused-in-other-suites case is
+/// allowed here rather than splitting a second single-caller module.
+#[allow(dead_code)]
 pub(super) fn assert_discovery_response(response: (StatusCode, Value), list: &Value) {
     let (status, discoveries) = response;
     assert_eq!(status, StatusCode::OK, "{discoveries:?}");
