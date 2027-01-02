@@ -154,6 +154,7 @@ async fn an_expired_deadline_defers_every_source_and_stamps_none() {
         as_of(),
         Some(serde_json::json!({"74051": [], "74052": []})),
         Some(Instant::now()),
+        false,
     )
     .await
     .expect("deadline sync");
@@ -398,4 +399,12 @@ async fn thread_only_follow_imports_issues_without_appending_to_any_list() {
         list_entry_count, 0,
         "thread-only follow must not append to any Reading List"
     );
+}
+
+#[test]
+fn roster_metadata_keeps_the_exact_volume_id() {
+    let row = serde_json::json!({"issue_number": "1", "volume": {"id": 160294, "name": "Batman"}});
+    let metadata = super::issue_metadata_from_row(&row);
+    assert_eq!(metadata["volume_id"], 160294);
+    assert_eq!(metadata["volume_name"], "Batman");
 }
