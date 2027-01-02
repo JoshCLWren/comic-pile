@@ -80,6 +80,13 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
     [beta.id, BETA_TITLE],
   ])
 
+  // Special faces are off until the reader turns them on (#7528).
+  const preference = await page.request.patch('/api/v2/users/me/preferences', {
+    headers: await authHeaders(page),
+    data: { special_faces_enabled: true },
+  })
+  expect(preference.ok(), await preference.text()).toBeTruthy()
+
   await gotoRollPage(page)
   await waitForRollPageReady(page)
   await dismissRollNudgeIfPresent(page)

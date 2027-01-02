@@ -110,7 +110,8 @@ async function open(page: Page, initial: number, landings: number[], ranked = fa
   return writes
 }
 
-for (const count of [16, 10, 2, 20]) {
+// Die-matching pool sizes only: other sizes play a non-die animation (#8120).
+for (const count of [12, 10, 2, 20]) {
   test('d20 with ' + count + ' comics settles the authoritative sequence in one offer', async ({ page }) => {
     const actions = count === 20 ? [] : [19, 20]
     const writes = await open(page, count, [...actions, 2])
@@ -127,6 +128,8 @@ for (const count of [16, 10, 2, 20]) {
     await expect(workspace).toHaveAttribute('data-roll-settled-face', '2')
     await expect(workspace).toHaveAttribute('data-roll-settled-issue-id', '20')
     await expect(page.getByTestId('rating-view-top')).toBeVisible()
+    // The result is an offer first; the reading layout follows "Read it" (#7772).
+    await page.getByTestId('read-offer').click()
     await expect(page.getByTestId('rating-region-comic')).toContainText('Stage Comic 2')
     await expect(
       page.getByTestId('rating-region-comic').getByTestId('comic-issue-cover').locator('img'),
@@ -135,6 +138,14 @@ for (const count of [16, 10, 2, 20]) {
   })
 }
 
+test('a pool that matches no die plays the prize wheel and offers the server comic', async ({ page }) => {
+  const writes = await open(page, 16, [19, 20, 2])
+  await page.getByTestId('main-die-3d').click()
+  await expect(page.getByTestId('selection-wheel')).toBeVisible()
+  await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 2')
+  expect(writes).toEqual(['POST /api/v2/roll/offer'])
+})
+
 test('a typed Deep Cut landing resolves to the nominated comic, not the action index', async ({ page }) => {
   const writes = await open(page, 10, [20], true)
   await page.getByTestId('main-die-3d').click()
@@ -142,6 +153,7 @@ test('a typed Deep Cut landing resolves to the nominated comic, not the action i
   await expect(workspace).toHaveAttribute('data-roll-settled-face', '20')
   await expect(workspace).toHaveAttribute('data-roll-settled-issue-id', '20')
   await expect(workspace).toHaveAttribute('data-roll-settled-thread-id', '2')
+  await page.getByTestId('read-offer').click()
   await expect(page.getByTestId('rating-region-comic')).toContainText('Stage Comic 2')
   expect(writes).toEqual(['POST /api/v2/roll/offer'])
 })

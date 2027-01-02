@@ -127,6 +127,13 @@ test('a marked finished run lands on Finish Him! and reveals its exact comic (#6
   const threadDetail = (await threadResponse.json()) as { publishing_run_complete?: boolean }
   expect(threadDetail.publishing_run_complete).toBe(true)
 
+  // Special faces are off until the reader turns them on (#7528).
+  const preference = await page.request.patch('/api/v2/users/me/preferences', {
+    headers: await authHeaders(page),
+    data: { special_faces_enabled: true },
+  })
+  expect(preference.ok(), await preference.text()).toBeTruthy()
+
   // Roll on a d4: two comics, one Deep Cut, one Finish Him!, no Roll Again.
   await gotoRollPage(page)
   await waitForRollPageReady(page)
