@@ -1,42 +1,41 @@
-utc: 2027-01-02T06:28:47Z
-uptime: 287.21s load: 2.07 0.88 0.35
-processes: 179
+utc: 2027-01-02T06:29:03Z
+uptime: 303.53s load: 1.61 0.84 0.34
+processes: 180
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983        1330       10653          50        4394       14652
+Mem:           15983        1001       10969          50        4407       14981
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  43% /
 /dev/root       145G   61G   84G  43% /
 --- top rss (KiB, name only)
-149192 Runner.Worker
-116108 provjobd3634232
-102596 Runner.Listener
+149228 Runner.Worker
+117840 provjobd3634232
+102588 Runner.Listener
 79704 dockerd
 55792 php-fpm8.5
 48420 containerd
 43644 ExtHandler
 36912 Daemon
 29876 networkd-dispat
-21884 python3
 21440 php-fpm8.5
 21440 php-fpm8.5
-17864 systemd-journal
+17968 systemd-journal
 17296 systemd
-16788 hosted-compute-
+16812 hosted-compute-
+14840 udisksd
 --- top cpu (name only)
- 100 python3
- 8.4 Runner.Worker
- 2.2 provjobd3634232
- 2.0 hv_kvp_daemon
- 1.4 Runner.Listener
- 1.4 systemd
+ 7.0 Runner.Worker
+ 2.1 provjobd3634232
+ 1.8 hv_kvp_daemon
+ 1.3 systemd
+ 1.2 Runner.Listener
+ 0.9 bash
  0.3 pr/ttyS0
- 0.3 ExtHandler
+ 0.2 ExtHandler
 --- kernel oom/kill
 --- shutdown/session signals
-2027-01-02T06:24:12+00:00 runnervmtxfie python3[1489]: 2027-01-02T06:24:12.419503Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=eb3fcec5-fbba-4f89-bbda-7212956fb3f6, current=043586a7-2cb2-4751-bd5b-b33f7c5cf7bd). Resetting timestamp watermark due to reboot.
 2027-01-02T06:24:17+00:00 runnervmtxfie systemd[1]: Stopping docker.service - Docker Application Container Engine...
 2027-01-02T06:24:17+00:00 runnervmtxfie dockerd[1600]: time="2027-01-02T06:24:17.586146058Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
 2027-01-02T06:24:17+00:00 runnervmtxfie dockerd[1600]: time="2027-01-02T06:24:17.586352755Z" level=info msg="Daemon shutdown complete"
