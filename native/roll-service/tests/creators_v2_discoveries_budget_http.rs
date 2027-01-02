@@ -72,7 +72,7 @@ async fn rate(
 }
 
 /// Find one entry across all seven views by canonical creator key.
-fn find_entry(body: &Value, key: &str) -> Option<&Value> {
+fn find_entry<'a>(body: &'a Value, key: &str) -> Option<&'a Value> {
     body["views"]
         .as_array()?
         .iter()
@@ -80,7 +80,7 @@ fn find_entry(body: &Value, key: &str) -> Option<&Value> {
         .find(|entry| entry["canonical_creator_key"] == key)
 }
 
-fn view(body: &Value, mode: &str) -> &Value {
+fn view<'a>(body: &'a Value, mode: &str) -> &'a Value {
     body["views"]
         .as_array()
         .unwrap()
