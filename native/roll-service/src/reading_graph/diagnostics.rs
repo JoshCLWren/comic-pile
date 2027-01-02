@@ -433,7 +433,9 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
         .query_one(graph_statement(), &[&user_id])
         .await
         .map_err(db::query_error)?;
-    let snapshot = decode(&db::snapshot_cost::read_projection(&row)?)?;
+    let snapshot_text = db::snapshot_cost::read_projection(&row)?;
+    eprintln!("GRAPH_STATEMENT_BYTES={}", snapshot_text.len());
+    let snapshot = decode(&snapshot_text)?;
     let inputs = assemble_compact(snapshot)?;
     if !inputs.unresolved.is_empty() {
         return Ok(invalid_response(&inputs));
@@ -465,7 +467,9 @@ async fn read(tx: &Transaction<'_>, user_id: i32) -> Result<ReadingGraphResponse
         )
         .await
         .map_err(db::query_error)?;
-    let detail: Detail = decode(&db::snapshot_cost::read_projection(&row)?)?;
+    let detail_text = db::snapshot_cost::read_projection(&row)?;
+    eprintln!("DETAIL_STATEMENT_BYTES={}", detail_text.len());
+    let detail: Detail = decode(&detail_text)?;
 
     // Cycle messages quote series and list names, so judge a broken graph
     // again with the names in place.
