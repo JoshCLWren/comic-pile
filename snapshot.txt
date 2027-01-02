@@ -1,9 +1,9 @@
-utc: 2027-01-02T14:16:48Z
-uptime: 5814.10s load: 0.76 4.97 5.56
-processes: 170
+utc: 2027-01-02T14:17:04Z
+uptime: 5830.50s load: 0.66 4.74 5.47
+processes: 172
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1409         243         364       15037       14572
+Mem:           15982        1408         285         364       14997       14573
 Swap:           3071         191        2880
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
@@ -12,27 +12,27 @@ Filesystem      Size  Used Avail Use% Mounted on
 --- top rss (KiB, name only)
 164756 postgres
 147192 postgres
-144844 postgres
+144900 postgres
 144564 Runner.Worker
-142236 postgres
+142268 postgres
 141300 postgres
-92700 provjobd1992819
+93232 provjobd1992819
 63316 postgres
-50812 Runner.Listener
+50808 Runner.Listener
+38188 postgres
 31144 ExtHandler
 24200 php-fpm8.5
-23516 systemd-journal
+23620 systemd-journal
 23404 networkd-dispat
 21588 dockerd
-17820 postgres
 --- top cpu (name only)
+ 8.3 postgres
  2.2 postgres
  1.7 postgres
  1.7 provjobd1992819
- 0.8 kworker/u16:3-flush-259:0
  0.8 kswapd0
- 0.7 kworker/u16:2-ext4-rsv-conversion
+ 0.8 kworker/u16:3-events_power_efficient
+ 0.6 kworker/u16:2-events_power_efficient
  0.6 postgres
- 0.5 kworker/u16:0-events_power_efficient
 --- kernel oom/kill
 --- shutdown/session signals
