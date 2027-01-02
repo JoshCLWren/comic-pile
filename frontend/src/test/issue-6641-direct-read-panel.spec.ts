@@ -384,20 +384,22 @@ test.describe.serial('#6641 shared direct-read run', () => {
     expect(cover!.width / cover!.height).toBeGreaterThan(0.6)
     expect(cover!.width / cover!.height).toBeLessThan(0.72)
 
-    // Every direct action spans the action row and they stack in order.
-    const actionRow = panel.getByTestId('comic-issue-actions')
-    const rowBox = await actionRow.boundingBox()
-    expect(rowBox).not.toBeNull()
-    const buttons = actionRow.getByRole('button')
-    const count = await buttons.count()
-    expect(count).toBeGreaterThan(0)
-    let previousBottom = rowBox!.y
-    for (let index = 0; index < count; index += 1) {
-      const box = await buttons.nth(index).boundingBox()
-      expect(box).not.toBeNull()
-      expect(box!.width).toBeGreaterThan(rowBox!.width - 2)
-      expect(box!.y).toBeGreaterThanOrEqual(previousBottom - 1)
-      previousBottom = box!.y + box!.height
+    // Every direct action spans the action row and they stack in order. Read all
+    // the boxes in one frame: the panel slides up as it opens, so boxes read one
+    // after another are not in the same place.
+    const { row, buttons } = await panel.getByTestId('comic-issue-actions').evaluate((element) => {
+      const read = (node: Element) => {
+        const { y, width, height } = node.getBoundingClientRect()
+        return { y, width, height }
+      }
+      return { row: read(element), buttons: Array.from(element.querySelectorAll('button'), read) }
+    })
+    expect(buttons.length).toBeGreaterThan(0)
+    let previousBottom = row.y
+    for (const box of buttons) {
+      expect(box.width).toBeGreaterThan(row.width - 2)
+      expect(box.y).toBeGreaterThanOrEqual(previousBottom - 1)
+      previousBottom = box.y + box.height
     }
 
     const geometry = await page.evaluate(() => ({
