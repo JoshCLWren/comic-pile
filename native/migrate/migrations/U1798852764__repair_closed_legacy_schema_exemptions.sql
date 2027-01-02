@@ -14,14 +14,23 @@ COMMENT ON COLUMN public.reader_history_event_recommendation_context_candidate_w
 COMMENT ON COLUMN public.events.context IS 'legacy: #7590';
 COMMENT ON COLUMN public.reader_history_events_archive.context IS 'legacy: #7590';
 
--- R2: these ids already resolve to a live row on every database; make the
--- reference structural instead of commented. SET NULL matches the sibling
--- `events.undo_snapshot_id` reference.
+-- R2 + R3: these ids already resolve to a live row on every database; make the
+-- reference structural instead of commented, each with a leading-column index.
+-- SET NULL matches the sibling `events.undo_snapshot_id` reference.
+CREATE INDEX IF NOT EXISTS ix_events_undone_by_snapshot_id
+    ON public.events USING btree (undone_by_snapshot_id)
+    WHERE undone_by_snapshot_id IS NOT NULL;
 ALTER TABLE public.events
     ADD CONSTRAINT events_undone_by_snapshot_id_fkey
     FOREIGN KEY (undone_by_snapshot_id) REFERENCES public.snapshots(id) ON DELETE SET NULL;
 COMMENT ON COLUMN public.events.undone_by_snapshot_id IS NULL;
 
+CREATE INDEX IF NOT EXISTS ix_event_recommendation_contexts_sc_thread_id
+    ON public.event_recommendation_contexts USING btree (sc_thread_id)
+    WHERE sc_thread_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_event_recommendation_contexts_sc_issue_id
+    ON public.event_recommendation_contexts USING btree (sc_issue_id)
+    WHERE sc_issue_id IS NOT NULL;
 ALTER TABLE public.event_recommendation_contexts
     ADD CONSTRAINT event_recommendation_contexts_sc_thread_id_fkey
     FOREIGN KEY (sc_thread_id) REFERENCES public.threads(id) ON DELETE SET NULL,
@@ -30,6 +39,12 @@ ALTER TABLE public.event_recommendation_contexts
 COMMENT ON COLUMN public.event_recommendation_contexts.sc_thread_id IS 'external-id';
 COMMENT ON COLUMN public.event_recommendation_contexts.sc_issue_id IS 'external-id';
 
+CREATE INDEX IF NOT EXISTS ix_reader_history_event_rec_ctx_sc_thread_id
+    ON public.reader_history_event_recommendation_contexts USING btree (sc_thread_id)
+    WHERE sc_thread_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_reader_history_event_rec_ctx_sc_issue_id
+    ON public.reader_history_event_recommendation_contexts USING btree (sc_issue_id)
+    WHERE sc_issue_id IS NOT NULL;
 ALTER TABLE public.reader_history_event_recommendation_contexts
     ADD CONSTRAINT reader_history_event_recommendation_contexts_sc_thread_id_fkey
     FOREIGN KEY (sc_thread_id) REFERENCES public.threads(id) ON DELETE SET NULL,
