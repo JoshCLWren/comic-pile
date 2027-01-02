@@ -29,6 +29,32 @@ WHERE (tt.user_id = st.user_id AND (s.id * 7 + t.id) % 13 = 0)
 ON CONFLICT DO NOTHING;
 "#;
 
+/// 1,000 series plus 50 strict lists that all order the same two issues from
+/// different series. List names sort opposite to their ids, so any edge order
+/// that embedded display names would select a different first-40 edge set and
+/// cycle path after names are fetched.
+const NAME_DEPENDENT_CYCLE: &str = r#"
+INSERT INTO users (id, username, created_at) VALUES (1, 'large-cycle', NOW()), (2, 'other', NOW());
+INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+SELECT 10000 + n, 1, 'Series ' || n, 1, n, 'active', NOW() FROM generate_series(1, 1000) n;
+INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+VALUES (20000, 2, 'Not yours', 1, 1, 'active', NOW());
+INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+SELECT 100000 + n, 10000 + n, '1', 'unread', NOW(), 1
+FROM generate_series(1, 1000) n;
+INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+VALUES (900000, 20000, '1', 'unread', NOW(), 1);
+INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at, mode)
+SELECT 100 + n, 1, 'Priority ' || lpad((51 - n)::text, 3, '0'), NOW(), NOW(), 'strict'
+FROM generate_series(1, 50) n;
+INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at, gate, skipped)
+SELECT 100 + n, 100900, 1, NOW(), 'none', false FROM generate_series(1, 50) n
+UNION ALL
+SELECT 100 + n, 100901, 2, NOW(), 'none', false FROM generate_series(1, 50) n;
+INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin)
+VALUES (NOW(), 100901, 100900, 'reader');
+"#;
+
 /// Every inert row, read without any of the endpoint's bounds.
 const EVERY_EVIDENCE_ROW: &str = r#"
 WITH owned AS (
@@ -139,4 +165,82 @@ async fn reading_graph_matches_the_full_reads() {
         assert!(seen.contains_key(shape), "no library covered {shape}: {seen:?}");
     }
     println!("reading graph parity: {seen:?}");
+}
+
+#[tokio::test]
+async fn large_cyclic_library_names_every_reported_member() {
+    let state = test_support::test_counting_state(2)
+        .await
+        .expect("test database");
+    let _guard = test_support::reset_for_test(&state).await;
+    db::checkout(&state)
+        .await
+        .expect("connection")
+        .batch_execute(NAME_DEPENDENT_CYCLE)
+        .await
+        .expect("seed large cyclic library");
+
+    let request = || {
+        reading_graph(
+            State(Arc::clone(&state)),
+            AuthenticatedUser::for_test(1),
+        )
+    };
+    drop(request().await.expect("warm read"));
+    let (response, bytes) = test_support::db_transfer::measure_wire(request()).await;
+    test_support::db_transfer::assert_wire_budget(
+        "reading graph, large cyclic library with name-dependent lists",
+        bytes,
+    );
+    let axum::Json(actual) = response.expect("reading graph");
+    let expected = from_full_reads(&state, 1).await.expect("full read");
+    let (actual, expected) = (
+        serde_json::to_value(actual).expect("encode"),
+        serde_json::to_value(expected).expect("encode"),
+    );
+    assert_eq!(actual, expected);
+    assert_eq!(actual["status"], ReadingGraphStatus::Cycle.as_str());
+
+    let cycles = actual["cycles"].as_array().expect("cycles");
+    assert!(!cycles.is_empty());
+    let edges = cycles
+        .iter()
+        .flat_map(|cycle| cycle["edges"].as_array().expect("cycle edges"))
+        .collect::<Vec<_>>();
+    assert!(
+        edges.iter().any(|edge| edge["list_id"].is_i64()),
+        "the cycle names a list edge: {edges:?}"
+    );
+    for edge in &edges {
+        if edge["list_id"].is_i64() {
+            let list_name = edge["list_name"].as_str().expect("list edge name");
+            assert!(
+                list_name.starts_with("Priority "),
+                "list edge has its display name: {edge:?}"
+            );
+            assert!(
+                edge["origin"].as_str().is_some_and(|origin| origin.contains(list_name)),
+                "origin embeds the same name: {edge:?}"
+            );
+        }
+    }
+    let affected_lists = actual["affected_lists"].as_array().expect("affected lists");
+    assert_eq!(affected_lists.len(), 40);
+    assert!(affected_lists.iter().all(|list| {
+        list["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("Priority "))
+    }));
+    let repairs = actual["repairs"].as_array().expect("repairs");
+    assert!(!repairs.is_empty());
+    for repair in repairs {
+        let label = repair["label"].as_str().expect("repair label");
+        assert!(!label.contains("\u{201c}\u{201d}"), "blank list name: {repair:?}");
+        if repair["list_id"].is_i64() {
+            assert!(
+                label.contains("Priority "),
+                "list repair names its list: {repair:?}"
+            );
+        }
+    }
 }
