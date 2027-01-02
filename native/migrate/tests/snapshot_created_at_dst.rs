@@ -207,7 +207,7 @@ async fn naive_timestamp_conversion_interprets_utc_wall_values_across_dst() {
         )
         .await
         .expect("simulate legacy timestamp without time zone column");
-    seed_dst_snapshots(&client);
+    seed_dst_snapshots(&client).await;
 
     run(&mut client).await.expect("run remaining migrations");
     assert_instants_and_undo_order(&client).await;
