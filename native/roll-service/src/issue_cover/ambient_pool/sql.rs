@@ -21,6 +21,7 @@ pub(super) static COVER_POOL_SQL: LazyLock<String> = LazyLock::new(|| {
     // #7877: read the typed column filled at import (#7577). The archive
     // `metadata_json` is not read here.
     let cover = crate::issue_cover::typed_cover_sql("cover_image_url");
+    let election = crate::mapping_election::order_by("cover_candidates");
     format!(
         r#"
 WITH owned AS MATERIALIZED (
@@ -37,7 +38,8 @@ WITH owned AS MATERIALIZED (
     AND e.type = 'rate' AND e.rating IS NOT NULL
 ),
 stored_covers AS MATERIALIZED (
-  SELECT o.issue_id, o.issue_number, ei.id AS identity_id, cv.cover_image_url
+  SELECT o.issue_id, o.issue_number, iem.confidence, iem.external_identity_id,
+         cv.cover_image_url
   FROM owned o
   JOIN issue_external_identity_mappings iem
     ON iem.issue_id = o.issue_id AND iem.status = 'confirmed'
@@ -47,13 +49,14 @@ stored_covers AS MATERIALIZED (
   JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
 ),
 cover_candidates AS (
-  SELECT issue_id, issue_number, identity_id, ({cover}) AS image_url
+  SELECT issue_id, issue_number, confidence, external_identity_id,
+         ({cover}) AS image_url
   FROM stored_covers
 ),
 cover_rows AS (
-  -- Rank usable art first, then pick one row per issue. An issue whose
-  -- lowest-id identity lacks cover metadata still yields a usable row when
-  -- any confirmed identity carries art.
+  -- Keep usable art only, then take the mapping every other view elects
+  -- (#6521). An issue whose elected identity lacks cover metadata still
+  -- yields a row when another confirmed identity carries art.
   -- Normalize the direct URL actually displayed by coverUrlForDisplay(..., 'compact')
   -- before deduplication. Preserve other providers, crops and query strings.
   SELECT DISTINCT ON (issue_id) issue_id, issue_number,
@@ -63,7 +66,7 @@ cover_rows AS (
   FROM cover_candidates
   WHERE image_url IS NOT NULL
     AND image_url ~* '^https?://[^/?#[:space:]]+/[^[:space:]]+$'
-  ORDER BY issue_id, identity_id
+  ORDER BY issue_id, {election}
 ),
 deduped AS (
   SELECT DISTINCT ON (image_url) issue_id, issue_number, image_url
@@ -131,7 +134,10 @@ mod tests {
             "cover usability must be ranked before url deduplication"
         );
         assert!(
-            sql.contains("ORDER BY issue_id, identity_id"),
+            sql.contains(
+                "ORDER BY issue_id, cover_candidates.confidence DESC NULLS LAST, \
+                 cover_candidates.external_identity_id"
+            ),
             "per-issue identity ranking missing"
         );
         assert!(
