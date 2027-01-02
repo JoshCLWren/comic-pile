@@ -131,6 +131,20 @@ describe('SettingsPage', () => {
     }))
   })
 
+  it('previews an unlocked selection animation without rolling', async () => {
+    render(<MemoryRouter><AuthProvider><SettingsPage /></AuthProvider></MemoryRouter>)
+    const select = await screen.findByRole('combobox', { name: 'Animation preference' })
+    await waitFor(() => expect(select).toHaveValue('auto'))
+
+    const preview = screen.getByRole('button', { name: 'Preview Prize wheel' })
+    expect(screen.queryByRole('button', { name: 'Preview Longbox flip' })).not.toBeInTheDocument()
+    await userEvent.setup().click(preview)
+
+    expect(await screen.findByTestId('selection-wheel')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Preview: Prize wheel' })).toBeInTheDocument()
+    expect(transport.ledger.requests().filter(r => r.method === 'PATCH')).toEqual([])
+  })
+
   it('persists an explicit appearance choice and applies it immediately', async () => {
     render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     const user = userEvent.setup()
