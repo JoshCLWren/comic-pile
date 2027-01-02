@@ -31,6 +31,14 @@ async fn measure_threads_page_wire_bytes() {
         let rows = measured.body.get("threads").and_then(|t| t.as_array()).map(|a| a.len()).unwrap_or(usize::MAX);
         if path == "/api/v2/threads" || path == "/api/v2/threads?sort=title" {
             if let Some(arr) = measured.body.get("threads").and_then(|t| t.as_array()) {
+                let with_reasons = arr.iter().filter(|r| r.get("blocking_reasons").and_then(|b| b.as_array()).map(|a| !a.is_empty()).unwrap_or(false)).count();
+                let total_reasons: usize = arr.iter().map(|r| r.get("blocking_reasons").and_then(|b| b.as_array()).map(|a| a.len()).unwrap_or(0)).sum();
+                eprintln!("#8386 reasons rows={} total_reasons={}", with_reasons, total_reasons);
+                for r in arr.iter().take(3) {
+                    eprintln!("#8386 sample reasons {:?}", r.get("blocking_reasons"));
+                }
+            }
+            if let Some(arr) = measured.body.get("threads").and_then(|t| t.as_array()) {
                 let mut totals: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
                 for row in arr {
                     for (k, v) in row.as_object().unwrap() {
