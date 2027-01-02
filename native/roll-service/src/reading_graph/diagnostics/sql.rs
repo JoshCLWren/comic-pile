@@ -298,3 +298,43 @@ pub(super) struct Detail {
     lists: Vec<(i32, String)>,
     prerequisites: Vec<PrerequisiteHistory>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evidence_rows_restore_null_numeric_and_fallback_notes() {
+        let strings = vec!["converted".to_string(), "canonical:rule:007".to_string()];
+        let groups = vec![(
+            42,
+            vec![
+                (1, 10, 1, 0, 0, 0, 0, false),
+                (2, 11, 0, 0, 0, 1, 1234, true),
+                (3, 12, 0, 0, 0, 2, 88, false),
+                (4, 13, 0, 0, 0, 3, 99, false),
+                (5, 14, 0, 0, 0, 0, 2, true),
+            ],
+        )];
+        let rows = evidence_rows(groups, &strings).expect("decode");
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0].origin.as_deref(), Some("converted"));
+        assert_eq!(rows[0].note, None);
+        assert_eq!(rows[0].target_issue_id, 42);
+        assert_eq!(rows[1].note.as_deref(), Some("cbl-order:1234"));
+        assert!(rows[1].source_owned);
+        assert_eq!(
+            rows[2].note.as_deref(),
+            Some("canonical:rule-backfill:99")
+        );
+        assert_eq!(rows[3].note.as_deref(), Some("canonical:rule:88"));
+        assert_eq!(rows[4].note.as_deref(), Some("canonical:rule:007"));
+    }
+
+    #[test]
+    fn evidence_rows_fail_closed_on_corrupt_indices() {
+        assert!(evidence_rows(vec![(1, vec![(1, 2, 0, 0, 0, 0, 9, false)])], &[]).is_err());
+        assert!(evidence_rows(vec![(1, vec![(1, 2, 0, 0, 0, 4, 1, false)])], &[]).is_err());
+        assert!(evidence_rows(vec![(1, vec![(1, 2, 0, 0, 0, 0, -1, false)])], &[]).is_err());
+    }
+}
