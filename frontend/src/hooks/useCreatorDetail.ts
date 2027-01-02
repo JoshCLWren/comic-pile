@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { creatorsApi } from '../services/api-creators'
 import type { CreatorDetailResponse, CreatorInsights, CreatorIssueRow, CreatorSeriesGroup } from '../services/api-creators'
+import { creatorAreaFocusRefetch, creatorAreaGcTime, creatorAreaStaleTime } from '../query/creatorVersionFreshness'
 import { queryKeys } from '../query/queryKeys'
 
 export const CREATOR_DETAIL_PAGE_SIZE = 50
@@ -76,8 +77,9 @@ export function useCreatorDetail(
     selectPage: (page) => page.rated_issues,
     enabled: !!creatorKey,
     retry: false,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    gcTime: 10 * 60 * 1000, // 10 minutes
+    staleTime: creatorAreaStaleTime(5 * 60 * 1000), // 5 minutes, or the library version's grace
+    gcTime: creatorAreaGcTime(),
+    refetchOnWindowFocus: creatorAreaFocusRefetch(),
   })
 
   const pages = query.pages

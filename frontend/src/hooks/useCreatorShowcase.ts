@@ -6,6 +6,7 @@ import {
   type CreatorShowcaseResponse,
 } from '../services/api-creators'
 import { queryKeys } from '../query/queryKeys'
+import { creatorAreaFocusRefetch, creatorAreaStaleTime } from '../query/creatorVersionFreshness'
 import { useSameItems } from './useSameItems'
 
 export interface CreatorShowcaseApi {
@@ -45,9 +46,7 @@ interface PageWindow {
 }
 
 const SHOWCASE_QUERY = {
-  staleTime: Infinity,
   refetchOnMount: false,
-  refetchOnWindowFocus: false,
   refetchOnReconnect: false,
   retry: false,
 } as const
@@ -84,8 +83,9 @@ export function useCreatorShowcase(
     enabled,
     gcTime: Infinity,
     ...SHOWCASE_QUERY,
-    staleTime: untilLocalMidnight,
+    staleTime: creatorAreaStaleTime(untilLocalMidnight),
     refetchOnMount: true,
+    refetchOnWindowFocus: creatorAreaFocusRefetch(),
     refetchInterval: false,
   })
   const exhibition = first.data?.seed

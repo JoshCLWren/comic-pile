@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { creatorsApi } from '../services/api-creators'
 import type { CreatorListItem, CreatorListResponse } from '../services/api-creators'
+import { creatorAreaFocusRefetch, creatorAreaGcTime, creatorAreaStaleTime } from '../query/creatorVersionFreshness'
 import { queryKeys } from '../query/queryKeys'
 
 /** Bounded page size for the personal creator browse list (backend max is 50). */
@@ -106,8 +107,9 @@ export function useCreatorsList(
     selectId: (item) => item.canonical_creator_key,
     enabled,
     retry: false,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    gcTime: 10 * 60 * 1000, // 10 minutes
+    staleTime: creatorAreaStaleTime(5 * 60 * 1000), // 5 minutes, or the library version's grace
+    gcTime: creatorAreaGcTime(),
+    refetchOnWindowFocus: creatorAreaFocusRefetch(),
   })
 
   const pages = query.pages

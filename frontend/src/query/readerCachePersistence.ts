@@ -5,6 +5,7 @@
  * and restored before the first render, so a reload shows the last loaded data
  * while the session is checked. Restored entries keep their original fetch
  * time: the app's own staleTime rules decide when each one is fetched again.
+ * The library version they were loaded under is stored with them (#8410).
  *
  * Never stored: mutations, anything read while a mutation is in flight, entries
  * already invalidated by a write, credentials, and the anonymous demo.
@@ -300,5 +301,9 @@ export function useReaderCacheOwner({ status, user }: AuthState): void {
       ? { id: user.id, username: user.username, is_admin: user.is_admin }
       : null
     if (owner) requestSave()
+    const ownerId = owner?.id ?? null
+    if (ownerId === announcedOwnerId) return
+    announcedOwnerId = ownerId
+    if (ownerId !== null) for (const listener of ownerListeners) listener()
   }, [status, user])
 }
