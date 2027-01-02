@@ -108,7 +108,11 @@ enum AlembicState {
     Other(Vec<String>),
 }
 
-fn runner() -> refinery::Runner {
+/// The runner for the committed embedded migrations: version-sorted, with the
+/// canonical migration table. `run` uses it; the migrate tests build their
+/// shared templates through it so a template can never diverge from the runner
+/// it is verified against.
+pub fn runner() -> refinery::Runner {
     let mut runner = embedded::migrations::runner();
     runner.set_migration_table_name(MIGRATION_TABLE);
     let mut migrations = runner.get_migrations().clone();
