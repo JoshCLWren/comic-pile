@@ -3,7 +3,8 @@
 //! same fixture. The seed exercises the contract the loader must preserve:
 //! duplicate canonical editions (#6241 dedupe with canonical-wins rating and
 //! timestamp folding, read-state folding), latest-effective re-ratings
-//! (`LIBRARY_RATINGS`), manual credits, mixed headline roles, a rated issue
+//! (`LIBRARY_RATINGS`), manual credits on a thread that also has provider
+//! credits, mixed headline roles, a rated issue
 //! without creator metadata (honest coverage), small samples below the
 //! reliable minimum, identical-stat twins (ordering ties) and an empty
 //! reader. Catalog-link evidence (#7630) is grouped by the shared
@@ -135,7 +136,12 @@ async fn discovery_loader_matches_the_library_response_on_a_representative_fixtu
             "INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES ($1, 'comicvine', 'issue', $2, $3::text::json, NOW(), NOW())
              ON CONFLICT (id) DO UPDATE SET metadata_json = EXCLUDED.metadata_json, updated_at = NOW()",
-            &[&identity_id, &external_id, &credits.to_string()],
+            // `comicvine_normalize` reads credit lists only from an object.
+            &[
+                &identity_id,
+                &external_id,
+                &json!({ "creator_credits": credits }).to_string(),
+            ],
         )
         .await
         .expect("seed identity");
@@ -190,6 +196,23 @@ async fn discovery_loader_matches_the_library_response_on_a_representative_fixtu
         serde_json::to_value(&expected).expect("serialize expected"),
         "the SQL discovery loader must return the library response verbatim"
     );
+
+    // Equal responses prove nothing when both sides are empty, so pin the seed:
+    // provider creators reach the views, and the manual credit counts only on
+    // the one rated issue of its thread that has no provider credit.
+    let body = serde_json::to_value(&actual).expect("serialize actual");
+    let rated_count = |name: &str| {
+        body["views"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|view| view["entries"].as_array().into_iter().flatten())
+            .find(|entry| entry["display_name"] == name)
+            .and_then(|entry| entry["rated_issue_count"].as_i64())
+    };
+    assert_eq!(rated_count("Parity Writer"), Some(6));
+    assert_eq!(rated_count("Parity Artist"), Some(1));
+    assert_eq!(rated_count("Parity Manual"), Some(1));
 
     // An empty reader stays empty and identical on both paths.
     let empty_library = load_library(&state, EMPTY_READER, LibraryScope::Full, false)

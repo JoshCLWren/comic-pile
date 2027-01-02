@@ -195,8 +195,11 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     // One rated issue without any identity: honest incomplete coverage.
     let (bare_issue, bare_thread) = rows[15];
     rate(&conn, bare_issue, bare_thread, user_id, 3.0, "2026-02-02T00:00:00Z").await;
-    // One manual-credit creator on series one's thread.
-    let (_, series_one_thread) = rows[0];
+    // One manual-credit creator on series one's thread. It counts only on the
+    // thread's rated issues that have no provider credit, so rate one of those.
+    let (uncredited_issue, series_one_thread) = rows[6];
+    assert_eq!(series_one_thread, rows[0].1, "the issue belongs to series one");
+    rate(&conn, uncredited_issue, series_one_thread, user_id, 4.0, "2026-02-03T00:00:00Z").await;
     conn.execute(
         "INSERT INTO thread_manual_credits (thread_id, name, role, person_comicvine_id, \"position\") \
          VALUES ($1, 'Budget Discovery Manual', 'writer', NULL, 0)",
@@ -231,14 +234,14 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     );
 
     // Response contract on the fixture: seven views, fixed sample constants,
-    // honest coverage over exactly the eleven rated issues (ten with
+    // honest coverage over exactly the twelve rated issues (eleven with
     // metadata), and the seeded eligible creators reach the views.
     let body = &warm.body;
     assert_eq!(body["views"].as_array().unwrap().len(), 7, "expected 7 views");
     assert_eq!(body["minimum_reliable_sample"], 5);
     assert_eq!(body["max_entries_per_view"], 10);
-    assert_eq!(body["coverage"]["rated_issues_total"], 11);
-    assert_eq!(body["coverage"]["rated_issues_with_creator_metadata"], 10);
+    assert_eq!(body["coverage"]["rated_issues_total"], 12);
+    assert_eq!(body["coverage"]["rated_issues_with_creator_metadata"], 11);
     assert_eq!(body["coverage"]["ratings_complete"], false);
     let writer = find_entry(body, "creator:838101").expect("writer reaches a view");
     assert_eq!(writer["rated_issue_count"], 6);
@@ -252,13 +255,17 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     assert_eq!(trend_entry["trend_direction"], "warmed");
     assert_eq!(trend_entry["trend_sample_count"], 6);
     assert!(find_entry(body, "creator:838102").is_some(), "artist reaches a view");
-    let manual_name = body["views"]
+    let manual = body["views"]
         .as_array()
         .unwrap()
         .iter()
         .flat_map(|view| view["entries"].as_array().into_iter().flatten())
-        .any(|entry| entry["display_name"] == "Budget Discovery Manual");
-    assert!(manual_name, "manual-credit creator reaches a view");
+        .find(|entry| entry["display_name"] == "Budget Discovery Manual")
+        .expect("manual-credit creator reaches a view");
+    assert_eq!(
+        manual["rated_issue_count"], 1,
+        "manual credits must not add to issues that have provider credits"
+    );
 
     // Grow the reader's unrelated library: 200 series with 2,000 unread
     // issues, no credits and no ratings. The same requested work must return
@@ -279,12 +286,58 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
         grown.wire_bytes
     );
 
+    // Many rated creators: 1,000 more, all credited on the one bare rated
+    // issue. Only the creators a view shows cross the wire, so the read stays
+    // inside the budget while the totals count everyone.
+    let conn = library.state().pool.get().await.unwrap();
+    let credits: Vec<Value> = (0..1000)
+        .map(|n| json!({"id": 900_000 + n, "name": format!("Budget Crowd {n:04}"), "role": "writer"}))
+        .collect();
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
+             created_at, updated_at) VALUES ('comicvine', 'issue', '8381-999', $1, NOW(), NOW()) \
+             RETURNING id",
+            &[&json!({ "creator_credits": credits })],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings \
+         (issue_id, external_identity_id, status, created_at, updated_at) \
+         VALUES ($1, $2, 'confirmed', NOW(), NOW())",
+        &[&bare_issue, &identity],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    analyze_fixture().await;
+    let crowded = measured_discoveries(&library).await;
+    assert_eq!(crowded.status, StatusCode::OK, "{:?}", crowded.body);
+    let most_read = view(&crowded.body, "most_read");
+    assert_eq!(most_read["truncated"], true);
+    assert_eq!(most_read["entries"].as_array().unwrap().len(), 10);
+    assert!(
+        most_read["total"].as_i64().unwrap() > 1000,
+        "the total counts every rated creator: {}",
+        most_read["total"]
+    );
+    assert!(
+        crowded.wire_bytes <= READ_ONCE_BYTE_BUDGET,
+        "wire bytes with 1,000 more rated creators {} exceed the \
+         {READ_ONCE_BYTE_BUDGET}-byte R8 budget",
+        crowded.wire_bytes
+    );
+
     eprintln!(
         "#8381 1,000-series discoveries: cold_db_bytes={} warm_db_bytes={} \
-         grown_db_bytes={} warm_payload_bytes={} grown_payload_bytes={} budget={}",
+         grown_db_bytes={} crowded_db_bytes={} warm_payload_bytes={} \
+         grown_payload_bytes={} budget={}",
         cold.wire_bytes,
         warm.wire_bytes,
         grown.wire_bytes,
+        crowded.wire_bytes,
         warm.payload_bytes,
         grown.payload_bytes,
         READ_ONCE_BYTE_BUDGET

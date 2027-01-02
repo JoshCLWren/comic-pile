@@ -1,5 +1,6 @@
 use super::*;
 use super::discovery::*;
+use super::discovery_ranking::{ranked_discovery_sql, DISCOVERY_VIEWS};
 
 // ---------------------------------------------------------------------------
 // Bounded SQL-backed discovery loader (#8381)
@@ -47,11 +48,13 @@ fn discovery_manual_columns(
 /// ratings follow `LIBRARY_RATINGS` (latest effective event, reader scoped),
 /// and the group fold follows `creators_v2_identity::apply` (canonical
 /// evidence wins, then the smallest issue id; a read copy marks the whole
-/// group read). Coverage stays with the shared `load_coverage` so the
-/// discovery coverage equals the list coverage by construction.
+/// group read). Manual thread credits count only for an issue that has no
+/// provider person credit, as in `load_library`. Coverage stays with the
+/// shared `load_coverage` so the discovery coverage equals the list coverage
+/// by construction.
 pub(super) fn discovery_aggregate_sql() -> String {
     let normalized_role = normalized_sql_field("role");
-    format!(
+    let statistics = format!(
         "WITH candidate_issues AS (
             SELECT i.id::bigint AS id, i.status::text AS status,
                    i.thread_id::bigint AS thread_id,
@@ -126,7 +129,6 @@ pub(super) fn discovery_aggregate_sql() -> String {
             JOIN external_identities e
               ON e.id = m.external_identity_id
              AND e.provider = 'comicvine'
-             AND e.entity_type = 'issue'
             JOIN comicvine_issue_entities ce
               ON ce.issue_external_identity_id = m.external_identity_id
              AND ce.kind = 'person'
@@ -138,7 +140,9 @@ pub(super) fn discovery_aggregate_sql() -> String {
                    manual.display_name, manual.role
             FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[])
               AS manual(creator_id, thread_id, display_name, role)
-            JOIN candidate_issues ci ON ci.thread_id = manual.thread_id),
+            JOIN candidate_issues ci ON ci.thread_id = manual.thread_id
+            WHERE NOT EXISTS (
+                SELECT 1 FROM provider_credits pc WHERE pc.issue_id = ci.id)),
         all_credits AS (
             SELECT issue_id, creator_id, display_name,
                    CASE lower({normalized_role})
@@ -229,9 +233,105 @@ pub(super) fn discovery_aggregate_sql() -> String {
         ) tr ON tr.creator_id = cc.creator_id
         GROUP BY cc.creator_id, names.display_name, roles.roles,
                  tr.trend_count, tr.earlier_sum, tr.earlier_count, tr.recent_sum, tr.recent_count
-        HAVING count(*) FILTER (WHERE cc.rating IS NOT NULL AND cc.headline) >= 1
-        ORDER BY cc.creator_id",
-    )
+        HAVING count(*) FILTER (WHERE cc.rating IS NOT NULL AND cc.headline) >= 1",
+    );
+    ranked_discovery_sql(&statistics)
+}
+
+/// One statistics row (the first seventeen columns) as a profile.
+pub(super) fn profile_from_row(row: &tokio_postgres::Row) -> DiscoveryProfile {
+    let creator_id: i64 = row.get(0);
+    let display_name: String = row.get(1);
+    let roles: Option<Vec<Option<String>>> = row.get(2);
+    let roles: std::collections::BTreeSet<String> = roles
+        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+        .collect();
+    let rated_count: i64 = row.get(3);
+    let rating_sum: f64 = row.get(4);
+    let median: Option<f64> = row.get(5);
+    let stddev: Option<f64> = row.get(6);
+    let min: Option<f64> = row.get(7);
+    let max: Option<f64> = row.get(8);
+    let top_count: i64 = row.get(9);
+    let unread_count: i64 = row.get(10);
+    let read_unrated_count: i64 = row.get(11);
+    let trend_count: i64 = row.get(12);
+    let earlier_sum: f64 = row.get(13);
+    let earlier_cnt: i64 = row.get(14);
+    let recent_sum: f64 = row.get(15);
+    let recent_cnt: i64 = row.get(16);
+
+    let average = if rated_count > 0 {
+        Some(round2(rating_sum / rated_count as f64))
+    } else {
+        None
+    };
+    let stddev = if rated_count > 0 {
+        Some(round2(stddev.unwrap_or(0.0)))
+    } else {
+        None
+    };
+    let spread = if rated_count > 0 {
+        Some(round2(max.unwrap_or(0.0) - min.unwrap_or(0.0)))
+    } else {
+        None
+    };
+    let top_rate = if rated_count > 0 {
+        Some(round3(top_count as f64 / rated_count as f64))
+    } else {
+        None
+    };
+    let earlier_avg = if earlier_cnt > 0 {
+        Some(round2(earlier_sum / earlier_cnt as f64))
+    } else {
+        None
+    };
+    let recent_avg = if recent_cnt > 0 {
+        Some(round2(recent_sum / recent_cnt as f64))
+    } else {
+        None
+    };
+    DiscoveryProfile {
+        key: format!("creator:{}", creator_id),
+        display_name,
+        roles: roles.into_iter().collect(),
+        rated_issue_count: rated_count,
+        average_rating: average,
+        median_rating: median.map(round2),
+        rating_stddev: stddev,
+        rating_spread: spread,
+        min_rating: min,
+        max_rating: max,
+        top_rating_rate: top_rate,
+        top_rating_count: top_count,
+        unread_issue_count: unread_count,
+        read_unrated_issue_count: read_unrated_count,
+        trend_sample_count: trend_count,
+        trend_earlier_average: earlier_avg,
+        trend_recent_average: recent_avg,
+    }
+}
+
+/// Build the response from ranked rows: only creators a view shows, each row
+/// repeating the per-view eligible totals after the statistics. No rows means
+/// no creator is eligible for any view.
+pub(super) fn response_from_ranked_rows(
+    rows: &[tokio_postgres::Row],
+    coverage: CreatorDiscoveryCoverage,
+) -> CreatorDiscoveryResponse {
+    let totals: [i64; DISCOVERY_VIEWS] = rows
+        .first()
+        .map(|row| std::array::from_fn(|view| row.get(17 + view)))
+        .unwrap_or_default();
+    let profiles = rows.iter().map(profile_from_row).collect();
+    let mut response = build_discovery_response(profiles, coverage);
+    for (view, total) in response.views.iter_mut().zip(totals) {
+        view.total = total;
+        view.truncated = total > view.max_entries;
+    }
+    response
 }
 
 pub(super) async fn load_discoveries(
@@ -249,8 +349,9 @@ pub(super) async fn load_discoveries(
     let coverage = super::creators_v2_identity::load_coverage(connection, user_id).await?;
     // No thread-id round trip: the aggregate scopes through `threads.user_id`
     // itself, and the manual-credit read is owner-scoped the same way with
-    // `None`, so the transfer stays bounded by the response instead of the
-    // library size (ADR R9).
+    // `None`. The aggregate returns only creators a view shows; the manual
+    // credit rows are the one part that grows, with the reader's hand-entered
+    // credits.
     let manual_rows = load_manual_credit_rows(connection, user_id, None).await?;
     let manual = discovery_manual_columns(&manual_rows);
     let sql = discovery_aggregate_sql();
@@ -270,84 +371,9 @@ pub(super) async fn load_discoveries(
     for row in &rows {
         crate::db::snapshot_cost::charge_row(row);
     }
-    let mut profiles = Vec::new();
-    for row in &rows {
-        let creator_id: i64 = row.get(0);
-        let display_name: String = row.get(1);
-        let roles: Option<Vec<Option<String>>> = row.get(2);
-        let roles: std::collections::BTreeSet<String> = roles
-            .unwrap_or_default()
-            .into_iter()
-            .flatten()
-            .collect();
-        let rated_count: i64 = row.get(3);
-        let rating_sum: f64 = row.get(4);
-        let median: Option<f64> = row.get(5);
-        let stddev: Option<f64> = row.get(6);
-        let min: Option<f64> = row.get(7);
-        let max: Option<f64> = row.get(8);
-        let top_count: i64 = row.get(9);
-        let unread_count: i64 = row.get(10);
-        let read_unrated_count: i64 = row.get(11);
-        let trend_count: i64 = row.get(12);
-        let earlier_sum: f64 = row.get(13);
-        let earlier_cnt: i64 = row.get(14);
-        let recent_sum: f64 = row.get(15);
-        let recent_cnt: i64 = row.get(16);
-
-        let average = if rated_count > 0 {
-            Some(round2(rating_sum / rated_count as f64))
-        } else {
-            None
-        };
-        let stddev = if rated_count > 0 {
-            Some(round2(stddev.unwrap_or(0.0)))
-        } else {
-            None
-        };
-        let spread = if rated_count > 0 {
-            Some(round2(max.unwrap_or(0.0) - min.unwrap_or(0.0)))
-        } else {
-            None
-        };
-        let top_rate = if rated_count > 0 {
-            Some(round3(top_count as f64 / rated_count as f64))
-        } else {
-            None
-        };
-        let earlier_avg = if earlier_cnt > 0 {
-            Some(round2(earlier_sum / earlier_cnt as f64))
-        } else {
-            None
-        };
-        let recent_avg = if recent_cnt > 0 {
-            Some(round2(recent_sum / recent_cnt as f64))
-        } else {
-            None
-        };
-        profiles.push(DiscoveryProfile {
-            key: format!("creator:{}", creator_id),
-            display_name,
-            roles: roles.into_iter().collect(),
-            rated_issue_count: rated_count,
-            average_rating: average,
-            median_rating: median.map(round2),
-            rating_stddev: stddev,
-            rating_spread: spread,
-            min_rating: min,
-            max_rating: max,
-            top_rating_rate: top_rate,
-            top_rating_count: top_count,
-            unread_issue_count: unread_count,
-            read_unrated_issue_count: read_unrated_count,
-            trend_sample_count: trend_count,
-            trend_earlier_average: earlier_avg,
-            trend_recent_average: recent_avg,
-        });
-    }
     transaction.commit().await.map_err(query_error)?;
-    Ok(build_discovery_response(
-        profiles,
+    Ok(response_from_ranked_rows(
+        &rows,
         CreatorDiscoveryCoverage {
             rated_issues_total: coverage.rated_issues_total,
             rated_issues_with_creator_metadata: coverage.rated_issues_with_creator_metadata,

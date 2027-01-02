@@ -4,6 +4,7 @@ use serde_json::Value;
 
 mod dedupe_rows;
 mod discovery_parity;
+mod discovery_ranking_parity;
 mod index_path;
 mod undone_filter;
 

@@ -25,6 +25,7 @@ mod creators_v2_identity;
 mod detail;
 mod discovery;
 mod discovery_loader;
+mod discovery_ranking;
 mod drilldown;
 mod drilldown_coverage;
 mod drilldown_ratings;
