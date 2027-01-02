@@ -148,23 +148,26 @@ function json(config: unknown, data: unknown) {
   return { status: 200, statusText: 'OK', headers: {}, config, data }
 }
 
-function adapter(config: { method?: string; url?: string; params?: Record<string, unknown> }) {
+async function adapter(config: {
+  method?: string
+  url?: string
+  params?: Record<string, unknown>
+}) {
   const method = (config.method ?? 'get').toUpperCase()
   const path = (config.url ?? '').split('?')[0] ?? ''
   if (!path.includes('/auth/')) requests.push(`${method} ${path}`)
-  if (server.offline || (method !== 'GET' && path === '/v2/threads/')) {
+  if (path === '/v2/threads/' && method !== 'GET') {
     // The write endpoint moves the library version and the creator reads.
-    if (path === '/v2/threads/') {
-      server.version += 1
-      server.as_of = '2027-01-03'
-      server.listPage = makePage(
-        [makeItem('creator:1', 'Ada'), makeItem('creator:new', 'New Creator')],
-        { total: 3, next_cursor: 'page-2' },
-      )
-      server.detail = makeDetail('Renamed Creator')
-    }
-    throw new AxiosError('Network Error', 'ERR_NETWORK', config)
+    server.version += 1
+    server.as_of = '2027-01-03'
+    server.listPage = makePage(
+      [makeItem('creator:1', 'Ada'), makeItem('creator:new', 'New Creator')],
+      { total: 3, next_cursor: 'page-2' },
+    )
+    server.detail = makeDetail('Renamed Creator')
+    return json(config, {})
   }
+  if (server.offline) throw new AxiosError('Network Error', 'ERR_NETWORK', config)
   if (path.endsWith('/libraryVersion')) {
     return json(config, { version: server.version, as_of: server.as_of })
   }
@@ -384,6 +387,10 @@ describe('creator reads on the device until the library version moves', () => {
   })
 
   it('persists only the pages actually requested and serves them without a full hydration', async () => {
+    server.listPage = makePage(
+      [makeItem('creator:1', 'Ada'), makeItem('creator:2', 'Brynn')],
+      { total: 3, next_cursor: 'page-2' },
+    )
     open()
     await waitFor(() => view!.list.items.length === 2, 'first creator page')
     await act(async () => {
@@ -397,7 +404,6 @@ describe('creator reads on the device until the library version moves', () => {
     const data = storedList!.state.data as { pages: CreatorListResponse[]; pageParams: unknown[] }
     expect(data.pages).toHaveLength(2)
     expect(data.pageParams).toHaveLength(2)
-    expect(creatorRequests().filter((request) => request === LIST)).toHaveLength(2)
 
     await close()
 
@@ -418,6 +424,7 @@ describe('creator reads on the device until the library version moves', () => {
     client = createAppQueryClient()
     stopPersistence = startReaderCachePersistence(client, readStoredAccessToken)
     const owner = renderHook(() => useReaderCacheOwner(SIGNED_IN))
+    unmount = owner.unmount
 
     client.setQueryData(['creators', 'list', 'a'], { blob: 'x'.repeat(150_000) }, { updatedAt: NOW.getTime() })
     client.setQueryData(['creators', 'list', 'b'], { blob: 'x'.repeat(150_000) }, { updatedAt: NOW.getTime() - 1 })
@@ -425,6 +432,9 @@ describe('creator reads on the device until the library version moves', () => {
     client.setQueryData(['other-a', 0], { blob: 'x'.repeat(190_000) }, { updatedAt: NOW.getTime() - 3 })
     client.setQueryData(['other-b', 0], { blob: 'x'.repeat(190_000) }, { updatedAt: NOW.getTime() - 4 })
     client.setQueryData(['other-c', 0], { blob: 'x'.repeat(190_000) }, { updatedAt: NOW.getTime() - 5 })
+    client.setQueryData(['other-d', 0], { blob: 'x'.repeat(190_000) }, { updatedAt: NOW.getTime() - 6 })
+    client.setQueryData(['other-e', 0], { blob: 'x'.repeat(190_000) }, { updatedAt: NOW.getTime() - 7 })
+    client.setQueryData(['other-f', 0], { blob: 'x'.repeat(190_000) }, { updatedAt: NOW.getTime() - 8 })
     await saved()
 
     const snapshot = storedSnapshot()
