@@ -235,9 +235,8 @@ async fn legacy_comment_on_closed_issue_fails_the_guard() {
 
 #[tokio::test]
 async fn unavailable_github_lookup_skips_only_the_closed_issue_rule() {
-    // No network call: every legacy lookup is unavailable. The unmarked jsonb
-    // fixture must still fail R1, and the unavailable lookups must add no
-    // closed-issue or unresolved-state violations.
+    // Retained from the live-lookup era as the R1 independence fixture: the
+    // unmarked jsonb column must fail on its own, whatever the issue states.
     let violations = fixture_violations_with(
         "CREATE TABLE public.schema_guard_unavailable_fixture ( \
              id integer PRIMARY KEY, \
