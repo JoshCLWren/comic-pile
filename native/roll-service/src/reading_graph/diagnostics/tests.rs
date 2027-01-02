@@ -1,6 +1,7 @@
 //! The reading graph stays within one action's database bytes (#8384).
 
 use super::super::{reading_graph, ReadingGraphStatus};
+use super::AuditPage;
 use crate::{
     auth::AuthenticatedUser,
     db,
@@ -9,8 +10,11 @@ use crate::{
         reset_for_test, test_counting_state,
     },
 };
-use axum::{extract::State, Json};
-use std::sync::Arc;
+use axum::{
+    extract::{Query, State},
+    Json,
+};
+use std::{collections::BTreeSet, sync::Arc};
 
 /// 1,000 series of ten issues. Half are linked by 40 strict lists, 120 carry
 /// inert evidence and 20 an unknown-history prerequisite.
@@ -100,6 +104,59 @@ async fn a_large_library_reads_its_graph_within_the_action_budget() {
     println!("reading graph: {bytes} bytes, {grown} after growth, {cycle_bytes} with a cycle");
 }
 
+/// Sixty frontiers, each with sixty more inert rows: more rows than one page,
+/// one finding or the 1,600-row audit budget holds.
+const DENSE_EVIDENCE: &str = r#"
+INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin,
+                          classification, provenance)
+SELECT NOW(), 100000 + s * 10 + p, 100000 + t * 10 + 5, 'converted', 'B', 'imported'
+FROM generate_series(101, 160) t, generate_series(1, 12) s, generate_series(5, 9) p;
+"#;
+
+#[tokio::test]
+async fn dense_evidence_pages_within_the_budget_and_reaches_every_row() {
+    let state = test_counting_state(2).await.expect("test database");
+    let _guard = reset_for_test(&state).await;
+    seed(&state, LARGE_LIBRARY).await;
+    seed(&state, DENSE_EVIDENCE).await;
+
+    let mut seen = BTreeSet::new();
+    let mut frontiers = BTreeSet::new();
+    let mut cursor = None;
+    let mut pages = 0;
+    loop {
+        let (graph, bytes) = read_graph_page(&state, cursor).await;
+        println!("dense page {pages}: {bytes} bytes");
+        assert_wire_budget("reading graph, dense evidence page", bytes);
+        let audit = &graph["frontier_audit"];
+        assert_eq!(audit["unprotected_frontiers"], 180);
+        let findings = audit["findings"].as_array().expect("findings");
+        assert!(!findings.is_empty());
+        assert_eq!(
+            audit["findings_omitted"],
+            180 - u64::try_from(findings.len()).expect("count")
+        );
+        for finding in findings {
+            frontiers.insert(finding["frontier_issue_id"].as_i64().expect("frontier"));
+            for edge in finding["legacy_evidence"].as_array().expect("evidence") {
+                assert!(
+                    seen.insert(edge["dependency_id"].as_i64().expect("row")),
+                    "a row repeated across pages"
+                );
+                assert!(edge["source_series_title"].is_string());
+            }
+        }
+        pages += 1;
+        assert!(pages < 100, "the cursor does not advance");
+        match graph["next_audit_cursor"].as_u64() {
+            Some(next) => cursor = Some(u32::try_from(next).expect("cursor")),
+            None => break,
+        }
+    }
+    assert_eq!(frontiers.len(), 180);
+    assert_eq!(seen.len(), 120 + 3_600);
+}
+
 async fn seed(state: &Arc<crate::AppState>, sql: &str) {
     db::checkout(state)
         .await
@@ -109,9 +166,22 @@ async fn seed(state: &Arc<crate::AppState>, sql: &str) {
         .expect("seed library");
 }
 
-/// One warm request through the handler, as JSON, with its wire bytes.
 async fn read_graph(state: &Arc<crate::AppState>) -> (serde_json::Value, u64) {
-    let request = || reading_graph(State(Arc::clone(state)), AuthenticatedUser::for_test(1));
+    read_graph_page(state, None).await
+}
+
+/// One warm request through the handler, as JSON, with its wire bytes.
+async fn read_graph_page(
+    state: &Arc<crate::AppState>,
+    audit_cursor: Option<u32>,
+) -> (serde_json::Value, u64) {
+    let request = || {
+        reading_graph(
+            State(Arc::clone(state)),
+            AuthenticatedUser::for_test(1),
+            Query(AuditPage { audit_cursor }),
+        )
+    };
     drop(request().await.expect("warm read"));
     let (response, bytes) = measure_wire(request()).await;
     let Json(response) = response.expect("reading graph");
