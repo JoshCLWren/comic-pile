@@ -28,6 +28,8 @@ mod detail_load;
 mod detail_reference;
 mod detail_sql;
 mod discovery;
+mod discovery_loader;
+mod discovery_ranking;
 mod drilldown;
 mod drilldown_coverage;
 mod drilldown_ratings;
@@ -51,7 +53,6 @@ use detail::*;
 use detail_load::*;
 #[cfg(test)]
 use detail_reference::*;
-use discovery::*;
 use drilldown::*;
 use drilldown_coverage::*;
 use drilldown_ratings::*;
