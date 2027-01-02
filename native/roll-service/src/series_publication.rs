@@ -1,29 +1,38 @@
 //! Series publication status and solicitation projection (#7404).
 //!
 //! Metron supplies provider status and solicitation dates. The bounded refresh
-//! reuses unchanged provider matches, caches misses, and estimates fallback
-//! status from exact-volume ComicVine evidence using the startup policy.
+//! ([`refresh`]) reuses unchanged provider matches, caches misses, and estimates
+//! fallback status from exact-volume ComicVine evidence using the startup policy.
 
 #![forbid(unsafe_code)]
 
-use crate::{db, metron_provider, ApiError, AppState};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{sync::Arc, time::Instant};
 
+mod refresh;
 mod sql;
 
-/// One refresh pass touches at most this many series, so one cron run never
-/// exhausts Metron's burst budget (20/min) or the release-sync deadline.
+pub(crate) use refresh::refresh_and_log;
+#[cfg(test)]
+use refresh::{refresh_all_at, refresh_for_user_at};
+#[cfg(test)]
+use crate::AppState;
+#[cfg(test)]
+use std::sync::Arc;
+
+/// One refresh pass checks at most this many distinct ComicVine volumes, so one
+/// cron run never exhausts Metron's burst budget (20/min) or the release-sync
+/// deadline. Several threads on one volume share one slot and one lookup.
 pub(crate) const MAX_SERIES_PER_REFRESH: i64 = 5;
 /// A persisted no-match is retried weekly, not every run.
-const NO_MATCH_RECHECK_DAYS: i64 = 7;
+const NO_MATCH_RECHECK_DAYS: i32 = 7;
 /// Solicited issues are read one year ahead; enough for the next issue.
 const SOLICITATION_HORIZON_DAYS: i64 = 365;
 
-/// Outcome of one bounded refresh pass. Internal only: the API surface is the
-/// Queue row's publication projection, so the release-sync wire is unchanged.
+/// Outcome of one bounded refresh pass, counted per ComicVine volume. Internal
+/// only: the API surface is the Queue row's publication projection, so the
+/// release-sync wire is unchanged.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RefreshReport {
     pub checked: usize,
@@ -244,252 +253,7 @@ fn volume_id(external_id: &str) -> Option<u32> {
         .filter(|id| *id > 0)
 }
 
-fn existing_recheck_blocked(
-    match_state: Option<&str>,
-    checked_at: Option<DateTime<Utc>>,
-    now: DateTime<Utc>,
-) -> bool {
-    match_state == Some("none")
-        && checked_at
-            .is_some_and(|checked| now - checked < chrono::Duration::days(NO_MATCH_RECHECK_DAYS))
-}
-
-/// Refresh publication state for this owner's confirmed series identities.
-/// Provider failures never fail the release sync they ride on: the caller gets
-/// an honest report and a later run retries.
-pub(crate) async fn refresh_for_user(
-    state: &Arc<AppState>,
-    user_id: i32,
-    deadline: Option<Instant>,
-    manual: bool,
-) -> Result<RefreshReport, ApiError> {
-    let api_key = metron_provider::api_key();
-    refresh_for_user_at(
-        state,
-        user_id,
-        api_key.as_deref(),
-        Utc::now().date_naive(),
-        deadline,
-        manual,
-    )
-    .await
-}
-
-/// Injectable clock and credential so tests never mutate process environment
-/// state or depend on the wall clock.
-pub(crate) async fn refresh_for_user_at(
-    state: &Arc<AppState>,
-    user_id: i32,
-    api_key: Option<&str>,
-    today: NaiveDate,
-    deadline: Option<Instant>,
-    manual: bool,
-) -> Result<RefreshReport, ApiError> {
-    let connection = db::checkout(state).await?;
-    let rows = connection
-        .query(
-            sql::SERIES_SQL,
-            &[
-                &user_id,
-                &MAX_SERIES_PER_REFRESH,
-                &today,
-                &manual,
-                &state.publication_policy.inactive_after_days,
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-    drop(connection);
-
-    let mut report = RefreshReport::default();
-    let mut writes: Vec<(i32, i32, PublicationWrite)> = Vec::new();
-    // Considered rows that persist no provider change still advance the
-    // rotation cursor, so the next bounded batch starts after them.
-    let mut touches: Vec<(i32, i32)> = Vec::new();
-    for row in rows {
-        if deadline.is_some_and(|limit| Instant::now() >= limit) {
-            break;
-        }
-        report.checked += 1;
-        let thread_id: i32 = row.get(0);
-        let identity_id: i32 = row.get(1);
-        let external_id: String = row.get(2);
-        let mut fallback = release_gap(
-            &release_days(&row.get(3)),
-            row.get(8),
-            today,
-            &state.publication_policy,
-        );
-        if fallback.activity == "active" && row.get::<_, bool>(9) {
-            fallback.activity = "unknown";
-        }
-        let existing_state: Option<String> = row.get(4);
-        let existing_series: Option<i64> = row.get(5);
-        let existing_modified: Option<String> = row.get(6);
-        let existing_checked: Option<DateTime<Utc>> = row.get(7);
-
-        let Some(api_key) = api_key else {
-            if existing_state.as_deref() == Some("matched") {
-                report.skipped += 1;
-                touches.push((thread_id, identity_id));
-                continue;
-            }
-            report.unavailable += 1;
-            writes.push((
-                thread_id,
-                identity_id,
-                PublicationWrite::fallback_only("unavailable", fallback),
-            ));
-            continue;
-        };
-        let Some(comicvine_id) = volume_id(&external_id) else {
-            report.failed += 1;
-            continue;
-        };
-        if !manual && existing_recheck_blocked(existing_state.as_deref(), existing_checked, Utc::now()) {
-            // Keep the weekly retry clock: this checked_at is what makes the
-            // persisted no-match due again, so a skip must not advance it.
-            report.skipped += 1;
-            continue;
-        }
-        match metron_provider::lookup_series(&state.outbound, api_key, comicvine_id).await {
-            Ok(Some(series)) => {
-                if existing_state.as_deref() == Some("matched")
-                    && existing_series == Some(series.id)
-                    && series.modified.is_some()
-                    && existing_modified == series.modified
-                {
-                    report.skipped += 1;
-                    touches.push((thread_id, identity_id));
-                    continue;
-                }
-                match metron_provider::issues_in_store_range(
-                    &state.outbound,
-                    api_key,
-                    series.id,
-                    today,
-                    today + chrono::Duration::days(SOLICITATION_HORIZON_DAYS),
-                )
-                .await
-                {
-                    Ok(issues) => {
-                        let next = metron_provider::next_solicited(&issues, today);
-                        report.matched += 1;
-                        writes.push((
-                            thread_id,
-                            identity_id,
-                            PublicationWrite {
-                                match_state: "matched",
-                                metron_series_id: Some(series.id),
-                                provider_status: series.status,
-                                year_end: series.year_end,
-                                issue_count: series.issue_count,
-                                series_type: series.series_type,
-                                provider_modified_at: series.modified,
-                                next_issue_number: next.as_ref().map(|issue| issue.number.clone()),
-                                next_store_date: next
-                                    .as_ref()
-                                    .and_then(|issue| issue.store_date.as_deref())
-                                    .and_then(parse_day),
-                                next_foc_date: next
-                                    .as_ref()
-                                    .and_then(|issue| issue.foc_date.as_deref())
-                                    .and_then(parse_day),
-                                fallback,
-                                checked_at: Some(Utc::now()),
-                            },
-                        ));
-                    }
-                    Err(metron_provider::MetronFailure::RateLimited { .. }) => {
-                        report.rate_limited = true;
-                        break;
-                    }
-                    Err(_) => {
-                        report.failed += 1;
-                        if existing_state.as_deref() == Some("matched") {
-                            touches.push((thread_id, identity_id));
-                        } else {
-                            writes.push((
-                                thread_id,
-                                identity_id,
-                                PublicationWrite::fallback_only("unavailable", fallback),
-                            ));
-                        }
-                    }
-                }
-            }
-            Ok(None) if existing_state.as_deref() == Some("matched") => {
-                // An empty lookup is not evidence that a known series changed status.
-                report.skipped += 1;
-                touches.push((thread_id, identity_id));
-            }
-            Ok(None) => {
-                report.missing += 1;
-                writes.push((
-                    thread_id,
-                    identity_id,
-                    PublicationWrite::fallback_only("none", fallback),
-                ));
-            }
-            Err(metron_provider::MetronFailure::RateLimited { .. }) => {
-                report.rate_limited = true;
-                break;
-            }
-            Err(_) => {
-                report.failed += 1;
-                if existing_state.as_deref() == Some("matched") {
-                    touches.push((thread_id, identity_id));
-                } else {
-                    writes.push((
-                        thread_id,
-                        identity_id,
-                        PublicationWrite::fallback_only("unavailable", fallback),
-                    ));
-                }
-            }
-        }
-    }
-
-    if !writes.is_empty() || !touches.is_empty() {
-        let connection = db::checkout(state).await?;
-        for (thread_id, identity_id, write) in writes {
-            let updated = connection
-                .execute(
-                    sql::UPSERT_SQL,
-                    &[
-                        &thread_id,
-                        &identity_id,
-                        &write.match_state,
-                        &write.metron_series_id,
-                        &write.provider_status,
-                        &write.year_end,
-                        &write.issue_count,
-                        &write.series_type,
-                        &write.provider_modified_at,
-                        &write.next_issue_number,
-                        &write.next_store_date,
-                        &write.next_foc_date,
-                        &write.fallback.activity,
-                        &write.fallback.newest,
-                        &write.fallback.gap_days,
-                        &write.checked_at,
-                    ],
-                )
-                .await
-                .map_err(db::query_error)?;
-            if updated == 0 {
-                touches.push((thread_id, identity_id));
-            }
-        }
-        for (thread_id, identity_id) in touches {
-            connection
-                .execute(sql::TOUCH_SQL, &[&thread_id, &identity_id])
-                .await
-                .map_err(db::query_error)?;
-        }
-    }
-    Ok(report)
-}
-
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod volume_tests;

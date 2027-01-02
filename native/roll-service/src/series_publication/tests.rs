@@ -294,6 +294,7 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
                 &as_of,
                 &false,
                 &state.publication_policy.inactive_after_days,
+                &NO_MATCH_RECHECK_DAYS,
             ],
         )
         .await
@@ -307,6 +308,7 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
                 &as_of,
                 &true,
                 &state.publication_policy.inactive_after_days,
+                &NO_MATCH_RECHECK_DAYS,
             ],
         )
         .await

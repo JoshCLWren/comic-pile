@@ -346,6 +346,10 @@ fn issue_metadata_from_row(row: &Value) -> Value {
                 );
             }
         }
+        // Release evidence is read by exact volume, before any detail fetch.
+        if let Some(id) = volume.get("id").filter(|id| !id.is_null()) {
+            map.insert("volume_id".to_string(), id.clone());
+        }
     }
     Value::Object(map)
 }
@@ -992,6 +996,11 @@ async fn sync_released_issues_for_user_with_rosters(
     sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, None, true).await
 }
 
+/// A bounded slice of the run deadline for the publication refresh.
+fn publication_deadline(limit: Instant) -> Instant {
+    limit.min(Instant::now() + Duration::from_secs(15))
+}
+
 async fn sync_released_issues_for_user_until(
     state: &Arc<AppState>,
     user_id: i32,
@@ -1035,25 +1044,11 @@ async fn sync_released_issues_for_user_until(
 
     let exclusions = load_release_exclusions(&connection, user_id).await?;
 
-    // #7404: refresh publication before the empty-subscriptions return;
-    // use a bounded deadline slice and isolate failures.
-    let publication_deadline =
-        deadline.map(|limit| limit.min(Instant::now() + Duration::from_secs(15)));
-    match crate::series_publication::refresh_for_user(state, user_id, publication_deadline, manual).await {
-        Ok(report) => tracing::info!(
-            user_id,
-            checked = report.checked,
-            matched = report.matched,
-            missing = report.missing,
-            unavailable = report.unavailable,
-            skipped = report.skipped,
-            failed = report.failed,
-            rate_limited = report.rate_limited,
-            "series publication refresh"
-        ),
-        Err(error) => {
-            tracing::warn!(user_id, error = %error.detail(), "series publication refresh failed")
-        }
+    // #7404: a manual sync refreshes this reader's publication state, before
+    // the empty-subscriptions return. The scheduled run does it once for all.
+    if manual {
+        let slice = deadline.map(publication_deadline);
+        crate::series_publication::refresh_and_log(state, Some(user_id), slice).await;
     }
 
     if enabled_sources == 0 {
@@ -1880,6 +1875,9 @@ async fn run_scheduled_release_sync(
     // so the budget is enforced between sources, not only between owners.
     let deadline = started + max_duration;
     let mut report = ScheduledSyncReport::new("completed", as_of_text, owner_ids.len() as i32);
+    // #7404: one shared pass, so readers of one volume share its lookup.
+    crate::series_publication::refresh_and_log(state, None, Some(publication_deadline(deadline)))
+        .await;
     for (index, user_id) in owner_ids.into_iter().enumerate() {
         if time_left(Some(deadline)).is_none() {
             report.truncated = true;
