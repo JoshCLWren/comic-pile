@@ -86,7 +86,8 @@ fn result_view_sql() -> String {
                                 WHERE e.issue_id = i.id AND l.user_id = $1)))
                     ) v
                     ORDER BY v.scope DESC, v.normalized_name, v.id
-                ) AS tag_names
+                ) AS tag_names,
+                i.catalog_issue_id
          FROM issues i
          JOIN threads t ON t.id = i.thread_id
          LEFT JOIN LATERAL (
@@ -136,7 +137,19 @@ pub(crate) async fn load(
     };
     let metadata: Option<Value> = row.try_get(3).map_err(db::query_error)?;
     let tag_names: Vec<String> = row.try_get(4).map_err(db::query_error)?;
+    let catalog_issue_id: Option<i64> = row.try_get(5).map_err(db::query_error)?;
     let metadata = metadata.unwrap_or(Value::Null);
+    let (characters, teams) = if let Some(catalog_issue_id) = catalog_issue_id {
+        match crate::comic_facts::comic_facts_for_issue(conn, catalog_issue_id).await {
+            Ok(facts) => (
+                fact_names(&facts, "character"),
+                fact_names(&facts, "team"),
+            ),
+            Err(_) => (Vec::new(), Vec::new()),
+        }
+    } else {
+        (Vec::new(), Vec::new())
+    };
     Ok(Some(RollResultView {
         series_title: row.try_get(0).map_err(db::query_error)?,
         issue_number: row.try_get(1).map_err(db::query_error)?,
@@ -144,7 +157,11 @@ pub(crate) async fn load(
         cover_url: row.try_get(2).map_err(db::query_error)?,
         cover_date: comicvine_issue::as_string(&metadata["cover_date"]),
         credits: credits(&metadata),
-        tags: group_tags(tag_names),
+        tags: RollResultTags {
+            characters,
+            teams,
+            other: tag_names,
+        },
         reason,
     }))
 }
@@ -210,17 +227,69 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn tags_lose_only_the_character_and_team_prefixes() {
+    fn tag_names_are_not_parsed_by_kind_prefix() {
         let tags = group_tags(vec![
             "Character:Wolverine".into(),
             "team: X-Men".into(),
-            "character:".into(),
             "favorite".into(),
             "roll:skip".into(),
         ]);
-        assert_eq!(tags.characters, vec!["Wolverine"]);
-        assert_eq!(tags.teams, vec!["X-Men"]);
-        assert_eq!(tags.other, vec!["character:", "favorite", "roll:skip"]);
+        assert!(tags.characters.is_empty());
+        assert!(tags.teams.is_empty());
+        assert_eq!(
+            tags.other,
+            vec![
+                "Character:Wolverine",
+                "team: X-Men",
+                "favorite",
+                "roll:skip"
+            ]
+        );
+    }
+
+    #[test]
+    fn fact_names_filter_by_kind_and_dedupe() {
+        use crate::comic_facts::{ComicFact, FactSubjectScope};
+        let facts = vec![
+            ComicFact {
+                fact_id: 1,
+                subject_scope: FactSubjectScope::Issue,
+                subject_catalog_issue_id: Some(1),
+                subject_catalog_series_id: None,
+                entity_id: 10,
+                entity_kind: "character".into(),
+                entity_display_name: "Wolverine".into(),
+                fact_kind: "character".into(),
+                role: None,
+                sources: vec![],
+            },
+            ComicFact {
+                fact_id: 2,
+                subject_scope: FactSubjectScope::Issue,
+                subject_catalog_issue_id: Some(1),
+                subject_catalog_series_id: None,
+                entity_id: 10,
+                entity_kind: "character".into(),
+                entity_display_name: "Wolverine".into(),
+                fact_kind: "character".into(),
+                role: None,
+                sources: vec![],
+            },
+            ComicFact {
+                fact_id: 3,
+                subject_scope: FactSubjectScope::Issue,
+                subject_catalog_issue_id: Some(1),
+                subject_catalog_series_id: None,
+                entity_id: 11,
+                entity_kind: "team".into(),
+                entity_display_name: "X-Men".into(),
+                fact_kind: "team".into(),
+                role: None,
+                sources: vec![],
+            },
+        ];
+        assert_eq!(fact_names(&facts, "character"), vec!["Wolverine"]);
+        assert_eq!(fact_names(&facts, "team"), vec!["X-Men"]);
     }
 
     #[test]
