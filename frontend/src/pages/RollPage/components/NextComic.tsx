@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ComicIssueCover, ComicIssueIdentity } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
 import { useRollResultView } from '../../../hooks/useRollResultView'
 import type { RatingThread } from '../types'
@@ -27,7 +28,7 @@ export function NextComic({ thread, coverUrl, children }: {
     ? `Rolled ${thread.last_rolled_result} of d${thread.last_rolled_die_size}` : null
   return (
     <section aria-label="Your next comic" className="mx-auto grid max-w-4xl items-center gap-4 rounded-2xl bg-[var(--theme-bg-panel)] p-4 md:grid-cols-[minmax(12rem,22rem)_minmax(0,1fr)] md:gap-8 md:p-6">
-      <ComicIssueCover variant="featured" issueId={issueId} coverImageUrl={view?.cover_url ?? coverUrl ?? metadata?.image_url ?? null}
+      <ComicIssueCover displaySize={ROLL_COVER_SIZE} variant="featured" issueId={issueId} coverImageUrl={view?.cover_url ?? coverUrl ?? metadata?.image_url ?? null}
         threadTitle={thread.title} issueNumber={number ?? ''} frameClassName="mx-auto w-[min(58vw,25vh)] md:w-full md:max-w-[36vh]" />
       <div className="min-w-0 space-y-3">
         <p className="text-base font-bold text-[var(--theme-text-muted)]">Your next comic</p>

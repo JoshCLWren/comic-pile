@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { RollLastReadView } from '../../../hooks/useRollLastRead'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import {
   rollSecondaryActionClass,
@@ -92,6 +93,7 @@ export function LastReadStrip({
     >
       <div className="flex items-start gap-3">
         <ComicIssueCover
+          displaySize={ROLL_COVER_SIZE}
           key={recordKey}
           coverImageUrl={view.coverUrl}
           issueId={view.lastRead.issue_id}

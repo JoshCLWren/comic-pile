@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 import type { RollPoolThread, RollPoolReason } from '../../../types/roll'
 import type { components } from '../../../generated/openapi'
 import type { RollPoolStatus } from '../useRollCommittedPool'
@@ -389,6 +390,7 @@ export function ThreadPool({
                   className="flex items-center gap-2 px-4 py-2 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-lg"
                 >
                   <ComicIssueCover
+                    displaySize={ROLL_COVER_SIZE}
                     coverImageUrl={snoozedCovers?.[thread.id] ?? null}
                     threadTitle={thread.title}
                     issueNumber=""

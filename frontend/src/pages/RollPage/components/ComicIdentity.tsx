@@ -11,13 +11,12 @@ import AddToComicPileDialog from '../../../components/AddToComicPileDialog'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import CompactIssueCardTrigger from '../../../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
-import ImageWithLoading from '../../../components/ImageWithLoading'
-import Modal from '../../../components/Modal'
 import { CreatorRollAnalytics } from './CreatorRollAnalytics'
 import { ComicSummarySkeleton } from './ComicSummarySkeleton'
 import { IssueAffinityPanel } from './IssueAffinityPanel'
 import { useResponsive } from '../../../utils/responsive'
-import { isSafeCoverUrl, isSafeExternalLink } from '../../../utils/coverImageSource'
+import { isSafeCoverUrl, isSafeExternalLink, ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
+import { ComicCoverViewer } from './ComicCoverViewer'
 
 function formatDate(value: string | null): string | null {
   if (!value) return null
@@ -349,6 +348,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
       style={{ ...coverStyle, ...coverFrameBorder }}
     >
       <ComicIssueCover
+        displaySize={ROLL_COVER_SIZE}
         coverImageUrl={imageUrl}
         threadTitle={metadata?.series_name ?? 'Comic'}
         issueNumber={metadata?.issue_number ?? '?'}
@@ -410,21 +410,12 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
   ) : null
 
   const coverViewer = (
-    <Modal
+    <ComicCoverViewer
       isOpen={isModalOpen}
-      title="Comic Cover"
       onClose={() => setIsModalOpen(false)}
-      data-testid="cover-viewer-modal"
-      size="large"
-    >
-      {imageUrl && (
-        <ImageWithLoading
-          src={imageUrl}
-          alt={metadata?.name ?? 'Comic cover'}
-          className="w-full rounded-lg"
-        />
-      )}
-    </Modal>
+      imageUrl={imageUrl}
+      alt={metadata?.name ?? 'Comic cover'}
+    />
   )
 
   const date = formatDate(metadata?.store_date ?? null) ?? formatDate(metadata?.cover_date ?? null)

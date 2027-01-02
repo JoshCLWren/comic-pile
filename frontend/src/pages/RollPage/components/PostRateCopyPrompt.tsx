@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 import type { RollReadNextDestination } from '../../../services/rollResourcesApi'
 import { rollPrimaryActionClass, rollUtilityActionClass } from '../actionClasses'
 
@@ -106,6 +107,7 @@ export function PostRateCopyPrompt({
     >
       <div className="flex items-start gap-3">
         <ComicIssueCover
+          displaySize={ROLL_COVER_SIZE}
           coverImageUrl={reference.coverUrl ?? null}
           issueId={reference.issueId}
           threadTitle={title}

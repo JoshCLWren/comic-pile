@@ -2,26 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 
 
-/**
- * Exact `file:src-expression` bindings that deliberately keep provider full
- * resolution. Every other cover-bound `<ImageWithLoading>` must ask
- * `coverUrlForDisplay` for a display size in that same binding (#6722).
- *
- * Exemptions are per binding, not per file: a file that sizes one cover can
- * never smuggle a second raw cover through because it mentions the helper
- * somewhere else.
- */
-const SIZED_COVER_EXEMPTIONS = new Map<string, string>([
-  [
-    'pages/RollPage/components/RateCoverBackdrop.tsx:originalUrl',
-    'full-bleed Rate artwork is intentionally the original variant',
-  ],
-  [
-    'pages/RollPage/components/ComicIdentity.tsx:imageUrl',
-    'the cover viewer is the explicit full-resolution surface',
-  ],
-])
-
 const COVER_TOKEN =
   /(cover_image_url|coverImageUrl|coverUrl|image_url|imageUrl|originalUrl)/
 const IMAGE_TAG = /<ImageWithLoading\b[^>]*>/g
@@ -37,7 +17,6 @@ export function coverBindingViolations(rel: string, content: string): string[] {
     // variable (the component tests prove those come from the helper).
     if (expression.includes('coverUrlForDisplay(')) continue
     if (!COVER_TOKEN.test(expression)) continue
-    if (SIZED_COVER_EXEMPTIONS.has(`${rel}:${expression}`)) continue
     violations.push(
       `${rel}: binds ${expression} directly; call coverUrlForDisplay(..., size) first`,
     )
@@ -57,11 +36,10 @@ describe('issue cover render guard (#5433)', () => {
     expect(coverBindingViolations('components/Mixed.tsx', mixed)).toHaveLength(1)
   })
 
-  it('keeps the full-resolution exemptions exact to that binding', () => {
+  it('lets no surface bind a stored cover unsized, the Rate backdrop included (#8407)', () => {
     const tag = '<ImageWithLoading src={originalUrl} alt="" />'
     expect(
       coverBindingViolations('pages/RollPage/components/RateCoverBackdrop.tsx', tag),
-    ).toHaveLength(0)
-    expect(coverBindingViolations('components/Other.tsx', tag)).toHaveLength(1)
+    ).toHaveLength(1)
   })
 })

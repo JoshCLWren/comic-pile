@@ -266,6 +266,27 @@ describe('RollPage post-rate copy prompt', () => {
     expect(screen.getByTestId('post-rate-cover').querySelector('img')).toHaveAttribute('src', coverUrl)
   })
 
+  it('requests the shared Roll rendition behind the rating, never the original (#8407)', async () => {
+    const stored = 'https://comicvine.gamespot.com/a/uploads/scale_small/11/8407/saga-4.jpg'
+    servedCards = [{
+      issue_id: 10,
+      thread_id: 1,
+      thread_title: 'Saga',
+      issue_number: '4',
+      cover_image_url: stored,
+      has_confirmed_identity: true,
+      mapping_state: 'confirmed',
+      status: 'read',
+    }]
+
+    renderRollPage()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('roll-rate-art').querySelector('.roll-rate-art-image img'))
+        .toHaveAttribute('src', stored.replace('scale_small', 'scale_large'))
+    })
+  })
+
   it('shows the post-rate undo prompt over a seeded last-read strip (#7544)', async () => {
     const user = userEvent.setup()
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
