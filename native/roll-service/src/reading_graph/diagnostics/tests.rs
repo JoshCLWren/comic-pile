@@ -5,7 +5,7 @@ use crate::{
     auth::AuthenticatedUser,
     db,
     test_support::{
-        db_transfer::{assert_wire_budget, measure_wire},
+        db_transfer::{self, assert_wire_budget, measure_wire},
         reset_for_test, test_counting_state,
     },
 };
@@ -158,11 +158,16 @@ async fn seed(state: &Arc<crate::AppState>, sql: &str) {
         .expect("seed library");
 }
 
-/// One warm request through the handler, as JSON, with its wire bytes.
+/// One cold and one warm request through the handler, as JSON, with their wire
+/// bytes. Cold connection/handshake bytes are reported separately from the
+/// warm action budget (#8358, R8).
 async fn read_graph(state: &Arc<crate::AppState>) -> (serde_json::Value, u64) {
     let request = || reading_graph(State(Arc::clone(state)), AuthenticatedUser::for_test(1));
-    drop(request().await.expect("warm read"));
+    let (cold, cold_bytes) = measure_wire(request()).await;
+    assert!(!db_transfer::wire_is_unmeasured(cold_bytes), "cold read unmeasured");
+    drop(cold.expect("cold read"));
     let (response, bytes) = measure_wire(request()).await;
     let Json(response) = response.expect("reading graph");
+    eprintln!("cold={cold_bytes} warm={bytes}");
     (serde_json::to_value(response).expect("encode"), bytes)
 }
