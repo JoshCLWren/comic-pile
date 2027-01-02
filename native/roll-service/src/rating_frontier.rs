@@ -17,8 +17,8 @@
 //!   already read (the one series whose live blockers the change can release or
 //!   add), and the enforced-prerequisite targets sourced at the changed issue.
 //! * The subgraph is the transitive incoming closure of those seeds over the
-//!   same enforced edges, so every issue that can block an affected frontier is
-//!   present with its status. The payload reuses the compact snapshot wire
+//!   same enforced edges, plus every entry of the affected lists, so every issue
+//!   that can block an affected frontier is present with its status. The payload reuses the compact snapshot wire
 //!   (#7785), so the one canonical assembler/validator/evaluator decides the
 //!   flags; this module only projects the affected threads' answer and writes
 //!   the flips. Threads outside the affected set provably keep their stored
@@ -34,6 +34,7 @@ use crate::{
     blocked_state::{self, BlockedFlagFlip},
     db,
     option_inputs::compact,
+    request_phase::{evaluated, timed, Phase},
     ApiError,
 };
 use serde::Deserialize;
@@ -74,10 +75,12 @@ pub(crate) async fn refresh_blocked_for_rating(
     user: AuthenticatedUser,
     changed_issue_id: i32,
 ) -> Result<RatingBlockedRefresh, ApiError> {
-    let row = tx
-        .query_one(scoped_statement(), &[&changed_issue_id, &user.id()])
-        .await
-        .map_err(db::query_error)?;
+    let row = timed(
+        Phase::Snapshot,
+        tx.query_one(scoped_statement(), &[&changed_issue_id, &user.id()]),
+    )
+    .await
+    .map_err(db::query_error)?;
     // The proof rejected this reader's graph shape: the canonical whole-graph
     // statement keeps its exact behavior. The NULL marker carries no snapshot,
     // so it is not counted as a snapshot load; the fallback's own read is.
@@ -95,8 +98,8 @@ pub(crate) async fn refresh_blocked_for_rating(
         ApiError::Internal(format!("Invalid rating frontier projection: {error}"))
     })?;
     let inputs = compact::assemble_compact(payload.snapshot)?;
-    let validated = blocked_state::validate_blocking_inputs(inputs)?;
-    let blocked = blocked_state::blocked_thread_ids(&validated)?;
+    let validated = evaluated(|| blocked_state::validate_blocking_inputs(inputs))?;
+    let blocked = evaluated(|| blocked_state::blocked_thread_ids(&validated))?;
     let blocked: std::collections::HashSet<i32> = blocked.into_iter().collect();
     // The canonical answer for an affected thread is `active AND in the
     // evaluator's blocked set`; a flip is recorded with the stored pre value,
@@ -328,6 +331,16 @@ affected_threads AS MATERIALIZED (
       AND (d.origin = 'reader'
            OR (d.origin IS NULL AND (d.note IS NULL
                OR (d.note NOT LIKE 'cbl-order:%' AND d.note NOT LIKE 'canonical:rule:%'))))
+    UNION
+    -- Every gated entry of a list holding the changed issue is re-derived, so a
+    -- save keeps restoring the gate flags of the lists it touched.
+    SELECT i.thread_id
+    FROM custom_cbl_entries x
+    JOIN custom_cbl_lists l ON l.id = x.list_id AND l.user_id = (SELECT user_id FROM me)
+    JOIN custom_cbl_entries g ON g.list_id = x.list_id AND g.skipped = false
+         AND g.gate = 'after_previous'
+    JOIN issues i ON i.id = g.issue_id AND i.merged_into_issue_id IS NULL
+    WHERE x.issue_id = (SELECT issue_id FROM changed) AND x.skipped = false
 ),
 affected_lists AS MATERIALIZED (
     SELECT DISTINCT e.list_id
@@ -358,16 +371,15 @@ closure(issue_id) AS (
          ORDER BY i.position DESC, i.id DESC
          LIMIT 1)
         UNION ALL
-        (SELECT e2.issue_id
+        (SELECT prev.issue_id
          FROM custom_cbl_entries x1
          JOIN custom_cbl_lists l ON l.id = x1.list_id AND l.user_id = (SELECT user_id FROM me)
-         JOIN custom_cbl_entries e2 ON e2.list_id = x1.list_id AND e2.skipped = false
-              AND (e2.position, e2.id) < (x1.position, x1.id)
-         WHERE x1.issue_id = c.issue_id AND x1.skipped = false
-           AND NOT EXISTS (SELECT 1 FROM custom_cbl_entries e3
-                           WHERE e3.list_id = x1.list_id AND e3.skipped = false
-                             AND (e3.position, e3.id) < (x1.position, x1.id)
-                             AND (e3.position, e3.id) > (e2.position, e2.id)))
+         JOIN LATERAL (SELECT e2.issue_id FROM custom_cbl_entries e2
+                       WHERE e2.list_id = x1.list_id AND e2.skipped = false
+                         AND (e2.position, e2.id) < (x1.position, x1.id)
+                       ORDER BY e2.position DESC, e2.id DESC
+                       LIMIT 1) prev ON true
+         WHERE x1.issue_id = c.issue_id AND x1.skipped = false)
         UNION ALL
         (SELECT d.source_issue_id
          FROM dependencies d
@@ -377,6 +389,13 @@ closure(issue_id) AS (
                     OR (d.note NOT LIKE 'cbl-order:%' AND d.note NOT LIKE 'canonical:rule:%')))))
     ) src ON true
 ),
+-- An affected list ships whole (#8382): each of its entries keeps its issue in
+-- the payload, so a long strict list stays on the scoped path.
+sub_entries AS MATERIALIZED (
+    SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
+    FROM custom_cbl_entries e
+    WHERE e.list_id IN (SELECT list_id FROM affected_lists)
+),
 kept_issues AS MATERIALIZED (
     SELECT k.id, k.thread_id, k.position, k.status,
            k.id - COALESCE(lag(k.id) OVER (PARTITION BY k.thread_id ORDER BY k.position, k.id), 0) AS step
@@ -384,7 +403,8 @@ kept_issues AS MATERIALIZED (
           FROM issues i
           WHERE i.merged_into_issue_id IS NULL
             AND (i.thread_id IN (SELECT id FROM affected_threads)
-                 OR i.id IN (SELECT issue_id FROM closure))) k
+                 OR i.id IN (SELECT issue_id FROM closure)
+                 OR i.id IN (SELECT issue_id FROM sub_entries))) k
 ),
 sub_threads AS MATERIALIZED (
     SELECT t.id, t.status, t.queue_position
@@ -396,12 +416,6 @@ sub_lists AS MATERIALIZED (
     SELECT l.id, l.mode, l.name
     FROM custom_cbl_lists l
     WHERE l.id IN (SELECT list_id FROM affected_lists)
-),
-sub_entries AS MATERIALIZED (
-    SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
-    FROM custom_cbl_entries e
-    WHERE e.list_id IN (SELECT list_id FROM affected_lists)
-      AND e.issue_id IN (SELECT id FROM kept_issues)
 ),
 sub_prerequisites AS MATERIALIZED (
     SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin
@@ -467,12 +481,9 @@ scoped_payload AS (
 )
 SELECT CASE WHEN (SELECT fallback FROM fallback_probe)
              OR (SELECT count(*) FROM affected_threads) > {thread_cap}
-             OR (SELECT count(*) FROM closure) > {issue_cap}
+             OR (SELECT count(*) FROM kept_issues) > {issue_cap}
              OR (SELECT count(*) FROM sub_entries) > {entry_cap}
              OR (SELECT count(*) FROM sub_lists) > {list_cap}
-             OR EXISTS (SELECT 1 FROM affected_lists al
-                        WHERE (SELECT count(*) FROM custom_cbl_entries e WHERE e.list_id = al.list_id)
-                              <> (SELECT count(*) FROM sub_entries se WHERE se.list_id = al.list_id))
         THEN NULL
         ELSE (SELECT payload::text FROM scoped_payload) END"#,
             thread_cap = SCOPED_THREAD_CAP,
