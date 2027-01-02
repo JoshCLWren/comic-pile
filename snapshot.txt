@@ -1,9 +1,9 @@
-utc: 2027-01-02T14:23:23Z
-uptime: 6209.40s load: 0.31 1.52 3.72
+utc: 2027-01-02T14:23:40Z
+uptime: 6225.79s load: 0.24 1.45 3.66
 processes: 169
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1450         264         365       14980       14531
+Mem:           15982        1462         251         365       14980       14519
 Swap:           3071         190        2881
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
@@ -26,13 +26,13 @@ Filesystem      Size  Used Avail Use% Mounted on
 21652 dockerd
 17820 postgres
 --- top cpu (name only)
- 2.5 postgres
+ 2.6 postgres
  1.6 provjobd1992819
  1.6 postgres
  0.7 kswapd0
  0.6 postgres
  0.4 kworker/u16:0-events_power_efficient
- 0.4 kworker/u16:5-flush-259:0
  0.4 postgres
+ 0.4 kworker/u16:5-writeback
 --- kernel oom/kill
 --- shutdown/session signals
