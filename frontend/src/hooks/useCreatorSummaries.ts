@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseQueryOptions } from '@tanstack/react-query'
 import { creatorsApi, type CreatorSummariesResponse } from '../services/creatorsApi'
+import { creatorAreaFocusRefetch, creatorAreaStaleTime } from '../query/creatorVersionFreshness'
 import { queryKeys } from '../query/queryKeys'
 
 function normalizeKeys(keys: string[]): string[] {
@@ -47,6 +48,8 @@ export function useCreatorSummaries(
     queryKey: queryKeys.creators.summaries(normalized),
     queryFn: ({ signal }) => creatorsApi.getSummaries(normalized, { signal }),
     enabled: enabled && !rollPending,
+    staleTime: creatorAreaStaleTime(0),
+    refetchOnWindowFocus: creatorAreaFocusRefetch(),
   }
   // The reader retries on idle, never while a roll is pending.
   if (rollPending) {

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { creatorComparisonApi } from '../services/creatorComparisonApi'
+import { creatorAreaFocusRefetch, creatorAreaGcTime, creatorAreaStaleTime } from '../query/creatorVersionFreshness'
 import { queryKeys } from '../query/queryKeys'
 import type { CreatorComparisonResponse } from '../types/index'
 
@@ -24,8 +25,9 @@ export function useCreatorComparison(keys: string[] | null | undefined) {
     queryKey: enabled ? queryKeys.creators.compare(normalized) : queryKeys.creators.compare([]),
     queryFn: () => creatorComparisonApi.getComparison(normalized),
     enabled,
-    staleTime: 10 * 60 * 1000, // 10 minutes (comparison data changes infrequently)
-    gcTime: 20 * 60 * 1000, // 20 minutes
+    staleTime: creatorAreaStaleTime(10 * 60 * 1000), // 10 minutes, or the library version's grace
+    gcTime: creatorAreaGcTime(),
+    refetchOnWindowFocus: creatorAreaFocusRefetch(),
   })
 
   return { data, isPending, isError, error }

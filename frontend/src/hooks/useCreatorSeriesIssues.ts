@@ -3,6 +3,7 @@ import type { InfiniteData, FetchStatus } from '@tanstack/react-query'
 import { useInfiniteCollection } from '../pagination/useInfiniteCollection'
 import { creatorsApi } from '../services/api-creators'
 import type { CreatorIssueRow, CreatorSeriesIssueListResponse } from '../services/api-creators'
+import { creatorAreaFocusRefetch, creatorAreaGcTime, creatorAreaStaleTime } from '../query/creatorVersionFreshness'
 import { queryKeys } from '../query/queryKeys'
 
 type CreatorSeriesIssuesApi = Pick<typeof creatorsApi, 'getSeriesIssues'>
@@ -58,6 +59,9 @@ export function useCreatorSeriesIssues(
     selectPage: (page) => page.issues,
     enabled: enabled && !!creatorKey && !!seriesKey,
     retry: false,
+    staleTime: creatorAreaStaleTime(0),
+    gcTime: creatorAreaGcTime(),
+    refetchOnWindowFocus: creatorAreaFocusRefetch(),
   })
 
   const pages = query.pages

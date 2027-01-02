@@ -109,6 +109,8 @@ export function useCreatorShowcase(
       queryFn: ({ signal }) => creatorsApi.getShowcase({ pageToken: token }, { signal }),
       enabled,
       ...SHOWCASE_QUERY,
+      staleTime: creatorAreaStaleTime(untilLocalMidnight),
+      refetchOnWindowFocus: creatorAreaFocusRefetch(),
     })),
   })
 

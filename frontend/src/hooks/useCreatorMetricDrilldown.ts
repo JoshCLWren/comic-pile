@@ -1,6 +1,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { creatorMetricDrilldownApi } from '../services/creatorMetricDrilldownApi'
 import type { CreatorMetricDrilldown } from '../types/index'
+import { creatorAreaFocusRefetch, creatorAreaGcTime, creatorAreaStaleTime } from '../query/creatorVersionFreshness'
 import { queryKeys } from '../query/queryKeys'
 import { useMatchMedia } from '../utils/responsive'
 
@@ -20,8 +21,9 @@ export function useCreatorMetricDrilldown(
     queryFn: () =>
       creatorMetricDrilldownApi.getMetricDrilldown(creatorKey, metricType, params),
     enabled: !!creatorKey && !!metricType,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    gcTime: 10 * 60 * 1000, // 10 minutes
+    staleTime: creatorAreaStaleTime(5 * 60 * 1000), // 5 minutes, or the library version's grace
+    gcTime: creatorAreaGcTime(),
+    refetchOnWindowFocus: creatorAreaFocusRefetch(),
   })
 }
 
