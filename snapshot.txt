@@ -1,38 +1,38 @@
-utc: 2027-01-02T14:05:26Z
-uptime: 5132.09s load: 12.31 9.16 5.93
-processes: 202
+utc: 2027-01-02T14:05:43Z
+uptime: 5149.03s load: 12.55 9.36 6.05
+processes: 199
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1879         225         264       14485       14102
+Mem:           15982        2405         345         264       13840       13576
 Swap:           3071         223        2848
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G  103G   42G  72% /
 /dev/root       145G  103G   42G  72% /
 --- top rss (KiB, name only)
-297004 opencode.exe
+301692 opencode.exe
+254252 suite_6-4324d03
+171148 suite_6-4324d03
+165544 suite_6-4324d03
 164708 postgres
-152716 suite_4-089bdec
+152744 suite_4-089bdec
 147192 postgres
-143988 postgres
-141764 postgres
-140972 postgres
+143996 postgres
+141776 postgres
+141032 postgres
 124816 Runner.Worker
-99624 postgres
-95752 postgres
-92756 provjobd1992819
-72600 postgres
-64712 postgres
-63512 postgres
-57120 postgres
+123700 suite_6-4324d03
+105888 postgres
+93584 provjobd1992819
+82504 postgres
 --- top cpu (name only)
-55.0 postgres
-50.0 postgres
-34.6 suite_6-4324d03
-32.8 suite_4-089bdec
-29.8 suite_6-4324d03
-25.5 suite_6-4324d03
-25.2 suite_6-4324d03
-24.7 suite_6-4324d03
+55.3 postgres
+36.3 suite_6-4324d03
+33.0 suite_4-089bdec
+32.0 suite_6-4324d03
+25.8 postgres
+24.9 postgres
+21.4 suite_6-4324d03
+18.2 postgres
 --- kernel oom/kill
 --- shutdown/session signals
