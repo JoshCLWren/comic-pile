@@ -52,6 +52,24 @@ async fn credit_issue(
     .unwrap();
 }
 
+/// Refresh planner statistics after the fixture seeds and grows (#8368
+/// pattern): the DML-only test role cannot ANALYZE tables it does not own, so
+/// without this an unanalyzed fixture makes the planner estimate unknown
+/// sizes and nested-loop the aggregate far past the request deadline.
+async fn analyze_fixture() {
+    let (admin, admin_connection) = tokio_postgres::connect(
+        &comicpile_roll_service::test_support::process_admin_url(),
+        tokio_postgres::NoTls,
+    )
+    .await
+    .expect("admin analyze connection");
+    tokio::spawn(async move {
+        let _ = admin_connection.await;
+    });
+    admin.batch_execute("ANALYZE").await.expect("analyze fixture");
+    drop(admin);
+}
+
 async fn rate(
     conn: &deadpool_postgres::Object,
     issue_id: i32,
@@ -162,11 +180,10 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     .unwrap();
     drop(conn);
 
+    analyze_fixture().await;
+
     // Cold first read: measured and reported separately, never a silent zero.
-    let phase_start = std::time::Instant::now();
-    eprintln!("#8381-timing: cold request starting");
     let cold = library.get(PATH).await;
-    eprintln!("#8381-timing: cold request done in {:?}", phase_start.elapsed());
     assert_eq!(cold.status, StatusCode::OK, "{:?}", cold.body);
     assert!(
         cold.wire_bytes > 0,
@@ -212,6 +229,7 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     // issues, no credits and no ratings. The same requested work must return
     // the identical response inside the same budget.
     library.grow_unrelated_series(1001, 200).await;
+    analyze_fixture().await;
     let grown = library.get(PATH).await;
     assert_eq!(grown.status, StatusCode::OK, "{:?}", grown.body);
     assert_eq!(grown.body, warm.body, "unrelated growth must not change the response");
