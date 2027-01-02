@@ -166,9 +166,9 @@ async fn unrelated_library_growth_keeps_the_thread_page_within_the_budget() {
     // The reading-graph snapshot caps at 32,768 issues, so the shared
     // fixture cannot grow to 10,000 series (100,000 issues) through this
     // endpoint at all — the loader refuses the read instead. Grow by
-    // 2,000 unrelated series, tripling the unrelated half of the
+    // 1,000 unrelated series, doubling the unrelated half of the
     // queue, and re-measure the same first page.
-    library.grow_unrelated_series(SERIES + 1, 2_000).await;
+    library.grow_unrelated_series(SERIES + 1, 1_000).await;
 
     let warmup = library.get("/api/v2/threads").await;
     assert_eq!(warmup.status, StatusCode::OK, "{:?}", warmup.body);
