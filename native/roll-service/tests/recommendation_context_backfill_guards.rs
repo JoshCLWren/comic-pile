@@ -164,14 +164,7 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
         .await
         .unwrap()
         .get(0);
-    let err = conn
-        .batch_execute(&backfill_sql())
-        .await
-        .expect_err("malformed live context must be refused");
-    let msg = err
-        .as_db_error()
-        .map(|e| e.message().to_string())
-        .unwrap_or_else(|| format!("{err:?}"));
+    let msg = backfill_refusal(conn, &backfill_sql()).await;
     assert!(
         msg.contains("does not match the pinned shape"),
         "unexpected error: {msg}"
@@ -209,14 +202,7 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
     )
     .await
     .unwrap();
-    let err = conn
-        .batch_execute(&backfill_sql())
-        .await
-        .expect_err("missing candidate thread must be refused");
-    let msg = err
-        .as_db_error()
-        .map(|e| e.message().to_string())
-        .unwrap_or_else(|| format!("{err:?}"));
+    let msg = backfill_refusal(conn, &backfill_sql()).await;
     assert!(
         msg.contains("references a missing thread"),
         "unexpected error: {msg}"
@@ -259,14 +245,7 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
     )
     .await
     .unwrap();
-    let err = conn
-        .batch_execute(&backfill_sql())
-        .await
-        .expect_err("malformed archive context must be refused");
-    let msg = err
-        .as_db_error()
-        .map(|e| e.message().to_string())
-        .unwrap_or_else(|| format!("{err:?}"));
+    let msg = backfill_refusal(conn, &backfill_sql()).await;
     assert!(
         msg.contains("archive rows hold a non-null value that does not match the pinned shape"),
         "unexpected error: {msg}"

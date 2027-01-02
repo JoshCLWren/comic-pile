@@ -227,14 +227,7 @@ async fn repair_removes_orphans_and_typed_backfill_succeeds_and_replays() {
         .unwrap();
 
     // Production refusal reproduced before repair.
-    let err = conn
-        .batch_execute(&backfill_sql())
-        .await
-        .expect_err("orphan candidate weight must block the typed backfill");
-    let msg = err
-        .as_db_error()
-        .map(|e| e.message().to_string())
-        .unwrap_or_else(|| format!("{err:?}"));
+    let msg = backfill_refusal(conn, &backfill_sql()).await;
     assert!(
         msg.contains("references a missing thread"),
         "unexpected error: {msg}"
@@ -518,14 +511,7 @@ async fn repair_preserves_malformed_shapes_so_backfill_guards_still_refuse() {
         "malformed candidate entry must be preserved untouched"
     );
 
-    let err = conn
-        .batch_execute(&backfill_sql())
-        .await
-        .expect_err("truly malformed shapes must still be refused after repair");
-    let msg = err
-        .as_db_error()
-        .map(|e| e.message().to_string())
-        .unwrap_or_else(|| format!("{err:?}"));
+    let msg = backfill_refusal(conn, &backfill_sql()).await;
     assert!(
         msg.contains("does not match the pinned shape"),
         "unexpected error: {msg}"
