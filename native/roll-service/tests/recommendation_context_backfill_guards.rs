@@ -1,10 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #8272 release 1 of 2: additive typed storage for recommendation_context.
 //!
-//! The release-1 backfill refuses values outside the pinned JSON shape, refuses
-//! live candidate weights naming missing threads, copies nothing when it
-//! refuses, and re-runs idempotently without overwriting typed rows that were
-//! already copied.
+//! Release 1 is additive: typed tables + backfill + dual-read/dual-write
+//! archive functions; the legacy JSON columns stayed intact for release 2,
+//! which dropped them (U1798881364). These tests exercise the shipped
+//! release-1 backfill against a simulated pre-release-2 state: the legacy
+//! columns are re-added inside a transaction that is rolled back, so the
+//! migrated schema is never disturbed.
 
 use comicpile_roll_service::db;
 use comicpile_roll_service::test_support;
@@ -28,7 +30,10 @@ fn backfill_sql() -> String {
     rest[..end + end_marker.len()].to_string()
 }
 
-async fn seed_reader(conn: &deadpool_postgres::Object, name: &str) -> (i32, Vec<i32>) {
+async fn seed_reader(
+    conn: &impl tokio_postgres::GenericClient,
+    name: &str,
+) -> (i32, Vec<i32>) {
     let email = format!("{name}@example.com");
     let user_id: i32 = conn
         .query_one(
@@ -91,8 +96,42 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
     let _guard = test_support::reset_for_test(&state).await;
-    let conn = db::checkout(&state).await.expect("connection");
-    let (user_id, thread_ids) = seed_reader(&conn, "rec-ctx-guards").await;
+    let db_name: String = db::checkout(&state)
+        .await
+        .expect("connection")
+        .query_one("SELECT current_database()", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let base_url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix.to_string())
+        .unwrap_or(base_url);
+    let admin_url = format!("{base}/{db_name}");
+    let (mut client, connection) =
+        tokio_postgres::connect(&admin_url, tokio_postgres::NoTls)
+            .await
+            .expect("connect admin");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    let tx = client.transaction().await.expect("tx");
+    tx.execute(
+        "ALTER TABLE public.events ADD COLUMN IF NOT EXISTS recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+    tx.execute(
+        "ALTER TABLE public.reader_history_events_archive ADD COLUMN IF NOT EXISTS recommendation_context json",
+        &[],
+    )
+    .await
+    .unwrap();
+    let conn = &tx;
+    let (user_id, thread_ids) = seed_reader(conn, "rec-ctx-guards").await;
 
     // Guard: a malformed live shape is refused and nothing is copied.
     let mut bad = context_json(&thread_ids);
@@ -291,4 +330,5 @@ async fn release_one_backfill_refuses_bad_shapes_and_preserves_existing_typed_ro
         .unwrap();
     assert_eq!(counts.get::<_, i64>(0), 1);
     assert_eq!(counts.get::<_, i64>(1), 2);
+    tx.rollback().await.unwrap();
 }
