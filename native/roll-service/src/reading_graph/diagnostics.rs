@@ -85,7 +85,7 @@ FROM snapshot"#,
 pub(crate) fn detail_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
-        format!(
+        let sql = format!(
             r#"WITH owned_issues AS (
     SELECT i.id, i.status FROM issues i JOIN threads t ON t.id = i.thread_id
     WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
@@ -218,7 +218,9 @@ SELECT jsonb_build_object(
             cbl_tail = LEGACY_CBL_NOTE_PREFIX.len() + 1,
             canonical_tail = LEGACY_CANONICAL_NOTE_PREFIX.len() + 1,
             backfill_tail = LEGACY_CANONICAL_NOTE_PREFIX.len() + "backfill:".len() + 1,
-        )
+        );
+        eprintln!("{sql}");
+        sql
     })
 }
 
