@@ -47,15 +47,6 @@ fn attributed_ctes() -> String {
              FROM issues i JOIN threads t ON t.id = i.thread_id
              WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
                    AND i.thread_id IN (SELECT thread_id FROM cand)),
-         provider_has AS MATERIALIZED (
-             SELECT DISTINCT l.id AS issue_id
-             FROM live l
-             JOIN issue_external_identity_mappings m ON m.issue_id = l.id
-             JOIN external_identities e ON e.id = m.external_identity_id
-             JOIN comicvine_issue_entities ce
-                  ON ce.issue_external_identity_id = m.external_identity_id
-                 AND ce.kind = 'person'
-             WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
          mine_provider AS MATERIALIZED (
              SELECT i.id AS issue_id, ce.role
              FROM comicvine_issue_entities ce
@@ -73,6 +64,15 @@ fn attributed_ctes() -> String {
              FROM public.thread_manual_credits mc
              WHERE mc.thread_id IN (SELECT thread_id FROM cand)),
          manual_threads AS (SELECT DISTINCT thread_id FROM manual WHERE name <> ''),
+         provider_has AS (
+             SELECT DISTINCT l.id AS issue_id
+             FROM live l
+             JOIN issue_external_identity_mappings m ON m.issue_id = l.id
+             JOIN external_identities e ON e.id = m.external_identity_id
+             JOIN comicvine_issue_entities ce
+                  ON ce.issue_external_identity_id = m.external_identity_id
+                 AND ce.kind = 'person'
+             WHERE m.status = 'confirmed' AND e.provider = 'comicvine'),
          mine_names AS MATERIALIZED (
              SELECT d.name
              FROM (SELECT n.name, sha256(convert_to(n.name, 'UTF8')) AS digest
@@ -87,7 +87,15 @@ fn attributed_ctes() -> String {
              FROM live l
              JOIN manual m ON m.thread_id = l.thread_id
              JOIN mine_names n ON n.name = m.name
-             WHERE NOT EXISTS (SELECT 1 FROM provider_has w WHERE w.issue_id = l.id)),
+             WHERE NOT EXISTS (
+                 SELECT 1
+                 FROM issue_external_identity_mappings mp
+                 JOIN external_identities e ON e.id = mp.external_identity_id
+                 JOIN comicvine_issue_entities ce
+                      ON ce.issue_external_identity_id = mp.external_identity_id
+                     AND ce.kind = 'person'
+                 WHERE mp.issue_id = l.id
+                   AND mp.status = 'confirmed' AND e.provider = 'comicvine')),
          identity AS (
              SELECT issue_id, MIN(identity_id) AS identity_id
              FROM (SELECT l.id AS issue_id, m.external_identity_id::bigint AS identity_id
