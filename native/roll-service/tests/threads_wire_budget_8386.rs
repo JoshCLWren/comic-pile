@@ -176,7 +176,7 @@ async fn unrelated_library_growth_keeps_the_thread_page_within_the_budget() {
     assert_eq!(after.status, StatusCode::OK, "{:?}", after.body);
     after.assert_wire_budget("first page after unrelated growth");
     eprintln!(
-        "#8386 R9 first page: {SERIES} series={}B, 3000 series={}B (snapshot {}B -> {}B)",
+        "#8386 R9 first page: {SERIES} series={}B, 2000 series={}B (snapshot {}B -> {}B)",
         before.wire_bytes, after.wire_bytes, before.snapshot.bytes, after.snapshot.bytes
     );
 }
