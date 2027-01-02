@@ -2,12 +2,13 @@
 //! Addresses A7 (#8381): real authenticated HTTP requests for creator
 //! discoveries on the shared 1,000-series fixture, measured with the #8358
 //! counting pool. The warm request must be nonzero and stay inside the
-//! 100,000-byte R8 budget; the cold first read is measured and reported
+//! 100,000-byte R8 wire budget; the cold first read is measured and reported
 //! separately because cold connection/handshake bytes are credited at
 //! checkout. Unrelated library growth (series and issues with no credits and
 //! no ratings, which the discovery candidate set never sees) must not change
-//! the response or push the same requested work past the budget.
-//! Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
+//! the response, the deterministic charged payload (ADR R9), or push the
+//! same requested work past the budget. Requires
+//! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 use axum::http::StatusCode;
 use serde_json::{json, Value};
@@ -107,6 +108,31 @@ fn view<'a>(body: &'a Value, mode: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("view {mode} missing"))
 }
 
+/// One measured request: the counting-pool wire bytes (R8) plus the
+/// deterministic charged result-payload bytes (the #8356 pattern). Socket
+/// framing carries a small run-to-run variance, so exactness assertions use
+/// the payload counter while the budget assertions use the wire counter.
+struct Reading {
+    wire_bytes: u64,
+    payload_bytes: u64,
+    status: StatusCode,
+    body: Value,
+}
+
+async fn measured_discoveries(library: &Library) -> Reading {
+    let request = library.request("GET", PATH, None);
+    let (measured, payload_bytes) = comicpile_roll_service::db::snapshot_cost::measure_reader_bytes(
+        library.send(request),
+    )
+    .await;
+    Reading {
+        wire_bytes: measured.wire_bytes,
+        payload_bytes,
+        status: measured.status,
+        body: measured.body,
+    }
+}
+
 #[tokio::test]
 async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow() {
     let library = Library::start_counted().await;
@@ -183,17 +209,26 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     analyze_fixture().await;
 
     // Cold first read: measured and reported separately, never a silent zero.
-    let cold = library.get(PATH).await;
+    let cold = measured_discoveries(&library).await;
     assert_eq!(cold.status, StatusCode::OK, "{:?}", cold.body);
     assert!(
         cold.wire_bytes > 0,
         "cold: 0 database wire bytes measured; an unmeasured result cannot pass"
     );
 
-    // Warm steady-state request: the R8 budget assertion.
-    let warm = library.get(PATH).await;
+    // Warm steady-state request: the R8 budget assertions.
+    let warm = measured_discoveries(&library).await;
     assert_eq!(warm.status, StatusCode::OK, "{:?}", warm.body);
-    warm.assert_wire_budget("#8381 discoveries warm");
+    assert!(
+        warm.wire_bytes <= READ_ONCE_BYTE_BUDGET,
+        "warm wire bytes {} exceed the {READ_ONCE_BYTE_BUDGET}-byte R8 budget",
+        warm.wire_bytes
+    );
+    assert!(
+        warm.payload_bytes > 0 && warm.payload_bytes <= READ_ONCE_BYTE_BUDGET,
+        "warm payload bytes {} must be measured and inside the budget",
+        warm.payload_bytes
+    );
 
     // Response contract on the fixture: seven views, fixed sample constants,
     // honest coverage over exactly the eleven rated issues (ten with
@@ -227,24 +262,31 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
 
     // Grow the reader's unrelated library: 200 series with 2,000 unread
     // issues, no credits and no ratings. The same requested work must return
-    // the identical response inside the same budget.
+    // the identical response, the identical charged transfer (ADR R9) and
+    // stay inside the same wire budget.
     library.grow_unrelated_series(1001, 200).await;
     analyze_fixture().await;
-    let grown = library.get(PATH).await;
+    let grown = measured_discoveries(&library).await;
     assert_eq!(grown.status, StatusCode::OK, "{:?}", grown.body);
     assert_eq!(grown.body, warm.body, "unrelated growth must not change the response");
     assert_eq!(
-        grown.wire_bytes, warm.wire_bytes,
-        "unrelated growth must not change the transfer (ADR R9)"
+        grown.payload_bytes, warm.payload_bytes,
+        "unrelated growth must not change the charged transfer (ADR R9)"
     );
-    grown.assert_wire_budget("#8381 discoveries grown");
+    assert!(
+        grown.wire_bytes <= READ_ONCE_BYTE_BUDGET,
+        "grown wire bytes {} exceed the {READ_ONCE_BYTE_BUDGET}-byte R8 budget",
+        grown.wire_bytes
+    );
 
     eprintln!(
         "#8381 1,000-series discoveries: cold_db_bytes={} warm_db_bytes={} \
-         grown_db_bytes={} budget={}",
+         grown_db_bytes={} warm_payload_bytes={} grown_payload_bytes={} budget={}",
         cold.wire_bytes,
         warm.wire_bytes,
         grown.wire_bytes,
+        warm.payload_bytes,
+        grown.payload_bytes,
         READ_ONCE_BYTE_BUDGET
     );
 }
