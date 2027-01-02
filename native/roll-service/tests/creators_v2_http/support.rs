@@ -44,3 +44,16 @@ pub(super) async fn register_extra_user(
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
     register_user(state, &username).await
 }
+
+/// Discovery contract assertions for the loader test, kept here so the suite
+/// file stays at its size cap while the checks remain in the request path.
+pub(super) fn assert_discovery_response(response: (StatusCode, Value), list: &Value) {
+    let (status, discoveries) = response;
+    assert_eq!(status, StatusCode::OK, "{discoveries:?}");
+    // Validate discovery response structure
+    assert_eq!(discoveries["views"].as_array().unwrap().len(), 7, "expected 7 views");
+    assert_eq!(discoveries["minimum_reliable_sample"], 5);
+    assert_eq!(discoveries["max_entries_per_view"], 10);
+    // Coverage matches the list endpoint
+    assert_eq!(discoveries["coverage"], list["coverage"]);
+}
