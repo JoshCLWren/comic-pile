@@ -5,6 +5,7 @@
  * and restored before the first render, so a reload shows the last loaded data
  * while the session is checked. Restored entries keep their original fetch
  * time: the app's own staleTime rules decide when each one is fetched again.
+ * The library version they were loaded under is stored with them (#8409).
  *
  * Never stored: mutations, anything read while a mutation is in flight, entries
  * already invalidated by a write, credentials, and the anonymous demo.
@@ -16,11 +17,14 @@ import { readAccessTokenSubject } from '../services/authCookies'
 import { READER_CACHE_STORAGE_KEY, removeStoredReaderCache } from '../services/readerCacheStorage'
 import type { AuthUser } from '../types'
 import { isNonNullObject, isNumber, isObject, isString } from '../utils/runtimeChecks'
+import { COMICVINE_DETAIL_MAX_AGE_MS, isLongLivedComicVineDetail } from './comicVineDetailCache'
 
 const SCHEMA_VERSION = 1
 export const READER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const READER_CACHE_MAX_ENTRIES = 50
 export const READER_CACHE_MAX_ENTRY_CHARS = 200_000
+/** One area (the first part of a query key) cannot crowd out the others. */
+export const READER_CACHE_MAX_AREA_CHARS = 400_000
 export const READER_CACHE_MAX_CHARS = 1_000_000
 export const READER_CACHE_SAVE_DELAY_MS = 1000
 
@@ -32,9 +36,16 @@ type StoredQuery = DehydratedState['queries'][number]
 /** The identity needed to paint the signed-in app; the email is not stored. */
 type StoredReader = Pick<AuthUser, 'id' | 'username' | 'is_admin'>
 
+/** The answer of `GET /api/v2/libraryVersion` (#8403). */
+export interface LibraryStamp {
+  version: number
+  as_of: string
+}
+
 interface Snapshot {
   version: number
   reader: StoredReader
+  library?: LibraryStamp
   queries: StoredQuery[]
 }
 
@@ -42,6 +53,9 @@ let restored: StoredReader | null = null
 let owner: StoredReader | null = null
 let requestSave: () => void = () => {}
 let cancelPendingSave: () => void = () => {}
+let library: (LibraryStamp & { readerId: number }) | null = null
+let announcedOwnerId: number | null = null
+const ownerListeners = new Set<() => void>()
 
 /** True when a value survives a JSON round trip unchanged and holds no secret. */
 function isStorable(value: unknown): boolean {
@@ -70,13 +84,16 @@ function parseSnapshot(raw: string): Snapshot | null {
   try {
     const value: unknown = JSON.parse(raw)
     if (!isObject(value) || value.version !== SCHEMA_VERSION) return null
-    const { reader, queries } = value
+    const { reader, queries, library: stamp } = value
     if (!isObject(reader) || !isNumber(reader.id) || !isString(reader.username)) return null
     const entries: unknown[] | null = Array.isArray(queries) ? queries : null
     if (!entries || !entries.every(isStoredQuery)) return null
     return {
       version: SCHEMA_VERSION,
       reader: { id: reader.id, username: reader.username, is_admin: reader.is_admin === true },
+      library: isObject(stamp) && isNumber(stamp.version) && isString(stamp.as_of)
+        ? { version: stamp.version, as_of: stamp.as_of }
+        : undefined,
       queries: entries,
     }
   } catch {
@@ -85,7 +102,10 @@ function parseSnapshot(raw: string): Snapshot | null {
 }
 
 function isFresh(query: StoredQuery, now: number): boolean {
-  return now - query.state.dataUpdatedAt <= READER_CACHE_MAX_AGE_MS
+  const maxAge = isLongLivedComicVineDetail(query.queryKey, query.state.data)
+    ? COMICVINE_DETAIL_MAX_AGE_MS
+    : READER_CACHE_MAX_AGE_MS
+  return now - query.state.dataUpdatedAt <= maxAge
 }
 
 /** Newest entries first, within the per-entry, count and total size caps. */
@@ -101,11 +121,15 @@ function selectQueries(client: QueryClient, now: number): StoredQuery[] {
 
   const selected: StoredQuery[] = []
   let total = 0
+  const areaTotals = new Map<unknown, number>()
   for (const query of queries) {
     if (selected.length >= READER_CACHE_MAX_ENTRIES) break
     if (!isFresh(query, now) || !isStorable(query.queryKey) || !isStorable(query.state.data)) continue
     const size = JSON.stringify(query).length
+    const areaTotal = (areaTotals.get(query.queryKey[0]) ?? 0) + size
     if (size > READER_CACHE_MAX_ENTRY_CHARS || total + size > READER_CACHE_MAX_CHARS) continue
+    if (areaTotal > READER_CACHE_MAX_AREA_CHARS) continue
+    areaTotals.set(query.queryKey[0], areaTotal)
     total += size
     selected.push(query)
   }
@@ -128,6 +152,7 @@ function save(client: QueryClient, storedToken: () => string | null): void {
   const snapshot: Snapshot = {
     version: SCHEMA_VERSION,
     reader: owner,
+    library: readerLibraryStamp() ?? undefined,
     queries: selectQueries(client, Date.now()),
   }
   try {
@@ -160,6 +185,7 @@ function restore(client: QueryClient, token: string | null): StoredReader | null
   }
   const now = Date.now()
   hydrate(client, { mutations: [], queries: snapshot.queries.filter((query) => isFresh(query, now)) })
+  library = snapshot.library ? { ...snapshot.library, readerId: snapshot.reader.id } : null
   return snapshot.reader
 }
 
@@ -207,6 +233,8 @@ export function startReaderCachePersistence(
     cancelPendingSave = () => {}
     restored = null
     owner = null
+    library = null
+    announcedOwnerId = null
   }
 }
 
@@ -215,7 +243,34 @@ export function forgetReaderCache(): void {
   cancelPendingSave()
   restored = null
   owner = null
+  library = null
+  announcedOwnerId = null
   removeStoredReaderCache()
+}
+
+/** The reader whose data may be stored now, or null. */
+export function readerCacheOwnerId(): number | null {
+  return owner?.id ?? null
+}
+
+/** Hear when a reader starts owning the cache: app open, sign-in or account switch. */
+export function onReaderCacheOwner(listener: () => void): () => void {
+  ownerListeners.add(listener)
+  return () => {
+    ownerListeners.delete(listener)
+  }
+}
+
+/** The library version the owner's stored data was loaded under, if known. */
+export function readerLibraryStamp(): LibraryStamp | null {
+  if (!library || library.readerId !== owner?.id) return null
+  return { version: library.version, as_of: library.as_of }
+}
+
+export function rememberLibraryStamp(stamp: LibraryStamp): void {
+  if (!owner) return
+  library = { ...stamp, readerId: owner.id }
+  requestSave()
 }
 
 /**
@@ -249,5 +304,9 @@ export function useReaderCacheOwner({ status, user }: AuthState): void {
       ? { id: user.id, username: user.username, is_admin: user.is_admin }
       : null
     if (owner) requestSave()
+    const ownerId = owner?.id ?? null
+    if (ownerId === announcedOwnerId) return
+    announcedOwnerId = ownerId
+    if (ownerId !== null) for (const listener of ownerListeners) listener()
   }, [status, user])
 }

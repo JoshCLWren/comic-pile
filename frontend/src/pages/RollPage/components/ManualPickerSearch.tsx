@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { XMarkIcon } from '@heroicons/react/24/outline'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
+import { ROLL_COVER_SIZE } from '../../../utils/coverImageSource'
 
 export interface ManualPickerSearchOption {
   id: number
@@ -215,6 +216,7 @@ export function ManualPickerSearch({
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <ComicIssueCover
+                    displaySize={ROLL_COVER_SIZE}
                     coverImageUrl={option.coverImageUrl ?? null}
                     threadTitle={option.threadTitle ?? option.label}
                     issueNumber=""
