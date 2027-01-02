@@ -13646,6 +13646,11 @@
             "format": "int32",
             "type": "integer"
           },
+          "eligible_pool_size": {
+            "description": "Eligible, non-snoozed frontiers before the die-sized face cap. The\nselection animation chooser uses this count so a pool larger than a\ntwenty-faced die still chooses a non-die animation.",
+            "format": "int32",
+            "type": "integer"
+          },
           "face_plan": {
             "$ref": "#/components/schemas/RollFacePlan",
             "description": "Ordered, typed faces of the same bounded pool the next offer draws from.\nComic faces keep the pool order, so `issue_ids`/`thread_ids` stay the\nexisting consumer contract while the plan names every physical face."
