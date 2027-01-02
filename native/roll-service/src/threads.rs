@@ -1126,11 +1126,6 @@ pub(crate) async fn query_page(
         .await?
         .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
     let payload: String = row.try_get(0).map_err(db::query_error)?;
-    #[cfg(test)]
-    {}
-    if std::env::var("THREADS_WIRE_DEBUG").is_ok() {
-        eprintln!("#8386-debug page statement payload bytes={}", payload.len());
-    }
     let payload: PagePayload = serde_json::from_str(&payload).map_err(|e| {
         tracing::debug!(
             error_kind = crate::error_kind(&e),

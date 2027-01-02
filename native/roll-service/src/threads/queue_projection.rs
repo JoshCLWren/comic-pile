@@ -126,9 +126,6 @@ async fn read_json<T: serde::de::DeserializeOwned>(
         .await?
         .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
     let encoded: String = row.try_get(0).map_err(db::query_error)?;
-    if std::env::var("THREADS_WIRE_DEBUG").is_ok() {
-        eprintln!("#8386-debug facts statement payload bytes={}", encoded.len());
-    }
     serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid Queue page facts");
         ApiError::Internal("Internal Server Error".to_string())
@@ -244,21 +241,13 @@ impl ReadingProjection {
     ) -> Result<PageFacts, ApiError> {
         let excluded: Vec<i32> = self.excluded_issue_ids.iter().copied().collect();
         let mut labelled = BTreeSet::new();
-        let mut gate_issues = 0usize;
         for thread_id in &thread_ids {
             labelled.extend(self.frontiers.get(thread_id).copied().flatten());
             for gate in self.gates.get(thread_id).into_iter().flatten() {
-                gate_issues += gate.issue_ids.len();
                 labelled.extend(gate.issue_ids.iter().copied());
             }
         }
-        if std::env::var("THREADS_WIRE_DEBUG").is_ok() {
-            eprintln!("#8386-debug page_facts gate_issues={gate_issues}");
-        }
         let labelled: Vec<i32> = labelled.into_iter().collect();
-        if std::env::var("THREADS_WIRE_DEBUG").is_ok() {
-            eprintln!("#8386-debug page_facts labelled={} thread_ids={}", labelled.len(), thread_ids.len());
-        }
         let as_of = self.as_of_date.map(|day| day.to_string());
         let facts: FactsPayload = read_json(
             state,
