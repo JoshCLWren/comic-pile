@@ -1,39 +1,39 @@
-utc: 2027-01-02T12:57:08Z
-uptime: 1034.39s load: 5.21 5.38 2.75
-processes: 179
+utc: 2027-01-02T12:57:25Z
+uptime: 1050.76s load: 4.12 5.13 2.71
+processes: 176
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1782         445         207       14309       14199
+Mem:           15982        1824         571         207       14137       14157
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   86G   60G  60% /
 /dev/root       145G   86G   60G  60% /
 --- top rss (KiB, name only)
-414448 opencode.exe
+426800 opencode.exe
 193880 Runner.Worker
-125012 postgres
-115792 provjobd1992819
-107760 Runner.Listener
-90884 opencode
+137232 postgres
+116636 provjobd1992819
+107952 Runner.Listener
+91084 opencode
 85516 dockerd
 55916 php-fpm8.5
 47948 containerd
-45824 ExtHandler
+45880 ExtHandler
 36512 Daemon
 32392 postgres
 29324 networkd-dispat
-21200 php-fpm8.5
+27528 postgres
 21200 php-fpm8.5
 --- top cpu (name only)
- 100 postgres
  3.1 opencode.exe
  3.0 provjobd1992819
- 1.8 postgres
- 1.6 postgres
- 0.9 postgres
+ 1.5 postgres
+ 1.1 postgres
  0.8 kworker/u16:1-ext4-rsv-conversion
- 0.8 kworker/u16:0-writeback
+ 0.8 postgres
+ 0.7 kworker/u16:0-writeback
+ 0.7 Runner.Worker
 --- kernel oom/kill
 --- shutdown/session signals
 2027-01-02T12:56:48+00:00 runnervmtxfie systemd[1]: Stopping postgresql@18-main.service - PostgreSQL Cluster 18-main...
