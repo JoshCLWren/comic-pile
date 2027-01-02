@@ -52,10 +52,19 @@ async fn credit_issue(
     .unwrap();
 }
 
-async fn rate(conn: &deadpool_postgres::Object, issue_id: i32, thread_id: i32, user_id: i32, rating: f64, timestamp: &str) {
+async fn rate(
+    conn: &deadpool_postgres::Object,
+    issue_id: i32,
+    thread_id: i32,
+    user_id: i32,
+    rating: f64,
+    timestamp: &str,
+) {
+    let timestamp: chrono::DateTime<chrono::Utc> =
+        timestamp.parse().expect("valid seed timestamp");
     conn.execute(
         "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) \
-         VALUES ('rate', $1::timestamptz, $2, $3, $4, $5)",
+         VALUES ('rate', $1, $2, $3, $4, $5)",
         &[&timestamp, &thread_id, &issue_id, &rating, &user_id],
     )
     .await

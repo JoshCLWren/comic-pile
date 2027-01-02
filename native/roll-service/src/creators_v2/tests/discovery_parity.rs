@@ -161,9 +161,11 @@ async fn discovery_loader_matches_the_library_response_on_a_representative_fixtu
     .expect("seed manual credit");
 
     for (issue_id, rating, timestamp) in ratings() {
+        let timestamp: chrono::DateTime<chrono::Utc> =
+            timestamp.parse().expect("valid seed timestamp");
         conn.execute(
             "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id)
-             SELECT 'rate', $3::timestamptz, i.thread_id, i.id, $2, 98381
+             SELECT 'rate', $3, i.thread_id, i.id, $2, 98381
              FROM issues i WHERE i.id = $1",
             &[&issue_id, &rating, &timestamp],
         )
