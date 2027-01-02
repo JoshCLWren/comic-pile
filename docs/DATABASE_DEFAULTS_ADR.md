@@ -73,10 +73,12 @@ what makes every read path slow and fragile.
 `global_cbl_definition_entries.checkpoint_target_issue_ids`,
 `global_cbl_definition_unresolved_references.evidence_json`,
 `custom_cbl_source_links.selections_json`.
-Four more columns are payloads with Rust-side key access and remain part of the
-owner decision: `events.recommendation_context`, `snapshots.session_state`,
+Three more columns are payloads with Rust-side key access and remain part of the
+owner decision: `snapshots.session_state`,
 `snapshots.thread_states`, `threads.manual_creator_credits`. The two
 `snapshots` columns are now typed tables, and #7656 drops the JSON columns.
+`events.recommendation_context` is typed storage now; release 2 (`U1798881364`)
+drops the JSON columns.
 
 **Enforcement.** #7592: any `json`/`jsonb` column fails unless its column
 comment starts with `legacy: #<issue>` pointing at an open issue (or an
@@ -430,7 +432,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 9 | `custom_cbl_source_links.selections_json` | jsonb | **Violation** | `selections_json -> 'adopted_issue_ids'` (`native/roll-service/src/issue_identity_cbl_reading_graph_preview/source_update.rs:19`) |
 | 10 | `delivery_records.metadata_json` | json | Payload | No relational reader found; entries copied into `delivery_record_metadata` (#7653); column dropped by `drop_retired_json_columns` (#7662) |
 | 11 | `events.context` | json | **Violation** | Joined/filtered by key (`activity.rs:352-373`, `undo_apply.rs:458-460`); expression unique index `V1:3294` - #7602 |
-| 12 | `events.recommendation_context` | json | Borderline | Selected whole, projected in Rust (`recommendation_explanation.rs:345,396`) |
+| 12 | `events.recommendation_context` | json | Dropped | Typed storage (`event_recommendation_contexts` / archive twins); JSON dropped by #8272 release 2 (`U1798881364`) |
 | 13 | `events.rolling_recommendation_context` | json | Payload | No relational reader found |
 | 14 | `external_identities.metadata_json` | json | **Violation** | Key-extracted in hot SQL: `reading_snapshot_sql.rs:36-37,76-77,161-162`; `native/roll-service/src/library_search/sql.rs:23,121-124`; `native/roll-service/src/threads_maintenance/sql.rs:118-120`; `native/roll-service/src/series_publication/sql.rs:21`; `reading_boundary.rs:655` - #7575 |
 | 15 | `global_cbl_definition_entries.checkpoint_target_issue_ids` | json | **Violation** | Unnested and joined to `issues` (`native/roll-service/src/global_cbl/participation.rs:82`) - #7596 |
@@ -454,7 +456,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 33 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id. Normalized into the `snapshot_*` tables (#7639) and dropped (#7656) |
 | 34 | `threads.manual_creator_credits` | json | Borderline | Credit array read/written whole (`threads.rs:648,732`) - #7586 plans a table |
 
-Totals: **6 Violation, 4 Borderline, 24 Payload.**
+Totals: **6 Violation, 3 Borderline, 24 Payload, 1 dropped.**
 
 ## Appendix C - `*_id` columns without a FK (19)
 
