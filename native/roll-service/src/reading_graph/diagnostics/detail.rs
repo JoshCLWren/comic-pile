@@ -4,6 +4,16 @@ use super::{inert_rows, legacy_ctes};
 use crate::frontier_audit::{MAX_EVIDENCE_PER_FINDING, MAX_REPORTED_FINDINGS};
 use std::sync::OnceLock;
 
+/// The requested rows are few, so each target is looked up by key, for the
+/// same reason as its source.
+const PROBED_TARGETS: &str = r#"JOIN LATERAL (
+        SELECT i.id FROM issues i
+        JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+        WHERE i.id = d.target_issue_id AND i.status = 'unread'
+          AND i.merged_into_issue_id IS NULL
+        OFFSET 0
+    ) ti ON true"#;
+
 /// Inert rows one response carries. The rest follow on later pages.
 pub(super) const EVIDENCE_PAGE_ROWS: usize = 200;
 
@@ -102,7 +112,7 @@ SELECT jsonb_build_object(
                                FROM dependencies p WHERE p.id = ANY($6::int[])), '[]'::jsonb)
 )::text"#,
             legacy = legacy_ctes(),
-            rows = inert_rows(),
+            rows = inert_rows(PROBED_TARGETS),
             per_finding = MAX_EVIDENCE_PER_FINDING,
             findings = MAX_REPORTED_FINDINGS,
             page_rows = EVIDENCE_PAGE_ROWS,

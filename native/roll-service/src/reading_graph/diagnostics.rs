@@ -37,15 +37,28 @@ pub struct AuditPage {
     pub audit_cursor: Option<u32>,
 }
 
-/// Inert converted or legacy rows into an owned unread issue (#4198). The
-/// caller declares `owned_issues(id, status)`.
-fn inert_rows() -> String {
+/// Drives the read from the unread owned issues, through the target index.
+const UNREAD_TARGETS: &str =
+    "JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread'";
+
+/// Inert converted or legacy rows into an owned unread issue (#4198).
+/// `targets` joins each row `d` to its target as `ti`; `$1` is the reader.
+///
+/// The source is looked up by key. Joining it to a materialized `owned_issues`
+/// lets the planner, which can guess one row for it, scan the whole library
+/// once per row. `OFFSET 0` keeps the lookup from folding back into that join.
+fn inert_rows(targets: &str) -> String {
     format!(
         r#"SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin, d.classification,
            d.provenance, d.note, (si.id IS NOT NULL) AS source_owned
     FROM dependencies d
-    JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread'
-    LEFT JOIN owned_issues si ON si.id = d.source_issue_id
+    {targets}
+    LEFT JOIN LATERAL (
+        SELECT i.id, i.status FROM issues i
+        JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+        WHERE i.id = d.source_issue_id AND i.merged_into_issue_id IS NULL
+        OFFSET 0
+    ) si ON true
     WHERE (d.origin = 'converted'
            OR (d.origin IS NULL AND d.note IS NOT NULL
                AND (d.note LIKE '{LEGACY_CBL_NOTE_PREFIX}%'
@@ -63,7 +76,7 @@ fn legacy_ctes() -> String {
     LIMIT {probe}
 ),
 examined_rows AS (SELECT * FROM legacy_rows ORDER BY id LIMIT {cap})"#,
-        rows = inert_rows(),
+        rows = inert_rows(UNREAD_TARGETS),
         probe = MAX_LEGACY_EVIDENCE_ROWS.saturating_add(1),
         cap = MAX_LEGACY_EVIDENCE_ROWS,
     )
@@ -416,6 +429,12 @@ pub(super) async fn load(
             .isolation_level(IsolationLevel::RepeatableRead)
             .read_only(true)
             .start()
+            .await
+            .map_err(db::query_error)?;
+        // The planner prices these reads far above their cost, so on a large
+        // library JIT compilation alone can outlast the request budget
+        // (#8294). `SET LOCAL` ends with this transaction.
+        tx.batch_execute("SET LOCAL jit = off")
             .await
             .map_err(db::query_error)?;
         let response = read(&tx, user.id(), cursor).await?;
