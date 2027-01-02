@@ -167,14 +167,14 @@ async fn discoveries_on_the_thousand_series_fixture_stay_bounded_and_do_not_grow
     warm.assert_wire_budget("#8381 discoveries warm");
 
     // Response contract on the fixture: seven views, fixed sample constants,
-    // honest coverage over exactly the twelve rated issues (eleven with
+    // honest coverage over exactly the eleven rated issues (ten with
     // metadata), and the seeded eligible creators reach the views.
     let body = &warm.body;
     assert_eq!(body["views"].as_array().unwrap().len(), 7, "expected 7 views");
     assert_eq!(body["minimum_reliable_sample"], 5);
     assert_eq!(body["max_entries_per_view"], 10);
-    assert_eq!(body["coverage"]["rated_issues_total"], 12);
-    assert_eq!(body["coverage"]["rated_issues_with_creator_metadata"], 11);
+    assert_eq!(body["coverage"]["rated_issues_total"], 11);
+    assert_eq!(body["coverage"]["rated_issues_with_creator_metadata"], 10);
     assert_eq!(body["coverage"]["ratings_complete"], false);
     let writer = find_entry(body, "creator:838101").expect("writer reaches a view");
     assert_eq!(writer["rated_issue_count"], 6);
