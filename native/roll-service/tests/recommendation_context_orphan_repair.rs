@@ -111,6 +111,25 @@ fn context_with_weights(
     })
 }
 
+/// Run the shipped backfill inside a savepoint so its expected refusal does not
+/// abort the surrounding transaction; returns the error message.
+async fn backfill_refusal(
+    conn: &tokio_postgres::Transaction<'_>,
+    sql: &str,
+) -> String {
+    conn.batch_execute("SAVEPOINT backfill_refusal").await.unwrap();
+    let err = conn
+        .batch_execute(sql)
+        .await
+        .expect_err("backfill must refuse");
+    conn.batch_execute("ROLLBACK TO SAVEPOINT backfill_refusal")
+        .await
+        .unwrap();
+    err.as_db_error()
+        .map(|e| e.message().to_string())
+        .unwrap_or_else(|| format!("{err:?}"))
+}
+
 #[tokio::test]
 async fn repair_removes_orphans_and_typed_backfill_succeeds_and_replays() {
     let state = test_support::test_state(1)
