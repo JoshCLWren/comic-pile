@@ -1378,13 +1378,6 @@ async fn sync_released_issues_for_user_until(
                             // Mapping-only changes (roster metadata, identity
                             // links) do not alter reading order, so they must
                             // not trigger a library/graph load (#7800).
-                            let identity_id = match stored {
-                                Some((id, true, _)) => id,
-                                Some((id, false, _)) => {
-                                    upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?
-                                }
-                                None => upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?,
-                            };
                             // The identity's volume evidence after the merge the
                             // upsert performs (stored keys the roster omits survive).
                             let effective_volume = match &stored {
@@ -1400,6 +1393,13 @@ async fn sync_released_issues_for_user_until(
                                     volume_evidence_from_metadata(&merged)
                                 }
                                 None => volume_evidence_from_metadata(&metadata),
+                            };
+                            let identity_id = match stored {
+                                Some((id, true, _)) => id,
+                                Some((_, false, _)) => {
+                                    upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?
+                                }
+                                None => upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?,
                             };
                             if effective_volume
                                 .as_deref()

@@ -307,7 +307,8 @@ async fn an_unrelated_historical_cycle_does_not_reject_a_clean_change() {
                (id, thread_id, external_identity_id, enabled, created_at, updated_at, last_synced_at)
              VALUES (387901, {second}, 387901, TRUE, NOW(), NOW(), NULL);
              INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at)
-             VALUES (387902, 387901, 'reader', NOW());"
+             VALUES (387902, 387901, 'reader', NOW()),
+                    (387901, 387902, 'reader', NOW());"
         ))
         .await
         .expect("seed second-series cycle");
@@ -317,11 +318,11 @@ async fn an_unrelated_historical_cycle_does_not_reject_a_clean_change() {
     rosters["3874"]
         .as_array_mut()
         .expect("roster")
-        .push(serde_json::json!({"id": "9004", "issue_number": "3", "store_date": "2024-01-03"}));
+        .push(serde_json::json!({"id": "9004", "issue_number": "4", "store_date": "2024-01-04"}));
     let (report, cost) = run(&state, rosters).await;
 
     assert_eq!(report.failed_sources, 0, "{:?}", report.failures);
-    assert_eq!(report.created_issues, 2);
+    assert_eq!(report.created_issues, 3);
     // First series: before and around the new issues. Second series is
     // unchanged and, despite its historical cycle, loads nothing.
     assert_eq!(cost.queries, 2);
