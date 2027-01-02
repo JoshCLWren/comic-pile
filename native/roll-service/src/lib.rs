@@ -21,6 +21,9 @@ pub(crate) use api_error::ErrorBody;
 pub use api_error::{error_kind, ApiError};
 
 #[cfg(test)]
+mod metadata_json_archive_read_guard;
+
+#[cfg(test)]
 mod roll_contract_tests;
 
 #[cfg(test)]
@@ -52,6 +55,7 @@ pub struct AppState {
     pub request_timeout: Duration,
     pub access_token_expire_minutes: i64,
     pub refresh_token_expire_days: i64,
+    pub publication_policy: config::PublicationPolicy,
     /// Deployment environment; used for environment-aware error sanitization (e.g. validation details are omitted in production).
     pub environment: config::Environment,
     /// Validate a checked-out socket with a read-only probe before a handler can use it, replacing one that cannot carry a statement (#4732).
@@ -147,6 +151,7 @@ impl AppState {
             request_timeout: config.request_timeout,
             access_token_expire_minutes: config.access_token_expire_minutes,
             refresh_token_expire_days: config.refresh_token_expire_days,
+            publication_policy: config.publication_policy,
             environment: config.environment,
             connection_recovery: true,
             outbound,
