@@ -402,7 +402,7 @@ jobs:
           [[ -n "$uri" && "$uri" != "null" ]] || exit 1
           echo "::add-mask::$uri"
           # Without --pr the publisher writes every record on one connection.
-          RELEASE_NEON_DATABASE_URL="$uri" python -m scripts.release_neon_publish \
+          RELEASE_NEON_DATABASE_URL="$uri" python -m scripts.release_ledger_publish \
             --candidate "$RUNNER_TEMP/release-batch.json" \
             --repository "$GITHUB_REPOSITORY"
       - name: Fail when a candidate was rejected
@@ -757,7 +757,7 @@ jobs:
             --header "Authorization: Bearer ${NEON_API_KEY}" | jq -r '.uri')"
           [[ -n "$uri" && "$uri" != "null" ]] || exit 1
           echo "::add-mask::$uri"
-          RELEASE_NEON_DATABASE_URL="$uri" python -m scripts.release_neon_publish \
+          RELEASE_NEON_DATABASE_URL="$uri" python -m scripts.release_ledger_publish \
             --candidate "$RUNNER_TEMP/release-candidate/candidate.json" \
             --repository "$GITHUB_REPOSITORY" \
             --pr "$INPUT_PR"
