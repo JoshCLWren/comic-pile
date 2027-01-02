@@ -54,6 +54,18 @@ pub(super) fn assert_discovery_response(response: (StatusCode, Value), list: &Va
     assert_eq!(discoveries["views"].as_array().unwrap().len(), 7, "expected 7 views");
     assert_eq!(discoveries["minimum_reliable_sample"], 5);
     assert_eq!(discoveries["max_entries_per_view"], 10);
-    // Coverage matches the list endpoint
-    assert_eq!(discoveries["coverage"], list["coverage"]);
+    // The shared coverage fields match the list endpoint; the list DTO adds
+    // read/unread/upcoming fields the discovery contract does not carry.
+    assert_eq!(
+        discoveries["coverage"]["rated_issues_total"],
+        list["coverage"]["rated_issues_total"]
+    );
+    assert_eq!(
+        discoveries["coverage"]["rated_issues_with_creator_metadata"],
+        list["coverage"]["rated_issues_with_creator_metadata"]
+    );
+    assert_eq!(
+        discoveries["coverage"]["ratings_complete"],
+        list["coverage"]["ratings_complete"]
+    );
 }
