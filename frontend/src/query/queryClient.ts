@@ -5,6 +5,7 @@ import {
   queryRetryDelay,
   shouldRetryQuery,
 } from './outageRetryBudget'
+import { applyComicVineDetailDefaults } from './comicVineDetailCache'
 
 /**
  * Query retry policy.
@@ -21,6 +22,8 @@ import {
 export const queryRetryPolicy = (failureCount: number, error: unknown): boolean =>
   shouldRetryQuery(failureCount, error)
 
+const DEFAULT_STALE_TIME_MS = 30_000
+
 /**
  * Build an app-configured QueryClient.
  *
@@ -35,7 +38,7 @@ export function createAppQueryClient(): QueryClient {
   const client = new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 30_000,
+        staleTime: DEFAULT_STALE_TIME_MS,
         gcTime: 5 * 60_000,
         refetchOnWindowFocus: false,
         retry: queryRetryPolicy,
@@ -46,6 +49,8 @@ export function createAppQueryClient(): QueryClient {
       },
     },
   })
+
+  applyComicVineDetailDefaults(client, DEFAULT_STALE_TIME_MS)
 
   client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') {

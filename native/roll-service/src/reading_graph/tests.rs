@@ -324,6 +324,7 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     let (response, bytes) = measure_wire(reading_graph(
         State(state.clone()),
         AuthenticatedUser::for_test(9101),
+        Query(Default::default()),
     ))
     .await;
     let Json(response) = response.expect("reading graph for reader A");
@@ -352,6 +353,7 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     let (other, bytes) = measure_wire(reading_graph(
         State(state.clone()),
         AuthenticatedUser::for_test(9102),
+        Query(Default::default()),
     ))
     .await;
     let Json(other) = other.expect("reading graph for reader B");
@@ -394,6 +396,7 @@ async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres()
     let (response, bytes) = measure_wire(reading_graph(
         State(state.clone()),
         AuthenticatedUser::for_test(9101),
+        Query(Default::default()),
     ))
     .await;
     let Json(response) = response.expect("reading graph after authoring");
