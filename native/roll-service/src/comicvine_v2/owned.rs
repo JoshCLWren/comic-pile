@@ -40,14 +40,15 @@ pub(super) fn iso_timestamp(column: &str) -> String {
 }
 
 /// Python `get_issue_identity_state`: every mapping of one owned issue,
-/// ordered by confidence (nulls last), split into confirmed and candidate
-/// lists; an `unresolved` row only sets `has_unresolved`.
+/// ordered by the shared mapping election (#6521), split into confirmed and
+/// candidate lists; an `unresolved` row only sets `has_unresolved`.
 pub(super) async fn identity_state(
     tx: &Transaction<'_>,
     user: i32,
     issue_id: i32,
 ) -> Result<IssueIdentityResponse, ApiError> {
     let (thread_id, thread_title) = owned_issue(tx, user, issue_id).await?;
+    let election = crate::mapping_election::order_by("m");
     let rows = tx
         .query(
             &format!(
@@ -56,7 +57,7 @@ pub(super) async fn identity_state(
                  FROM issue_external_identity_mappings m \
                  JOIN external_identities e ON e.id = m.external_identity_id \
                  WHERE m.issue_id = $1 \
-                 ORDER BY m.confidence DESC NULLS LAST, m.id ASC",
+                 ORDER BY {election}",
                 iso_timestamp("m.created_at")
             ),
             &[&issue_id],

@@ -74,7 +74,8 @@ async fn identity(state: &Arc<AppState>, external_id: u128, cover: &str) -> i32 
         "issue_number": "1",
         "name": cover,
         "volume": {"id": 4050, "name": "Election Edition"},
-        "image": {"original_url": cover}
+        "image": {"original_url": cover},
+        "creator_credits": [{"id": 6521, "name": "Election Writer", "role": "writer"}]
     });
     let connection = state.pool.get().await.unwrap();
     connection
@@ -180,7 +181,17 @@ async fn covers(state: &Arc<AppState>, owner: &Reader, title: &str) -> Vec<(&'st
     .await;
     assert_eq!(status, StatusCode::OK, "{roll}");
     assert_eq!(roll["thread_id"], owner.thread_id, "roll picked the owned thread: {roll}");
+    let (status, showcase) =
+        send(state, owner, "GET", "/api/v2/creators/showcase", None).await;
+    assert_eq!(status, StatusCode::OK, "{showcase}");
+    let shown = showcase["fallback"]["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|shown| shown["issue_id"] == issue)
+        .unwrap_or_else(|| panic!("owned issue in showcase: {showcase}"));
     vec![
+        ("showcase", shown["cover_url"].clone()),
         ("detail", detail["image_url"].clone()),
         ("card", cards["items"][0]["cover_image_url"].clone()),
         ("queue", row["series_cover_image_url"].clone()),
@@ -191,6 +202,14 @@ async fn covers(state: &Arc<AppState>, owner: &Reader, title: &str) -> Vec<(&'st
         ("candidates", candidates[0]["cover_image_url"].clone()),
         ("roll_result", roll["result_view"]["cover_url"].clone()),
     ]
+}
+
+/// The ComicVine issue id that the identity view names for this copy.
+async fn elected_external_id(state: &Arc<AppState>, owner: &Reader) -> Value {
+    let path = format!("/api/v2/comicvine/issues/{}/identity", owner.issue_id);
+    let (status, identity) = send(state, owner, "GET", &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{identity}");
+    identity["comicvine_issue_id"].clone()
 }
 
 #[tokio::test]
@@ -222,6 +241,8 @@ async fn readers_of_one_edition_see_one_mapping_in_every_view() {
         for (view, cover) in covers(&state, owner, &title).await {
             assert_eq!(cover, low_cover, "{view} at equal confidence");
         }
+        let expected = json!((suffix * 10 + 1).to_string());
+        assert_eq!(elected_external_id(&state, owner).await, expected);
     }
 
     // Confidence still outranks the id tie-break, in every view alike.
@@ -239,6 +260,8 @@ async fn readers_of_one_edition_see_one_mapping_in_every_view() {
         for (view, cover) in covers(&state, owner, &title).await {
             assert_eq!(cover, high_cover, "{view} at higher confidence");
         }
+        let expected = json!((suffix * 10 + 2).to_string());
+        assert_eq!(elected_external_id(&state, owner).await, expected);
     }
 
     // A reader without the book learns nothing about either copy.
