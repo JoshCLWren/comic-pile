@@ -19,7 +19,34 @@ export interface AccessTokenClaims {
 
 function parseAccessTokenClaims(encodedPayload: string): AccessTokenClaims | null {
   const claims: AccessTokenClaims = JSON.parse(encodedPayload)
-  return { exp: Number.isFinite(claims.exp) ? claims.exp : undefined }
+  return { exp: Number.isFinite(claims.exp) ? claims.exp : undefined, sub: claims.sub }
+}
+
+/** Decode a JWT payload as UTF-8; null for opaque or malformed tokens. */
+function readAccessTokenClaims(token: string): AccessTokenClaims | null {
+  const payload = token.split('.')[1]
+  if (!payload) {
+    return null
+  }
+
+  try {
+    const padded = payload
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(payload.length / 4) * 4, '=')
+    const bytes = Uint8Array.from(atob(padded), (character) => character.charCodeAt(0))
+    return parseAccessTokenClaims(new TextDecoder().decode(bytes))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The reader a token names. Used only to match data already on this device to
+ * the stored session; the server stays the authority on the token.
+ */
+export function readAccessTokenSubject(token: string): string | null {
+  return readAccessTokenClaims(token)?.sub ?? null
 }
 
 /**
@@ -76,20 +103,6 @@ export function clearSessionHint(): void {
  * @returns True only when a decodable `exp` claim has already passed.
  */
 export function isAccessTokenExpired(token: string): boolean {
-  const payload = token.split('.')[1]
-  if (!payload) {
-    return false
-  }
-
-  try {
-    const padded = payload
-      .replace(/-/g, '+')
-      .replace(/_/g, '/')
-      .padEnd(Math.ceil(payload.length / 4) * 4, '=')
-    const claims = parseAccessTokenClaims(atob(padded))
-    if (!claims) return false
-    return claims.exp !== undefined && claims.exp * 1000 <= Date.now()
-  } catch {
-    return false
-  }
+  const claims = readAccessTokenClaims(token)
+  return claims?.exp !== undefined && claims.exp * 1000 <= Date.now()
 }
