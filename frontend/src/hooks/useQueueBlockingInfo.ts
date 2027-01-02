@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { areaStaleTime } from '../query/libraryVersionFreshness'
 import { queryKeys } from '../query/queryKeys'
 import { dependenciesApi } from '../services/api-dependencies'
 import type { BatchBlockingInfoResponse, BlockingDependency } from '../types'
@@ -41,7 +42,7 @@ export function useQueueBlockingInfo(
     queryFn: () => api.getBatchBlockingInfo(sortedIds),
     select: toBlockingMap,
     enabled: sortedIds.length > 0,
-    staleTime: 30_000,
+    staleTime: areaStaleTime(30_000),
     retry: false,
   })
 
