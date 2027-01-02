@@ -322,7 +322,7 @@ export default function RollPage() {
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
-    getPoolSize: () => committedPool.pool.length,
+    getPoolSize: () => committedPool.eligiblePoolSize,
     getSelectionAnimationPreference: () => selectionAnimation.preference,
     getSelectionAnimationUnlock: () => selectionAnimation.unlock,
     reducedMotion,
