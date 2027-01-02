@@ -6,6 +6,7 @@ import {
   loginUser,
   registerUser,
 } from './helpers';
+import { loadWithoutStoredReaderCache } from './harness/readerCache';
 
 type TestUser = {
   email: string;
@@ -102,6 +103,9 @@ async function seedInterrelatedThreads(
     issues_remaining: 3,
     total_issues: 3,
   });
+
+  // Everything here is written outside the app, so its stored cache is out of date.
+  await loadWithoutStoredReaderCache(page);
 
   const issuesA = await listIssues(page, user, threadA.id);
   const issuesB = await listIssues(page, user, threadB.id);

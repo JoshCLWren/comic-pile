@@ -8,7 +8,9 @@
 
 use comicpile_roll_service::db;
 use comicpile_roll_service::recommendation_explanation::project_recommendation_context;
-use comicpile_roll_service::test_support;
+
+#[path = "support/pre_release_two.rs"]
+mod pre_release_two;
 
 const RELEASE_ONE_SQL: &str = include_str!(
     "../../migrate/migrations/U1798775356__recommendation_context_typed_storage.sql"
@@ -114,10 +116,7 @@ async fn typed_context_row(
 
 #[tokio::test]
 async fn release_one_backfills_and_round_trips_typed_context() {
-    let state = test_support::test_state(1)
-        .await
-        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
-    let _guard = test_support::reset_for_test(&state).await;
+    let (state, _guard) = pre_release_two::release_one_database().await;
     let conn = db::checkout(&state).await.expect("connection");
 
     // Release 1 is additive: both legacy JSON columns stay and typed tables exist.
@@ -415,4 +414,5 @@ async fn release_one_backfills_and_round_trips_typed_context() {
         weight["candidate_id"] = serde_json::Value::Null;
     }
     assert_eq!(row2.get("recommendation_context"), Some(&unlinked));
+    pre_release_two::return_to_current_shape().await;
 }
