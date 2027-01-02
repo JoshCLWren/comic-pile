@@ -92,11 +92,7 @@ pub async fn create_template_database(
 
 /// Name of the template for the current migrations, runner and role; built on
 /// first use.
-async fn ensure_template(
-    admin: &Client,
-    admin_url: &str,
-    before: Option<i32>,
-) -> String {
+async fn ensure_template(admin: &Client, admin_url: &str, before: Option<i32>) -> String {
     let base: String = admin
         .query_one("SELECT current_database()::text", &[])
         .await
@@ -180,8 +176,8 @@ async fn apply_chain_without_seed(client: &mut Client, before: Option<i32>) {
         .min()
         .expect("non-empty seed list");
 
-    let mut pre_seed = comicpile_migrate::runner().set_target(Target::Version(first_seed - 1));
-    pre_seed
+    comicpile_migrate::runner()
+        .set_target(Target::Version(first_seed - 1))
         .run_async(client)
         .await
         .expect("apply the migrations below the seed");

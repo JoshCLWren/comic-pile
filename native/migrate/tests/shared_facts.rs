@@ -5,7 +5,7 @@ mod common;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use comicpile_migrate::connect;
-use common::{admin_url, create_migrated_database, with_db};
+use common::{admin_url, create_template_database, with_db};
 
 fn db_name(prefix: &str) -> String {
     let nanos = SystemTime::now()
@@ -20,7 +20,7 @@ async fn shared_facts_enforce_uniqueness_origin_arc_and_subject_cascade() {
     let admin = admin_url();
     let temp_db = db_name("comicpile_shared_facts");
     let admin_client = connect(&admin).await.expect("connect admin db");
-    create_migrated_database(&admin_client, &admin, &temp_db).await;
+    create_template_database(&admin_client, &admin, &temp_db, None).await;
 
     let temp_url = with_db(&admin, &temp_db);
     let migrated = connect(&temp_url).await.expect("connect temp db");

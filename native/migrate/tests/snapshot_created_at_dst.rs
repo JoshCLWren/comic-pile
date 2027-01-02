@@ -164,8 +164,7 @@ async fn fresh_temp_db(prefix: &str) -> (tokio_postgres::Client, Client, String)
 
 #[tokio::test]
 async fn fresh_timestamptz_database_preserves_instants_and_dst_undo_order() {
-    let (admin_client, mut client, temp_db) =
-        fresh_temp_db("comicpile_snapshot_dst_fresh").await;
+    let (admin_client, mut client, temp_db) = fresh_temp_db("comicpile_snapshot_dst_fresh").await;
     set_non_utc_session_timezone(&client).await;
     assert_eq!(column_data_type(&client).await, "timestamp with time zone");
 
@@ -193,8 +192,7 @@ async fn fresh_timestamptz_database_preserves_instants_and_dst_undo_order() {
 
 #[tokio::test]
 async fn naive_timestamp_conversion_interprets_utc_wall_values_across_dst() {
-    let (admin_client, mut client, temp_db) =
-        fresh_temp_db("comicpile_snapshot_dst_naive").await;
+    let (admin_client, mut client, temp_db) = fresh_temp_db("comicpile_snapshot_dst_naive").await;
     set_non_utc_session_timezone(&client).await;
 
     // Simulate production's still-naive column, then write UTC wall-clock
