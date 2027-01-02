@@ -5,6 +5,7 @@ import { QueueTagFilterControl } from '../pages/QueuePage/QueueTagFilterControl'
 import {
   MAX_QUEUE_TAG_FILTERS,
   QUEUE_TAG_LIMIT_MESSAGE,
+  useQueueBrowseState,
 } from '../pages/QueuePage/useQueueBrowseState'
 import { queryClient } from '../query/queryClient'
 import { rollTagFiltersApi } from '../services/api-roll'
@@ -245,5 +246,101 @@ describe('QueueTagFilterControl (#8277)', () => {
 
     expect(getRollFilters).not.toHaveBeenCalled()
     expect(saveRollFilters).not.toHaveBeenCalled()
+  })
+
+  it('allows unselecting a tag via chip X button when at the limit', async () => {
+    const many = Array.from({ length: MAX_QUEUE_TAG_FILTERS + 1 }, (_, index) =>
+      tag(index + 1, `Tag ${index + 1}`),
+    )
+    listTags.mockResolvedValue({ tags: many })
+    const selected = Array.from({ length: MAX_QUEUE_TAG_FILTERS }, (_, index) => index + 1)
+    const onToggleTag = vi.fn()
+    const { rerender } = render(
+      <QueueTagFilterControl
+        tagIds={selected}
+        tagLimitMessage={QUEUE_TAG_LIMIT_MESSAGE}
+        onToggleTag={onToggleTag}
+        onClearTags={vi.fn()}
+      />,
+    )
+    const panel = await openPanel()
+    await within(panel).findAllByTestId('queue-tag-filter-option')
+
+    // Find the selected chips
+    const chips = await within(panel).findAllByTestId('queue-tag-filter-selected')
+    expect(chips).toHaveLength(MAX_QUEUE_TAG_FILTERS)
+
+    // Click the X button on the first selected chip to unselect it
+    fireEvent.click(within(chips[0]).getByRole('button', { name: /Remove .* tag filter/ }))
+
+    // Verify the tag was unselected
+    expect(onToggleTag).toHaveBeenCalledWith(1)
+
+    // Rerender with one fewer tag (19 instead of 20) so the limit message disappears
+    rerender(
+      <QueueTagFilterControl
+        tagIds={selected.slice(0, MAX_QUEUE_TAG_FILTERS - 1)}
+        tagLimitMessage={null}
+        onToggleTag={onToggleTag}
+        onClearTags={vi.fn()}
+      />,
+    )
+    // The limit message should no longer be shown since we now have 19 tags (below the limit)
+    expect(within(panel).queryByTestId('queue-tag-filter-limit')).not.toBeInTheDocument()
+  })
+})
+
+function UnselectAtLimitHarness() {
+  const browse = useQueueBrowseState(null)
+  return (
+    <>
+      <div data-testid="selected-tag-ids">{browse.tagIds.join(',')}</div>
+      <QueueTagFilterControl
+        tagIds={browse.tagIds}
+        tagLimitMessage={browse.tagLimitMessage}
+        onToggleTag={browse.toggleTag}
+        onClearTags={browse.clearTags}
+      />
+    </>
+  )
+}
+
+describe('QueueTagFilterControl unselect (#8387)', () => {
+  it('uses a 44px chip remove target and unselects at the limit', async () => {
+    const user = userEvent.setup()
+    sessionStorage.clear()
+    queryClient.clear()
+    const many = Array.from({ length: MAX_QUEUE_TAG_FILTERS + 1 }, (_, index) =>
+      tag(index + 1, `Tag ${index + 1}`),
+    )
+    listTags.mockResolvedValue({ tags: many })
+
+    render(<UnselectAtLimitHarness />)
+    await user.click(screen.getByTestId('queue-tag-filter-trigger'))
+    const panel = await screen.findByRole('dialog', { name: 'Filter by tags' })
+    const options = await within(panel).findAllByTestId('queue-tag-filter-option')
+    expect(options).toHaveLength(MAX_QUEUE_TAG_FILTERS + 1)
+
+    // Fill the server bound through the real selection state, as a reader
+    // who already has 20 tags would.
+    for (const option of options.slice(0, MAX_QUEUE_TAG_FILTERS)) {
+      await user.click(option)
+    }
+    expect(screen.getByTestId('selected-tag-ids').textContent?.split(',')).toHaveLength(
+      MAX_QUEUE_TAG_FILTERS,
+    )
+
+    const chips = await within(panel).findAllByTestId('queue-tag-filter-selected')
+    expect(chips).toHaveLength(MAX_QUEUE_TAG_FILTERS)
+    const remove = within(chips[0]).getByRole('button', { name: /Remove .* tag filter/ })
+    // The remove affordance is a 44x44 touch target, matching the Roll chip
+    // affordance, so the reader can reliably unselect at the limit.
+    expect(remove).toHaveClass('h-11', 'w-11')
+
+    await user.click(remove)
+    expect(screen.getByTestId('selected-tag-ids').textContent?.split(',')).toHaveLength(
+      MAX_QUEUE_TAG_FILTERS - 1,
+    )
+    expect(within(panel).queryByTestId('queue-tag-filter-limit')).not.toBeInTheDocument()
   })
 })
