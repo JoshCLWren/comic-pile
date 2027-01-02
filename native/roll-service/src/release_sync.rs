@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 mod release_sync_graph;
 
-use self::release_sync_graph::load_release_exclusions;
+use self::release_sync_graph::{load_release_exclusions, stored_issue_identity, volume_evidence_after_merge};
 
 const COMICVINE_HOST: &str = "comicvine.gamespot.com";
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1338,20 +1338,10 @@ async fn sync_released_issues_for_user_until(
                             // not trigger a library/graph load (#7800).
                             // The identity's volume evidence after the merge the
                             // upsert performs (stored keys the roster omits survive).
-                            let effective_volume = match &stored {
-                                Some((_, _, old)) => {
-                                    let mut merged = old.clone();
-                                    if let (Some(base), Some(patch)) =
-                                        (merged.as_object_mut(), metadata.as_object())
-                                    {
-                                        for (key, value) in patch {
-                                            base.insert(key.clone(), value.clone());
-                                        }
-                                    }
-                                    volume_evidence_from_metadata(&merged)
-                                }
-                                None => volume_evidence_from_metadata(&metadata),
-                            };
+                            let effective_volume = volume_evidence_after_merge(
+                                stored.as_ref().map(|(_, _, old)| old),
+                                &metadata,
+                            );
                             let identity_id = match stored {
                                 Some((id, true, _)) => id,
                                 Some((_, false, _)) => {
