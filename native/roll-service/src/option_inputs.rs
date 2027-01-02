@@ -138,23 +138,6 @@ fn preauthenticated_statement() -> &'static str {
     })
 }
 
-/// Snapshot plus inert legacy evidence for the frontier audit (#4198), in
-/// one statement over the same CTEs. Converted/archival rows stay inert
-/// evidence; unknown-historical prerequisites stay enforced (#2366, #5993).
-fn frontier_diagnostics_statement() -> &'static str {
-    static SQL: OnceLock<String> = OnceLock::new();
-    SQL.get_or_init(|| {
-        // The CTE stops at cap + 1, so both the JSON fetch and the count are
-        // bounded probes; cap + 1 is enough to name truncation.
-        let legacy_cap = crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
-        let legacy_probe = legacy_cap.saturating_add(1);
-        let projection = crate::reading_snapshot_sql::snapshot_projection();
-        let snapshot_ctes = crate::reading_snapshot_sql::snapshot_ctes();
-        format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{snapshot_ctes},\n{projection},\nlegacy_dependency_rows AS MATERIALIZED (SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin, d.classification, d.provenance, d.note, (si.id IS NOT NULL) AS source_owned FROM dependencies d JOIN owned_issues ti ON ti.id = d.target_issue_id AND ti.status = 'unread' LEFT JOIN owned_issues si ON si.id = d.source_issue_id WHERE (d.origin = 'converted' OR (d.origin IS NULL AND d.note IS NOT NULL AND (d.note LIKE 'cbl-order:%' OR d.note LIKE 'canonical:rule:%'))) AND (si.id IS NULL OR si.status <> 'read') LIMIT {legacy_probe}) SELECT snapshot.value::text, COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM (SELECT * FROM legacy_dependency_rows ORDER BY id LIMIT {legacy_cap}) x), '[]'::jsonb)::text, (SELECT count(*) FROM legacy_dependency_rows) FROM snapshot"
-        )
-    })
-}
 #[derive(Debug, Clone, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct RollFilterIssueTagHitRow {
@@ -245,14 +228,6 @@ impl LegacyDependencyEvidence {
     }
 }
 
-/// Read-only owner diagnostics plus the inert legacy dependency evidence the
-/// Reading List snapshot deliberately ignores.
-#[derive(Debug)]
-pub struct OptionDiagnostics {
-    pub inputs: OptionInputs,
-    pub legacy_evidence: LegacyDependencyEvidence,
-}
-
 async fn load_transaction(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -269,43 +244,32 @@ async fn load_transaction(
     assemble_snapshot(snapshot)
 }
 
-/// Assemble snapshot plus legacy evidence. Diagnostic-only, never execution input.
-async fn load_frontier_diagnostics_transaction(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<OptionDiagnostics, ApiError> {
-    let row = tx
-        .query_one(frontier_diagnostics_statement(), &[&user.id()])
-        .await
-        .map_err(db::query_error)?;
-    let encoded = db::snapshot_cost::read_projection(&row)?;
-    let snapshot: SnapshotRows = serde_json::from_str(&encoded).map_err(|error| {
-        tracing::error!(%error, "Invalid Reading List snapshot response");
-        ApiError::Internal("Invalid reading snapshot".to_string())
-    })?;
-    let inputs = assemble_snapshot(snapshot)?;
-    let legacy_encoded: String = row.try_get(1).map_err(db::query_error)?;
-    let mut legacy_dependencies: Vec<LegacyDependencyRow> = serde_json::from_str(&legacy_encoded)
-        .map_err(|error| {
-        tracing::error!(%error, "Invalid legacy dependency diagnostics response");
-        ApiError::Internal("Invalid reading snapshot".to_string())
-    })?;
-    // Bounded probe (cap + 1): a negative or out-of-range count is a
-    // malformed projection, not "nothing omitted", so fail closed.
-    let total_rows = usize::try_from(row.try_get::<_, i64>(2).map_err(db::query_error)?)
-        .map_err(|_| ApiError::Internal("Invalid legacy dependency count".to_string()))?;
-    // SQL `LIMIT` bounds upstream; this backstop is reported, never silent.
-    let mut truncated = total_rows > legacy_dependencies.len();
-    truncated |= legacy_dependencies.len() > crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS;
-    legacy_dependencies.truncate(crate::frontier_audit::MAX_LEGACY_EVIDENCE_ROWS);
-    Ok(OptionDiagnostics {
-        inputs,
-        legacy_evidence: LegacyDependencyEvidence {
-            rows: legacy_dependencies,
-            truncated,
-            total_rows,
-        },
-    })
+/// How a stored prerequisite's history reads. Unknown and historical rows keep
+/// their own evidence without a fabricated reader origin.
+pub(crate) fn prerequisite_provenance(
+    origin: &str,
+    classification: Option<&str>,
+    provenance: Option<String>,
+) -> Vec<String> {
+    if origin == "reader" {
+        return vec![
+            format!("classification:{}", classification.unwrap_or("None")),
+            provenance.unwrap_or_default(),
+        ];
+    }
+    let mut values = Vec::new();
+    if let Some(classification) = classification {
+        values.push(format!("classification:{classification}"));
+    }
+    if let Some(provenance) = provenance {
+        if !provenance.is_empty() {
+            values.push(provenance);
+        }
+    }
+    if values.is_empty() {
+        values.push("historical classification unknown".to_string());
+    }
+    values
 }
 
 /// Assemble the validated Reading List inputs from one decoded snapshot.
@@ -407,30 +371,8 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
             });
         }
         let origin = row.origin.unwrap_or_else(|| "unknown".to_string());
-        let provenance = if origin == "reader" {
-            vec![
-                format!(
-                    "classification:{}",
-                    row.classification.as_deref().unwrap_or("None")
-                ),
-                row.provenance.unwrap_or_default(),
-            ]
-        } else {
-            // Preserve unknown/historical provenance without fabricating reader origin.
-            let mut values = Vec::new();
-            if let Some(classification) = row.classification.as_deref() {
-                values.push(format!("classification:{classification}"));
-            }
-            if let Some(provenance) = row.provenance {
-                if !provenance.is_empty() {
-                    values.push(provenance);
-                }
-            }
-            if values.is_empty() {
-                values.push("historical classification unknown".to_string());
-            }
-            values
-        };
+        let provenance =
+            prerequisite_provenance(&origin, row.classification.as_deref(), row.provenance);
         prerequisites.push(Prerequisite {
             prerequisite_id: row.id,
             source_issue_id: row.source_issue_id,
@@ -633,55 +575,6 @@ pub(crate) fn validated_contained(
             }
         }
     })
-}
-
-/// Constraints plus legacy evidence in one bounded read-only transaction.
-/// Diagnostic-only: legacy rows feed the frontier audit, never the evaluator.
-pub async fn load_frontier_diagnostics(
-    state: &AppState,
-    user: AuthenticatedUser,
-) -> Result<OptionDiagnostics, ApiError> {
-    let started = Instant::now();
-    let mut pending = Pending(Some(db::checkout(state).await?));
-    let result = tokio::time::timeout(crate::db::db_budget(state), async {
-        #[allow(clippy::unwrap_used)]
-        let tx = pending
-            .0
-            .as_mut()
-            .unwrap()
-            .build_transaction()
-            .isolation_level(IsolationLevel::RepeatableRead)
-            .read_only(true)
-            .start()
-            .await
-            .map_err(db::query_error)?;
-        let diagnostics = load_frontier_diagnostics_transaction(&tx, user).await?;
-        tx.rollback().await.map_err(db::query_error)?;
-        Ok::<_, ApiError>(diagnostics)
-    })
-    .await;
-    match result {
-        Err(e) => {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            Err(ApiError::database_unavailable())
-        }
-        Ok(Err(error)) => Err(error),
-        Ok(Ok(diagnostics)) => {
-            drop(pending.0.take());
-            tracing::info!(
-                query_count = 1,
-                elapsed_us = started.elapsed().as_micros() as u64,
-                unresolved_count = diagnostics.inputs.unresolved.len(),
-                legacy_dependency_rows = diagnostics.legacy_evidence.rows.len(),
-                legacy_dependency_truncated = diagnostics.legacy_evidence.truncated,
-                "Reading List frontier diagnostics loaded"
-            );
-            Ok(diagnostics)
-        }
-    }
 }
 
 /// Load execution inputs, failing closed on missing or foreign constraint endpoints.

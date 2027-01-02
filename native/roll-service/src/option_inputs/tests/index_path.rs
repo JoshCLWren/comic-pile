@@ -1,8 +1,9 @@
 //! Index-path guard for both executed offer-input statements (#7888).
 
-use super::super::{frontier_diagnostics_statement, preauthenticated_statement};
+use super::super::preauthenticated_statement;
 use crate::{
     db,
+    reading_graph::diagnostics::{detail_statement, graph_statement},
     test_support::{index_path::assert_index_path, reset_for_test, test_state},
 };
 
@@ -15,7 +16,7 @@ async fn offer_input_readers_have_index_paths() {
     let user = 1i32;
     for (name, sql) in [
         ("offer snapshot", preauthenticated_statement()),
-        ("frontier diagnostics", frontier_diagnostics_statement()),
+        ("reading graph", graph_statement()),
     ] {
         assert_index_path(
             &mut client,
@@ -32,4 +33,17 @@ async fn offer_input_readers_have_index_paths() {
         .await
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     }
+    // The graph reads must not grow with other readers' prerequisites.
+    assert_index_path(&mut client, graph_statement(), &[&user], &["dependencies"])
+        .await
+        .unwrap_or_else(|error| panic!("reading graph prerequisites: {error}"));
+    let none: Vec<i32> = Vec::new();
+    assert_index_path(
+        &mut client,
+        detail_statement(),
+        &[&user, &none, &none, &none, &none, &none],
+        &["issues", "threads", "custom_cbl_entries", "dependencies"],
+    )
+    .await
+    .unwrap_or_else(|error| panic!("reading graph names: {error}"));
 }
