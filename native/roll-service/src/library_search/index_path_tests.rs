@@ -22,9 +22,10 @@ const GUARDED: &[&str] = &[
     "issue_external_identity_mappings",
     "external_identities",
     "comicvine_issues",
-    "comicvine_issue_entities",
-    "comicvine_entities",
     "comicvine_volumes",
+    "facts",
+    "entities",
+    "fact_sources",
 ];
 
 #[tokio::test]
@@ -91,15 +92,24 @@ async fn issue_matches_queue_scope_reads_an_index_path_on_the_thousand_series_li
             &after_id,
             &fetch_limit,
         ],
-        &["threads", "issues", "issue_external_identity_mappings", "external_identities", "comicvine_issues"],
+        &[
+            "threads",
+            "issues",
+            "issue_external_identity_mappings",
+            "external_identities",
+            "comicvine_issues",
+            "facts",
+            "entities",
+            "fact_sources",
+        ],
     )
     .await
     .expect("issueMatches queue browse index path");
 }
 
 /// Seed the 1,000-series shape with confirmed ComicVine identities, typed
-/// issue/volume rows and a few credit entities, so every guarded relation
-/// contributes real rows on the browse path.
+/// issue/volume rows and shared facts, so every guarded relation contributes
+/// real rows on the browse path.
 async fn seed_library(conn: &tokio_postgres::Client) {
     conn.batch_execute(&format!(
         r#"
@@ -140,20 +150,29 @@ async fn seed_library(conn: &tokio_postgres::Client) {
         SELECT i.id, ei.id, 'confirmed', 0.9, NOW(), NOW()
         FROM issues i
         JOIN external_identities ei ON ei.id = 200000 + i.id;
-        INSERT INTO comicvine_entities (kind, comicvine_id, name)
-        VALUES
-            ('person', 1, 'Creator One'),
-            ('character', 2, 'Character One');
-        INSERT INTO comicvine_issue_entities
-            (issue_external_identity_id, kind, comicvine_id, role, ordinal)
-        SELECT ei.id, 'person', 1, 'writer', 1
-        FROM external_identities ei
-        WHERE ei.entity_type = 'issue' AND ei.id % 10 = 0;
-        INSERT INTO comicvine_issue_entities
-            (issue_external_identity_id, kind, comicvine_id, role, ordinal)
-        SELECT ei.id, 'character', 2, NULL, 2
-        FROM external_identities ei
-        WHERE ei.entity_type = 'issue' AND ei.id % 10 = 0;
+        INSERT INTO catalog_series (id, provider, provider_series_id, title)
+        SELECT n, 'comicvine', 'series-' || n, 'Series ' || n
+        FROM generate_series(1, {SERIES}) n;
+        UPDATE threads SET catalog_series_id = id WHERE id BETWEEN 1 AND {SERIES};
+        INSERT INTO catalog_issues
+            (id, catalog_series_id, provider, provider_issue_id, issue_number, ordinal, source_name)
+        SELECT i.id, i.thread_id, 'comicvine', 'issue-' || i.id, i.issue_number, i."position", 'comicvine'
+        FROM issues i;
+        UPDATE issues SET catalog_issue_id = id;
+        INSERT INTO entities (id, kind, display_name, normalized_name)
+        OVERRIDING SYSTEM VALUE
+        VALUES (1, 'person', 'Creator One', 'creator one'),
+               (2, 'character', 'Character One', 'character one');
+        INSERT INTO facts (id, subject_catalog_issue_id, entity_id, role, fact_kind)
+        OVERRIDING SYSTEM VALUE
+        SELECT 100000 + i.id, i.id, 1, 'writer', 'credit'
+        FROM issues i WHERE i.id % 100 = 0;
+        INSERT INTO facts (id, subject_catalog_issue_id, entity_id, role, fact_kind)
+        OVERRIDING SYSTEM VALUE
+        SELECT 200000 + i.id, i.id, 2, NULL, 'character'
+        FROM issues i WHERE i.id % 100 = 0;
+        INSERT INTO fact_sources (fact_id, source_kind, source_record_ref, last_seen_at)
+        SELECT f.id, 'file_scan', 'seed:' || f.id, NOW() FROM facts f;
         "#,
         last = ISSUES_PER_SERIES - 1,
     ))
