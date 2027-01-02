@@ -1126,9 +1126,6 @@ pub(crate) async fn query_page(
         .await?
         .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
     let payload: String = row.try_get(0).map_err(db::query_error)?;
-    if std::env::var_os("THREADS_WIRE_DUMP").is_some() {
-        std::fs::write("/tmp/opencode/page_payload.json", &payload).expect("dump");
-    }
     let payload: PagePayload = serde_json::from_str(&payload).map_err(|e| {
         tracing::debug!(
             error_kind = crate::error_kind(&e),
