@@ -6,10 +6,11 @@
 -- so ON DELETE SET NULL can actually clear dead links.
 
 -- Steps:
--- 1. Null existing archive rows whose `candidate_id` points at a deleted thread,
+-- 1. Relax `NOT NULL` on candidate_id so the cleanup and SET NULL can clear
+--    dead links.
+-- 2. Null existing archive rows whose `candidate_id` points at a deleted thread,
 --    documenting how many were nulled.
--- 2. Remove the legacy comment on candidate_id.
--- 3. Relax `NOT NULL` on candidate_id so SET NULL can clear dead links.
+-- 3. Remove the legacy comment on candidate_id.
 -- 4. Drop any existing foreign key constraint (if any).
 -- 5. Add new foreign key with ON DELETE SET NULL.
 -- 6. Add leading-column index on candidate_id.
@@ -21,7 +22,11 @@ DO $$
 DECLARE
     v_dead_candidate bigint;
 BEGIN
-    -- 1. Null dangling links: archive rows whose referenced thread no longer exists.
+    -- 1. Relax NOT NULL first: the cleanup below writes NULL into this column.
+    ALTER TABLE public.reader_history_event_recommendation_context_candidate_weights
+        ALTER COLUMN candidate_id DROP NOT NULL;
+
+    -- 2. Null dangling links: archive rows whose referenced thread no longer exists.
     --    The archive weight row is kept; only the dead link is dropped.
     UPDATE public.reader_history_event_recommendation_context_candidate_weights cw
        SET candidate_id = NULL
@@ -29,13 +34,9 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.threads t WHERE t.id = cw.candidate_id);
     GET DIAGNOSTICS v_dead_candidate = ROW_COUNT;
 
-    -- 2. Remove legacy comment on candidate_id. Do not write the dollar-quote
+    -- 3. Remove legacy comment on candidate_id. Do not write the dollar-quote
     --    tag of this block in a comment: it ends the block early.
     EXECUTE 'COMMENT ON COLUMN public.reader_history_event_recommendation_context_candidate_weights.candidate_id IS NULL';
-
-    -- 3. Relax NOT NULL so ON DELETE SET NULL can clear the dead link.
-    ALTER TABLE public.reader_history_event_recommendation_context_candidate_weights
-        ALTER COLUMN candidate_id DROP NOT NULL;
 
     -- 4. Drop existing foreign key constraint (if any).
     IF EXISTS (

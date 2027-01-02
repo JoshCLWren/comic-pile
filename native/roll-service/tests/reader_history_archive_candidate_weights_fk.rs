@@ -193,7 +193,7 @@ async fn candidate_weight_archive_fk_is_set_null_indexed_and_unmarked() {
 }
 
 #[tokio::test]
-async fn migration_nulls_dead_candidate_ids_before_adding_fk() {
+async fn deleting_one_candidate_thread_nulls_only_its_weight_row() {
     let state = test_support::test_state(1)
         .await
         .expect("RUST_ROLL_TEST_DATABASE_URL is required");
@@ -304,4 +304,75 @@ async fn deleting_a_candidate_thread_still_archives_the_event() {
     )
     .await;
     assert_eq!(archived, 1, "the archived weight row was lost");
+}
+
+const MIGRATION: &str = include_str!(
+    "../../migrate/migrations/U1798786400__fk_reader_history_event_recommendation_context_candidate_weights.sql"
+);
+
+/// Put the column back to its pre-migration shape, plant a row that points at no
+/// thread, and run the migration itself over it. Everything rolls back.
+#[tokio::test]
+async fn migration_clears_existing_dead_candidate_ids() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+    let _guard = test_support::reset_for_test(&state).await;
+    // Only the schema owner may alter the table; app connections cannot.
+    let (conn, connection) =
+        tokio_postgres::connect(&test_support::process_admin_url(), tokio_postgres::NoTls)
+            .await
+            .expect("connect admin");
+    tokio::spawn(connection);
+
+    let user_id = insert_user(&conn, "rc-cw-migrate").await;
+    let live_thread = insert_thread(&conn, user_id, "Live Thread").await;
+    let dead_thread = insert_thread(&conn, user_id, "Dead Thread").await;
+    let record_id = insert_history_record(&conn).await;
+    conn.execute("DELETE FROM threads WHERE id = $1", &[&dead_thread])
+        .await
+        .unwrap();
+
+    conn.batch_execute(
+        "BEGIN;
+         DROP TRIGGER tr_reader_history_rec_ctx_weight_link
+             ON public.reader_history_event_recommendation_context_candidate_weights;
+         ALTER TABLE public.reader_history_event_recommendation_context_candidate_weights
+             DROP CONSTRAINT reader_history_event_rec_ctx_cw_candidate_fkey,
+             ALTER COLUMN candidate_id SET NOT NULL;",
+    )
+    .await
+    .unwrap();
+    for (position, candidate) in [(0_i32, dead_thread), (1, live_thread)] {
+        conn.execute(
+            "INSERT INTO reader_history_event_recommendation_context_candidate_weights \
+             (history_record_id, position, candidate_id, weight, reasons, factors) \
+             VALUES ($1, $2, $3, 0.5, ARRAY['reasons']::text[], ARRAY['factors']::text[])",
+            &[&record_id, &position, &candidate],
+        )
+        .await
+        .unwrap();
+    }
+
+    let migrated = conn.batch_execute(MIGRATION).await;
+    let rows = match migrated {
+        Ok(()) => conn
+            .query(
+                "SELECT candidate_id FROM \
+                 public.reader_history_event_recommendation_context_candidate_weights \
+                 WHERE history_record_id = $1 ORDER BY position",
+                &[&record_id],
+            )
+            .await
+            .map_err(|error| error.to_string()),
+        Err(error) => Err(format!("{error:?}")),
+    };
+    conn.batch_execute("ROLLBACK").await.unwrap();
+
+    let links: Vec<Option<i32>> = rows
+        .expect("migration must succeed over a dead reference")
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(links, vec![None, Some(live_thread)]);
 }
