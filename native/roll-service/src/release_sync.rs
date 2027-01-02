@@ -1354,9 +1354,11 @@ async fn sync_released_issues_for_user_until(
                             let ext_url = external_url_from_row(row, &issue_id_str);
                             let metadata = issue_metadata_from_row(row);
                             let stored = stored_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
-                            // Mapping-only changes (roster metadata, identity
-                            // links) do not alter reading order, so they must
-                            // not trigger a library/graph load (#7800).
+                            // A new identity mapping reaches reading order only
+                            // through volume exclusions (#7800, #7230).
+                            if existing_by_identity.is_none() && tx_exclusions.excludes_volumes() {
+                                remember_graph(&tx, user_id, &mut before_graph).await?;
+                            }
                             let identity_id = match stored {
                                 Some((id, true)) => id,
                                 _ => upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?,

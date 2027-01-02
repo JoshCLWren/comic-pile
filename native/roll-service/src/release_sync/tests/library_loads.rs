@@ -313,12 +313,8 @@ async fn an_unrelated_historical_cycle_does_not_reject_a_clean_change() {
         .expect("seed second-series cycle");
     drop(connection);
 
-    let mut rosters = list_sync_rosters();
-    rosters["3874"]
-        .as_array_mut()
-        .expect("roster")
-        .push(serde_json::json!({"id": "9004", "issue_number": "3", "store_date": "2024-01-03"}));
-    let (report, cost) = run(&state, rosters).await;
+    // The roster adds #2 and #3 to the first series.
+    let (report, cost) = run(&state, list_sync_rosters()).await;
 
     assert_eq!(report.failed_sources, 0, "{:?}", report.failures);
     assert_eq!(report.created_issues, 2);
