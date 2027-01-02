@@ -87,6 +87,9 @@ fn snapshot_sql() -> &'static str {
 
 fn decode_contained(row: &tokio_postgres::Row) -> Result<ValidatedReadingInputs, ApiError> {
     let encoded = db::snapshot_cost::read_projection(row)?;
+    if std::env::var("THREADS_WIRE_DEBUG").is_ok() {
+        eprintln!("#8386-debug snapshot payload bytes={}", encoded.len());
+    }
     let snapshot = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid compact reading snapshot");
         invalid()

@@ -126,6 +126,9 @@ async fn read_json<T: serde::de::DeserializeOwned>(
         .await?
         .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
     let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    if std::env::var("THREADS_WIRE_DEBUG").is_ok() {
+        eprintln!("#8386-debug facts statement payload bytes={}", encoded.len());
+    }
     serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid Queue page facts");
         ApiError::Internal("Internal Server Error".to_string())
