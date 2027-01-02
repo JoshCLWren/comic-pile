@@ -143,6 +143,17 @@ fn row_to_tag(row: &tokio_postgres::Row) -> Tag {
 
 const TAG_SELECT: &str = "SELECT id, name, normalized_name, scope, owner_user_id, color, created_at::text, updated_at::text FROM tags";
 
+const METADATA_TAG_PREFIXES: &[&str] = &[
+    "writer:", "penciler:", "penciller:", "inker:", "colorist:",
+    "letterer:", "cover:", "editor:", "artist:", "character:", "team:", "arc:",
+];
+
+fn is_metadata_kind_tag_name(normalized_name: &str) -> bool {
+    METADATA_TAG_PREFIXES
+        .iter()
+        .any(|prefix| normalized_name.starts_with(prefix))
+}
+
 pub(crate) async fn load_tag_conn(
     conn: &deadpool_postgres::Object,
     tag_id: i32,
@@ -467,6 +478,9 @@ async fn find_near_global_tags(
     let mut matches: Vec<(usize, Tag)> = Vec::new();
     for tag in globals {
         let dist = levenshtein(normalized, &tag.normalized_name);
+        if is_metadata_kind_tag_name(&tag.normalized_name) {
+            continue;
+        }
         if dist <= 2 {
             matches.push((dist, tag));
             continue;
@@ -526,7 +540,11 @@ pub async fn list_tags(
         conn.query(&sql, &[&user_id, &normalized_search]).await
     }
     .map_err(db::query_error)?;
-    let tags = rows.iter().map(row_to_tag).collect();
+    let tags = rows
+        .iter()
+        .map(row_to_tag)
+        .filter(|tag: &Tag| !is_metadata_kind_tag_name(&tag.normalized_name))
+        .collect();
     Ok(Json(TagListResponse { tags }))
 }
 

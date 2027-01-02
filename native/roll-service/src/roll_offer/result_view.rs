@@ -182,16 +182,6 @@ pub(crate) fn credits(metadata: &Value) -> Vec<RollResultCredit> {
     shown
 }
 
-/// Strip a namespace prefix, ignoring case. Returns the trimmed display name.
-fn strip_namespace<'a>(name: &'a str, prefix: &str) -> Option<&'a str> {
-    let head = name.get(..prefix.len())?;
-    if !head.eq_ignore_ascii_case(prefix) {
-        return None;
-    }
-    let rest = name[prefix.len()..].trim();
-    (!rest.is_empty()).then_some(rest)
-}
-
 /// Group effective tag names for display. Character/team facts come from
 /// shared comic facts (#7795), not from `kind:` tag names.
 pub(crate) fn group_tags(names: Vec<String>) -> RollResultTags {
