@@ -148,15 +148,27 @@ async fn events_user_id_must_not_be_null() {
         .expect("insert thread")
         .get(0);
 
-    // Attempting to insert an event with NULL user_id should fail with a constraint violation
-    let err = client
-        .execute(
+    // The owner trigger fills a missing user_id from an owned reference, so the
+    // stored row still has an owner.
+    let owner: i32 = client
+        .query_one(
             "INSERT INTO events (type, \"timestamp\", user_id, thread_id) \
-             VALUES ('roll', now(), NULL, $1)",
+             VALUES ('roll', now(), NULL, $1) RETURNING user_id",
             &[&tid],
         )
         .await
-        .expect_err("inserting NULL user_id should fail");
+        .expect("insert event with an inferable owner")
+        .get(0);
+    assert_eq!(owner, 99001, "the owner must come from the thread");
+
+    // With no reference to infer an owner from, the insert must fail.
+    let err = client
+        .execute(
+            "INSERT INTO events (type, \"timestamp\", user_id) VALUES ('delete', now(), NULL)",
+            &[],
+        )
+        .await
+        .expect_err("inserting an event with no owner should fail");
 
     let err_code = err.as_db_error().map(|e| e.code().code()).unwrap_or("");
     assert_eq!(
@@ -164,6 +176,18 @@ async fn events_user_id_must_not_be_null() {
         "NULL user_id should violate NOT NULL constraint: {}",
         err
     );
+
+    // The column itself is constrained, not only the trigger.
+    let nullable: String = client
+        .query_one(
+            "SELECT is_nullable::text FROM information_schema.columns \
+             WHERE table_schema = 'public' AND table_name = 'events' AND column_name = 'user_id'",
+            &[],
+        )
+        .await
+        .expect("read column nullability")
+        .get(0);
+    assert_eq!(nullable, "NO", "events.user_id must be NOT NULL");
 
     drop(client);
     admin_client
