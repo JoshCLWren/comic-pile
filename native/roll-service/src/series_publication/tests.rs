@@ -4,6 +4,15 @@ use axum::http::{HeaderMap, StatusCode};
 use bytes::Bytes;
 use serde_json::json;
 
+fn release_gap(days: &[NaiveDate], latest_store: Option<NaiveDate>, today: NaiveDate) -> ReleaseGap {
+    super::release_gap(
+        days,
+        latest_store,
+        today,
+        &crate::config::PublicationPolicy::default(),
+    )
+}
+
 fn day(raw: &str) -> NaiveDate {
     NaiveDate::parse_from_str(raw, "%Y-%m-%d").expect("fixture day")
 }
@@ -11,17 +20,56 @@ fn day(raw: &str) -> NaiveDate {
 #[test]
 fn release_gap_uses_the_series_own_cadence() {
     let days = [day("2024-01-01"), day("2024-02-01"), day("2024-03-01")];
-    let active = release_gap(&days, day("2024-03-25"));
+    let active = release_gap(&days, None, day("2024-03-25"));
     assert_eq!(active.activity, "active");
-    // 2024 is a leap year: gaps are 31 and 29 days, so the upper median is 31.
-    assert_eq!(active.gap_days, Some(31));
-    let ended = release_gap(&days, day("2024-04-15"));
-    assert_eq!(ended.activity, "inactive");
+    assert_eq!(active.gap_days, Some(30));
+    assert_eq!(release_gap(&days, None, day("2024-06-16")).activity, "active");
+    assert_eq!(release_gap(&days, None, day("2025-03-25")).activity, "unknown");
+    let singleton = [day("2026-12-16")];
+    let today = day("2027-01-01");
+    assert_eq!(release_gap(&singleton, None, today).activity, "unknown");
+    assert_eq!(release_gap(&singleton, Some(singleton[0]), today).activity, "active");
     assert_eq!(
-        release_gap(&days[..1], day("2024-03-25")).activity,
+        release_gap(&singleton, Some(singleton[0]), day("2027-03-01")).activity,
         "unknown"
     );
-    assert_eq!(release_gap(&[], day("2024-03-25")).activity, "unknown");
+    assert_eq!(release_gap(&[], None, day("2024-03-25")).activity, "unknown");
+    let saga = [day("2025-03-19")];
+    let cutoff = i64::from(crate::config::PublicationPolicy::default().inactive_after_days);
+    assert_eq!(
+        release_gap(&saga, None, saga[0] + chrono::Duration::days(cutoff - 1)).activity,
+        "unknown"
+    );
+    assert_eq!(
+        release_gap(&saga, None, saga[0] + chrono::Duration::days(cutoff)).activity,
+        "inactive"
+    );
+    let custom = crate::config::PublicationPolicy {
+        inactive_after_days: 400,
+        ..Default::default()
+    };
+    assert_eq!(
+        super::release_gap(
+            &saga,
+            None,
+            saga[0] + chrono::Duration::days(400),
+            &custom
+        )
+        .activity,
+        "inactive"
+    );
+    let long_run: Vec<_> = (0..12)
+        .map(|i| day("2025-01-01") + chrono::Duration::days(i * 28))
+        .collect();
+    let last = *long_run.last().expect("12 release dates");
+    assert_eq!(
+        release_gap(&long_run, None, last + chrono::Duration::days(163)).activity,
+        "active"
+    );
+    assert_eq!(
+        release_gap(&long_run, None, last + chrono::Duration::days(181)).activity,
+        "unknown"
+    );
 }
 
 #[test]
@@ -41,7 +89,6 @@ fn display_maps_provider_status_then_fallback() {
     assert_eq!(ended.year_end, Some(2011));
     assert_eq!(ended.source, "metron");
     assert_eq!(ended.next_issue, None);
-
     let fallback = PublicationRow {
         provider_status: None,
         year_end: None,
@@ -73,7 +120,7 @@ fn display_carries_solicited_dates_independently() {
     assert_eq!(next.foc_date.as_deref(), Some("2027-01-18"));
 }
 
-/// Persists the mapping (including a no-match), then re-syncs idempotently:
+/// Persists the mapping across an empty lookup and re-syncs idempotently:
 /// the unchanged Metron `modified` stamp skips the issue call entirely.
 #[tokio::test]
 async fn refresh_persists_mapping_and_skips_unchanged_modified() {
@@ -105,6 +152,17 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES (740414, 'comicvine', 'series', '4050-160294',
                      '{\"name\":\"Absolute Batman\",\"start_year\":2024}'::json, NOW(), NOW());
+             INSERT INTO external_identities
+               (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES (740415, 'comicvine', 'issue', '4000-740415',
+                     '{\"volume_id\":160294,\"issue_number\":\"26\",\"store_date\":\"2026-12-09\"}'::json,
+                     NOW(), NOW()),
+                    (740416, 'comicvine', 'issue', '4000-740416',
+                     '{\"volume_id\":160294,\"issue_number\":\"25\",\"store_date\":\"2026-10-28\"}'::json,
+                     NOW(), NOW()),
+                    (740417, 'comicvine', 'issue', '4000-740417',
+                     '{\"volume_id\":160295,\"issue_number\":\"26\",\"store_date\":\"2026-12-19\"}'::json,
+                     NOW(), NOW());
              INSERT INTO thread_external_series_mappings
                (thread_id, external_identity_id, status, created_at, updated_at)
              VALUES (740411, 740414, 'confirmed', NOW(), NOW());",
@@ -128,12 +186,11 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
             Bytes::from(body.to_string()),
         );
     }
-    let first = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+    let first = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("first refresh");
     assert_eq!(first.matched, 1);
     assert_eq!(first.failed, 0);
-
     let connection = crate::db::checkout(&state)
         .await
         .expect("verify connection");
@@ -141,7 +198,8 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
         .query_one(
             "SELECT match_state, provider_status, next_issue_number,
                     to_char(next_store_date, 'YYYY-MM-DD'),
-                    to_char(next_foc_date, 'YYYY-MM-DD'), fallback_activity
+                    to_char(next_foc_date, 'YYYY-MM-DD'), fallback_activity,
+                    to_char(fallback_newest_store_date, 'YYYY-MM-DD')
              FROM series_publication_status WHERE thread_id = 740411",
             &[],
         )
@@ -152,7 +210,8 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
     assert_eq!(stored.get::<_, String>(2), "26");
     assert_eq!(stored.get::<_, String>(3), "2027-01-13");
     assert_eq!(stored.get::<_, String>(4), "2027-01-18");
-    assert_eq!(stored.get::<_, String>(5), "inactive");
+    assert_eq!(stored.get::<_, String>(5), "active");
+    assert_eq!(stored.get::<_, String>(6), "2026-12-09");
     drop(connection);
 
     for body in [
@@ -165,7 +224,7 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
             Bytes::from(body.to_string()),
         );
     }
-    let second = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+    let second = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("second refresh");
     assert_eq!(second.skipped, 1);
@@ -174,31 +233,88 @@ async fn refresh_persists_mapping_and_skips_unchanged_modified() {
         5,
         "unchanged modified makes no issue call"
     );
-
     fake.push_ok(
         StatusCode::OK,
         HeaderMap::new(),
         Bytes::from(json!({"count": 0, "results": []}).to_string()),
     );
-    let third = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
+    let third = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("third refresh");
-    assert_eq!(third.missing, 1);
-    let fourth = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None)
-        .await
-        .expect("fourth refresh");
-    assert_eq!(fourth.skipped, 1, "a fresh no-match is not re-queried");
+    assert_eq!(third.skipped, 1);
     assert_eq!(fake.calls().len(), 6);
-    let connection = crate::db::checkout(&state).await.expect("verify no-match");
-    let match_state: String = connection
+    let connection = crate::db::checkout(&state).await.expect("verify retained match");
+    let row = connection
         .query_one(
-            "SELECT match_state FROM series_publication_status WHERE thread_id = 740411",
+            "SELECT match_state, provider_status, next_issue_number
+             FROM series_publication_status WHERE thread_id = 740411",
             &[],
         )
         .await
-        .expect("stored no-match")
-        .get(0);
-    assert_eq!(match_state, "none");
+        .expect("retained match");
+    assert_eq!(row.get::<_, String>(0), "matched");
+    assert_eq!(row.get::<_, String>(1), "Ongoing");
+    assert_eq!(row.get::<_, String>(2), "26");
+    connection
+        .execute("DELETE FROM series_publication_status WHERE thread_id = 740411", &[])
+        .await
+        .expect("reset fixture mapping");
+    drop(connection);
+    fake.push_ok(
+        StatusCode::OK,
+        HeaderMap::new(),
+        Bytes::from(json!({"count": 0, "results": []}).to_string()),
+    );
+    let absent = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
+        .await
+        .expect("first no-match");
+    assert_eq!(absent.missing, 1);
+    let retry = refresh_for_user_at(&state, 740410, Some("TESTKEY"), day("2026-12-20"), None, false)
+        .await
+        .expect("cached no-match");
+    assert_eq!(retry.skipped, 1);
+    assert_eq!(fake.calls().len(), 7);
+    let connection = crate::db::checkout(&state).await.expect("verify old series gate");
+    connection
+        .execute(
+            "UPDATE series_publication_status SET fallback_activity = 'inactive',
+             fallback_newest_store_date = '2026-12-09'
+             WHERE thread_id = 740411",
+            &[],
+        )
+        .await
+        .expect("seed ended fallback");
+    let as_of = day("2029-01-01");
+    let routine = connection
+        .query(
+            sql::SERIES_SQL,
+            &[
+                &740410_i32,
+                &MAX_SERIES_PER_REFRESH,
+                &as_of,
+                &false,
+                &state.publication_policy.inactive_after_days,
+                &NO_MATCH_RECHECK_DAYS,
+            ],
+        )
+        .await
+        .expect("routine batch");
+    let manual = connection
+        .query(
+            sql::SERIES_SQL,
+            &[
+                &740410_i32,
+                &MAX_SERIES_PER_REFRESH,
+                &as_of,
+                &true,
+                &state.publication_policy.inactive_after_days,
+                &NO_MATCH_RECHECK_DAYS,
+            ],
+        )
+        .await
+        .expect("manual batch");
+    assert!(routine.is_empty());
+    assert_eq!(manual.len(), 1);
 }
 
 #[test]
@@ -284,14 +400,11 @@ async fn refresh_rotation_rechecks_unchanged_series_beyond_the_first_batch() {
         Arc::new(AppState::with_outbound(config, fake.clone()).expect("publication test state"));
     crate::test_support::reset(&state).await;
     seed_confirmed_series(&state, 740450, 740451, 6).await;
-
     let connection = crate::db::checkout(&state)
         .await
         .expect("rotation seed connection");
     let mut statements = String::new();
     for offset in 0..6 {
-        // The sixth series was checked most recently, so only a cursor that
-        // advances on unchanged skips can bring it back into the batch.
         let checked_at = if offset == 5 {
             "2026-12-10T00:00:00Z"
         } else {
@@ -316,17 +429,16 @@ async fn refresh_rotation_rechecks_unchanged_series_beyond_the_first_batch() {
     for _ in 0..MAX_SERIES_PER_REFRESH as usize {
         push_metron_series(&fake, false);
     }
-    let first = refresh_for_user_at(&state, 740450, Some("TESTKEY"), day("2026-12-20"), None)
+    let first = refresh_for_user_at(&state, 740450, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("first rotation refresh");
     assert_eq!(first.checked, 5);
     assert_eq!(first.skipped, 5);
-
     fake.clear();
     for _ in 0..MAX_SERIES_PER_REFRESH as usize {
         push_metron_series(&fake, false);
     }
-    let second = refresh_for_user_at(&state, 740450, Some("TESTKEY"), day("2026-12-20"), None)
+    let second = refresh_for_user_at(&state, 740450, Some("TESTKEY"), day("2026-12-20"), None, false)
         .await
         .expect("second rotation refresh");
     assert_eq!(second.checked, 5);
@@ -358,7 +470,7 @@ async fn refresh_rotation_fills_fallback_rows_for_every_series_without_metron() 
     seed_confirmed_series(&state, 740460, 740461, 6).await;
 
     for _ in 0..2 {
-        let report = refresh_for_user_at(&state, 740460, None, day("2026-12-20"), None)
+        let report = refresh_for_user_at(&state, 740460, None, day("2026-12-20"), None, false)
             .await
             .expect("fallback rotation refresh");
         assert_eq!(report.unavailable, 5);
