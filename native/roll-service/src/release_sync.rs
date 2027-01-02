@@ -395,48 +395,6 @@ async fn upsert_external_issue_identity(
     Ok(created.get(0))
 }
 
-/// The stored ComicVine issue, its merge state, and the stored metadata.
-async fn stored_issue_identity(
-    tx: &tokio_postgres::Transaction<'_>,
-    external_id: &str,
-    external_url: Option<&str>,
-    metadata: &Value,
-) -> Result<Option<(i32, bool, Value)>, ApiError> {
-    let row = tx
-        .query_opt(
-            "SELECT id, \
-                    old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2), \
-                    old \
-             FROM (SELECT id, external_url, COALESCE(metadata_json::jsonb, '{}'::jsonb) AS old \
-                   FROM external_identities \
-                   WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1 \
-                   FOR UPDATE) stored",
-            &[&external_id, &external_url, &metadata],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.map(|row| (row.get(0), row.get(1), row.get(2))))
-}
-
-/// ComicVine volume evidence an issue identity carries, matching the keys the
-/// blocked snapshot reads (`volume_id`, `volume.id`).
-fn volume_evidence_from_metadata(metadata: &Value) -> Option<String> {
-    fn text(value: &Value) -> Option<String> {
-        match value {
-            Value::String(raw) => {
-                let trimmed = raw.trim();
-                (!trimmed.is_empty()).then(|| trimmed.to_string())
-            }
-            Value::Number(number) => Some(number.to_string()),
-            _ => None,
-        }
-    }
-    metadata
-        .get("volume_id")
-        .and_then(text)
-        .or_else(|| metadata.get("volume").and_then(|volume| volume.get("id")).and_then(text))
-}
-
 /// Reading-order check state for one source (#7800). `eager` sources load the
 /// library before their first change. A later source skips that load while
 /// the previous check saw no ordering problem: any problem then is new.
