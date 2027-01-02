@@ -1,39 +1,38 @@
-utc: 2027-01-02T07:27:56Z
-uptime: 251.52s load: 1.33 0.65 0.27
-processes: 181
+utc: 2027-01-02T07:28:13Z
+uptime: 268.09s load: 2.08 0.85 0.34
+processes: 185
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15982        1691        9648          50        5037       14290
+Mem:           15982        1561        9522          50        5292       14420
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   62G   83G  43% /
 /dev/root       145G   62G   83G  43% /
 --- top rss (KiB, name only)
-234860 rustc
-221336 Runner.Worker
-183592 cargo
-116956 provjobd1141765
-106452 Runner.Listener
-105460 rustc
-80404 dockerd
+222552 rustc
+221356 Runner.Worker
+183752 cargo
+117764 rustc
+116452 provjobd1141765
+106576 Runner.Listener
+80228 dockerd
 55704 php-fpm8.5
 45448 containerd
 43688 ExtHandler
 37008 Daemon
-32320 perl
+30872 cc1
 30164 networkd-dispat
 26140 cargo-clippy
 21408 php-fpm8.5
 --- top cpu (name only)
-98.8 rustc
-90.5 perl
-62.5 rustc
-11.8 cargo
- 2.3 Runner.Worker
- 2.1 provjobd1141765
+ 100 rustc
+97.8 rustc
+71.4 cc1
+50.0 cc1
+ 8.1 cargo
+ 2.1 Runner.Worker
+ 2.0 provjobd1141765
  0.9 systemd
- 0.8 build_script_ma
 --- kernel oom/kill
 --- shutdown/session signals
-2027-01-02T07:24:00+00:00 runnervmtxfie hosted-compute-agent[2369]: {"level":"INFO","ts":1798874640.2671118,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
